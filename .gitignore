@@ -1,0 +1,23 @@
+# Feature worktrees. Never commit a linked checkout.
+.worktrees/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/
+
+# Common build output
+node_modules/
+dist/
+build/
+.venv/
+__pycache__/
+*.pyc
+target/
+.next/
+coverage/
