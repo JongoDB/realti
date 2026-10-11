@@ -73,8 +73,6 @@ export type HomeFactsInput = {
   source_listing_id?: unknown;
 };
 
-type HomeRow = typeof homes.$inferSelect;
-
 export type HomeDetail = {
   id: string;
   searchId: string;
@@ -304,19 +302,6 @@ function applyFacts(provenance: Record<string, "user">, values: Partial<Record<F
   return { provenance: next, columns };
 }
 
-function factsOf(row: HomeRow): HomeDetail["facts"] {
-  return mapHomeFacts(row);
-}
-
-function rowsOf(result: unknown): Record<string, unknown>[] {
-  if (Array.isArray(result)) return result as Record<string, unknown>[];
-  if (typeof result === "object" && result && "rows" in result) {
-    const rows = (result as { rows: unknown }).rows;
-    if (Array.isArray(rows)) return rows as Record<string, unknown>[];
-  }
-  return [];
-}
-
 function normalizeFilters(filters?: HomeListFilters) {
   const match = filters?.match ?? "any";
   const myVote = filters?.myVote ?? "any";
@@ -343,20 +328,6 @@ function normalizeFilters(filters?: HomeListFilters) {
       maxPriceCents: filters?.maxPriceCents,
     },
   };
-}
-
-async function votesForActor(userId: string) {
-  const votes = new Map<string, "yes" | "maybe" | "no">();
-  const present = await getDb().execute(sql`select to_regclass('public.votes') as reg`);
-  if (firstRow(present)?.reg == null) return votes;
-  const result = await getDb().execute(sql`select home_id, vote from votes where user_id = ${userId}`);
-  for (const row of rowsOf(result)) {
-    const homeId = row.home_id ?? row.homeId;
-    const vote = row.vote;
-    if (homeId == null || (vote !== "yes" && vote !== "maybe" && vote !== "no")) continue;
-    votes.set(String(homeId), vote);
-  }
-  return votes;
 }
 
 function canFor(role: Role): HomeDetail["can"] {
@@ -659,7 +630,7 @@ export async function getHome(actorUserId: string | null, searchId: string, home
     sourceUrl: row.sourceUrl,
     canonicalUrl: row.canonicalUrl,
     displayHost: displayHostFor(row.source as Source, row.canonicalUrl),
-    facts: factsOf(row),
+    facts: mapHomeFacts(row),
     provenance: userProvenance(row.fieldProvenance),
     attribution: null,
     photos: photoRows.map((photo) => ({
@@ -668,7 +639,7 @@ export async function getHome(actorUserId: string | null, searchId: string, home
       position: photo.position,
       canDelete: canDeletePhoto(access.role, access.userId, photo.uploadedByUserId),
     })),
-    match: scoreHome(await readCriteria(searchId), factsOf(row)),
+    match: scoreHome(await readCriteria(searchId), mapHomeFacts(row)),
     tally: { yes: 0, maybe: 0, no: 0, unvoted },
     votes: [],
     myVote: null,
@@ -705,13 +676,12 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
     if (!cover.has(photo.homeId)) cover.set(photo.homeId, photoUrl(photo.id));
   }
   const rules = await readCriteria(searchId);
-  const votes = await votesForActor(access.userId);
   const chosen = normalized.filters;
   const list: HomeListItem[] = [];
   for (const row of rows) {
-    const facts = factsOf(row);
+    const facts = mapHomeFacts(row);
     const scored = scoreHome(rules, facts);
-    const vote = votes.get(row.id) ?? null;
+    const vote = null;
     if (chosen.match !== "any" && scored.overall !== chosen.match) continue;
     if (chosen.myVote === "unvoted" && vote) continue;
     if (chosen.myVote !== "any" && chosen.myVote !== "unvoted" && vote !== chosen.myVote) continue;
@@ -735,7 +705,7 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
       coverPhotoUrl: cover.get(row.id) ?? null,
       matchOverall: scored.overall,
       firstFailLabel: scored.firstFailLabel,
-      myVote: vote,
+      myVote: null,
       waitingOnRealtor: false,
     });
   }

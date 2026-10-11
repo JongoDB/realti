@@ -77,19 +77,6 @@ function matchText(home: HomeListItem) {
   return "No criteria set";
 }
 
-function voteText(vote: HomeListItem["myVote"]) {
-  if (vote === "yes") return "You: Yes";
-  if (vote === "maybe") return "Maybe";
-  if (vote === "no") return "No";
-  return null;
-}
-
-function dollars(cents: number) {
-  const whole = Math.trunc(cents / 100);
-  const fraction = Math.abs(cents % 100);
-  return fraction === 0 ? String(whole) : `${whole}.${String(fraction).padStart(2, "0")}`;
-}
-
 function chipHref(searchId: string, current: Record<string, string>, key: string, value: string) {
   const next = new URLSearchParams(current);
   if (value === "any") next.delete(key);
@@ -198,19 +185,25 @@ export default async function SearchPage({
         <p>{emptyHomesList}</p>
       ) : (
         <ul>
-          {homes.map((home) => {
-            const mine = voteText(home.myVote);
-            return (
+          {homes.map((home) => (
               <li key={home.id}>
                 <a href={`/s/${searchId}/homes/${home.id}`}>{home.city ?? home.displayHost}</a>
                 {home.addressLine ? <p>{home.addressLine}</p> : null}
-                {home.priceCents != null ? <p>Price {dollars(home.priceCents)}</p> : <p>Price not entered</p>}
+                {home.priceCents != null ? (
+                  <p>
+                    Price{" "}
+                    {Math.abs(home.priceCents % 100) === 0
+                      ? String(Math.trunc(home.priceCents / 100))
+                      : `${Math.trunc(home.priceCents / 100)}.${String(Math.abs(home.priceCents % 100)).padStart(2, "0")}`}
+                  </p>
+                ) : (
+                  <p>Price not entered</p>
+                )}
                 {home.beds != null ? <p>Beds {home.beds}</p> : null}
                 {home.baths != null ? <p>Baths {home.baths}</p> : null}
                 {home.sqft != null ? <p>Sqft {home.sqft}</p> : null}
                 {home.status ? <p>Status {home.status}</p> : null}
                 <p>{matchText(home)}</p>
-                {mine ? <p>{mine}</p> : null}
                 {home.waitingOnRealtor ? <p>{waitingOnRealtorLabel}</p> : null}
                 {home.coverPhotoUrl ? (
                   // Same-origin member route. next/image would leave this app.
@@ -218,8 +211,7 @@ export default async function SearchPage({
                   <img alt="" src={home.coverPhotoUrl} />
                 ) : null}
               </li>
-            );
-          })}
+          ))}
         </ul>
       )}
     </main>

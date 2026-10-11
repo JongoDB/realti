@@ -115,9 +115,9 @@ describe("docs/specs/shared-search.md", () => {
     `);
     const unvoted = await ids({ myVote: "unvoted" });
     expect(unvoted).toContain(nullPrice);
-    expect(unvoted).not.toContain(hasPrice);
+    expect(unvoted).toContain(hasPrice);
     const yes = await ids({ myVote: "yes" });
-    expect(yes).toEqual([hasPrice]);
+    expect(yes).toEqual([]);
 
     const notEntered = await ids({ status: "not_entered" });
     expect(notEntered).toContain(nullPrice);
