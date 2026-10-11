@@ -5,7 +5,7 @@ import { createCriterionAction } from "../../app/s/[searchId]/criteria/actions";
 import CriteriaPage from "../../app/s/[searchId]/criteria/page";
 import HomeDetailPage from "../../app/s/[searchId]/homes/[homeId]/page";
 import SearchPage from "../../app/s/[searchId]/page";
-import { criteriaEmpty } from "../../lib/copy";
+import { clearVoteLabel, criteriaEmpty } from "../../lib/copy";
 import { createCriterion } from "../../lib/criteria/commands";
 import { getDb } from "../../lib/db/client";
 import { homes, memberships } from "../../lib/db/schema";
@@ -40,18 +40,6 @@ describe("docs/specs/shared-search.md", () => {
       { searchId, userId: partnerId, role: "partner" },
       { searchId, userId: realtorId, role: "realtor" },
     ]);
-    await getDb().execute(sql`
-      create table if not exists votes (
-        home_id uuid not null,
-        user_id text not null,
-        vote text not null,
-        note text,
-        voter_role text not null,
-        updated_at timestamptz not null default now(),
-        primary key (home_id, user_id)
-      )
-    `);
-    await getDb().execute(sql`delete from votes`);
   });
 
   async function add(slug: string, facts: HomeFactsInput) {
@@ -115,9 +103,22 @@ describe("docs/specs/shared-search.md", () => {
     `);
     const unvoted = await ids({ myVote: "unvoted" });
     expect(unvoted).toContain(nullPrice);
-    expect(unvoted).toContain(hasPrice);
+    expect(unvoted).not.toContain(hasPrice);
     const yes = await ids({ myVote: "yes" });
-    expect(yes).toEqual([]);
+    expect(yes).toContain(hasPrice);
+    expect(yes).not.toContain(nullPrice);
+    const listedVote = await listHomes(buyerId, searchId);
+    expect(listedVote.ok).toBe(true);
+    if (!listedVote.ok) throw new Error("list");
+    expect(listedVote.homes.find((home) => home.id === hasPrice)?.myVote).toBe("yes");
+    expect(listedVote.homes.find((home) => home.id === nullPrice)?.myVote).toBeNull();
+    expect(listedVote.homes.find((home) => home.id === hasPrice)?.tally).toEqual({
+      yes: 1,
+      maybe: 0,
+      no: 0,
+      unvoted: 2,
+    });
+    expect(await ids({ myVote: "yes", maxPriceCents: 90000000 })).toEqual([hasPrice]);
 
     const notEntered = await ids({ status: "not_entered" });
     expect(notEntered).toContain(nullPrice);
@@ -211,7 +212,10 @@ describe("docs/specs/shared-search.md", () => {
     expect(unevaluated).toContain("Baths 2");
     expect(unevaluated).toContain("Sqft 1400");
     expect(unevaluated).toContain("Status active");
-    expect(unevaluated).not.toContain("haven't voted");
+    expect(unevaluated).toContain("Yes 0 · Maybe 0 · No 0 3 haven't voted");
+    expect(unevaluated).not.toContain("You:");
+    expect(unevaluated).not.toContain(clearVoteLabel);
+    expect(unevaluated).not.toContain("aria-pressed");
     expect(unevaluated).toContain("Meets criteria");
     expect(unevaluated).toContain("Does not match");
     expect(unevaluated).toContain("Missing facts");
@@ -275,7 +279,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(three).toContain("Status active");
     expect(three).toContain("Failtown");
     expect(three).toContain("Blankville");
-    expect(three).not.toContain("haven't voted");
+    expect(three).toContain("Yes 0 · Maybe 0 · No 0 3 haven't voted");
     expect(three).toContain(`/s/${searchId}/homes/${passing}`);
     expect(three).toContain(`/s/${searchId}/homes/${failing}`);
     expect(three).toContain(`/s/${searchId}/homes/${missing}`);
@@ -349,6 +353,32 @@ describe("docs/specs/shared-search.md", () => {
     expect(realtorDetail).toContain("unknown");
     expect(realtorDetail).not.toContain("Enter this to score the home");
     expect(realtorDetail).not.toContain(`/homes/${missing}/edit`);
+
+    await signIn("buyer@example.com", mailer);
+    await getDb().execute(sql`
+      insert into votes (home_id, user_id, vote, voter_role)
+      values (${passing}::uuid, ${buyerId}, 'yes', 'buyer')
+    `);
+    const votedList = renderToStaticMarkup(
+      await SearchPage({
+        params: Promise.resolve({ searchId }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(votedList).toContain("You: Yes");
+    expect(votedList).toContain("Yes 1 · Maybe 0 · No 0 2 haven't voted");
+    expect(votedList).toContain("Yes 0 · Maybe 0 · No 0 3 haven't voted");
+    expect(votedList.match(/You: /g)?.length).toBe(1);
+    expect(votedList).not.toContain("You: Maybe");
+    expect(votedList).not.toContain("You: No");
+    expect(votedList).not.toContain(clearVoteLabel);
+    expect(votedList).not.toContain("aria-pressed");
+    expect(votedList).toContain("Price 900000");
+    expect(votedList).toContain("Beds 3");
+    expect(votedList).toContain("Baths 2");
+    expect(votedList).toContain("Sqft 1400");
+    expect(votedList).toContain("Status active");
+    expect(votedList).toContain("No criteria set");
   });
 
   it("counts pass, fail, and unknown on the criteria page", async () => {
