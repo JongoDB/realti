@@ -59,6 +59,25 @@ export default async function HomeDetailPage({
       {facts.garage != null ? <p>Garage {String(facts.garage)}</p> : null}
       <p>{summaryHelper}</p>
       {facts.summary ? <p>{facts.summary}</p> : null}
+      <p>
+        {home.match.overall === "fail"
+          ? (home.match.criteria.find((row) => row.result === "fail")?.label ?? "")
+          : home.match.overall === "unknown"
+            ? "Missing facts"
+            : home.match.overall === "pass"
+              ? "Meets criteria"
+              : "No criteria set"}
+      </p>
+      <ul>
+        {home.match.criteria.map((row) => (
+          <li key={row.criterionId}>
+            {row.label} {row.result}
+            {row.result === "unknown" && home.can.editFacts ? (
+              <a href={`/s/${searchId}/homes/${homeId}/edit`}>Enter this to score the home</a>
+            ) : null}
+          </li>
+        ))}
+      </ul>
       {home.photos.length === 0 ? (
         <div data-placeholder="photo" />
       ) : (

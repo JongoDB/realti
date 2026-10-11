@@ -1,11 +1,13 @@
 import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { requireMember, type Role } from "../authz";
+import { readCriteria, scoreHome } from "../criteria/commands";
+import type { OverallMatch } from "../criteria/evaluate";
 import { getDb } from "../db/client";
 import { homes, memberships, photoUploads, photos } from "../db/schema";
 import { displayHostFor, parseListingUrl, type Source } from "../listings/parse-url";
 import { logEvent } from "../log";
 import { getBlobStore } from "../photos/blob-store";
-import { mapDecimal, mapInt8, userProvenance } from "./dto";
+import { mapHomeFacts, userProvenance } from "./dto";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const homeCap = 200;
@@ -104,7 +106,15 @@ export type HomeDetail = {
   provenance: Record<string, "user">;
   attribution: null;
   photos: { id: string; url: string; position: number; canDelete: boolean }[];
-  match: { overall: "unevaluated"; criteria: [] };
+  match: {
+    overall: OverallMatch;
+    criteria: {
+      criterionId: string;
+      label: string;
+      polarity: "must_have" | "must_not";
+      result: "pass" | "fail" | "unknown";
+    }[];
+  };
   tally: { yes: number; maybe: number; no: number; unvoted: number };
   votes: [];
   myVote: null;
@@ -141,7 +151,32 @@ export type HomeListItem = {
   canonicalUrl: string;
   displayHost: string;
   coverPhotoUrl: string | null;
+  matchOverall: OverallMatch;
+  firstFailLabel: string | null;
+  myVote: "yes" | "maybe" | "no" | null;
+  waitingOnRealtor: boolean;
 };
+
+export type HomeListFilters = {
+  match?: string;
+  myVote?: string;
+  status?: string;
+  minBeds?: number;
+  maxPriceCents?: number;
+};
+
+const matchFilters = new Set(["any", "pass", "fail", "unknown", "unevaluated"]);
+const voteFilters = new Set(["any", "yes", "maybe", "no", "unvoted"]);
+const statusFilters = new Set([
+  "any",
+  "active",
+  "pending",
+  "contingent",
+  "sold",
+  "off_market",
+  "unsure",
+  "not_entered",
+]);
 
 type SaveResult =
   | { ok: true; homeId: string }
@@ -270,26 +305,58 @@ function applyFacts(provenance: Record<string, "user">, values: Partial<Record<F
 }
 
 function factsOf(row: HomeRow): HomeDetail["facts"] {
+  return mapHomeFacts(row);
+}
+
+function rowsOf(result: unknown): Record<string, unknown>[] {
+  if (Array.isArray(result)) return result as Record<string, unknown>[];
+  if (typeof result === "object" && result && "rows" in result) {
+    const rows = (result as { rows: unknown }).rows;
+    if (Array.isArray(rows)) return rows as Record<string, unknown>[];
+  }
+  return [];
+}
+
+function normalizeFilters(filters?: HomeListFilters) {
+  const match = filters?.match ?? "any";
+  const myVote = filters?.myVote ?? "any";
+  const status = filters?.status ?? "any";
+  if (!matchFilters.has(match) || !voteFilters.has(myVote) || !statusFilters.has(status)) {
+    return { ok: false as const, code: "validation" as const };
+  }
+  if (filters?.minBeds != null && (typeof filters.minBeds !== "number" || !Number.isFinite(filters.minBeds))) {
+    return { ok: false as const, code: "validation" as const };
+  }
+  if (
+    filters?.maxPriceCents != null &&
+    (typeof filters.maxPriceCents !== "number" || !Number.isInteger(filters.maxPriceCents))
+  ) {
+    return { ok: false as const, code: "validation" as const };
+  }
   return {
-    addressLine: row.addressLine,
-    city: row.city,
-    state: row.state,
-    zip: row.zip,
-    priceCents: mapInt8(row.priceCents),
-    beds: mapDecimal(row.beds),
-    baths: mapDecimal(row.baths),
-    sqft: row.sqft,
-    lotSqft: row.lotSqft,
-    hoaMonthlyCents: mapInt8(row.hoaMonthlyCents),
-    taxAnnualCents: mapInt8(row.taxAnnualCents),
-    yearBuilt: row.yearBuilt,
-    daysOnMarket: row.daysOnMarket,
-    propertyType: row.propertyType,
-    status: row.status,
-    parkingSpaces: mapDecimal(row.parkingSpaces),
-    garage: row.garage,
-    summary: row.summary,
+    ok: true as const,
+    filters: {
+      match,
+      myVote,
+      status,
+      minBeds: filters?.minBeds,
+      maxPriceCents: filters?.maxPriceCents,
+    },
   };
+}
+
+async function votesForActor(userId: string) {
+  const votes = new Map<string, "yes" | "maybe" | "no">();
+  const present = await getDb().execute(sql`select to_regclass('public.votes') as reg`);
+  if (firstRow(present)?.reg == null) return votes;
+  const result = await getDb().execute(sql`select home_id, vote from votes where user_id = ${userId}`);
+  for (const row of rowsOf(result)) {
+    const homeId = row.home_id ?? row.homeId;
+    const vote = row.vote;
+    if (homeId == null || (vote !== "yes" && vote !== "maybe" && vote !== "no")) continue;
+    votes.set(String(homeId), vote);
+  }
+  return votes;
 }
 
 function canFor(role: Role): HomeDetail["can"] {
@@ -601,7 +668,7 @@ export async function getHome(actorUserId: string | null, searchId: string, home
       position: photo.position,
       canDelete: canDeletePhoto(access.role, access.userId, photo.uploadedByUserId),
     })),
-    match: { overall: "unevaluated", criteria: [] },
+    match: scoreHome(await readCriteria(searchId), factsOf(row)),
     tally: { yes: 0, maybe: 0, no: 0, unvoted },
     votes: [],
     myVote: null,
@@ -614,9 +681,11 @@ export async function getHome(actorUserId: string | null, searchId: string, home
   return { ok: true as const, home };
 }
 
-export async function listHomes(actorUserId: string | null, searchId: string) {
+export async function listHomes(actorUserId: string | null, searchId: string, filters?: HomeListFilters) {
   const access = await member(actorUserId, searchId);
   if (!access.ok) return access;
+  const normalized = normalizeFilters(filters);
+  if (!normalized.ok) return normalized;
   const rows = await getDb()
     .select()
     .from(homes)
@@ -635,20 +704,40 @@ export async function listHomes(actorUserId: string | null, searchId: string) {
   for (const photo of photoRows) {
     if (!cover.has(photo.homeId)) cover.set(photo.homeId, photoUrl(photo.id));
   }
-  const list: HomeListItem[] = rows.map((row) => ({
-    id: row.id,
-    city: row.city,
-    state: row.state,
-    addressLine: row.addressLine,
-    priceCents: mapInt8(row.priceCents),
-    beds: mapDecimal(row.beds),
-    baths: mapDecimal(row.baths),
-    sqft: row.sqft,
-    status: row.status,
-    source: row.source as Source,
-    canonicalUrl: row.canonicalUrl,
-    displayHost: displayHostFor(row.source as Source, row.canonicalUrl),
-    coverPhotoUrl: cover.get(row.id) ?? null,
-  }));
+  const rules = await readCriteria(searchId);
+  const votes = await votesForActor(access.userId);
+  const chosen = normalized.filters;
+  const list: HomeListItem[] = [];
+  for (const row of rows) {
+    const facts = factsOf(row);
+    const scored = scoreHome(rules, facts);
+    const vote = votes.get(row.id) ?? null;
+    if (chosen.match !== "any" && scored.overall !== chosen.match) continue;
+    if (chosen.myVote === "unvoted" && vote) continue;
+    if (chosen.myVote !== "any" && chosen.myVote !== "unvoted" && vote !== chosen.myVote) continue;
+    if (chosen.status === "not_entered" && row.status != null) continue;
+    if (chosen.status !== "any" && chosen.status !== "not_entered" && row.status !== chosen.status) continue;
+    if (chosen.minBeds != null && (facts.beds == null || facts.beds < chosen.minBeds)) continue;
+    if (chosen.maxPriceCents != null && (facts.priceCents == null || facts.priceCents > chosen.maxPriceCents)) continue;
+    list.push({
+      id: row.id,
+      city: row.city,
+      state: row.state,
+      addressLine: row.addressLine,
+      priceCents: facts.priceCents ?? null,
+      beds: facts.beds ?? null,
+      baths: facts.baths ?? null,
+      sqft: row.sqft,
+      status: row.status,
+      source: row.source as Source,
+      canonicalUrl: row.canonicalUrl,
+      displayHost: displayHostFor(row.source as Source, row.canonicalUrl),
+      coverPhotoUrl: cover.get(row.id) ?? null,
+      matchOverall: scored.overall,
+      firstFailLabel: scored.firstFailLabel,
+      myVote: vote,
+      waitingOnRealtor: false,
+    });
+  }
   return { ok: true as const, homes: list };
 }

@@ -1072,8 +1072,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(list).toContain("Sqft 1400");
     expect(list).toContain("Status active");
     expect(list).toContain(saveHomeLabel);
-    expect(list).not.toContain("Meets criteria");
-    expect(list).not.toContain("Missing facts");
+    expect(list).toContain("No criteria set");
 
     const { userId: realtorSession } = await signIn("realtor-screen@example.com", mailer);
     await getDb().insert(memberships).values({

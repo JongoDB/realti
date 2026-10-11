@@ -14,6 +14,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { CriterionValue } from "../criteria/fields";
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -269,6 +270,35 @@ export const photos = pgTable(
     check("photos_position_chk", sql`${table.position} between 0 and 7`),
     check("photos_type_chk", sql`${table.contentType} = 'image/webp'`),
     check("photos_size_chk", sql`${table.byteSize} between 1 and 4000000`),
+  ],
+);
+
+export const criteria = pgTable(
+  "criteria",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    searchId: uuid("search_id")
+      .notNull()
+      .references(() => searches.id, { onDelete: "cascade" }),
+    polarity: text("polarity").notNull(),
+    field: text("field").notNull(),
+    operator: text("operator").notNull(),
+    value: jsonb("value").$type<CriterionValue>().notNull(),
+    position: integer("position").notNull(),
+    createdByUserId: text("created_by_user_id")
+      .notNull()
+      .references(() => user.id),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("criteria_search_position_idx").on(table.searchId, table.position),
+    check("criteria_polarity_chk", sql`${table.polarity} in ('must_have', 'must_not')`),
+    check(
+      "criteria_field_chk",
+      sql`${table.field} in ('price', 'beds', 'baths', 'sqft', 'lot_sqft', 'hoa_monthly', 'tax_annual', 'year_built', 'days_on_market', 'property_type', 'status', 'city', 'state', 'zip', 'parking_spaces', 'garage')`,
+    ),
+    check("criteria_operator_chk", sql`${table.operator} in ('eq', 'gte', 'lte', 'between', 'in', 'not_in')`),
+    check("criteria_position_chk", sql`${table.position} >= 0`),
   ],
 );
 

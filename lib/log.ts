@@ -32,6 +32,8 @@ type LogEventName =
   | "home.created"
   | "home.updated"
   | "home.deleted"
+  | "criterion.created"
+  | "criterion.deleted"
   | "authz.denied"
   | "auth.signup_blocked"
   | "email.failed"

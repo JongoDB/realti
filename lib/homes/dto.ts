@@ -12,6 +12,48 @@ export function mapDecimal(value: string | number | null | undefined): number | 
   return numeric;
 }
 
+export function mapHomeFacts(row: {
+  addressLine: string | null;
+  city: string | null;
+  state: string | null;
+  zip: string | null;
+  priceCents: string | number | bigint | null;
+  beds: string | number | null;
+  baths: string | number | null;
+  sqft: number | null;
+  lotSqft: number | null;
+  hoaMonthlyCents: string | number | bigint | null;
+  taxAnnualCents: string | number | bigint | null;
+  yearBuilt: number | null;
+  daysOnMarket: number | null;
+  propertyType: string | null;
+  status: string | null;
+  parkingSpaces: string | number | null;
+  garage: boolean | null;
+  summary: string | null;
+}) {
+  return {
+    addressLine: row.addressLine,
+    city: row.city,
+    state: row.state,
+    zip: row.zip,
+    priceCents: mapInt8(row.priceCents),
+    beds: mapDecimal(row.beds),
+    baths: mapDecimal(row.baths),
+    sqft: row.sqft,
+    lotSqft: row.lotSqft,
+    hoaMonthlyCents: mapInt8(row.hoaMonthlyCents),
+    taxAnnualCents: mapInt8(row.taxAnnualCents),
+    yearBuilt: row.yearBuilt,
+    daysOnMarket: row.daysOnMarket,
+    propertyType: row.propertyType,
+    status: row.status,
+    parkingSpaces: mapDecimal(row.parkingSpaces),
+    garage: row.garage,
+    summary: row.summary,
+  };
+}
+
 export function userProvenance(value: unknown): Record<string, "user"> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const provenance: Record<string, "user"> = {};
