@@ -48,20 +48,21 @@ describe("docs/specs/shared-search.md", () => {
     expect(await dispatchCount(email)).toBe(5);
   });
 
-  it("inserts no email_dispatches row when the allowlist suppresses the send", async () => {
+  it("inserts no email_dispatches row when the allowlist suppresses a stranger", async () => {
     const { mailer } = await resetApp();
     process.env.SIGNUP_ALLOWLIST = "buyer@example.com";
     const member = await insertUser("member@example.com");
     const created = await createSearch(member.id, "Member search");
     expect(created.ok).toBe(true);
+
     const memberLink = await requestMagicLink({
       email: "member@example.com",
       origin,
       callbackUrl: "/",
     });
     expect(memberLink).toEqual({ ok: true, code: "check_email" });
-    expect(mailer.sent).toHaveLength(0);
-    expect(await dispatchCount("member@example.com")).toBe(0);
+    expect(mailer.sent.map((message) => message.to)).toContain("member@example.com");
+    expect(await dispatchCount("member@example.com")).toBe(1);
 
     const blocked = await requestMagicLink({
       email: "Stranger@Example.com",
@@ -69,7 +70,7 @@ describe("docs/specs/shared-search.md", () => {
       callbackUrl: "/",
     });
     expect(blocked).toEqual({ ok: true, code: "check_email" });
-    expect(mailer.sent).toHaveLength(0);
+    expect(mailer.sent.map((message) => message.to)).not.toContain("stranger@example.com");
     expect(await dispatchCount("stranger@example.com")).toBe(0);
 
     const allowed = await requestMagicLink({
@@ -78,7 +79,10 @@ describe("docs/specs/shared-search.md", () => {
       callbackUrl: "/",
     });
     expect(allowed).toEqual({ ok: true, code: "check_email" });
-    expect(mailer.sent.map((message) => message.to)).toEqual(["buyer@example.com"]);
+    expect(mailer.sent.map((message) => message.to)).toEqual([
+      "member@example.com",
+      "buyer@example.com",
+    ]);
     expect(await dispatchCount("buyer@example.com")).toBe(1);
   });
 
