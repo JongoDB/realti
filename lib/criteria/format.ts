@@ -38,6 +38,32 @@ const statusWords: Record<string, string> = {
   unsure: "not sure",
 };
 
+const operatorPhrases: Record<string, string> = {
+  eq: "is",
+  gte: "at least",
+  lte: "at most",
+  between: "between",
+  in: "is one of",
+  not_in: "is not",
+};
+
+export function fieldPhrase(field: string) {
+  if (Object.prototype.hasOwnProperty.call(phrases, field)) return phrases[field as FieldKey];
+  return field;
+}
+
+export function propertyPhrase(value: string) {
+  return propertyWords[value] ?? value;
+}
+
+export function statusPhrase(value: string) {
+  return statusWords[value] ?? value;
+}
+
+export function operatorPhrase(operator: string) {
+  return operatorPhrases[operator] ?? operator;
+}
+
 function money(cents: number) {
   const sign = cents < 0 ? "-" : "";
   const abs = Math.abs(cents);

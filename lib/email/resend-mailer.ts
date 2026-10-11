@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { htmlForText } from "./html-part";
 import type { Mailer } from "./mailer";
 
 export function createResendMailer(): Mailer {
@@ -13,8 +14,12 @@ export function createResendMailer(): Mailer {
         to: mail.to,
         subject: mail.subject,
         text: mail.text,
+        html: htmlForText(mail.text),
       });
-      if (result.error) throw new Error("email send failed");
+      if (result.error) {
+        const name = result.error.name;
+        throw new Error(name ? `email send failed: ${name}` : "email send failed");
+      }
     },
   };
 }

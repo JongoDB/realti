@@ -2,7 +2,19 @@
 
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
+import { requireMember } from "@/lib/authz";
+import {
+  carpetValues,
+  foundationValues,
+  hoaValues,
+  hvacValues,
+  jurisdictionValues,
+  neighborValues,
+  roadValues,
+  type TraitFacts,
+} from "@/lib/brief/model";
 import { saveHome, updateHome, type HomeFactsInput } from "@/lib/homes/commands";
+import { readListing } from "@/lib/listings/read-listing";
 import { completePhoto, deletePhoto } from "@/lib/photos/complete";
 
 const searchIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -51,6 +63,86 @@ function readHalf(form: FormData, name: string): number | null | "invalid" {
   return Number.isFinite(value) ? value : "invalid";
 }
 
+function readEnum<T extends string>(form: FormData, name: string, allowed: readonly T[]): T | null | "invalid" {
+  if (!form.has(name)) return null;
+  const text = textOrNull(form, name);
+  if (text == null) return null;
+  if (!allowed.includes(text as T)) return "invalid";
+  return text as T;
+}
+
+function readFlag(form: FormData, name: string): boolean | null | "invalid" | "absent" {
+  if (!form.has(name)) return "absent";
+  const text = textOrNull(form, name);
+  if (text == null) return null;
+  if (text !== "true" && text !== "false") return "invalid";
+  return text === "true";
+}
+
+function readTraits(form: FormData): TraitFacts | undefined | "invalid" {
+  const names = [
+    "hvac",
+    "foundation",
+    "garageStalls",
+    "neighbors",
+    "hoaPresence",
+    "subdivision",
+    "jurisdiction",
+    "carpet",
+    "road",
+    "outbuilding",
+    "fenced",
+    "finishedBasement",
+    "appliances",
+  ];
+  if (!names.some((name) => form.has(name))) return undefined;
+  const hvac = readEnum(form, "hvac", hvacValues);
+  const foundation = readEnum(form, "foundation", foundationValues);
+  const neighbors = readEnum(form, "neighbors", neighborValues);
+  const hoa = readEnum(form, "hoaPresence", hoaValues);
+  const jurisdiction = readEnum(form, "jurisdiction", jurisdictionValues);
+  const carpet = readEnum(form, "carpet", carpetValues);
+  const road = readEnum(form, "road", roadValues);
+  const subdivision = readFlag(form, "subdivision");
+  const outbuilding = readFlag(form, "outbuilding");
+  const fenced = readFlag(form, "fenced");
+  const finishedBasement = readFlag(form, "finishedBasement");
+  const appliances = readFlag(form, "appliances");
+  const garageStalls = form.has("garageStalls") ? readWhole(form, "garageStalls") : null;
+  if (
+    hvac === "invalid" ||
+    foundation === "invalid" ||
+    neighbors === "invalid" ||
+    hoa === "invalid" ||
+    jurisdiction === "invalid" ||
+    carpet === "invalid" ||
+    road === "invalid" ||
+    subdivision === "invalid" ||
+    outbuilding === "invalid" ||
+    fenced === "invalid" ||
+    finishedBasement === "invalid" ||
+    appliances === "invalid" ||
+    garageStalls === "invalid"
+  ) {
+    return "invalid";
+  }
+  return {
+    hvac,
+    foundation,
+    garageStalls,
+    neighbors,
+    hoa,
+    subdivision: subdivision === "absent" ? null : subdivision,
+    jurisdiction,
+    carpet,
+    road,
+    outbuilding: outbuilding === "absent" ? null : outbuilding,
+    fenced: fenced === "absent" ? null : fenced,
+    finishedBasement: finishedBasement === "absent" ? null : finishedBasement,
+    appliances: appliances === "absent" ? null : appliances,
+  };
+}
+
 function readFacts(form: FormData): { ok: true; facts: HomeFactsInput } | { ok: false; field: string } {
   const facts: HomeFactsInput = {};
   const price = readMoney(form, "price");
@@ -95,7 +187,19 @@ function readFacts(form: FormData): { ok: true; facts: HomeFactsInput } | { ok: 
   facts.status = textOrNull(form, "status");
   facts.summary = textOrNull(form, "summary");
   facts.garage = garageRaw == null ? null : garageRaw === "true";
+  const traits = readTraits(form);
+  if (traits === "invalid") return { ok: false, field: "traits" };
+  if (traits) facts.traits = traits;
   return { ok: true, facts };
+}
+
+export async function previewListingAction(searchId: string, url: string) {
+  if (!searchIdPattern.test(searchId)) return { ok: false as const, code: "not_found" as const };
+  const session = await getSession();
+  if (!session) return { ok: false as const, code: "unauthenticated" as const };
+  const access = await requireMember(session.user.id, searchId, ["buyer", "partner"]);
+  if (!access.ok) return access;
+  return readListing(url);
 }
 
 export async function saveHomeAction(formData: FormData) {

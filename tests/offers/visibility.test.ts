@@ -180,7 +180,7 @@ describe("docs/specs/shared-search.md", () => {
     const partnerHtml = await renderDetail();
     expect(partnerHtml).toContain(notAnOfferDisclaimer);
     expect(partnerHtml).toContain(offerNote);
-    expect(partnerHtml).toContain("900000");
+    expect(partnerHtml).toContain("$900,000");
     expect(partnerHtml).not.toContain('name="offerPrice"');
     expect(partnerHtml).not.toContain(sendToRealtorLabel);
     expect(partnerHtml).not.toContain('type="checkbox"');

@@ -45,45 +45,52 @@ export default async function MembersPage({
   const inviteError = query.field === "invite" && query.error && inviteErrors.has(query.error) ? query.error : null;
 
   return (
-    <main>
+    <main className="flex flex-col gap-6">
+      <h1>Members</h1>
       {access.role === "buyer" ? (
         <form action={renameSearchAction} className="flex flex-col gap-3">
           <input type="hidden" name="searchId" value={searchId} />
-          <label htmlFor="rename-search">Search name</label>
-          <input id="rename-search" name="name" defaultValue={search.name} required />
-          {query.field === "rename" && query.error === "validation" ? <p>validation</p> : null}
+          <div className="field">
+            <label htmlFor="rename-search">Search name</label>
+            <input id="rename-search" name="name" defaultValue={search.name} required />
+          </div>
+          {query.field === "rename" && query.error === "validation" ? <p className="error">validation</p> : null}
           <button className="min-h-11" type="submit">
             Rename
           </button>
         </form>
       ) : (
-        <p>{search.name}</p>
+        <p className="font-display text-2xl">{search.name}</p>
       )}
       <ul>
-        {members.map((member) => (
-          <li key={member.userId}>
-            {shownName(member.name, member.email)} {member.email} {roleLabel(member.role)}
-            {access.role === "buyer" && member.role !== "buyer" ? (
-              <form action={removeMemberAction}>
-                <input type="hidden" name="searchId" value={searchId} />
-                <input type="hidden" name="userId" value={member.userId} />
-                <button className="min-h-11" type="submit">
-                  Remove
-                </button>
-              </form>
-            ) : null}
-          </li>
-        ))}
+        {members.map((member) => {
+          const label = shownName(member.name, member.email);
+          return (
+            <li key={member.userId} className="border-b border-line py-3">
+              {label}
+              {label === member.email ? "" : ` ${member.email}`} {roleLabel(member.role)}
+              {access.role === "buyer" && member.role !== "buyer" ? (
+                <form action={removeMemberAction}>
+                  <input type="hidden" name="searchId" value={searchId} />
+                  <input type="hidden" name="userId" value={member.userId} />
+                  <button className="danger min-h-11" type="submit">
+                    Remove
+                  </button>
+                </form>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
       <ul>
         {pending.map((invite) => (
-          <li key={invite.id}>
+          <li key={invite.id} className="border-b border-line py-3">
             {invite.email} {roleLabel(invite.role)}
             {access.role === "buyer" ? (
               <form action={revokeInviteAction}>
                 <input type="hidden" name="searchId" value={searchId} />
                 <input type="hidden" name="invitationId" value={invite.id} />
-                <button className="min-h-11" type="submit">
+                <button className="danger min-h-11" type="submit">
                   Revoke
                 </button>
               </form>
@@ -94,24 +101,30 @@ export default async function MembersPage({
       {access.role === "buyer" ? (
         <form action={inviteMemberAction} className="flex flex-col gap-3">
           <input type="hidden" name="searchId" value={searchId} />
-          <label htmlFor="invite-email">Email</label>
-          <input id="invite-email" name="email" type="email" required />
-          <label htmlFor="invite-role">Role</label>
-          <select id="invite-role" name="role" defaultValue="partner">
-            <option value="partner">Partner</option>
-            <option value="realtor">Realtor</option>
-          </select>
-          {inviteError ? <p>{inviteError}</p> : null}
-          <button className="min-h-11" type="submit">
+          <div className="field">
+            <label htmlFor="invite-email">Email</label>
+            <input id="invite-email" name="email" type="email" autoComplete="email" required />
+          </div>
+          <div className="field">
+            <label htmlFor="invite-role">Role</label>
+            <select id="invite-role" name="role" defaultValue="partner">
+              <option value="partner">Partner</option>
+              <option value="realtor">Realtor</option>
+            </select>
+          </div>
+          {inviteError ? <p className="error">{inviteError}</p> : null}
+          <button className="primary min-h-11" type="submit">
             Invite
           </button>
         </form>
       ) : null}
       <form action={setDisplayNameAction} className="flex flex-col gap-3">
         <input type="hidden" name="searchId" value={searchId} />
-        <label htmlFor="display-name">Display name</label>
-        <input id="display-name" name="name" defaultValue={me?.name?.trim() ?? ""} />
-        {query.field === "display" && query.error === "validation" ? <p>validation</p> : null}
+        <div className="field">
+          <label htmlFor="display-name">Display name</label>
+          <input id="display-name" name="name" autoComplete="name" defaultValue={me?.name?.trim() ?? ""} />
+        </div>
+        {query.field === "display" && query.error === "validation" ? <p className="error">validation</p> : null}
         <button className="min-h-11" type="submit">
           Save
         </button>

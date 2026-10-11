@@ -36,15 +36,19 @@ export default async function InvitePage({
   const sessionEmail = session?.user.email?.toLowerCase() ?? null;
   if (query.sent === "1" && !session) {
     return (
-      <main>
+      <main className="flex flex-col gap-4">
+        <p className="mark">Realti</p>
         <h1>{checkEmail}</h1>
         <p>{invite.email}</p>
+        <p>The link expires in 15 minutes. Open the newest message.</p>
+        <a href={`/invite/${encodeURIComponent(token)}`}>Request another link</a>
       </main>
     );
   }
 
   return (
-    <main>
+    <main className="flex flex-col gap-4">
+      <p className="mark">Realti</p>
       <h1>{invite.searchName}</h1>
       <p>{roleLabel(invite.role)}</p>
       <p>{invite.email}</p>
@@ -63,7 +67,7 @@ export default async function InvitePage({
       {session && sessionEmail === invite.email ? (
         <form action={acceptInviteAction}>
           <input type="hidden" name="token" value={normalized} />
-          <button className="min-h-11" type="submit">
+          <button className="primary min-h-11" type="submit">
             Accept
           </button>
         </form>
@@ -71,9 +75,11 @@ export default async function InvitePage({
       {!session ? (
         <form action={sendInviteMagicLinkAction} className="flex flex-col gap-3">
           <input type="hidden" name="token" value={normalized} />
-          <label htmlFor="email">Email</label>
-          <input id="email" name="email" type="email" defaultValue={invite.email} readOnly />
-          <button className="min-h-11" type="submit">
+          <div className="field">
+            <label htmlFor="email">Email</label>
+            <input id="email" name="email" type="email" autoComplete="email" defaultValue={invite.email} readOnly />
+          </div>
+          <button className="primary min-h-11" type="submit">
             Email me a sign-in link
           </button>
         </form>

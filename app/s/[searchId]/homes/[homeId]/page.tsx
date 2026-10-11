@@ -13,8 +13,10 @@ import {
   summaryHelper,
   voteNoteHelper,
 } from "@/lib/copy";
+import { propertyPhrase, statusPhrase } from "@/lib/criteria/format";
 import { getHome } from "@/lib/homes/commands";
 import { roleLabel } from "@/lib/members";
+import { formatMoney } from "@/lib/money";
 import { deletePhotoAction } from "../actions";
 import {
   addCommentAction,
@@ -28,12 +30,6 @@ import {
 import { OfferPanel } from "./offer-form";
 
 export const dynamic = "force-dynamic";
-
-function dollars(cents: number) {
-  const whole = Math.trunc(cents / 100);
-  const fraction = Math.abs(cents % 100);
-  return fraction === 0 ? String(whole) : `${whole}.${String(fraction).padStart(2, "0")}`;
-}
 
 export default async function HomeDetailPage({
   params,
@@ -57,28 +53,39 @@ export default async function HomeDetailPage({
   const { home } = loaded;
   const facts = home.facts;
   return (
-    <main className="mx-auto flex w-full max-w-[40rem] flex-1 flex-col gap-3">
+    <main className="mx-auto flex min-h-0 w-full max-w-[40rem] flex-1 flex-col pb-0">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-3">
       {query.duplicate === "1" ? <p>{duplicateHomeCopy}</p> : null}
       {query.error ? <p>{query.error}</p> : null}
       {query.offerEmail === "failed" ? <p>{offerEmailFailed}</p> : null}
-      <h1>{factsYouEntered}</h1>
+      <h1>{facts.addressLine ?? factsYouEntered}</h1>
+      <h2>{factsYouEntered}</h2>
       {facts.addressLine ? <p>Address {facts.addressLine}</p> : null}
       {facts.city ? <p>City {facts.city}</p> : null}
       {facts.state ? <p>State {facts.state}</p> : null}
       {facts.zip ? <p>ZIP {facts.zip}</p> : null}
-      {facts.priceCents != null ? <p>Price {dollars(facts.priceCents)}</p> : null}
+      <p>
+        {facts.priceCents != null ? (
+          <>
+            Price <span className="price">{formatMoney(facts.priceCents)}</span>{" "}
+          </>
+        ) : null}
+        <a href={home.canonicalUrl} target="_blank" rel="noopener noreferrer">
+          {openListingLabel}
+        </a>
+      </p>
       {facts.beds != null ? <p>Beds {facts.beds}</p> : null}
       {facts.baths != null ? <p>Baths {facts.baths}</p> : null}
       {facts.sqft != null ? <p>Sqft {facts.sqft}</p> : null}
       {facts.lotSqft != null ? <p>Lot sqft {facts.lotSqft}</p> : null}
-      {facts.hoaMonthlyCents != null ? <p>HOA monthly {dollars(facts.hoaMonthlyCents)}</p> : null}
-      {facts.taxAnnualCents != null ? <p>Annual tax {dollars(facts.taxAnnualCents)}</p> : null}
+      {facts.hoaMonthlyCents != null ? <p>HOA monthly {formatMoney(facts.hoaMonthlyCents)}</p> : null}
+      {facts.taxAnnualCents != null ? <p>Annual tax {formatMoney(facts.taxAnnualCents)}</p> : null}
       {facts.yearBuilt != null ? <p>Year built {facts.yearBuilt}</p> : null}
       {facts.daysOnMarket != null ? <p>Days on market {facts.daysOnMarket}</p> : null}
-      {facts.propertyType ? <p>Property type {facts.propertyType}</p> : null}
-      {facts.status ? <p>Status {facts.status}</p> : null}
+      {facts.propertyType ? <p>Property type {propertyPhrase(facts.propertyType)}</p> : null}
+      {facts.status ? <p>Status {statusPhrase(facts.status)}</p> : null}
       {facts.parkingSpaces != null ? <p>Parking {facts.parkingSpaces}</p> : null}
-      {facts.garage != null ? <p>Garage {String(facts.garage)}</p> : null}
+      {facts.garage != null ? <p>Garage {facts.garage ? "Yes" : "No"}</p> : null}
       <p>{summaryHelper}</p>
       {facts.summary ? <p>{facts.summary}</p> : null}
       <p>
@@ -100,6 +107,24 @@ export default async function HomeDetailPage({
           </li>
         ))}
       </ul>
+      {home.brief ? (
+        <ul>
+          {home.brief.rules.map((rule) => (
+            <li key={rule.key}>
+              {rule.label}{" "}
+              {rule.kind === "bonus"
+                ? rule.result === "pass"
+                  ? "Passes"
+                  : ""
+                : rule.result === "pass"
+                  ? "Passes"
+                  : rule.result === "fail"
+                    ? "Rules it out"
+                    : "Still unknown"}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {home.photos.length === 0 ? (
         <div data-placeholder="photo" />
       ) : (
@@ -113,15 +138,14 @@ export default async function HomeDetailPage({
                 <input type="hidden" name="searchId" value={searchId} />
                 <input type="hidden" name="homeId" value={homeId} />
                 <input type="hidden" name="photoId" value={photo.id} />
-                <button type="submit">Delete</button>
+                <button className="danger" type="submit">
+                  Delete
+                </button>
               </form>
             ) : null}
           </div>
         ))
       )}
-      <a href={home.canonicalUrl} target="_blank" rel="noopener noreferrer">
-        {openListingLabel}
-      </a>
       {home.can.editFacts ? <a href={`/s/${searchId}/homes/${homeId}/edit`}>Edit</a> : null}
       {/* React text nodes escape the apostrophe in hasn't and haven't. */}
       <p dangerouslySetInnerHTML={{ __html: formatVoteLine(home.tally) }} />
@@ -176,7 +200,7 @@ export default async function HomeDetailPage({
                     <input type="hidden" name="searchId" value={searchId} />
                     <input type="hidden" name="homeId" value={homeId} />
                     <input type="hidden" name="noteId" value={note.id} />
-                    <button type="submit" className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center">
+                    <button type="submit" className="danger inline-flex h-11 min-h-11 min-w-11 items-center justify-center">
                       Delete note
                     </button>
                   </form>
@@ -212,7 +236,7 @@ export default async function HomeDetailPage({
                   <input type="hidden" name="searchId" value={searchId} />
                   <input type="hidden" name="homeId" value={homeId} />
                   <input type="hidden" name="commentId" value={comment.id} />
-                  <button type="submit" className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center">
+                  <button type="submit" className="danger inline-flex h-11 min-h-11 min-w-11 items-center justify-center">
                     Delete comment
                   </button>
                 </form>
@@ -222,7 +246,8 @@ export default async function HomeDetailPage({
         </ul>
       </section>
       <OfferPanel searchId={searchId} homeId={homeId} offer={home.offerIntent} can={home.can} />
-      <div className="sticky bottom-11 mt-auto flex flex-col gap-2 bg-white py-2">
+      </div>
+      <div className="vote-dock">
         <form action={setVoteAction} className="flex flex-col gap-2">
           <input type="hidden" name="searchId" value={searchId} />
           <input type="hidden" name="homeId" value={homeId} />
@@ -235,7 +260,7 @@ export default async function HomeDetailPage({
               name="vote"
               value="yes"
               aria-pressed={home.myVote?.vote === "yes"}
-              className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center"
+              className="inline-flex h-11 min-h-11 min-w-11 flex-1 items-center justify-center"
             >
               Yes
             </button>
@@ -244,7 +269,7 @@ export default async function HomeDetailPage({
               name="vote"
               value="maybe"
               aria-pressed={home.myVote?.vote === "maybe"}
-              className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center"
+              className="inline-flex h-11 min-h-11 min-w-11 flex-1 items-center justify-center"
             >
               Maybe
             </button>
@@ -253,7 +278,7 @@ export default async function HomeDetailPage({
               name="vote"
               value="no"
               aria-pressed={home.myVote?.vote === "no"}
-              className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center"
+              className="inline-flex h-11 min-h-11 min-w-11 flex-1 items-center justify-center"
             >
               No
             </button>

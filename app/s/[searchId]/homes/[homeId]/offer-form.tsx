@@ -9,6 +9,7 @@ import {
   sendToRealtorLabel,
 } from "@/lib/copy";
 import type { HomeDetail } from "@/lib/homes/commands";
+import { formatMoney } from "@/lib/money";
 import {
   acknowledgeOfferAction,
   createOfferAction,
@@ -42,6 +43,8 @@ function storedText(value: string) {
 }
 
 const buttonClass = "inline-flex h-11 min-h-11 min-w-11 items-center justify-center";
+const primaryClass = `${buttonClass} primary`;
+const dangerClass = `${buttonClass} danger`;
 
 const contingencies = [
   ["inspection", "Inspection"],
@@ -92,14 +95,16 @@ export function OfferPanel({
         <form action={can.editOffer ? updateOfferAction : createOfferAction} className="flex flex-col gap-2">
           <input type="hidden" name="searchId" value={searchId} />
           <input type="hidden" name="homeId" value={homeId} />
-          <label htmlFor="offer-price">Offer price</label>
-          <input
-            id="offer-price"
-            name="offerPrice"
-            inputMode="decimal"
-            value={price}
-            onChange={(event) => setPrice(event.target.value)}
-          />
+          <div className="field">
+            <label htmlFor="offer-price">Offer price</label>
+            <input
+              id="offer-price"
+              name="offerPrice"
+              inputMode="decimal"
+              value={price}
+              onChange={(event) => setPrice(event.target.value)}
+            />
+          </div>
           {contingencies.map(([name, label]) => (
             <label key={name}>
               <input
@@ -111,25 +116,29 @@ export function OfferPanel({
               {label}
             </label>
           ))}
-          <label htmlFor="contingency-other">Other contingency</label>
-          <input
-            id="contingency-other"
-            name="contingencyOther"
-            maxLength={500}
-            value={contingencyOther}
-            onChange={(event) => setContingencyOther(event.target.value)}
-          />
-          <label htmlFor="offer-note">Note</label>
-          <textarea
-            id="offer-note"
-            name="note"
-            maxLength={2000}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-          />
+          <div className="field">
+            <label htmlFor="contingency-other">Other contingency</label>
+            <input
+              id="contingency-other"
+              name="contingencyOther"
+              maxLength={500}
+              value={contingencyOther}
+              onChange={(event) => setContingencyOther(event.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="offer-note">Note</label>
+            <textarea
+              id="offer-note"
+              name="note"
+              maxLength={2000}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+            />
+          </div>
           <p>{offerVisibilityDisclaimer}</p>
           <p>{notAnOfferDisclaimer}</p>
-          <button type="submit" className={buttonClass}>
+          <button type="submit" className={primaryClass}>
             Save offer
           </button>
         </form>
@@ -137,7 +146,7 @@ export function OfferPanel({
           <form action={sendOfferAction}>
             <input type="hidden" name="searchId" value={searchId} />
             <input type="hidden" name="homeId" value={homeId} />
-            <button type="submit" className={buttonClass} disabled={!sendReady}>
+            <button type="submit" className={primaryClass} disabled={!sendReady}>
               {sendToRealtorLabel}
             </button>
           </form>
@@ -146,7 +155,7 @@ export function OfferPanel({
           <form action={deleteOfferAction}>
             <input type="hidden" name="searchId" value={searchId} />
             <input type="hidden" name="homeId" value={homeId} />
-            <button type="submit" className={buttonClass}>
+            <button type="submit" className={dangerClass}>
               Delete offer
             </button>
           </form>
@@ -160,7 +169,7 @@ export function OfferPanel({
   return (
     <section className="flex flex-col gap-2">
       <p>{notAnOfferDisclaimer}</p>
-      <p>{dollars(offer.offerPriceCents)}</p>
+      <p className="price">{formatMoney(offer.offerPriceCents)}</p>
       {contingencies.map(([name, label]) => (offer[name] ? <p key={name}>{label}</p> : null))}
       {offer.contingencyOther ? <p>{offer.contingencyOther}</p> : null}
       {offer.note ? <p>{offer.note}</p> : null}
@@ -170,7 +179,7 @@ export function OfferPanel({
         <form action={withdrawOfferAction}>
           <input type="hidden" name="searchId" value={searchId} />
           <input type="hidden" name="homeId" value={homeId} />
-          <button type="submit" className={buttonClass}>
+          <button type="submit" className={dangerClass}>
             Withdraw
           </button>
         </form>
@@ -179,10 +188,12 @@ export function OfferPanel({
         <form action={acknowledgeOfferAction} className="flex flex-col gap-2">
           <input type="hidden" name="searchId" value={searchId} />
           <input type="hidden" name="homeId" value={homeId} />
-          <label htmlFor="ack-note">Acknowledgement note</label>
-          <textarea id="ack-note" name="ackNote" maxLength={2000} />
+          <div className="field">
+            <label htmlFor="ack-note">Acknowledgement note</label>
+            <textarea id="ack-note" name="ackNote" maxLength={2000} />
+          </div>
           <p>{acknowledgeDisclaimer}</p>
-          <button type="submit" className={buttonClass}>
+          <button type="submit" className={primaryClass}>
             {acknowledgeLabel}
           </button>
         </form>

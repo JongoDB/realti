@@ -40,6 +40,8 @@ export default async function EditHomePage({
   const loaded = await getHome(session.user.id, searchId, homeId);
   if (!loaded.ok) notFound();
   const facts = loaded.home.facts;
+  const traits = loaded.home.traits;
+  const flag = (value: boolean | null | undefined) => (value == null ? "" : String(value));
   const defaults: FactDefaults = {
     addressLine: facts.addressLine ?? "",
     city: facts.city ?? "",
@@ -59,6 +61,19 @@ export default async function EditHomePage({
     status: facts.status ?? "",
     garage: facts.garage == null ? "" : String(facts.garage),
     summary: facts.summary ?? "",
+    hvac: traits.hvac ?? "",
+    foundation: traits.foundation ?? "",
+    garageStalls: numberText(traits.garageStalls ?? null),
+    neighbors: traits.neighbors ?? "",
+    hoaPresence: traits.hoa ?? "",
+    subdivision: flag(traits.subdivision),
+    jurisdiction: traits.jurisdiction ?? "",
+    carpet: traits.carpet ?? "",
+    road: traits.road ?? "",
+    outbuilding: flag(traits.outbuilding),
+    fenced: flag(traits.fenced),
+    finishedBasement: flag(traits.finishedBasement),
+    appliances: flag(traits.appliances),
   };
   const query = await searchParams;
   return (
@@ -70,7 +85,7 @@ export default async function EditHomePage({
         <input type="hidden" name="searchId" value={searchId} />
         <input type="hidden" name="homeId" value={homeId} />
         <FactFields defaults={defaults} error={query.error} field={query.field} />
-        <button className="min-h-11 min-w-11" style={{ minHeight: 44, minWidth: 44 }} type="submit">
+        <button className="primary min-h-11 min-w-11" style={{ minHeight: 44, minWidth: 44 }} type="submit">
           {saveHomeLabel}
         </button>
       </form>

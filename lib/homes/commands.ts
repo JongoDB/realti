@@ -1,5 +1,9 @@
 import { and, asc, count, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { requireMember, type Role } from "../authz";
+import { readBrief } from "../brief/commands";
+import type { TraitFacts } from "../brief/model";
+import { normalizeTraits, storedTraits } from "../brief/parse";
+import { scoreBrief, type BriefScore, type Pile } from "../brief/score";
 import { readCriteria, scoreHome } from "../criteria/commands";
 import type { OverallMatch } from "../criteria/evaluate";
 import { getDb } from "../db/client";
@@ -76,6 +80,7 @@ export type HomeFactsInput = {
   parkingSpaces?: number | null;
   garage?: boolean | null;
   summary?: string | null;
+  traits?: TraitFacts | null;
   source_url?: unknown;
   canonical_url?: unknown;
   source?: unknown;
@@ -110,6 +115,7 @@ export type HomeDetail = {
     garage: boolean | null;
     summary: string | null;
   };
+  traits: TraitFacts;
   provenance: Record<string, "user">;
   attribution: null;
   photos: { id: string; url: string; position: number; canDelete: boolean }[];
@@ -142,6 +148,7 @@ export type HomeDetail = {
     acknowledgeOffer: boolean;
   };
   householdNotes?: HouseholdNoteView[];
+  brief: BriefScore | null;
 };
 
 export type HomeListItem = {
@@ -153,6 +160,7 @@ export type HomeListItem = {
   beds: number | null;
   baths: number | null;
   sqft: number | null;
+  lotSqft: number | null;
   status: string | null;
   source: Source;
   canonicalUrl: string;
@@ -160,6 +168,10 @@ export type HomeListItem = {
   coverPhotoUrl: string | null;
   matchOverall: OverallMatch;
   firstFailLabel: string | null;
+  pile: Pile | null;
+  fitLabel: string | null;
+  bonusLabel: string | null;
+  briefFailLabel: string | null;
   tally: Tally;
   myVote: "yes" | "maybe" | "no" | null;
   waitingOnRealtor: boolean;
@@ -415,6 +427,12 @@ export async function saveHome(
   if (!parsed.ok) return parsed;
   const facts = readFacts(input.facts, "insert");
   if (!facts.ok) return facts;
+  let traitFacts: TraitFacts = {};
+  if (input.facts && Object.prototype.hasOwnProperty.call(input.facts, "traits")) {
+    const normalized = normalizeTraits(input.facts.traits);
+    if (!normalized.ok) return { ok: false as const, code: "validation" as const };
+    traitFacts = normalized.traits;
+  }
   const applied = applyFacts({}, facts.values);
   const saved = await getDb().transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('home-cap'), hashtext(${searchId}))`);
@@ -457,6 +475,7 @@ export async function saveHome(
             parkingSpaces: (applied.columns.parking_spaces ?? null) as number | null,
             garage: (applied.columns.garage ?? null) as boolean | null,
             summary: (applied.columns.summary ?? null) as string | null,
+            traitFacts,
           })
           .returning({ id: homes.id });
         if (!row) throw new Error("home insert failed");
@@ -498,6 +517,12 @@ export async function updateHome(
   const facts = readFacts(patch, "patch");
   if (!facts.ok) return facts;
   const applied = applyFacts(userProvenance(row.fieldProvenance), facts.values);
+  let nextTraits: TraitFacts | undefined;
+  if (Object.prototype.hasOwnProperty.call(patch, "traits")) {
+    const normalized = normalizeTraits(patch.traits);
+    if (!normalized.ok) return { ok: false as const, code: "validation" as const };
+    nextTraits = normalized.traits;
+  }
   try {
     await getDb()
       .update(homes)
@@ -556,6 +581,7 @@ export async function updateHome(
         summary: Object.prototype.hasOwnProperty.call(applied.columns, "summary")
           ? (applied.columns.summary as string | null)
           : row.summary,
+        ...(nextTraits ? { traitFacts: nextTraits } : {}),
       })
       .where(eq(homes.id, row.id));
   } catch (error) {
@@ -635,6 +661,9 @@ export async function getHome(actorUserId: string | null, searchId: string, home
     role: access.role,
   });
   const offers = await readHomeOffers(row.id, searchId, access.role);
+  const facts = mapHomeFacts(row);
+  const traits = storedTraits(row.traitFacts);
+  const savedBrief = await readBrief(searchId);
   const home: HomeDetail = {
     id: row.id,
     searchId: row.searchId,
@@ -643,7 +672,8 @@ export async function getHome(actorUserId: string | null, searchId: string, home
     sourceUrl: row.sourceUrl,
     canonicalUrl: row.canonicalUrl,
     displayHost: displayHostFor(row.source as Source, row.canonicalUrl),
-    facts: mapHomeFacts(row),
+    facts,
+    traits,
     provenance: userProvenance(row.fieldProvenance),
     attribution: null,
     photos: photoRows.map((photo) => ({
@@ -652,7 +682,8 @@ export async function getHome(actorUserId: string | null, searchId: string, home
       position: photo.position,
       canDelete: canDeletePhoto(access.role, access.userId, photo.uploadedByUserId),
     })),
-    match: scoreHome(await readCriteria(searchId), mapHomeFacts(row)),
+    match: scoreHome(await readCriteria(searchId), facts),
+    brief: savedBrief ? scoreBrief(savedBrief, { ...facts, traits }) : null,
     ...collaboration,
     offerIntent: offers.offerIntent,
     offerHistory: offers.offerHistory,
@@ -693,12 +724,15 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
     for (const item of sent) waiting.add(item.homeId);
   }
   const rules = await readCriteria(searchId);
+  const savedBrief = await readBrief(searchId);
   const chosen = normalized.filters;
   const votesByHome = await readListVotes(searchId, ids, access.userId);
   const list: HomeListItem[] = [];
   for (const row of rows) {
     const facts = mapHomeFacts(row);
+    const traits = storedTraits(row.traitFacts);
     const scored = scoreHome(rules, facts);
+    const briefScore = savedBrief ? scoreBrief(savedBrief, { ...facts, traits }) : null;
     const voteInfo = votesByHome.get(row.id);
     const vote = voteInfo?.myVote ?? null;
     if (chosen.match !== "any" && scored.overall !== chosen.match) continue;
@@ -717,6 +751,7 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
       beds: facts.beds ?? null,
       baths: facts.baths ?? null,
       sqft: row.sqft,
+      lotSqft: facts.lotSqft ?? null,
       status: row.status,
       source: row.source as Source,
       canonicalUrl: row.canonicalUrl,
@@ -724,10 +759,14 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
       coverPhotoUrl: cover.get(row.id) ?? null,
       matchOverall: scored.overall,
       firstFailLabel: scored.firstFailLabel,
+      pile: briefScore?.pile ?? null,
+      fitLabel: briefScore?.fitLabel ?? null,
+      bonusLabel: briefScore?.bonusLabel ?? null,
+      briefFailLabel: briefScore?.firstFailLabel ?? null,
       tally: voteInfo?.tally ?? { yes: 0, maybe: 0, no: 0, unvoted: 0 },
       myVote: vote,
       waitingOnRealtor: waiting.has(row.id),
     });
   }
-  return { ok: true as const, homes: list };
+  return { ok: true as const, homes: list, briefActive: savedBrief != null };
 }

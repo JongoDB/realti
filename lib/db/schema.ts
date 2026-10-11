@@ -15,6 +15,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { BuyerBrief, TraitFacts } from "../brief/model";
 import type { CriterionValue } from "../criteria/fields";
 
 export const user = pgTable("user", {
@@ -90,9 +91,13 @@ export const searches = pgTable(
       .unique()
       .references(() => user.id),
     name: text("name").notNull(),
+    brief: jsonb("brief").$type<BuyerBrief>(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
   },
-  (table) => [check("searches_name_len", sql`char_length(${table.name}) between 1 and 80`)],
+  (table) => [
+    check("searches_name_len", sql`char_length(${table.name}) between 1 and 80`),
+    check("searches_brief_chk", sql`${table.brief} is null or jsonb_typeof(${table.brief}) = 'object'`),
+  ],
 );
 
 export const memberships = pgTable(
@@ -192,6 +197,7 @@ export const homes = pgTable(
     parkingSpaces: numeric("parking_spaces", { precision: 4, scale: 1, mode: "number" }),
     garage: boolean("garage"),
     summary: text("summary"),
+    traitFacts: jsonb("trait_facts").$type<TraitFacts>().notNull().default({}),
     fieldProvenance: jsonb("field_provenance").$type<Record<string, "user">>().notNull().default({}),
     savedByUserId: text("saved_by_user_id")
       .notNull()
@@ -247,6 +253,7 @@ export const homes = pgTable(
       sql`${table.parkingSpaces} is null or (${table.parkingSpaces} >= 0 and ${table.parkingSpaces} <= 99 and ${table.parkingSpaces} * 2 = trunc(${table.parkingSpaces} * 2))`,
     ),
     check("homes_summary_chk", sql`${table.summary} is null or char_length(${table.summary}) <= 500`),
+    check("homes_trait_facts_chk", sql`jsonb_typeof(${table.traitFacts}) = 'object'`),
   ],
 );
 

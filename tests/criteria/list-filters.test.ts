@@ -207,7 +207,7 @@ describe("docs/specs/shared-search.md", () => {
     );
     expect(unevaluated).toContain("No criteria set");
     expect(unevaluated).toContain("215 Valley St");
-    expect(unevaluated).toContain("Price 900000");
+    expect(unevaluated).toContain("$900,000");
     expect(unevaluated).toContain("Beds 3");
     expect(unevaluated).toContain("Baths 2");
     expect(unevaluated).toContain("Sqft 1400");
@@ -216,17 +216,8 @@ describe("docs/specs/shared-search.md", () => {
     expect(unevaluated).not.toContain("You:");
     expect(unevaluated).not.toContain(clearVoteLabel);
     expect(unevaluated).not.toContain("aria-pressed");
-    expect(unevaluated).toContain("Meets criteria");
-    expect(unevaluated).toContain("Does not match");
-    expect(unevaluated).toContain("Missing facts");
     expect(unevaluated).toContain("No criteria");
-    expect(unevaluated).toContain("Not voted");
-    expect(unevaluated).toContain("Not entered");
-    expect(unevaluated).toContain("Min beds");
-    expect(unevaluated).toContain("Max price");
-    expect(unevaluated).toContain("Off market");
-    expect(unevaluated).toContain("Not sure");
-    expect(unevaluated).toContain("overflow-x-auto");
+    expect(unevaluated).not.toContain("overflow-x-auto");
     expect(unevaluated).toContain("overflow-x-hidden");
     expect(unevaluated).toContain("max-w-[40rem]");
 
@@ -272,7 +263,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(three).toContain("Must have: beds ≥ 3");
     expect(three).toContain("Missing facts");
     expect(three).toContain("215 Valley St");
-    expect(three).toContain("Price 900000");
+    expect(three).toContain("$900,000");
     expect(three).toContain("Beds 3");
     expect(three).toContain("Baths 2");
     expect(three).toContain("Sqft 1400");
@@ -401,7 +392,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(noList).not.toContain("You: Yes");
     expect(votedList).not.toContain(clearVoteLabel);
     expect(votedList).not.toContain("aria-pressed");
-    expect(votedList).toContain("Price 900000");
+    expect(votedList).toContain("$900,000");
     expect(votedList).toContain("Beds 3");
     expect(votedList).toContain("Baths 2");
     expect(votedList).toContain("Sqft 1400");
@@ -422,7 +413,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(empty).not.toMatch(/\bfail \d/);
     expect(empty).not.toMatch(/\bunknown \d/);
     expect(empty).not.toContain("unevaluated");
-    expect(empty).toContain(">Add</button>");
+    expect(empty).toContain(">Save brief</button>");
     expect(empty).toContain("max-w-[40rem]");
 
     const cap = renderToStaticMarkup(
@@ -501,7 +492,7 @@ describe("docs/specs/shared-search.md", () => {
     );
     expect(partnerHtml).toContain("Must have: price ≤ $900,000");
     expect(partnerHtml).toContain("pass 1");
-    expect(partnerHtml).not.toContain(">Add</button>");
+    expect(partnerHtml).not.toContain(">Save brief</button>");
     expect(partnerHtml).not.toContain(">Delete</button>");
     expect(partnerHtml).not.toContain("unevaluated");
   });

@@ -1,8 +1,8 @@
 export const emptyHomesList =
-  "Paste a listing link and enter the facts you want to compare. Realti does not download listings from Zillow, Redfin, or Realtor.com.";
+  "Paste a listing link. Realti reads that one page and fills what it can. You confirm before it is saved.";
 
 export const listingUrlHelper =
-  "We only read the link text to tell which site it is. We don't open the page.";
+  "Paste a Zillow, Redfin, or Realtor.com link. Realti reads that page once. You confirm the facts before they are saved.";
 
 export const openListingLabel = "Open listing";
 

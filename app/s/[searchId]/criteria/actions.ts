@@ -2,6 +2,7 @@
 
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
+import { saveBrief } from "@/lib/brief/commands";
 import { createCriterion, deleteCriterion } from "@/lib/criteria/commands";
 import { valueKind } from "@/lib/criteria/fields";
 
@@ -81,6 +82,74 @@ export async function createCriterionAction(formData: FormData) {
   if (!result.ok && result.code === "unauthenticated") redirect("/login");
   if (!result.ok && result.code === "not_found") notFound();
   if (!result.ok) redirect(`${path}?error=${result.code}&field=criterion`);
+  redirect(path);
+}
+
+function checked(form: FormData, name: string) {
+  return form.get(name) != null;
+}
+
+function optionalNumber(raw: string): number | null | "invalid" {
+  const text = raw.trim();
+  if (!text) return null;
+  if (!/^\d+(\.\d+)?$/.test(text)) return "invalid";
+  const value = Number(text);
+  return Number.isFinite(value) ? value : "invalid";
+}
+
+function readBriefForm(form: FormData) {
+  const minAcres = optionalNumber(String(form.get("minAcres") ?? ""));
+  const minSqft = optionalNumber(String(form.get("minSqft") ?? ""));
+  const minBeds = optionalNumber(String(form.get("minBeds") ?? ""));
+  const minBaths = optionalNumber(String(form.get("minBaths") ?? ""));
+  const minGarageStalls = optionalNumber(String(form.get("minGarageStalls") ?? ""));
+  const priceText = String(form.get("maxPrice") ?? "").trim();
+  const maxPriceCents = priceText ? dollarsToCents(priceText) : null;
+  if (
+    minAcres === "invalid" ||
+    minSqft === "invalid" ||
+    minBeds === "invalid" ||
+    minBaths === "invalid" ||
+    minGarageStalls === "invalid" ||
+    (priceText && maxPriceCents == null)
+  ) {
+    return null;
+  }
+  return {
+    excludeManufactured: checked(form, "excludeManufactured"),
+    minAcres,
+    minSqft,
+    minBeds,
+    minBaths,
+    requireForcedAir: checked(form, "requireForcedAir"),
+    foundationCrawlOrBasement: checked(form, "foundationCrawlOrBasement"),
+    minGarageStalls,
+    neighborsNoneOrMinimal: checked(form, "neighborsNoneOrMinimal"),
+    hoaNone: checked(form, "hoaNone"),
+    noSubdivision: checked(form, "noSubdivision"),
+    outsideCity: checked(form, "outsideCity"),
+    carpetNoneOrMinimal: checked(form, "carpetNoneOrMinimal"),
+    quietRoad: checked(form, "quietRoad"),
+    maxPriceCents,
+    bonusOutbuilding: checked(form, "bonusOutbuilding"),
+    bonusFenced: checked(form, "bonusFenced"),
+    bonusFinishedBasement: checked(form, "bonusFinishedBasement"),
+    bonusAppliances: checked(form, "bonusAppliances"),
+  };
+}
+
+export async function saveBriefAction(formData: FormData) {
+  const searchId = String(formData.get("searchId") ?? "");
+  const path = criteriaPath(searchId);
+  if (!path) notFound();
+  const session = await getSession();
+  const input = readBriefForm(formData);
+  const result = input
+    ? await saveBrief(session?.user.id ?? null, searchId, input)
+    : { ok: false as const, code: "validation" as const };
+  if (!result.ok && result.code === "unauthenticated") redirect("/login");
+  if (!result.ok && result.code === "not_found") notFound();
+  if (!result.ok) redirect(`${path}?error=${result.code}&field=brief`);
   redirect(path);
 }
 

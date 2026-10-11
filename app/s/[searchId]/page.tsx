@@ -5,38 +5,15 @@ import { requireMember } from "@/lib/authz";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
 import { emptyHomesList, formatVoteLine, saveHomeLabel, waitingOnRealtorLabel } from "@/lib/copy";
 import { listCriteria } from "@/lib/criteria/commands";
+import { statusPhrase } from "@/lib/criteria/format";
 import { getDb } from "@/lib/db/client";
 import { searches } from "@/lib/db/schema";
+import { formatAcres } from "@/lib/brief/format";
 import { listHomes, type HomeListFilters, type HomeListItem } from "@/lib/homes/commands";
+import { formatMoney } from "@/lib/money";
+import type { Source } from "@/lib/listings/parse-url";
 
 export const dynamic = "force-dynamic";
-
-const matchOptions = [
-  ["any", "Any"],
-  ["pass", "Meets criteria"],
-  ["fail", "Does not match"],
-  ["unknown", "Missing facts"],
-  ["unevaluated", "No criteria"],
-] as const;
-
-const voteOptions = [
-  ["any", "Any"],
-  ["yes", "Yes"],
-  ["maybe", "Maybe"],
-  ["no", "No"],
-  ["unvoted", "Not voted"],
-] as const;
-
-const statusOptions = [
-  ["any", "Any"],
-  ["active", "Active"],
-  ["pending", "Pending"],
-  ["contingent", "Contingent"],
-  ["sold", "Sold"],
-  ["off_market", "Off market"],
-  ["unsure", "Not sure"],
-  ["not_entered", "Not entered"],
-] as const;
 
 function one(value: string | string[] | undefined) {
   if (Array.isArray(value)) return value[0] ?? "";
@@ -77,12 +54,53 @@ function matchText(home: HomeListItem) {
   return "No criteria set";
 }
 
-function chipHref(searchId: string, current: Record<string, string>, key: string, value: string) {
-  const next = new URLSearchParams(current);
-  if (value === "any") next.delete(key);
-  else next.set(key, value);
-  const qs = next.toString();
-  return qs ? `/s/${searchId}?${qs}` : `/s/${searchId}`;
+function portalName(source: Source, fallback: string) {
+  if (source === "zillow") return "Zillow";
+  if (source === "redfin") return "Redfin";
+  if (source === "realtor") return "Realtor.com";
+  return fallback;
+}
+
+function HomeCard({ searchId, home }: { searchId: string; home: HomeListItem }) {
+  return (
+    <li className="home">
+      <a className="block" href={`/s/${searchId}/homes/${home.id}`}>
+        {home.coverPhotoUrl ? (
+          // Same-origin member route. next/image would leave this app.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="h-36 w-full object-cover" alt="" src={home.coverPhotoUrl} />
+        ) : null}
+        {home.priceCents != null ? (
+          <p>
+            Price <span className="price">{formatMoney(home.priceCents)}</span>
+          </p>
+        ) : (
+          <p>Price not entered</p>
+        )}
+        <span className="mt-1 block text-lg">{home.city ?? home.displayHost}</span>
+        {home.addressLine ? <p>{home.addressLine}</p> : null}
+        <div className="facts">
+          {home.beds != null ? <p>Beds {home.beds}</p> : null}
+          {home.baths != null ? <p>Baths {home.baths}</p> : null}
+          {home.sqft != null ? <p>Sqft {home.sqft}</p> : null}
+          {home.lotSqft != null ? <p>{formatAcres(home.lotSqft)}</p> : null}
+          {home.status ? <p>Status {statusPhrase(home.status)}</p> : null}
+        </div>
+        <p>{home.fitLabel ?? matchText(home)}</p>
+        {home.bonusLabel ? <p>{home.bonusLabel}</p> : null}
+        {home.pile === "ruled" && home.briefFailLabel ? <p>{home.briefFailLabel}</p> : null}
+        {/* React text nodes escape the apostrophe in hasn't and haven't. */}
+        <p dangerouslySetInnerHTML={{ __html: formatVoteLine(home.tally) }} />
+        {home.myVote === "yes" ? <p>You: Yes</p> : null}
+        {home.myVote === "maybe" ? <p>Maybe</p> : null}
+        {home.myVote === "no" ? <p>No</p> : null}
+        {home.waitingOnRealtor ? <p>{waitingOnRealtorLabel}</p> : null}
+      </a>
+      <a href={home.canonicalUrl} target="_blank" rel="noopener noreferrer">
+        {`View on ${portalName(home.source, home.displayHost)}`}
+      </a>
+    </li>
+  );
 }
 
 export default async function SearchPage({
@@ -123,99 +141,60 @@ export default async function SearchPage({
       : labels.length <= 3
         ? labels.join(", ")
         : `${labels.slice(0, 3).join(", ")} and ${labels.length - 3} more`;
-  const current: Record<string, string> = {};
-  if (parsed.ok && parsed.filters.match) current.match = parsed.filters.match;
-  if (parsed.ok && parsed.filters.myVote) current.myVote = parsed.filters.myVote;
-  if (parsed.ok && parsed.filters.status) current.status = parsed.filters.status;
-  if (parsed.ok && parsed.filters.minBeds != null) current.minBeds = String(parsed.filters.minBeds);
-  if (parsed.ok && parsed.filters.maxPriceCents != null) current.maxPriceCents = String(parsed.filters.maxPriceCents);
-  const selectedMatch = current.match ?? "any";
-  const selectedVote = current.myVote ?? "any";
-  const selectedStatus = current.status ?? "any";
+  const piled = homes.some((home) => home.pile === "worth" || home.pile === "check" || home.pile === "ruled");
+  const worth = homes.filter((home) => home.pile === "worth");
+  const check = homes.filter((home) => home.pile === "check");
+  const ruled = homes.filter((home) => home.pile === "ruled");
 
   return (
     <main className="mx-auto w-full max-w-[40rem] overflow-x-hidden">
       <h1>{search.name}</h1>
       {access.role === "realtor" ? null : (
-        <a className="inline-flex min-h-11 min-w-11 items-center" href={`/s/${searchId}/homes/new`}>
+        <a className="action mt-3" href={`/s/${searchId}/homes/new`}>
           {saveHomeLabel}
         </a>
       )}
-      <div className="flex flex-nowrap gap-2 overflow-x-auto">
-        <span>Match</span>
-        {matchOptions.map(([value, label]) => (
-          <a key={`match-${value}`} href={chipHref(searchId, current, "match", value)} aria-current={selectedMatch === value}>
-            {label}
-          </a>
-        ))}
-        <span>My vote</span>
-        {voteOptions.map(([value, label]) => (
-          <a key={`vote-${value}`} href={chipHref(searchId, current, "myVote", value)} aria-current={selectedVote === value}>
-            {label}
-          </a>
-        ))}
-        <span>Status</span>
-        {statusOptions.map(([value, label]) => (
-          <a
-            key={`status-${value}`}
-            href={chipHref(searchId, current, "status", value)}
-            aria-current={selectedStatus === value}
-          >
-            {label}
-          </a>
-        ))}
-        <form className="flex shrink-0 items-center gap-2" action={`/s/${searchId}`}>
-          {current.match ? <input type="hidden" name="match" value={current.match} /> : null}
-          {current.myVote ? <input type="hidden" name="myVote" value={current.myVote} /> : null}
-          {current.status ? <input type="hidden" name="status" value={current.status} /> : null}
-          <label htmlFor="minBeds">Min beds</label>
-          <input id="minBeds" name="minBeds" inputMode="decimal" defaultValue={current.minBeds ?? ""} />
-          <label htmlFor="maxPriceCents">Max price</label>
-          <input
-            id="maxPriceCents"
-            name="maxPriceCents"
-            inputMode="numeric"
-            defaultValue={current.maxPriceCents ?? ""}
-          />
-        </form>
-      </div>
-      {invalid ? <p>validation</p> : null}
+      {invalid ? <p className="error">validation</p> : null}
       {summary ? <p>{summary}</p> : null}
       {!invalid && homes.length === 0 && parsed.ok && !parsed.active ? (
         <p>{emptyHomesList}</p>
+      ) : piled ? (
+        <>
+          {worth.length > 0 ? (
+            <section>
+              <h2>Worth a look</h2>
+              <ul>
+                {worth.map((home) => (
+                  <HomeCard key={home.id} searchId={searchId} home={home} />
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {check.length > 0 ? (
+            <section>
+              <h2>Check these</h2>
+              <ul>
+                {check.map((home) => (
+                  <HomeCard key={home.id} searchId={searchId} home={home} />
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {ruled.length > 0 ? (
+            <details>
+              <summary className="flex min-h-11 items-center">Ruled out</summary>
+              <ul>
+                {ruled.map((home) => (
+                  <HomeCard key={home.id} searchId={searchId} home={home} />
+                ))}
+              </ul>
+            </details>
+          ) : null}
+        </>
       ) : (
         <ul>
           {homes.map((home) => (
-              <li key={home.id}>
-                <a href={`/s/${searchId}/homes/${home.id}`}>{home.city ?? home.displayHost}</a>
-                {home.addressLine ? <p>{home.addressLine}</p> : null}
-                {home.priceCents != null ? (
-                  <p>
-                    Price{" "}
-                    {Math.abs(home.priceCents % 100) === 0
-                      ? String(Math.trunc(home.priceCents / 100))
-                      : `${Math.trunc(home.priceCents / 100)}.${String(Math.abs(home.priceCents % 100)).padStart(2, "0")}`}
-                  </p>
-                ) : (
-                  <p>Price not entered</p>
-                )}
-                {home.beds != null ? <p>Beds {home.beds}</p> : null}
-                {home.baths != null ? <p>Baths {home.baths}</p> : null}
-                {home.sqft != null ? <p>Sqft {home.sqft}</p> : null}
-                {home.status ? <p>Status {home.status}</p> : null}
-                <p>{matchText(home)}</p>
-                {/* React text nodes escape the apostrophe in hasn't and haven't. */}
-                <p dangerouslySetInnerHTML={{ __html: formatVoteLine(home.tally) }} />
-                {home.myVote === "yes" ? <p>You: Yes</p> : null}
-                {home.myVote === "maybe" ? <p>Maybe</p> : null}
-                {home.myVote === "no" ? <p>No</p> : null}
-                {home.waitingOnRealtor ? <p>{waitingOnRealtorLabel}</p> : null}
-                {home.coverPhotoUrl ? (
-                  // Same-origin member route. next/image would leave this app.
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img alt="" src={home.coverPhotoUrl} />
-                ) : null}
-              </li>
+            <HomeCard key={home.id} searchId={searchId} home={home} />
           ))}
         </ul>
       )}

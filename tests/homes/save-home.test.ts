@@ -1029,7 +1029,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(detail).toContain(summaryHelper);
     expect(detail).not.toContain(photoHelper);
     expect(detail).toContain("Address 215 Valley St");
-    expect(detail).toContain("Price 900000");
+    expect(detail).toContain("$900,000");
     expect(detail).toContain("Beds 3");
     expect(detail).toContain("Baths 2.5");
     expect(detail).toContain("Sqft 1400");
@@ -1073,7 +1073,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(list).not.toContain(emptyHomesList);
     expect(list).toContain("Oakland");
     expect(list).toContain("215 Valley St");
-    expect(list).toContain("Price 900000");
+    expect(list).toContain("$900,000");
     expect(list).toContain("Beds 3");
     expect(list).toContain("Baths 2.5");
     expect(list).toContain("Sqft 1400");
@@ -1094,7 +1094,7 @@ describe("docs/specs/shared-search.md", () => {
       }),
     );
     expect(realtorList).not.toContain(`/homes/new`);
-    expect(realtorList).toContain("Price 900000");
+    expect(realtorList).toContain("$900,000");
     expect(realtorList).toContain("215 Valley St");
     const realtorDetail = renderToStaticMarkup(
       await HomeDetailPage({
@@ -1102,7 +1102,7 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(realtorDetail).toContain("Price 900000");
+    expect(realtorDetail).toContain("$900,000");
     expect(realtorDetail).toContain("Beds 3");
     expect(realtorDetail).not.toContain(`/homes/${saved.homeId}/edit`);
     expect(realtorDetail).not.toContain("Meets criteria");

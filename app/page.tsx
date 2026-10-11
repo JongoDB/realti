@@ -14,9 +14,11 @@ function MembershipRow({
   row: { searchId: string; name: string; role: string; homeCount: number; sentIntentCount: number };
 }) {
   return (
-    <li>
-      <a href={`/s/${row.searchId}`}>{row.name}</a> {roleLabel(row.role)} {row.homeCount} {waitingOnRealtorLabel}{" "}
-      {row.sentIntentCount}
+    <li className="border-b border-line py-3">
+      <a className="font-display text-2xl" href={`/s/${row.searchId}`}>
+        {row.name}
+      </a>{" "}
+      {roleLabel(row.role)} {row.homeCount} {waitingOnRealtorLabel} {row.sentIntentCount}
     </li>
   );
 }
@@ -43,15 +45,18 @@ export default async function HomePage({
   const error =
     params.error === "validation" || params.error === "owner_already_has_search" ? params.error : null;
   return (
-    <main>
+    <main className="flex flex-col gap-4">
       {owned ? null : (
         <>
+          <p className="mark">Realti</p>
           <h1>Create a search</h1>
           <form action={createSearchAction} className="flex flex-col gap-3">
-            <label htmlFor="search-name">Search name</label>
-            <input id="search-name" name="name" required />
-            {error ? <p>{error}</p> : null}
-            <button className="min-h-11" type="submit">
+            <div className="field">
+              <label htmlFor="search-name">Search name</label>
+              <input id="search-name" name="name" required />
+            </div>
+            {error ? <p className="error">{error}</p> : null}
+            <button className="primary min-h-11" type="submit">
               Create search
             </button>
           </form>

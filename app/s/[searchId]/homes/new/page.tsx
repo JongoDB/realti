@@ -4,8 +4,7 @@ import { requireMember } from "@/lib/authz";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
 import { saveHomeLabel } from "@/lib/copy";
 import { saveHomeAction } from "../actions";
-import { FactFields } from "../fact-fields";
-import { ListingUrlField } from "./url-field";
+import { ImportForm } from "./import-form";
 
 export const dynamic = "force-dynamic";
 
@@ -32,9 +31,8 @@ export default async function AddHomePage({
       <h1>{saveHomeLabel}</h1>
       <form action={saveHomeAction} className="flex flex-col gap-3">
         <input type="hidden" name="searchId" value={searchId} />
-        <ListingUrlField />
-        <FactFields error={error} field={query.field} />
-        <button className="min-h-11 min-w-11" style={{ minHeight: 44, minWidth: 44 }} type="submit">
+        <ImportForm searchId={searchId} error={error} field={query.field} />
+        <button className="primary min-h-11 min-w-11" style={{ minHeight: 44, minWidth: 44 }} type="submit">
           {saveHomeLabel}
         </button>
       </form>

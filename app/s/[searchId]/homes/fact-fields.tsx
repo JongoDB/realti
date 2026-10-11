@@ -1,4 +1,14 @@
+import {
+  carpetValues,
+  foundationValues,
+  hoaValues,
+  hvacValues,
+  jurisdictionValues,
+  neighborValues,
+  roadValues,
+} from "@/lib/brief/model";
 import { summaryHelper } from "@/lib/copy";
+import { propertyPhrase, statusPhrase } from "@/lib/criteria/format";
 
 const propertyTypes = [
   "single_family",
@@ -31,11 +41,90 @@ export type FactDefaults = {
   parkingSpaces?: string;
   garage?: string;
   summary?: string;
+  hvac?: string;
+  foundation?: string;
+  garageStalls?: string;
+  neighbors?: string;
+  hoaPresence?: string;
+  subdivision?: string;
+  jurisdiction?: string;
+  carpet?: string;
+  road?: string;
+  outbuilding?: string;
+  fenced?: string;
+  finishedBasement?: string;
+  appliances?: string;
 };
 
 function FieldError({ error, field, name }: { error?: string; field?: string; name: string }) {
   if (!error || field !== name) return null;
-  return <p>{error}</p>;
+  return <p className="error">{error}</p>;
+}
+
+function TextField({
+  id,
+  label,
+  defaultValue,
+  inputMode,
+  maxLength,
+  autoComplete,
+  error,
+  field,
+}: {
+  id: string;
+  label: string;
+  defaultValue?: string;
+  inputMode?: "decimal" | "numeric" | "text";
+  maxLength?: number;
+  autoComplete?: string;
+  error?: string;
+  field?: string;
+}) {
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        name={id}
+        inputMode={inputMode}
+        maxLength={maxLength}
+        autoComplete={autoComplete}
+        defaultValue={defaultValue ?? ""}
+      />
+      <FieldError error={error} field={field} name={id} />
+    </div>
+  );
+}
+
+function SelectField({
+  id,
+  label,
+  defaultValue,
+  options,
+  error,
+  field,
+}: {
+  id: string;
+  label: string;
+  defaultValue?: string;
+  options: readonly (readonly [string, string])[];
+  error?: string;
+  field?: string;
+}) {
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} name={id} defaultValue={defaultValue ?? ""}>
+        <option value="">Not entered</option>
+        {options.map(([optionValue, optionLabel]) => (
+          <option key={optionValue} value={optionValue}>
+            {optionLabel}
+          </option>
+        ))}
+      </select>
+      <FieldError error={error} field={field} name={id} />
+    </div>
+  );
 }
 
 export function FactFields({
@@ -50,79 +139,217 @@ export function FactFields({
   const value = defaults ?? {};
   return (
     <>
-      <label htmlFor="addressLine">Address</label>
-      <input id="addressLine" name="addressLine" defaultValue={value.addressLine ?? ""} />
-      <FieldError error={error} field={field} name="addressLine" />
-      <label htmlFor="city">City</label>
-      <input id="city" name="city" defaultValue={value.city ?? ""} />
-      <FieldError error={error} field={field} name="city" />
-      <label htmlFor="state">State</label>
-      <input id="state" name="state" defaultValue={value.state ?? ""} maxLength={2} />
-      <FieldError error={error} field={field} name="state" />
-      <label htmlFor="zip">ZIP</label>
-      <input id="zip" name="zip" defaultValue={value.zip ?? ""} />
-      <FieldError error={error} field={field} name="zip" />
-      <label htmlFor="price">Price</label>
-      <input id="price" name="price" inputMode="decimal" defaultValue={value.price ?? ""} />
-      <FieldError error={error} field={field} name="price" />
-      <label htmlFor="hoa">HOA monthly</label>
-      <input id="hoa" name="hoa" inputMode="decimal" defaultValue={value.hoa ?? ""} />
-      <FieldError error={error} field={field} name="hoa" />
-      <label htmlFor="tax">Annual tax</label>
-      <input id="tax" name="tax" inputMode="decimal" defaultValue={value.tax ?? ""} />
-      <FieldError error={error} field={field} name="tax" />
-      <label htmlFor="beds">Beds</label>
-      <input id="beds" name="beds" inputMode="numeric" defaultValue={value.beds ?? ""} />
-      <FieldError error={error} field={field} name="beds" />
-      <label htmlFor="baths">Baths</label>
-      <input id="baths" name="baths" inputMode="decimal" defaultValue={value.baths ?? ""} />
-      <FieldError error={error} field={field} name="baths" />
-      <label htmlFor="sqft">Sqft</label>
-      <input id="sqft" name="sqft" inputMode="numeric" defaultValue={value.sqft ?? ""} />
-      <FieldError error={error} field={field} name="sqft" />
-      <label htmlFor="lotSqft">Lot sqft</label>
-      <input id="lotSqft" name="lotSqft" inputMode="numeric" defaultValue={value.lotSqft ?? ""} />
-      <FieldError error={error} field={field} name="lotSqft" />
-      <label htmlFor="yearBuilt">Year built</label>
-      <input id="yearBuilt" name="yearBuilt" inputMode="numeric" defaultValue={value.yearBuilt ?? ""} />
-      <FieldError error={error} field={field} name="yearBuilt" />
-      <label htmlFor="daysOnMarket">Days on market</label>
-      <input id="daysOnMarket" name="daysOnMarket" inputMode="numeric" defaultValue={value.daysOnMarket ?? ""} />
-      <FieldError error={error} field={field} name="daysOnMarket" />
-      <label htmlFor="parkingSpaces">Parking spaces</label>
-      <input id="parkingSpaces" name="parkingSpaces" inputMode="decimal" defaultValue={value.parkingSpaces ?? ""} />
-      <FieldError error={error} field={field} name="parkingSpaces" />
-      <label htmlFor="propertyType">Property type</label>
-      <select id="propertyType" name="propertyType" defaultValue={value.propertyType ?? ""}>
-        <option value="">Not entered</option>
-        {propertyTypes.map((item) => (
-          <option key={item} value={item}>
-            {item}
-          </option>
-        ))}
-      </select>
-      <FieldError error={error} field={field} name="propertyType" />
-      <label htmlFor="status">Status</label>
-      <select id="status" name="status" defaultValue={value.status ?? ""}>
-        <option value="">Not entered</option>
-        {statuses.map((item) => (
-          <option key={item} value={item}>
-            {item}
-          </option>
-        ))}
-      </select>
-      <FieldError error={error} field={field} name="status" />
-      <label htmlFor="garage">Garage</label>
-      <select id="garage" name="garage" defaultValue={value.garage ?? ""}>
-        <option value="">Not entered</option>
-        <option value="true">Yes</option>
-        <option value="false">No</option>
-      </select>
-      <FieldError error={error} field={field} name="garage" />
-      <label htmlFor="summary">{summaryHelper}</label>
-      <textarea id="summary" name="summary" maxLength={500} defaultValue={value.summary ?? ""} />
-      <FieldError error={error} field={field} name="summary" />
-      {error && !field ? <p>{error}</p> : null}
+      <TextField
+        id="addressLine"
+        label="Address"
+        autoComplete="street-address"
+        defaultValue={value.addressLine}
+        error={error}
+        field={field}
+      />
+      <TextField id="city" label="City" autoComplete="address-level2" defaultValue={value.city} error={error} field={field} />
+      <TextField
+        id="state"
+        label="State"
+        autoComplete="address-level1"
+        maxLength={2}
+        defaultValue={value.state}
+        error={error}
+        field={field}
+      />
+      <TextField id="zip" label="ZIP" autoComplete="postal-code" defaultValue={value.zip} error={error} field={field} />
+      <TextField id="price" label="Price" inputMode="decimal" defaultValue={value.price} error={error} field={field} />
+      <TextField id="hoa" label="HOA monthly" inputMode="decimal" defaultValue={value.hoa} error={error} field={field} />
+      <TextField id="tax" label="Annual tax" inputMode="decimal" defaultValue={value.tax} error={error} field={field} />
+      <TextField id="beds" label="Beds" inputMode="numeric" defaultValue={value.beds} error={error} field={field} />
+      <TextField id="baths" label="Baths" inputMode="decimal" defaultValue={value.baths} error={error} field={field} />
+      <TextField id="sqft" label="Sqft" inputMode="numeric" defaultValue={value.sqft} error={error} field={field} />
+      <TextField id="lotSqft" label="Lot sqft" inputMode="numeric" defaultValue={value.lotSqft} error={error} field={field} />
+      <TextField
+        id="yearBuilt"
+        label="Year built"
+        inputMode="numeric"
+        defaultValue={value.yearBuilt}
+        error={error}
+        field={field}
+      />
+      <TextField
+        id="daysOnMarket"
+        label="Days on market"
+        inputMode="numeric"
+        defaultValue={value.daysOnMarket}
+        error={error}
+        field={field}
+      />
+      <TextField
+        id="parkingSpaces"
+        label="Parking spaces"
+        inputMode="decimal"
+        defaultValue={value.parkingSpaces}
+        error={error}
+        field={field}
+      />
+      <div className="field">
+        <label htmlFor="propertyType">Property type</label>
+        <select id="propertyType" name="propertyType" defaultValue={value.propertyType ?? ""}>
+          <option value="">Not entered</option>
+          {propertyTypes.map((item) => (
+            <option key={item} value={item}>
+              {propertyPhrase(item)}
+            </option>
+          ))}
+        </select>
+        <FieldError error={error} field={field} name="propertyType" />
+      </div>
+      <div className="field">
+        <label htmlFor="status">Status</label>
+        <select id="status" name="status" defaultValue={value.status ?? ""}>
+          <option value="">Not entered</option>
+          {statuses.map((item) => (
+            <option key={item} value={item}>
+              {statusPhrase(item)}
+            </option>
+          ))}
+        </select>
+        <FieldError error={error} field={field} name="status" />
+      </div>
+      <div className="field">
+        <label htmlFor="garage">Garage</label>
+        <select id="garage" name="garage" defaultValue={value.garage ?? ""}>
+          <option value="">Not entered</option>
+          <option value="true">Yes</option>
+          <option value="false">No</option>
+        </select>
+        <FieldError error={error} field={field} name="garage" />
+      </div>
+      <SelectField
+        id="hvac"
+        label="Heat and cool"
+        defaultValue={value.hvac}
+        options={hvacValues.map((item) => [item, item === "forced_air" ? "Forced air" : "Other"])}
+        error={error}
+        field={field}
+      />
+      <SelectField
+        id="foundation"
+        label="Foundation"
+        defaultValue={value.foundation}
+        options={foundationValues.map((item) => [
+          item,
+          item === "crawl" ? "Crawl space" : item === "basement" ? "Basement" : item === "slab" ? "Slab" : "Other",
+        ])}
+        error={error}
+        field={field}
+      />
+      <TextField
+        id="garageStalls"
+        label="Garage stalls"
+        inputMode="numeric"
+        defaultValue={value.garageStalls}
+        error={error}
+        field={field}
+      />
+      <SelectField
+        id="neighbors"
+        label="Neighbors"
+        defaultValue={value.neighbors}
+        options={neighborValues.map((item) => [item, item[0]?.toUpperCase() + item.slice(1)])}
+        error={error}
+        field={field}
+      />
+      <SelectField
+        id="hoaPresence"
+        label="HOA"
+        defaultValue={value.hoaPresence}
+        options={hoaValues.map((item) => [item, item === "none" ? "None" : "Yes"])}
+        error={error}
+        field={field}
+      />
+      <SelectField
+        id="subdivision"
+        label="Subdivision"
+        defaultValue={value.subdivision}
+        options={[
+          ["false", "No"],
+          ["true", "Yes"],
+        ]}
+        error={error}
+        field={field}
+      />
+      <SelectField
+        id="jurisdiction"
+        label="City limits"
+        defaultValue={value.jurisdiction}
+        options={jurisdictionValues.map((item) => [item, item === "outside_city" ? "Outside city limits" : "Inside city limits"])}
+        error={error}
+        field={field}
+      />
+      <SelectField
+        id="carpet"
+        label="Carpet"
+        defaultValue={value.carpet}
+        options={carpetValues.map((item) => [item, item[0]?.toUpperCase() + item.slice(1)])}
+        error={error}
+        field={field}
+      />
+      <SelectField
+        id="road"
+        label="Road"
+        defaultValue={value.road}
+        options={roadValues.map((item) => [item, item[0]?.toUpperCase() + item.slice(1)])}
+        error={error}
+        field={field}
+      />
+      <SelectField
+        id="outbuilding"
+        label="Outbuilding"
+        defaultValue={value.outbuilding}
+        options={[
+          ["true", "Yes"],
+          ["false", "No"],
+        ]}
+        error={error}
+        field={field}
+      />
+      <SelectField
+        id="fenced"
+        label="Fenced yard"
+        defaultValue={value.fenced}
+        options={[
+          ["true", "Yes"],
+          ["false", "No"],
+        ]}
+        error={error}
+        field={field}
+      />
+      <SelectField
+        id="finishedBasement"
+        label="Finished basement"
+        defaultValue={value.finishedBasement}
+        options={[
+          ["true", "Yes"],
+          ["false", "No"],
+        ]}
+        error={error}
+        field={field}
+      />
+      <SelectField
+        id="appliances"
+        label="Appliances included"
+        defaultValue={value.appliances}
+        options={[
+          ["true", "Yes"],
+          ["false", "No"],
+        ]}
+        error={error}
+        field={field}
+      />
+      <div className="field">
+        <label htmlFor="summary">{summaryHelper}</label>
+        <textarea id="summary" name="summary" maxLength={500} defaultValue={value.summary ?? ""} />
+        <FieldError error={error} field={field} name="summary" />
+      </div>
+      {error && !field ? <p className="error">{error}</p> : null}
     </>
   );
 }

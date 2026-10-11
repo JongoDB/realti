@@ -28,8 +28,18 @@ export function ListingUrlField({ defaultValue = "" }: { defaultValue?: string }
         if (code) code.textContent = codeText(input.value);
       }}
     >
-      <label htmlFor="listing-url">Listing URL</label>
-      <input id="listing-url" name="url" inputMode="url" defaultValue={defaultValue} />
+      <div className="field">
+        <label htmlFor="listing-url">Listing URL</label>
+        <input
+          id="listing-url"
+          name="url"
+          inputMode="url"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          defaultValue={defaultValue}
+        />
+      </div>
       <p dangerouslySetInnerHTML={{ __html: listingUrlHelper }} />
       <p data-listing-recognition>{recognitionText(defaultValue)}</p>
       <p data-listing-code>{codeText(defaultValue)}</p>

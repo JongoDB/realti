@@ -38,6 +38,7 @@ type LogEventName =
   | "offer.withdrawn"
   | "criterion.created"
   | "criterion.deleted"
+  | "brief.saved"
   | "authz.denied"
   | "auth.signup_blocked"
   | "email.failed"

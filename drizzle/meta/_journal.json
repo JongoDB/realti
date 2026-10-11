@@ -43,6 +43,13 @@
       "when": 1791699163710,
       "tag": "0005_offer_intents",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791708000000,
+      "tag": "0006_buyer_brief",
+      "breakpoints": true
     }
   ]
 }

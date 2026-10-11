@@ -14,7 +14,7 @@ import { redirectPath } from "../helpers/redirect";
 import { signIn } from "../helpers/session";
 
 const emptyListSentence =
-  "Paste a listing link and enter the facts you want to compare. Realti does not download listings from Zillow, Redfin, or Realtor.com.";
+  "Paste a listing link. Realti reads that one page and fills what it can. You confirm before it is saved.";
 
 describe("docs/specs/shared-search.md", () => {
   beforeEach(async () => {
