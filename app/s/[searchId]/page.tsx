@@ -10,12 +10,6 @@ import { listHomes } from "@/lib/homes/commands";
 
 export const dynamic = "force-dynamic";
 
-function dollars(cents: number) {
-  const whole = Math.trunc(cents / 100);
-  const fraction = Math.abs(cents % 100);
-  return fraction === 0 ? String(whole) : `${whole}.${String(fraction).padStart(2, "0")}`;
-}
-
 export default async function SearchPage({
   params,
   searchParams,
@@ -58,7 +52,14 @@ export default async function SearchPage({
             <li key={home.id}>
               <a href={`/s/${searchId}/homes/${home.id}`}>{home.city ?? home.displayHost}</a>
               {home.addressLine ? <p>{home.addressLine}</p> : null}
-              {home.priceCents != null ? <p>Price {dollars(home.priceCents)}</p> : null}
+              {home.priceCents != null ? (
+                <p>
+                  Price{" "}
+                  {Math.abs(home.priceCents % 100) === 0
+                    ? String(Math.trunc(home.priceCents / 100))
+                    : `${Math.trunc(home.priceCents / 100)}.${String(Math.abs(home.priceCents % 100)).padStart(2, "0")}`}
+                </p>
+              ) : null}
               {home.beds != null ? <p>Beds {home.beds}</p> : null}
               {home.baths != null ? <p>Baths {home.baths}</p> : null}
               {home.sqft != null ? <p>Sqft {home.sqft}</p> : null}
