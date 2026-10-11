@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
+import { PglitePreparedQuery } from "drizzle-orm/pglite/session";
 import { NextRequest } from "next/server";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +12,7 @@ import { signOutLabel } from "../../lib/copy";
 import { getDb } from "../../lib/db/client";
 import { emailDispatches, invitations, memberships, user } from "../../lib/db/schema";
 import { acceptInvite, inviteMember, revokeInvite } from "../../lib/invites";
-import { removeMember, renameSearch, setDisplayName } from "../../lib/members";
+import { listPendingInvites, removeMember, renameSearch, setDisplayName } from "../../lib/members";
 import { createSearch } from "../../lib/searches/create-search";
 import { middleware } from "../../middleware";
 import { insertUser, resetApp } from "../helpers/db";
@@ -433,6 +434,121 @@ describe("docs/specs/shared-search.md", () => {
     const [originalRow] = await getDb().select().from(invitations).where(eq(invitations.id, invited.invitationId));
     expect(originalRow?.revokedAt).toBeNull();
     expect(originalRow?.acceptedAt).not.toBeNull();
+  });
+
+  it("does not grant or restore access when the accept update matches nothing", async () => {
+    const { mailer } = await resetApp();
+    const buyer = await insertUser("buyer@example.com");
+    const created = await createSearch(buyer.id, "Oak Street");
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const invited = await inviteMember(buyer.id, created.searchId, "partner@example.com", "partner");
+    expect(invited.ok).toBe(true);
+    if (!invited.ok) return;
+    const original = latestInvite(mailer.sent, "partner@example.com");
+    const partner = await signIn("partner@example.com", mailer);
+    const grant = await signIn("grant@example.com", mailer);
+    expect((await acceptInvite(partner.userId, original)).ok).toBe(true);
+    expect(await removeMember(buyer.id, created.searchId, partner.userId)).toEqual({ ok: true });
+
+    const restoreToken = "b".repeat(64);
+    const grantToken = "c".repeat(64);
+    const restoreHash = sha256(restoreToken);
+    const grantHash = sha256(grantToken);
+    const expiresAt = new Date(Date.now() + 86_400_000);
+    await getDb().insert(invitations).values([
+      {
+        searchId: created.searchId,
+        email: "partner@example.com",
+        role: "partner",
+        tokenHash: restoreHash,
+        invitedByUserId: buyer.id,
+        expiresAt,
+      },
+      {
+        searchId: created.searchId,
+        email: "grant@example.com",
+        role: "realtor",
+        tokenHash: grantHash,
+        invitedByUserId: buyer.id,
+        expiresAt,
+      },
+    ]);
+
+    // One PGlite transaction cannot interleave a second connection, so revoke on
+    // this transaction immediately before the conditional accept update runs.
+    type Prepared = {
+      execute: (values?: Record<string, unknown>) => Promise<unknown>;
+      queryString: string;
+      client: { query: (text: string, params?: unknown[]) => Promise<unknown> };
+    };
+    const prepared = PglitePreparedQuery.prototype as unknown as Prepared;
+    const originalExecute = prepared.execute;
+    let targetHash = "";
+    prepared.execute = async function (this: Prepared, values) {
+      const accepting =
+        targetHash.length > 0 &&
+        this.queryString.includes('update "invitations"') &&
+        this.queryString.includes('"accepted_at"');
+      if (accepting) {
+        const hash = targetHash;
+        targetHash = "";
+        await this.client.query(
+          "update invitations set revoked_at = now() where token_hash = $1 and accepted_at is null and revoked_at is null",
+          [hash],
+        );
+      }
+      return originalExecute.call(this, values);
+    };
+    try {
+      targetHash = restoreHash;
+      expect(await acceptInvite(partner.userId, restoreToken)).toEqual({ ok: false, code: "invite_revoked" });
+      targetHash = grantHash;
+      expect(await acceptInvite(grant.userId, grantToken)).toEqual({ ok: false, code: "invite_revoked" });
+    } finally {
+      prepared.execute = originalExecute;
+    }
+
+    const restored = await getDb().select().from(memberships).where(eq(memberships.userId, partner.userId));
+    expect(restored).toHaveLength(1);
+    expect(restored[0]?.removedAt).not.toBeNull();
+    const [restoreInvite] = await getDb().select().from(invitations).where(eq(invitations.tokenHash, restoreHash));
+    expect(restoreInvite?.acceptedAt).toBeNull();
+    expect(restoreInvite?.revokedAt).not.toBeNull();
+
+    const granted = await getDb().select().from(memberships).where(eq(memberships.userId, grant.userId));
+    expect(granted).toHaveLength(0);
+    const [grantInvite] = await getDb().select().from(invitations).where(eq(invitations.tokenHash, grantHash));
+    expect(grantInvite?.acceptedAt).toBeNull();
+    expect(grantInvite?.revokedAt).not.toBeNull();
+  });
+
+  it("lists only unexpired pending invitations", async () => {
+    const buyer = await insertUser("buyer@example.com");
+    const created = await createSearch(buyer.id, "Oak Street");
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const expiresAt = new Date(Date.now() + 86_400_000);
+    await getDb().insert(invitations).values([
+      {
+        searchId: created.searchId,
+        email: "live@example.com",
+        role: "partner",
+        tokenHash: sha256("d".repeat(64)),
+        invitedByUserId: buyer.id,
+        expiresAt,
+      },
+      {
+        searchId: created.searchId,
+        email: "expired@example.com",
+        role: "realtor",
+        tokenHash: sha256("e".repeat(64)),
+        invitedByUserId: buyer.id,
+        expiresAt: new Date(Date.now() - 1000),
+      },
+    ]);
+    const pending = await listPendingInvites(created.searchId);
+    expect(pending.map((invite) => invite.email)).toEqual(["live@example.com"]);
   });
 
   it("sends a magic link for a pending invite or an accepted member who is off the allowlist", async () => {

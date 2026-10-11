@@ -282,10 +282,20 @@ export async function acceptInvite(actorUserId: string | null, rawToken: string)
     if (row.expiresAt.getTime() <= Date.now()) return { ok: false as const, code: "invite_expired" as const };
     if (actorEmail !== row.email) return { ok: false as const, code: "invite_email_mismatch" as const };
 
-    await tx
+    // Revoke, replace, and remove do not take this lock, so this update is the pending check.
+    const updated = await tx
       .update(invitations)
       .set({ acceptedAt: new Date() })
-      .where(and(eq(invitations.id, row.id), isNull(invitations.acceptedAt), isNull(invitations.revokedAt)));
+      .where(
+        and(
+          eq(invitations.id, row.id),
+          isNull(invitations.acceptedAt),
+          isNull(invitations.revokedAt),
+          gt(invitations.expiresAt, new Date()),
+        ),
+      )
+      .returning({ id: invitations.id });
+    if (updated.length === 0) return { ok: false as const, code: "invite_revoked" as const };
     const [own] = await tx
       .select()
       .from(memberships)

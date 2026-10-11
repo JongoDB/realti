@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { requireMember } from "./authz";
 import { getDb } from "./db/client";
@@ -52,7 +52,12 @@ export async function listPendingInvites(searchId: string) {
     })
     .from(invitations)
     .where(
-      and(eq(invitations.searchId, searchId), isNull(invitations.acceptedAt), isNull(invitations.revokedAt)),
+      and(
+        eq(invitations.searchId, searchId),
+        isNull(invitations.acceptedAt),
+        isNull(invitations.revokedAt),
+        gt(invitations.expiresAt, new Date()),
+      ),
     );
 }
 

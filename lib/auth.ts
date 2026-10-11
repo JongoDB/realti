@@ -82,11 +82,10 @@ export async function endSession() {
   const current = await getAuth().api.getSession({ headers: hdrs });
   try {
     await getAuth().api.signOut({ headers: hdrs });
-  } catch {
-    // Delete the row below if the API could not clear it.
-  }
+  } catch {}
   if (!current?.user.id) return;
   const still = await getAuth().api.getSession({ headers: hdrs });
+  // Clear remaining sessions for this user when one is still readable.
   if (still) await getDb().delete(sessionTable).where(eq(sessionTable.userId, current.user.id));
 }
 

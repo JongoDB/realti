@@ -19,8 +19,6 @@ function allowlistAllows(email: string) {
 
 async function allowlistBlocks(email: string) {
   if (allowlistAllows(email)) return false;
-  // A non-empty allowlist blocks strangers only. A user row, an active membership,
-  // or a still-pending invite is enough to send.
   const db = getDb();
   const [existingUser] = await db
     .select({ id: user.id })
