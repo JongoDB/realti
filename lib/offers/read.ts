@@ -43,10 +43,10 @@ type OfferRow = {
   contingencyOther: string | null;
   note: string | null;
   ackNote: string | null;
-  sentAt: Date | string | null;
-  acknowledgedAt: Date | string | null;
-  withdrawnAt: Date | string | null;
-  createdAt: Date | string;
+  sentAt: Date | null;
+  acknowledgedAt: Date | null;
+  withdrawnAt: Date | null;
+  createdAt: Date;
   ackName: string | null;
   ackEmail: string | null;
   addressLine?: string | null;
@@ -71,19 +71,12 @@ function offerStatus(value: string): OfferStatus | null {
   return null;
 }
 
-function iso(value: Date | string | null) {
-  if (value == null) return null;
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toISOString();
-}
-
 function activityMs(row: OfferRow) {
   let best = Number.NEGATIVE_INFINITY;
   for (const value of [row.createdAt, row.sentAt, row.acknowledgedAt, row.withdrawnAt]) {
     if (value == null) continue;
-    const ms = new Date(value).getTime();
-    if (Number.isFinite(ms) && ms > best) best = ms;
+    const ms = value.getTime();
+    if (ms > best) best = ms;
   }
   return best;
 }
@@ -97,8 +90,7 @@ function byActivity(a: OfferRow, b: OfferRow) {
 function mapOffer(row: OfferRow): OfferIntentView | null {
   const status = offerStatus(row.status);
   const offerPriceCents = mapInt8(row.offerPriceCents);
-  const createdAt = iso(row.createdAt);
-  if (!status || offerPriceCents == null || createdAt == null) return null;
+  if (!status || offerPriceCents == null) return null;
   return {
     id: row.id,
     homeId: row.homeId,
@@ -111,11 +103,11 @@ function mapOffer(row: OfferRow): OfferIntentView | null {
     contingencyOther: row.contingencyOther,
     note: row.note,
     ackNote: row.ackNote,
-    sentAt: iso(row.sentAt),
-    acknowledgedAt: iso(row.acknowledgedAt),
+    sentAt: row.sentAt?.toISOString() ?? null,
+    acknowledgedAt: row.acknowledgedAt?.toISOString() ?? null,
     acknowledgedByDisplayName: row.ackEmail ? shownName(row.ackName, row.ackEmail) : null,
-    withdrawnAt: iso(row.withdrawnAt),
-    createdAt,
+    withdrawnAt: row.withdrawnAt?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
   };
 }
 
@@ -183,7 +175,6 @@ export async function listSearchOffers(
       addressLine: homes.addressLine,
       city: homes.city,
       state: homes.state,
-      homeSearchId: homes.searchId,
     })
     .from(offerIntents)
     .innerJoin(homes, eq(homes.id, offerIntents.homeId))

@@ -579,13 +579,19 @@ export async function deleteHome(actorUserId: string | null, searchId: string, h
     const present = await tx.execute(sql`select to_regclass('public.offer_intents') as reg`);
     // Later migrations add offer intents. A missing relation is not history.
     if (firstRow(present)?.reg != null) {
-      const history = await tx.execute(sql`
-        select 1 as n from offer_intents
-        where home_id = ${homeId}::uuid
-          and status in ('sent', 'acknowledged', 'withdrawn')
-        limit 1
-      `);
-      if (firstRow(history)) return { ok: false as const, code: "offer_history_exists" as const };
+      // Hold every intent until commit so a concurrent send cannot land between this check and the cascade.
+      const locked = await tx
+        .select({ status: offerIntents.status })
+        .from(offerIntents)
+        .where(eq(offerIntents.homeId, homeId))
+        .for("update");
+      if (
+        locked.some(
+          (item) => item.status === "sent" || item.status === "acknowledged" || item.status === "withdrawn",
+        )
+      ) {
+        return { ok: false as const, code: "offer_history_exists" as const };
+      }
     }
     const photoKeys = await tx.select({ storageKey: photos.storageKey }).from(photos).where(eq(photos.homeId, homeId));
     const uploadKeys = await tx

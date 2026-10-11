@@ -257,58 +257,52 @@ async function createDraft(
   homeId: string,
   terms: Terms,
 ): Promise<OfferActionResult> {
-  try {
-    return await getDb().transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('offer-open'), hashtext(${homeId}))`);
-      const [homeRow] = await tx.select({ searchId: homes.searchId }).from(homes).where(eq(homes.id, homeId));
-      if (!homeRow || homeRow.searchId !== searchId) return { ok: false as const, code: "not_found" as const };
-      if (await mismatched(tx, homeId, homeRow.searchId)) return { ok: false as const, code: "not_found" as const };
-      const open = await tx
-        .select({ id: offerIntents.id })
-        .from(offerIntents)
-        .where(and(eq(offerIntents.homeId, homeId), inArray(offerIntents.status, [...openStatuses])));
-      if (open.length > 0) return { ok: false as const, code: "offer_open_exists" as const };
-      // Hook runs before the savepoint so the winning row is still visible after rollback.
-      if (beforeOfferWrite) await beforeOfferWrite(tx);
-      try {
-        return await tx.transaction(async (inner) => {
-          const [row] = await inner
-            .insert(offerIntents)
-            .values({
-              homeId,
-              searchId: homeRow.searchId,
-              createdByUserId: actorUserId,
-              offerPriceCents: terms.offerPriceCents,
-              inspection: terms.inspection,
-              financing: terms.financing,
-              appraisal: terms.appraisal,
-              saleOfCurrentHome: terms.saleOfCurrentHome,
-              contingencyOther: terms.contingencyOther,
-              note: terms.note,
-              status: "draft",
-            })
-            .returning({ id: offerIntents.id });
-          if (!row) throw new Error("offer insert failed");
-          await inner.insert(offerIntentEvents).values({
-            offerIntentId: row.id,
-            fromStatus: null,
-            toStatus: "draft",
-            action: "create",
-            actorUserId,
-          });
-          return { ok: true as const, offerIntentId: row.id, status: "draft" as const, emailDelivered: true };
+  return getDb().transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('offer-open'), hashtext(${homeId}))`);
+    const [homeRow] = await tx.select({ searchId: homes.searchId }).from(homes).where(eq(homes.id, homeId));
+    if (!homeRow || homeRow.searchId !== searchId) return { ok: false as const, code: "not_found" as const };
+    if (await mismatched(tx, homeId, homeRow.searchId)) return { ok: false as const, code: "not_found" as const };
+    const open = await tx
+      .select({ id: offerIntents.id })
+      .from(offerIntents)
+      .where(and(eq(offerIntents.homeId, homeId), inArray(offerIntents.status, [...openStatuses])));
+    if (open.length > 0) return { ok: false as const, code: "offer_open_exists" as const };
+    // Hook runs before the savepoint so the winning row is still visible after rollback.
+    if (beforeOfferWrite) await beforeOfferWrite(tx);
+    try {
+      return await tx.transaction(async (inner) => {
+        const [row] = await inner
+          .insert(offerIntents)
+          .values({
+            homeId,
+            searchId: homeRow.searchId,
+            createdByUserId: actorUserId,
+            offerPriceCents: terms.offerPriceCents,
+            inspection: terms.inspection,
+            financing: terms.financing,
+            appraisal: terms.appraisal,
+            saleOfCurrentHome: terms.saleOfCurrentHome,
+            contingencyOther: terms.contingencyOther,
+            note: terms.note,
+            status: "draft",
+          })
+          .returning({ id: offerIntents.id });
+        if (!row) throw new Error("offer insert failed");
+        await inner.insert(offerIntentEvents).values({
+          offerIntentId: row.id,
+          fromStatus: null,
+          toStatus: "draft",
+          action: "create",
+          actorUserId,
         });
-      } catch (error) {
-        if (pgCode(error) === "23505") return { ok: false as const, code: "offer_open_exists" as const };
-        if (pgCode(error) === "23514") return { ok: false as const, code: "validation" as const };
-        throw error;
-      }
-    });
-  } catch (error) {
-    if (pgCode(error) === "23505") return { ok: false, code: "offer_open_exists" };
-    if (pgCode(error) === "23514") return { ok: false, code: "validation" };
-    throw error;
-  }
+        return { ok: true as const, offerIntentId: row.id, status: "draft" as const, emailDelivered: true };
+      });
+    } catch (error) {
+      if (pgCode(error) === "23505") return { ok: false as const, code: "offer_open_exists" as const };
+      if (pgCode(error) === "23514") return { ok: false as const, code: "validation" as const };
+      throw error;
+    }
+  });
 }
 
 async function loadWritable(tx: DbTx, searchId: string, homeId: string, offerIntentId: string) {
@@ -323,11 +317,14 @@ async function loadWritable(tx: DbTx, searchId: string, homeId: string, offerInt
     .where(eq(homes.id, homeId));
   if (!homeRow || homeRow.searchId !== searchId) return { ok: false as const, code: "not_found" as const };
   if (await mismatched(tx, homeId, homeRow.searchId)) return { ok: false as const, code: "not_found" as const };
-  const [row] = await tx.select().from(offerIntents).where(eq(offerIntents.id, offerIntentId));
-  if (!row || row.searchId !== homeRow.searchId) return { ok: false as const, code: "not_found" as const };
+  const [intent] = await tx
+    .select({ searchId: offerIntents.searchId })
+    .from(offerIntents)
+    .where(eq(offerIntents.id, offerIntentId));
+  if (!intent || intent.searchId !== homeRow.searchId) return { ok: false as const, code: "not_found" as const };
   const [search] = await tx.select({ name: searches.name }).from(searches).where(eq(searches.id, homeRow.searchId));
   if (!search) return { ok: false as const, code: "not_found" as const };
-  return { ok: true as const, home: homeRow, row, searchName: search.name };
+  return { ok: true as const, home: homeRow, searchName: search.name };
 }
 
 export async function applyOfferAction(

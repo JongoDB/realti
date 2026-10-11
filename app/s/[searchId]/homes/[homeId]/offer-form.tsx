@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import {
   acknowledgeDisclaimer,
   acknowledgeLabel,
@@ -21,6 +24,23 @@ function dollars(cents: number) {
   return fraction === 0 ? String(whole) : `${whole}.${String(fraction).padStart(2, "0")}`;
 }
 
+function priceCents(raw: string): number | null {
+  const text = raw.trim();
+  if (!/^(\d{1,3}(,\d{3})+|\d+)(\.\d{1,2})?$/.test(text)) return null;
+  const [wholeRaw, frac = ""] = text.replaceAll(",", "").split(".");
+  const whole = Number(wholeRaw);
+  const fraction = Number((frac + "00").slice(0, 2));
+  if (!Number.isSafeInteger(whole) || !Number.isSafeInteger(fraction)) return null;
+  const cents = whole * 100 + fraction;
+  if (!Number.isSafeInteger(cents)) return null;
+  return cents;
+}
+
+function storedText(value: string) {
+  const text = value.trim();
+  return text ? text : null;
+}
+
 const buttonClass = "inline-flex h-11 min-h-11 min-w-11 items-center justify-center";
 
 const contingencies = [
@@ -41,6 +61,31 @@ export function OfferPanel({
   offer: HomeDetail["offerIntent"];
   can: HomeDetail["can"];
 }) {
+  const [price, setPrice] = useState(offer ? dollars(offer.offerPriceCents) : "");
+  const [inspection, setInspection] = useState(offer?.inspection ?? false);
+  const [financing, setFinancing] = useState(offer?.financing ?? false);
+  const [appraisal, setAppraisal] = useState(offer?.appraisal ?? false);
+  const [saleOfCurrentHome, setSaleOfCurrentHome] = useState(offer?.saleOfCurrentHome ?? false);
+  const [contingencyOther, setContingencyOther] = useState(offer?.contingencyOther ?? "");
+  const [note, setNote] = useState(offer?.note ?? "");
+  const flags = { inspection, financing, appraisal, saleOfCurrentHome };
+  const setFlag = {
+    inspection: setInspection,
+    financing: setFinancing,
+    appraisal: setAppraisal,
+    saleOfCurrentHome: setSaleOfCurrentHome,
+  };
+  // Send posts the saved row. Keep it off while the inputs still differ from that row.
+  const sendReady =
+    offer != null &&
+    priceCents(price) === offer.offerPriceCents &&
+    inspection === offer.inspection &&
+    financing === offer.financing &&
+    appraisal === offer.appraisal &&
+    saleOfCurrentHome === offer.saleOfCurrentHome &&
+    storedText(contingencyOther) === offer.contingencyOther &&
+    storedText(note) === offer.note;
+
   if (can.createOffer || can.editOffer) {
     return (
       <section className="flex flex-col gap-2">
@@ -52,11 +97,18 @@ export function OfferPanel({
             id="offer-price"
             name="offerPrice"
             inputMode="decimal"
-            defaultValue={offer ? dollars(offer.offerPriceCents) : ""}
+            value={price}
+            onChange={(event) => setPrice(event.target.value)}
           />
           {contingencies.map(([name, label]) => (
             <label key={name}>
-              <input type="checkbox" name={name} defaultChecked={offer ? offer[name] : false} /> {label}
+              <input
+                type="checkbox"
+                name={name}
+                checked={flags[name]}
+                onChange={(event) => setFlag[name](event.target.checked)}
+              />{" "}
+              {label}
             </label>
           ))}
           <label htmlFor="contingency-other">Other contingency</label>
@@ -64,10 +116,17 @@ export function OfferPanel({
             id="contingency-other"
             name="contingencyOther"
             maxLength={500}
-            defaultValue={offer?.contingencyOther ?? ""}
+            value={contingencyOther}
+            onChange={(event) => setContingencyOther(event.target.value)}
           />
           <label htmlFor="offer-note">Note</label>
-          <textarea id="offer-note" name="note" maxLength={2000} defaultValue={offer?.note ?? ""} />
+          <textarea
+            id="offer-note"
+            name="note"
+            maxLength={2000}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+          />
           <p>{offerVisibilityDisclaimer}</p>
           <p>{notAnOfferDisclaimer}</p>
           <button type="submit" className={buttonClass}>
@@ -78,7 +137,7 @@ export function OfferPanel({
           <form action={sendOfferAction}>
             <input type="hidden" name="searchId" value={searchId} />
             <input type="hidden" name="homeId" value={homeId} />
-            <button type="submit" className={buttonClass}>
+            <button type="submit" className={buttonClass} disabled={!sendReady}>
               {sendToRealtorLabel}
             </button>
           </form>
