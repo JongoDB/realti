@@ -1,9 +1,12 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import SearchPage from "../../app/s/[searchId]/page";
 import { middleware } from "../../middleware";
-import { isSafeCallbackUrl, requestMagicLink, sessionCookieName } from "../../lib/auth";
+import { getAuth, isSafeCallbackUrl, requestMagicLink, sessionCookieName } from "../../lib/auth";
 import { redactForLog } from "../../lib/log";
 import { resetApp } from "../helpers/db";
+import { setTestRequestHeaders } from "../helpers/request-headers";
+import { redirectPath } from "../helpers/redirect";
 
 const origin = "http://localhost:3000";
 
@@ -19,6 +22,10 @@ describe("docs/specs/shared-search.md", () => {
     expect(isSafeCallbackUrl("/\\evil.example", origin)).toBe(false);
     expect(isSafeCallbackUrl("/\\/evil.example", origin)).toBe(false);
     expect(isSafeCallbackUrl("https://evil.example/s", origin)).toBe(false);
+    expect(isSafeCallbackUrl("/%2Fevil%2Eexample", origin)).toBe(false);
+    expect(isSafeCallbackUrl("/%5Cevil%2Eexample", origin)).toBe(false);
+    expect(isSafeCallbackUrl("/%2F%2Fevil.example", origin)).toBe(false);
+    expect(isSafeCallbackUrl("/%252Fevil.example", origin)).toBe(false);
     expect(isSafeCallbackUrl(undefined, origin)).toBe(false);
     expect(sessionCookieName).toBe("better-auth.session_token");
   });
@@ -80,6 +87,32 @@ describe("docs/specs/shared-search.md", () => {
     }
   });
 
+  it("stores slash-encoded callbacks as / and verify stays on this host", async () => {
+    const encoded = ["/%2Fevil%2Eexample", "/%5Cevil%2Eexample", "/%2F%2Fevil.example", "/%252Fevil.example"];
+    for (const [index, callbackUrl] of encoded.entries()) {
+      const { mailer } = await resetApp();
+      const result = await requestMagicLink({
+        email: `encoded-${index}@example.com`,
+        callbackUrl,
+        origin,
+      });
+      expect(result).toEqual({ ok: true, code: "check_email" });
+      const link = new URL(mailer.sent[0]?.text.match(/https?:\/\/\S+/)?.[0] ?? "");
+      expect(link.searchParams.get("callbackURL")).toBe("/");
+      expect(link.origin).toBe(origin);
+      const token = link.searchParams.get("token");
+      expect(token).toBeTruthy();
+      const response = (await getAuth().api.magicLinkVerify({
+        query: { token: token ?? "", callbackURL: "/" },
+        headers: new Headers({ origin }),
+        asResponse: true,
+      } as never)) as Response;
+      const location = response.headers.get("location") ?? "";
+      expect(new URL(location).origin).toBe(origin);
+      expect(location).not.toContain("evil.example");
+    }
+  });
+
   it("redirects signed-out search routes to login with a safe callbackUrl", async () => {
     const safe = new NextRequest("http://localhost:3000/s/search-id/homes/home-id?x=1");
     const safeResponse = await middleware(safe);
@@ -96,6 +129,26 @@ describe("docs/specs/shared-search.md", () => {
     const location = unsafeResponse.headers.get("location") ?? "";
     expect(location.startsWith("http://localhost:3000/login")).toBe(true);
     expect(location).not.toContain("callbackUrl");
+  });
+
+  it("keeps the search query when a session cookie does not establish a session", async () => {
+    setTestRequestHeaders(new Headers({ cookie: `${sessionCookieName}=forged` }));
+    const searchId = "search-id";
+    const safe = await redirectPath(() =>
+      SearchPage({
+        params: Promise.resolve({ searchId }),
+        searchParams: Promise.resolve({ x: "1" }),
+      }),
+    );
+    expect(safe).toBe(`/login?callbackUrl=/s/${searchId}?x=1`);
+
+    const unsafe = await redirectPath(() =>
+      SearchPage({
+        params: Promise.resolve({ searchId }),
+        searchParams: Promise.resolve({ q: "*" }),
+      }),
+    );
+    expect(unsafe).toBe("/login");
   });
 
   it("redacts invite tokens in paths and callbackUrl query values", () => {

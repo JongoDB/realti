@@ -30,6 +30,7 @@ describe("docs/specs/shared-search.md", () => {
 
     const page = await SearchPage({
       params: Promise.resolve({ searchId: created.searchId }),
+      searchParams: Promise.resolve({}),
     });
     const html = renderToStaticMarkup(page);
 

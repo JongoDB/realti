@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { requestMagicLink } from "../../lib/auth";
 import { getDb } from "../../lib/db/client";
 import { emailDispatches } from "../../lib/db/schema";
-import { resetApp } from "../helpers/db";
+import { createSearch } from "../../lib/searches/create-search";
+import { insertUser, resetApp } from "../helpers/db";
 
 const origin = "http://localhost:3000";
 
@@ -36,9 +37,32 @@ describe("docs/specs/shared-search.md", () => {
     expect(await dispatchCount(email)).toBe(5);
   });
 
+  it("suppresses a sixth overlapping magic link in an hour", async () => {
+    const { mailer } = await resetApp();
+    const email = "race@example.com";
+    const results = await Promise.all(
+      Array.from({ length: 6 }, () => requestMagicLink({ email, origin, callbackUrl: "/" })),
+    );
+    expect(results.every((result) => result.ok && result.code === "check_email")).toBe(true);
+    expect(mailer.sent).toHaveLength(5);
+    expect(await dispatchCount(email)).toBe(5);
+  });
+
   it("inserts no email_dispatches row when the allowlist suppresses the send", async () => {
     const { mailer } = await resetApp();
     process.env.SIGNUP_ALLOWLIST = "buyer@example.com";
+    const member = await insertUser("member@example.com");
+    const created = await createSearch(member.id, "Member search");
+    expect(created.ok).toBe(true);
+    const memberLink = await requestMagicLink({
+      email: "member@example.com",
+      origin,
+      callbackUrl: "/",
+    });
+    expect(memberLink).toEqual({ ok: true, code: "check_email" });
+    expect(mailer.sent).toHaveLength(0);
+    expect(await dispatchCount("member@example.com")).toBe(0);
+
     const blocked = await requestMagicLink({
       email: "Stranger@Example.com",
       origin,

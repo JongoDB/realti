@@ -1,5 +1,5 @@
 import { applySetCookies } from "better-auth/cookies";
-import { getSession, requestMagicLink, sessionCookieName } from "../../lib/auth";
+import { getAuth, getSession, requestMagicLink, sessionCookieName } from "../../lib/auth";
 import type { MemoryMailer } from "../../lib/email/memory-mailer";
 import { setTestRequestHeaders } from "./request-headers";
 
@@ -14,7 +14,6 @@ export async function signIn(email: string, mailer: MemoryMailer) {
   if (!link) throw new Error("magic link url missing");
   const token = new URL(link).searchParams.get("token");
   if (!token) throw new Error("magic link token missing");
-  const { getAuth } = await import("../../lib/auth");
   const verified = (await getAuth().api.magicLinkVerify({
     query: { token },
     headers: new Headers({ origin }),
