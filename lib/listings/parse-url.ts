@@ -27,7 +27,8 @@ const trackingNames = new Set([
 ]);
 
 function isForbiddenHost(hostname: string) {
-  const bare = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  // WHATWG keeps a trailing root dot, so localhost. would otherwise pass.
+  const bare = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (bare === "localhost" || bare === "localhost.localdomain" || bare.endsWith(".local")) return true;
   if (bare.includes(":")) return true;
   if (!/^(?:\d{1,3}\.){3}\d{1,3}$/.test(bare)) return false;

@@ -295,6 +295,7 @@ function factsOf(row: HomeRow): HomeDetail["facts"] {
 function canFor(role: Role): HomeDetail["can"] {
   const household = role === "buyer" || role === "partner";
   const buyer = role === "buyer";
+  // No offer row yet. createOffer is the only flag that is true with nothing open.
   return {
     editFacts: household,
     deleteHome: buyer,
@@ -302,11 +303,11 @@ function canFor(role: Role): HomeDetail["can"] {
     comment: true,
     addHouseholdNote: household,
     createOffer: buyer,
-    editOffer: buyer,
-    deleteOffer: buyer,
-    sendOffer: buyer,
-    withdrawOffer: buyer,
-    acknowledgeOffer: role === "realtor",
+    editOffer: false,
+    deleteOffer: false,
+    sendOffer: false,
+    withdrawOffer: false,
+    acknowledgeOffer: false,
   };
 }
 
@@ -377,6 +378,7 @@ export async function saveHome(
   if (!facts.ok) return facts;
   const applied = applyFacts({}, facts.values);
   const saved = await getDb().transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('home-cap'), hashtext(${searchId}))`);
     const existing = parsed.sourceListingId
       ? await findByListing(tx, searchId, parsed.source, parsed.sourceListingId)
       : await findByCanonical(tx, searchId, parsed.canonicalUrl);
@@ -458,65 +460,65 @@ export async function updateHome(
   if (!facts.ok) return facts;
   const applied = applyFacts(userProvenance(row.fieldProvenance), facts.values);
   try {
-  await getDb()
-    .update(homes)
-    .set({
-      updatedAt: new Date(),
-      fieldProvenance: applied.provenance,
-      addressLine: Object.prototype.hasOwnProperty.call(applied.columns, "address_line")
-        ? (applied.columns.address_line as string | null)
-        : row.addressLine,
-      city: Object.prototype.hasOwnProperty.call(applied.columns, "city")
-        ? (applied.columns.city as string | null)
-        : row.city,
-      state: Object.prototype.hasOwnProperty.call(applied.columns, "state")
-        ? (applied.columns.state as string | null)
-        : row.state,
-      zip: Object.prototype.hasOwnProperty.call(applied.columns, "zip") ? (applied.columns.zip as string | null) : row.zip,
-      priceCents: Object.prototype.hasOwnProperty.call(applied.columns, "price_cents")
-        ? (applied.columns.price_cents as number | null)
-        : row.priceCents,
-      beds: Object.prototype.hasOwnProperty.call(applied.columns, "beds")
-        ? (applied.columns.beds as number | null)
-        : row.beds,
-      baths: Object.prototype.hasOwnProperty.call(applied.columns, "baths")
-        ? (applied.columns.baths as number | null)
-        : row.baths,
-      sqft: Object.prototype.hasOwnProperty.call(applied.columns, "sqft")
-        ? (applied.columns.sqft as number | null)
-        : row.sqft,
-      lotSqft: Object.prototype.hasOwnProperty.call(applied.columns, "lot_sqft")
-        ? (applied.columns.lot_sqft as number | null)
-        : row.lotSqft,
-      hoaMonthlyCents: Object.prototype.hasOwnProperty.call(applied.columns, "hoa_monthly_cents")
-        ? (applied.columns.hoa_monthly_cents as number | null)
-        : row.hoaMonthlyCents,
-      taxAnnualCents: Object.prototype.hasOwnProperty.call(applied.columns, "tax_annual_cents")
-        ? (applied.columns.tax_annual_cents as number | null)
-        : row.taxAnnualCents,
-      yearBuilt: Object.prototype.hasOwnProperty.call(applied.columns, "year_built")
-        ? (applied.columns.year_built as number | null)
-        : row.yearBuilt,
-      daysOnMarket: Object.prototype.hasOwnProperty.call(applied.columns, "days_on_market")
-        ? (applied.columns.days_on_market as number | null)
-        : row.daysOnMarket,
-      propertyType: Object.prototype.hasOwnProperty.call(applied.columns, "property_type")
-        ? (applied.columns.property_type as string | null)
-        : row.propertyType,
-      status: Object.prototype.hasOwnProperty.call(applied.columns, "status")
-        ? (applied.columns.status as string | null)
-        : row.status,
-      parkingSpaces: Object.prototype.hasOwnProperty.call(applied.columns, "parking_spaces")
-        ? (applied.columns.parking_spaces as number | null)
-        : row.parkingSpaces,
-      garage: Object.prototype.hasOwnProperty.call(applied.columns, "garage")
-        ? (applied.columns.garage as boolean | null)
-        : row.garage,
-      summary: Object.prototype.hasOwnProperty.call(applied.columns, "summary")
-        ? (applied.columns.summary as string | null)
-        : row.summary,
-    })
-    .where(eq(homes.id, row.id));
+    await getDb()
+      .update(homes)
+      .set({
+        updatedAt: new Date(),
+        fieldProvenance: applied.provenance,
+        addressLine: Object.prototype.hasOwnProperty.call(applied.columns, "address_line")
+          ? (applied.columns.address_line as string | null)
+          : row.addressLine,
+        city: Object.prototype.hasOwnProperty.call(applied.columns, "city")
+          ? (applied.columns.city as string | null)
+          : row.city,
+        state: Object.prototype.hasOwnProperty.call(applied.columns, "state")
+          ? (applied.columns.state as string | null)
+          : row.state,
+        zip: Object.prototype.hasOwnProperty.call(applied.columns, "zip") ? (applied.columns.zip as string | null) : row.zip,
+        priceCents: Object.prototype.hasOwnProperty.call(applied.columns, "price_cents")
+          ? (applied.columns.price_cents as number | null)
+          : row.priceCents,
+        beds: Object.prototype.hasOwnProperty.call(applied.columns, "beds")
+          ? (applied.columns.beds as number | null)
+          : row.beds,
+        baths: Object.prototype.hasOwnProperty.call(applied.columns, "baths")
+          ? (applied.columns.baths as number | null)
+          : row.baths,
+        sqft: Object.prototype.hasOwnProperty.call(applied.columns, "sqft")
+          ? (applied.columns.sqft as number | null)
+          : row.sqft,
+        lotSqft: Object.prototype.hasOwnProperty.call(applied.columns, "lot_sqft")
+          ? (applied.columns.lot_sqft as number | null)
+          : row.lotSqft,
+        hoaMonthlyCents: Object.prototype.hasOwnProperty.call(applied.columns, "hoa_monthly_cents")
+          ? (applied.columns.hoa_monthly_cents as number | null)
+          : row.hoaMonthlyCents,
+        taxAnnualCents: Object.prototype.hasOwnProperty.call(applied.columns, "tax_annual_cents")
+          ? (applied.columns.tax_annual_cents as number | null)
+          : row.taxAnnualCents,
+        yearBuilt: Object.prototype.hasOwnProperty.call(applied.columns, "year_built")
+          ? (applied.columns.year_built as number | null)
+          : row.yearBuilt,
+        daysOnMarket: Object.prototype.hasOwnProperty.call(applied.columns, "days_on_market")
+          ? (applied.columns.days_on_market as number | null)
+          : row.daysOnMarket,
+        propertyType: Object.prototype.hasOwnProperty.call(applied.columns, "property_type")
+          ? (applied.columns.property_type as string | null)
+          : row.propertyType,
+        status: Object.prototype.hasOwnProperty.call(applied.columns, "status")
+          ? (applied.columns.status as string | null)
+          : row.status,
+        parkingSpaces: Object.prototype.hasOwnProperty.call(applied.columns, "parking_spaces")
+          ? (applied.columns.parking_spaces as number | null)
+          : row.parkingSpaces,
+        garage: Object.prototype.hasOwnProperty.call(applied.columns, "garage")
+          ? (applied.columns.garage as boolean | null)
+          : row.garage,
+        summary: Object.prototype.hasOwnProperty.call(applied.columns, "summary")
+          ? (applied.columns.summary as string | null)
+          : row.summary,
+      })
+      .where(eq(homes.id, row.id));
   } catch (error) {
     if (pgCode(error) === "23514") return { ok: false as const, code: "validation" as const };
     throw error;

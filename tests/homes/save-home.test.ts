@@ -167,6 +167,25 @@ describe("docs/specs/shared-search.md", () => {
     expect(loaded.home.facts.garage).toBe(false);
     expect(mapInt8(row?.hoaMonthlyCents ?? null)).toBe(10000000000);
     expect(typeof mapInt8(row?.hoaMonthlyCents ?? null)).toBe("number");
+    expect(loaded.home.can).toMatchObject({
+      createOffer: true,
+      editOffer: false,
+      deleteOffer: false,
+      sendOffer: false,
+      withdrawOffer: false,
+      acknowledgeOffer: false,
+    });
+    const partnerLoaded = await getHome(partnerId, searchId, homeId);
+    expect(partnerLoaded.ok).toBe(true);
+    if (!partnerLoaded.ok) return;
+    expect(partnerLoaded.home.can.createOffer).toBe(false);
+    expect(partnerLoaded.home.can.editOffer).toBe(false);
+    expect(partnerLoaded.home.can.acknowledgeOffer).toBe(false);
+    const realtorLoaded = await getHome(realtorId, searchId, homeId);
+    expect(realtorLoaded.ok).toBe(true);
+    if (!realtorLoaded.ok) return;
+    expect(realtorLoaded.home.can.createOffer).toBe(false);
+    expect(realtorLoaded.home.can.acknowledgeOffer).toBe(false);
     expect(loaded.home.provenance).toEqual({
       price_cents: "user",
       hoa_monthly_cents: "user",
@@ -231,9 +250,10 @@ describe("docs/specs/shared-search.md", () => {
       facts: { city: "Loser" },
     });
     expect(homeInsertAttemptsForTests()).toBe(1);
-    expect(raced.ok).toBe(false);
-    if (raced.ok || raced.code !== "duplicate_home") return;
-    expect(raced.code).toBe("duplicate_home");
+    expect(raced).toEqual({ ok: false, code: "duplicate_home", homeId: expect.any(String) });
+    if (raced.ok || raced.code !== "duplicate_home") {
+      throw new Error(`expected duplicate_home, got ${JSON.stringify(raced)}`);
+    }
     const loaded = await getHome(buyerId, searchId, raced.homeId);
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
@@ -261,8 +281,10 @@ describe("docs/specs/shared-search.md", () => {
       facts: { city: "Loser" },
     });
     expect(homeInsertAttemptsForTests()).toBe(1);
-    expect(raced.ok).toBe(false);
-    if (raced.ok || raced.code !== "duplicate_home") return;
+    expect(raced).toEqual({ ok: false, code: "duplicate_home", homeId: expect.any(String) });
+    if (raced.ok || raced.code !== "duplicate_home") {
+      throw new Error(`expected duplicate_home, got ${JSON.stringify(raced)}`);
+    }
     const loaded = await getHome(buyerId, searchId, raced.homeId);
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
@@ -657,6 +679,20 @@ describe("docs/specs/shared-search.md", () => {
     expect(await completePhoto(buyerId, searchId, homeId, svg.storageKey)).toEqual({ ok: false, code: "photo_type" });
     expect(await getDb().select().from(photos).where(eq(photos.homeId, homeId))).toHaveLength(0);
     expect(store.objects.has(svg.storageKey)).toBe(false);
+
+    const commented = Buffer.from(
+      "<!--not a tag--><svg xmlns='http://www.w3.org/2000/svg' width='2' height='2'><rect width='2' height='2'/></svg>",
+    );
+    expect(commented.subarray(0, 4).toString("utf8")).not.toBe("<svg");
+    const hiddenSvg = await oversize(commented, "image/png");
+    if (!hiddenSvg) return;
+    expect(await completePhoto(buyerId, searchId, homeId, hiddenSvg.storageKey)).toEqual({
+      ok: false,
+      code: "photo_type",
+    });
+    expect(await getDb().select().from(photoUploads).where(eq(photoUploads.id, hiddenSvg.uploadId))).toHaveLength(0);
+    expect(await getDb().select().from(photos).where(eq(photos.homeId, homeId))).toHaveLength(0);
+    expect(store.objects.has(hiddenSvg.storageKey)).toBe(false);
   });
 
   it("validates a missing blob or a bad key and forbids another partner from completing", async () => {
@@ -730,6 +766,49 @@ describe("docs/specs/shared-search.md", () => {
     const open = await getDb().select().from(photoUploads).where(eq(photoUploads.homeId, homeId));
     expect(open.filter((row) => row.completedAt == null)).toHaveLength(8);
     expect(fresh.every((id) => open.some((row) => row.id === id))).toBe(true);
+  });
+
+  it("does not mint more than 8 incomplete uploads when prepares overlap", async () => {
+    const homeId = await savedHome();
+    const results = await Promise.all(
+      Array.from({ length: 12 }, () =>
+        preparePhoto(buyerId, searchId, homeId, { contentType: "image/jpeg", byteSize: 10 }),
+      ),
+    );
+    expect(results.filter((result) => result.ok)).toHaveLength(8);
+    expect(results.filter((result) => !result.ok).every((result) => result.code === "photo_cap")).toBe(true);
+    const rows = await getDb().select().from(photoUploads).where(eq(photoUploads.homeId, homeId));
+    expect(rows.filter((row) => row.completedAt == null)).toHaveLength(8);
+  });
+
+  it("does not insert a second ready photo when the same upload is claimed first", async () => {
+    const homeId = await savedHome();
+    const png = await pngBytes();
+    const prepared = await preparePhoto(buyerId, searchId, homeId, {
+      contentType: "image/png",
+      byteSize: png.byteLength,
+    });
+    expect(prepared.ok).toBe(true);
+    if (!prepared.ok) return;
+    await store.put(prepared.storageKey, png, "image/png");
+    setBeforePhotoInsertForTests(async (tx, position) => {
+      await tx.execute(sql`
+        update photo_uploads set completed_at = now()
+        where id = ${prepared.uploadId} and completed_at is null
+      `);
+      await tx.execute(sql`
+        insert into photos (home_id, storage_key, content_type, byte_size, position, uploaded_by_user_id)
+        values (${homeId}, ${`race/${crypto.randomUUID()}`}, 'image/webp', 16, ${position}, ${buyerId})
+      `);
+    });
+    const raced = await completePhoto(buyerId, searchId, homeId, prepared.storageKey);
+    expect(raced).toEqual({ ok: false, code: "validation" });
+    const ready = await getDb().select().from(photos).where(eq(photos.homeId, homeId));
+    expect(ready).toHaveLength(1);
+    expect(ready[0]?.storageKey.startsWith("race/")).toBe(true);
+    const [upload] = await getDb().select().from(photoUploads).where(eq(photoUploads.id, prepared.uploadId));
+    expect(upload?.completedAt).not.toBeNull();
+    expect([...store.objects.keys()]).toEqual([prepared.storageKey]);
   });
 
   it("recomputes position once after a lost race and returns photo_cap when 0-7 are taken", async () => {
@@ -920,7 +999,16 @@ describe("docs/specs/shared-search.md", () => {
 
     const saved = await saveHome(userId, created.searchId, {
       url: zpidLower,
-      facts: { city: "Oakland", summary: "Quiet block" },
+      facts: {
+        addressLine: "215 Valley St",
+        city: "Oakland",
+        priceCents: 90_000_000,
+        beds: 3,
+        baths: 2.5,
+        sqft: 1400,
+        status: "active",
+        summary: "Quiet block",
+      },
     });
     expect(saved.ok).toBe(true);
     if (!saved.ok) return;
@@ -932,7 +1020,14 @@ describe("docs/specs/shared-search.md", () => {
     );
     expect(detail).toContain(factsYouEntered);
     expect(detail).toContain(summaryHelper);
-    expect(detail).toContain(photoHelper);
+    expect(detail).not.toContain(photoHelper);
+    expect(detail).toContain("Address 215 Valley St");
+    expect(detail).toContain("Price 900000");
+    expect(detail).toContain("Beds 3");
+    expect(detail).toContain("Baths 2.5");
+    expect(detail).toContain("Sqft 1400");
+    expect(detail).toContain("Status active");
+    expect(detail).toContain(`/s/${created.searchId}/homes/${saved.homeId}/edit`);
     expect(detail).toContain(openListingLabel);
     expect(detail).toContain('target="_blank"');
     expect(detail).toContain('rel="noopener noreferrer"');
@@ -970,6 +1065,12 @@ describe("docs/specs/shared-search.md", () => {
     );
     expect(list).not.toContain(emptyHomesList);
     expect(list).toContain("Oakland");
+    expect(list).toContain("215 Valley St");
+    expect(list).toContain("Price 900000");
+    expect(list).toContain("Beds 3");
+    expect(list).toContain("Baths 2.5");
+    expect(list).toContain("Sqft 1400");
+    expect(list).toContain("Status active");
     expect(list).toContain(saveHomeLabel);
     expect(list).not.toContain("Meets criteria");
     expect(list).not.toContain("Missing facts");
@@ -987,12 +1088,82 @@ describe("docs/specs/shared-search.md", () => {
       }),
     );
     expect(realtorList).not.toContain(`/homes/new`);
+    expect(realtorList).toContain("Price 900000");
+    expect(realtorList).toContain("215 Valley St");
+    const realtorDetail = renderToStaticMarkup(
+      await HomeDetailPage({
+        params: Promise.resolve({ searchId: created.searchId, homeId: saved.homeId }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(realtorDetail).toContain("Price 900000");
+    expect(realtorDetail).toContain("Beds 3");
+    expect(realtorDetail).not.toContain(`/homes/${saved.homeId}/edit`);
+    expect(realtorDetail).not.toContain("Meets criteria");
+    expect(realtorDetail).not.toContain("Clear vote");
+    expect(realtorDetail).not.toContain("Send to realtor");
     await expect(
       AddHomePage({
         params: Promise.resolve({ searchId: created.searchId }),
         searchParams: Promise.resolve({}),
       }),
     ).rejects.toThrow(/NEXT_NOT_FOUND/);
+  });
+
+  it("renders a delete control only when photo.canDelete is true", async () => {
+    const { mailer } = await resetApp();
+    setBlobStoreForTests(store);
+    const buyer = await signIn("buyer-delete@example.com", mailer);
+    const created = await createSearch(buyer.userId, "Delete photo");
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const partner = await signIn("partner-delete@example.com", mailer);
+    const other = await signIn("other-delete@example.com", mailer);
+    const realtor = await signIn("realtor-delete@example.com", mailer);
+    await getDb().insert(memberships).values([
+      { searchId: created.searchId, userId: partner.userId, role: "partner" },
+      { searchId: created.searchId, userId: other.userId, role: "partner" },
+      { searchId: created.searchId, userId: realtor.userId, role: "realtor" },
+    ]);
+    const home = await saveHome(buyer.userId, created.searchId, { url: "https://example.com/listing/photo-ui" });
+    expect(home.ok).toBe(true);
+    if (!home.ok) return;
+    const png = await pngBytes();
+    const prepared = await preparePhoto(partner.userId, created.searchId, home.homeId, {
+      contentType: "image/png",
+      byteSize: png.byteLength,
+    });
+    expect(prepared.ok).toBe(true);
+    if (!prepared.ok) return;
+    await store.put(prepared.storageKey, png, "image/png");
+    const done = await completePhoto(partner.userId, created.searchId, home.homeId, prepared.storageKey);
+    expect(done.ok).toBe(true);
+    if (!done.ok) return;
+    const renderDetail = async () =>
+      renderToStaticMarkup(
+        await HomeDetailPage({
+          params: Promise.resolve({ searchId: created.searchId, homeId: home.homeId }),
+          searchParams: Promise.resolve({}),
+        }),
+      );
+    await signIn("buyer-delete@example.com", mailer);
+    const buyerHtml = await renderDetail();
+    expect(buyerHtml).toContain('name="photoId"');
+    expect(buyerHtml).toContain(`value="${done.photoId}"`);
+    expect(buyerHtml).toContain(">Delete<");
+    expect(buyerHtml).not.toContain(photoHelper);
+    await signIn("other-delete@example.com", mailer);
+    const otherHtml = await renderDetail();
+    expect(otherHtml).not.toContain('name="photoId"');
+    expect(otherHtml).not.toContain(">Delete<");
+    await signIn("partner-delete@example.com", mailer);
+    const partnerHtml = await renderDetail();
+    expect(partnerHtml).toContain(`value="${done.photoId}"`);
+    expect(partnerHtml).toContain(">Delete<");
+    await signIn("realtor-delete@example.com", mailer);
+    const realtorHtml = await renderDetail();
+    expect(realtorHtml).not.toContain('name="photoId"');
+    expect(realtorHtml).not.toContain(">Delete<");
   });
 
   it("issues a photo token through the same preparePhoto authz and rejects a cross-origin request", async () => {

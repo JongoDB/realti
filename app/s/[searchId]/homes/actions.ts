@@ -3,7 +3,7 @@
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { saveHome, updateHome, type HomeFactsInput } from "@/lib/homes/commands";
-import { completePhoto } from "@/lib/photos/complete";
+import { completePhoto, deletePhoto } from "@/lib/photos/complete";
 
 const searchIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -138,4 +138,18 @@ export async function updateHomeAction(formData: FormData) {
 export async function completePhotoAction(searchId: string, homeId: string, storageKey: string) {
   const session = await getSession();
   return completePhoto(session?.user.id ?? null, searchId, homeId, storageKey);
+}
+
+export async function deletePhotoAction(formData: FormData) {
+  const searchId = String(formData.get("searchId") ?? "");
+  const homeId = String(formData.get("homeId") ?? "");
+  const photoId = String(formData.get("photoId") ?? "");
+  if (!searchIdPattern.test(searchId)) notFound();
+  const session = await getSession();
+  if (!session) redirect("/login");
+  const result = await deletePhoto(session.user.id, searchId, homeId, photoId);
+  if (!result.ok && result.code === "unauthenticated") redirect("/login");
+  if (!result.ok && result.code === "not_found") notFound();
+  if (!result.ok) redirect(`/s/${searchId}/homes/${homeId}?error=${result.code}`);
+  redirect(`/s/${searchId}/homes/${homeId}`);
 }

@@ -154,6 +154,8 @@ describe("docs/specs/shared-search.md", () => {
       ok: false,
       code: "host_not_allowed",
     });
+    expect(parseListingUrl("https://localhost./x")).toEqual({ ok: false, code: "host_not_allowed" });
+    expect(parseListingUrl("https://printer.local./listing")).toEqual({ ok: false, code: "host_not_allowed" });
   });
 
   it("does not call fetch", () => {

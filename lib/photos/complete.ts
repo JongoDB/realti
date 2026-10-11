@@ -1,4 +1,4 @@
-import { and, count, eq, isNull, lt, type SQL } from "drizzle-orm";
+import { and, count, eq, isNull, lt, sql, type SQL } from "drizzle-orm";
 import sharp from "sharp";
 import { requireMember, type Role } from "../authz";
 import { getDb } from "../db/client";
@@ -95,6 +95,7 @@ export async function preparePhoto(
   }
   const cutoff = new Date(Date.now() - 60 * 60 * 1000);
   const prepared = await getDb().transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('photo-cap'), hashtext(${homeId}))`);
     const stale = await tx
       .select()
       .from(photoUploads)
@@ -168,10 +169,14 @@ export async function completePhoto(
   }
   let webp: Buffer;
   try {
-    webp = await sharp(blob.body, { failOn: "error", limitInputPixels: maxInputPixels })
-      .rotate()
-      .webp({ quality: 80 })
-      .toBuffer();
+    const image = sharp(blob.body, { failOn: "error", limitInputPixels: maxInputPixels });
+    const meta = await image.metadata();
+    // A comment before <svg still decodes as SVG. Rasterizing it would store a ready photo.
+    if (meta.format === "svg") {
+      await dropUpload(upload.id, storageKey);
+      return { ok: false as const, code: "photo_type" as const };
+    }
+    webp = await image.rotate().webp({ quality: 80 }).toBuffer();
   } catch {
     await dropUpload(upload.id, storageKey);
     return { ok: false as const, code: "photo_type" as const };
@@ -197,6 +202,12 @@ export async function completePhoto(
         try {
           return await tx.transaction(async (inner) => {
             photoPositionAttempts += 1;
+            const claimed = await inner
+              .update(photoUploads)
+              .set({ completedAt: new Date() })
+              .where(and(eq(photoUploads.id, upload.id), isNull(photoUploads.completedAt)))
+              .returning({ id: photoUploads.id });
+            if (claimed.length !== 1) return { ok: false as const, code: "validation" as const };
             await inner.insert(photos).values({
               id: photoId,
               homeId,
@@ -206,10 +217,6 @@ export async function completePhoto(
               position,
               uploadedByUserId: upload.uploadedByUserId,
             });
-            await inner
-              .update(photoUploads)
-              .set({ completedAt: new Date() })
-              .where(eq(photoUploads.id, upload.id));
             return { ok: true as const, photoId, position };
           });
         } catch (error) {
