@@ -31,6 +31,13 @@ export const pastedLinkLabel = "Pasted link";
 export const voteNoteHelper =
   "Vote note · visible to everyone in this search, including your realtor";
 
+export function formatVoteLine(tally: { yes: number; maybe: number; no: number; unvoted: number }) {
+  const line = `Yes ${tally.yes} · Maybe ${tally.maybe} · No ${tally.no}`;
+  if (tally.unvoted === 1) return `${line} 1 hasn't voted`;
+  if (tally.unvoted > 1) return `${line} ${tally.unvoted} haven't voted`;
+  return line;
+}
+
 export const householdNoteHelper = "Household note · hidden from your realtor";
 
 export const offerVisibilityDisclaimer =

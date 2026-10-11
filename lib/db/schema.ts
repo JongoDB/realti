@@ -8,6 +8,7 @@ import {
   jsonb,
   numeric,
   pgTable,
+  primaryKey,
   smallint,
   text,
   timestamp,
@@ -299,6 +300,73 @@ export const criteria = pgTable(
     ),
     check("criteria_operator_chk", sql`${table.operator} in ('eq', 'gte', 'lte', 'between', 'in', 'not_in')`),
     check("criteria_position_chk", sql`${table.position} >= 0`),
+  ],
+);
+
+export const votes = pgTable(
+  "votes",
+  {
+    homeId: uuid("home_id")
+      .notNull()
+      .references(() => homes.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id),
+    vote: text("vote").notNull(),
+    note: text("note"),
+    voterRole: text("voter_role").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.homeId, table.userId] }),
+    check("votes_vote_chk", sql`${table.vote} in ('yes', 'maybe', 'no')`),
+    check("votes_note_chk", sql`${table.note} is null or char_length(${table.note}) between 1 and 500`),
+    check("votes_role_chk", sql`${table.voterRole} in ('buyer', 'partner', 'realtor')`),
+  ],
+);
+
+export const householdNotes = pgTable(
+  "household_notes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    homeId: uuid("home_id")
+      .notNull()
+      .references(() => homes.id, { onDelete: "cascade" }),
+    authorUserId: text("author_user_id")
+      .notNull()
+      .references(() => user.id),
+    authorRole: text("author_role").notNull(),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("household_notes_home_created_idx").on(table.homeId, table.createdAt),
+    check("household_notes_body_chk", sql`char_length(${table.body}) between 1 and 2000`),
+    check("household_notes_role_chk", sql`${table.authorRole} in ('buyer', 'partner', 'realtor')`),
+  ],
+);
+
+export const comments = pgTable(
+  "comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    homeId: uuid("home_id")
+      .notNull()
+      .references(() => homes.id, { onDelete: "cascade" }),
+    authorUserId: text("author_user_id")
+      .notNull()
+      .references(() => user.id),
+    authorRole: text("author_role").notNull(),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+  },
+  (table) => [
+    index("comments_home_created_idx").on(table.homeId, table.createdAt),
+    index("comments_author_created_idx").on(table.authorUserId, table.createdAt),
+    check("comments_body_chk", sql`char_length(${table.body}) between 1 and 2000`),
+    check("comments_role_chk", sql`${table.authorRole} in ('buyer', 'partner', 'realtor')`),
   ],
 );
 

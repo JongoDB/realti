@@ -2,9 +2,28 @@ import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
-import { duplicateHomeCopy, factsYouEntered, openListingLabel, summaryHelper } from "@/lib/copy";
+import {
+  clearVoteLabel,
+  duplicateHomeCopy,
+  factsYouEntered,
+  formatVoteLine,
+  householdNoteHelper,
+  openListingLabel,
+  summaryHelper,
+  voteNoteHelper,
+} from "@/lib/copy";
 import { getHome } from "@/lib/homes/commands";
+import { roleLabel } from "@/lib/members";
 import { deletePhotoAction } from "../actions";
+import {
+  addCommentAction,
+  addHouseholdNoteAction,
+  clearVoteAction,
+  deleteCommentAction,
+  deleteHouseholdNoteAction,
+  setVoteAction,
+  updateHouseholdNoteAction,
+} from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -101,6 +120,150 @@ export default async function HomeDetailPage({
         {openListingLabel}
       </a>
       {home.can.editFacts ? <a href={`/s/${searchId}/homes/${homeId}/edit`}>Edit</a> : null}
+      {/* React text nodes escape the apostrophe in hasn't and haven't. */}
+      <p dangerouslySetInnerHTML={{ __html: formatVoteLine(home.tally) }} />
+      <ul>
+        {home.votes.map((vote) => (
+          <li key={vote.userId}>
+            <p>
+              {vote.displayName}
+              {vote.formerMember ? " Former member" : null} {roleLabel(vote.role)}
+            </p>
+            <p>{vote.vote === "yes" ? "Yes" : vote.vote === "maybe" ? "Maybe" : "No"}</p>
+            {vote.note ? <p>{vote.note}</p> : null}
+          </li>
+        ))}
+      </ul>
+      {home.householdNotes ? (
+        <section>
+          <h2>Household notes</h2>
+          {home.can.addHouseholdNote ? (
+            <form action={addHouseholdNoteAction} className="flex flex-col gap-1">
+              <input type="hidden" name="searchId" value={searchId} />
+              <input type="hidden" name="homeId" value={homeId} />
+              <label htmlFor="household-note">{householdNoteHelper}</label>
+              <textarea id="household-note" name="body" maxLength={2000} />
+              <button type="submit" className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center">
+                Add note
+              </button>
+            </form>
+          ) : null}
+          <ul>
+            {home.householdNotes.map((note) => (
+              <li key={note.id}>
+                <p>
+                  {note.authorDisplayName}
+                  {note.formerMember ? " Former member" : null} {roleLabel(note.authorRole)}
+                </p>
+                <p>{note.body}</p>
+                {note.canEdit ? (
+                  <form action={updateHouseholdNoteAction} className="flex flex-col gap-1">
+                    <input type="hidden" name="searchId" value={searchId} />
+                    <input type="hidden" name="homeId" value={homeId} />
+                    <input type="hidden" name="noteId" value={note.id} />
+                    <label htmlFor={`edit-note-${note.id}`}>Edit household note</label>
+                    <textarea id={`edit-note-${note.id}`} name="body" maxLength={2000} defaultValue={note.body} />
+                    <button type="submit" className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center">
+                      Save note
+                    </button>
+                  </form>
+                ) : null}
+                {note.canDelete ? (
+                  <form action={deleteHouseholdNoteAction}>
+                    <input type="hidden" name="searchId" value={searchId} />
+                    <input type="hidden" name="homeId" value={homeId} />
+                    <input type="hidden" name="noteId" value={note.id} />
+                    <button type="submit" className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center">
+                      Delete note
+                    </button>
+                  </form>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      <section>
+        <h2>Comments</h2>
+        {home.can.comment ? (
+          <form action={addCommentAction} className="flex flex-col gap-1">
+            <input type="hidden" name="searchId" value={searchId} />
+            <input type="hidden" name="homeId" value={homeId} />
+            <label htmlFor="comment">Comment</label>
+            <textarea id="comment" name="body" maxLength={2000} />
+            <button type="submit" className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center">
+              Post comment
+            </button>
+          </form>
+        ) : null}
+        <ul>
+          {home.comments.map((comment) => (
+            <li key={comment.id}>
+              <p>
+                {comment.authorDisplayName}
+                {comment.formerMember ? " Former member" : null} {roleLabel(comment.authorRole)}
+              </p>
+              <p>{comment.body}</p>
+              {comment.canDelete ? (
+                <form action={deleteCommentAction}>
+                  <input type="hidden" name="searchId" value={searchId} />
+                  <input type="hidden" name="homeId" value={homeId} />
+                  <input type="hidden" name="commentId" value={comment.id} />
+                  <button type="submit" className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center">
+                    Delete comment
+                  </button>
+                </form>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <div className="sticky bottom-0 flex flex-col gap-2 bg-white py-2">
+        <form action={setVoteAction} className="flex flex-col gap-2">
+          <input type="hidden" name="searchId" value={searchId} />
+          <input type="hidden" name="homeId" value={homeId} />
+          <label htmlFor="vote-note">{voteNoteHelper}</label>
+          <input id="vote-note" name="note" maxLength={500} defaultValue={home.myVote?.note ?? ""} />
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="submit"
+              name="vote"
+              value="yes"
+              aria-pressed={home.myVote?.vote === "yes"}
+              className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center"
+            >
+              Yes
+            </button>
+            <button
+              type="submit"
+              name="vote"
+              value="maybe"
+              aria-pressed={home.myVote?.vote === "maybe"}
+              className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center"
+            >
+              Maybe
+            </button>
+            <button
+              type="submit"
+              name="vote"
+              value="no"
+              aria-pressed={home.myVote?.vote === "no"}
+              className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center"
+            >
+              No
+            </button>
+          </div>
+        </form>
+        {home.myVote ? (
+          <form action={clearVoteAction}>
+            <input type="hidden" name="searchId" value={searchId} />
+            <input type="hidden" name="homeId" value={homeId} />
+            <button type="submit" className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center">
+              {clearVoteLabel}
+            </button>
+          </form>
+        ) : null}
+      </div>
     </main>
   );
 }

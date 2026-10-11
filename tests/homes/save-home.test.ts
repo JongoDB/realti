@@ -14,6 +14,7 @@ import {
   duplicateHomeCopy,
   emptyHomesList,
   factsYouEntered,
+  householdNoteHelper,
   listingUrlHelper,
   openListingLabel,
   pastedLinkLabel,
@@ -1040,7 +1041,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(detail).toContain('data-placeholder="photo"');
     expect(detail).not.toContain("<img");
     expect(detail).not.toContain("Clear vote");
-    expect(detail).not.toContain("Household note");
+    expect(detail).toContain(householdNoteHelper);
     expect(detail).not.toContain("Send to realtor");
     expect(detail).not.toContain("Meets criteria");
     expect(detail).toContain("max-w-[40rem]");

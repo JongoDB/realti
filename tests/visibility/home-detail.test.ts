@@ -325,6 +325,11 @@ describe("docs/specs/shared-search.md", () => {
     const partnerComment = await addComment(partnerId, searchId, homeId, "partner question");
     expect(buyerComment.ok && partnerComment.ok).toBe(true);
     if (!buyerComment.ok || !partnerComment.ok) throw new Error("comments");
+    await getDb().update(comments).set({ createdAt: new Date("2020-01-02T00:00:00Z") }).where(eq(comments.id, buyerComment.commentId));
+    await getDb()
+      .update(comments)
+      .set({ createdAt: new Date("2020-01-03T00:00:00Z") })
+      .where(eq(comments.id, partnerComment.commentId));
     expect((await detail(realtorId)).comments.map((comment) => comment.body)).toEqual([
       "ask the realtor",
       "partner question",
@@ -372,6 +377,7 @@ describe("docs/specs/shared-search.md", () => {
       spy.mockRestore();
     }
 
+    await getDb().delete(comments).where(eq(comments.authorUserId, buyerId));
     for (let index = 0; index < 30; index += 1) {
       const created = await addComment(buyerId, searchId, homeId, `c${index}`);
       expect(created.ok, JSON.stringify(created)).toBe(true);

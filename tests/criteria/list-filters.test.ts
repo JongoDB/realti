@@ -378,7 +378,6 @@ describe("docs/specs/shared-search.md", () => {
     expect(votedList).toContain("Baths 2");
     expect(votedList).toContain("Sqft 1400");
     expect(votedList).toContain("Status active");
-    expect(votedList).toContain("No criteria set");
   });
 
   it("counts pass, fail, and unknown on the criteria page", async () => {

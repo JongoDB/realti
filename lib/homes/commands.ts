@@ -1,12 +1,20 @@
-import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { requireMember, type Role } from "../authz";
 import { readCriteria, scoreHome } from "../criteria/commands";
 import type { OverallMatch } from "../criteria/evaluate";
 import { getDb } from "../db/client";
-import { homes, memberships, photoUploads, photos } from "../db/schema";
+import { homes, photoUploads, photos } from "../db/schema";
 import { displayHostFor, parseListingUrl, type Source } from "../listings/parse-url";
 import { logEvent } from "../log";
 import { getBlobStore } from "../photos/blob-store";
+import {
+  readHomeCollaboration,
+  readListVotes,
+  type CommentView,
+  type HouseholdNoteView,
+  type Tally,
+  type VoteView,
+} from "./collaborate";
 import { mapHomeFacts, userProvenance } from "./dto";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -113,10 +121,10 @@ export type HomeDetail = {
       result: "pass" | "fail" | "unknown";
     }[];
   };
-  tally: { yes: number; maybe: number; no: number; unvoted: number };
-  votes: [];
-  myVote: null;
-  comments: [];
+  tally: Tally;
+  votes: VoteView[];
+  myVote: { vote: "yes" | "maybe" | "no"; note: string | null } | null;
+  comments: CommentView[];
   offerIntent: null;
   offerHistory: [];
   can: {
@@ -132,7 +140,7 @@ export type HomeDetail = {
     withdrawOffer: boolean;
     acknowledgeOffer: boolean;
   };
-  householdNotes?: [];
+  householdNotes?: HouseholdNoteView[];
 };
 
 export type HomeListItem = {
@@ -151,6 +159,7 @@ export type HomeListItem = {
   coverPhotoUrl: string | null;
   matchOverall: OverallMatch;
   firstFailLabel: string | null;
+  tally: Tally;
   myVote: "yes" | "maybe" | "no" | null;
   waitingOnRealtor: boolean;
 };
@@ -365,14 +374,6 @@ async function loadHome(searchId: string, homeId: string) {
     .from(homes)
     .where(and(eq(homes.id, homeId), eq(homes.searchId, searchId)));
   return row ?? null;
-}
-
-async function activeMembers(searchId: string) {
-  const [row] = await getDb()
-    .select({ n: count() })
-    .from(memberships)
-    .where(and(eq(memberships.searchId, searchId), isNull(memberships.removedAt)));
-  return Number(row?.n ?? 0);
 }
 
 function photoUrl(photoId: string) {
@@ -621,7 +622,12 @@ export async function getHome(actorUserId: string | null, searchId: string, home
     .from(photos)
     .where(eq(photos.homeId, row.id))
     .orderBy(asc(photos.position));
-  const unvoted = await activeMembers(searchId);
+  const collaboration = await readHomeCollaboration({
+    searchId,
+    homeId: row.id,
+    actorUserId: access.userId,
+    role: access.role,
+  });
   const home: HomeDetail = {
     id: row.id,
     searchId: row.searchId,
@@ -640,15 +646,11 @@ export async function getHome(actorUserId: string | null, searchId: string, home
       canDelete: canDeletePhoto(access.role, access.userId, photo.uploadedByUserId),
     })),
     match: scoreHome(await readCriteria(searchId), mapHomeFacts(row)),
-    tally: { yes: 0, maybe: 0, no: 0, unvoted },
-    votes: [],
-    myVote: null,
-    comments: [],
+    ...collaboration,
     offerIntent: null,
     offerHistory: [],
     can: canFor(access.role),
   };
-  if (access.role !== "realtor") home.householdNotes = [];
   return { ok: true as const, home };
 }
 
@@ -677,11 +679,13 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
   }
   const rules = await readCriteria(searchId);
   const chosen = normalized.filters;
+  const votesByHome = await readListVotes(searchId, ids, access.userId);
   const list: HomeListItem[] = [];
   for (const row of rows) {
     const facts = mapHomeFacts(row);
     const scored = scoreHome(rules, facts);
-    const vote = null;
+    const voteInfo = votesByHome.get(row.id);
+    const vote = voteInfo?.myVote ?? null;
     if (chosen.match !== "any" && scored.overall !== chosen.match) continue;
     if (chosen.myVote === "unvoted" && vote) continue;
     if (chosen.myVote !== "any" && chosen.myVote !== "unvoted" && vote !== chosen.myVote) continue;
@@ -705,7 +709,8 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
       coverPhotoUrl: cover.get(row.id) ?? null,
       matchOverall: scored.overall,
       firstFailLabel: scored.firstFailLabel,
-      myVote: null,
+      tally: voteInfo?.tally ?? { yes: 0, maybe: 0, no: 0, unvoted: 0 },
+      myVote: vote,
       waitingOnRealtor: false,
     });
   }

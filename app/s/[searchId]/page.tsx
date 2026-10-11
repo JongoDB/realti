@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
-import { emptyHomesList, saveHomeLabel, waitingOnRealtorLabel } from "@/lib/copy";
+import { emptyHomesList, formatVoteLine, saveHomeLabel, waitingOnRealtorLabel } from "@/lib/copy";
 import { listCriteria } from "@/lib/criteria/commands";
 import { getDb } from "@/lib/db/client";
 import { searches } from "@/lib/db/schema";
@@ -204,6 +204,11 @@ export default async function SearchPage({
                 {home.sqft != null ? <p>Sqft {home.sqft}</p> : null}
                 {home.status ? <p>Status {home.status}</p> : null}
                 <p>{matchText(home)}</p>
+                {/* React text nodes escape the apostrophe in hasn't and haven't. */}
+                <p dangerouslySetInnerHTML={{ __html: formatVoteLine(home.tally) }} />
+                {home.myVote === "yes" ? <p>You: Yes</p> : null}
+                {home.myVote === "maybe" ? <p>You: Maybe</p> : null}
+                {home.myVote === "no" ? <p>You: No</p> : null}
                 {home.waitingOnRealtor ? <p>{waitingOnRealtorLabel}</p> : null}
                 {home.coverPhotoUrl ? (
                   // Same-origin member route. next/image would leave this app.

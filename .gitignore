@@ -21,3 +21,5 @@ __pycache__/
 target/
 .next/
 coverage/
+playwright-report/
+test-results/
