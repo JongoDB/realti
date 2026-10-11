@@ -3,7 +3,7 @@ import { requireMember, type Role } from "../authz";
 import { readCriteria, scoreHome } from "../criteria/commands";
 import type { OverallMatch } from "../criteria/evaluate";
 import { getDb } from "../db/client";
-import { homes, photoUploads, photos } from "../db/schema";
+import { homes, offerIntents, photoUploads, photos } from "../db/schema";
 import { displayHostFor, parseListingUrl, type Source } from "../listings/parse-url";
 import { logEvent } from "../log";
 import { getBlobStore } from "../photos/blob-store";
@@ -15,6 +15,7 @@ import {
   type Tally,
   type VoteView,
 } from "./collaborate";
+import { readHomeOffers, type OfferIntentView } from "../offers/read";
 import { mapHomeFacts, userProvenance } from "./dto";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -125,8 +126,8 @@ export type HomeDetail = {
   votes: VoteView[];
   myVote: { vote: "yes" | "maybe" | "no"; note: string | null } | null;
   comments: CommentView[];
-  offerIntent: null;
-  offerHistory: [];
+  offerIntent: OfferIntentView | null;
+  offerHistory: OfferIntentView[];
   can: {
     editFacts: boolean;
     deleteHome: boolean;
@@ -339,22 +340,21 @@ function normalizeFilters(filters?: HomeListFilters) {
   };
 }
 
-function canFor(role: Role): HomeDetail["can"] {
+function canFor(role: Role, openStatus: "draft" | "sent" | "acknowledged" | null): HomeDetail["can"] {
   const household = role === "buyer" || role === "partner";
   const buyer = role === "buyer";
-  // No offer row yet. createOffer is the only flag that is true with nothing open.
   return {
     editFacts: household,
     deleteHome: buyer,
     vote: true,
     comment: true,
     addHouseholdNote: household,
-    createOffer: buyer,
-    editOffer: false,
-    deleteOffer: false,
-    sendOffer: false,
-    withdrawOffer: false,
-    acknowledgeOffer: false,
+    createOffer: buyer && openStatus == null,
+    editOffer: buyer && openStatus === "draft",
+    deleteOffer: buyer && openStatus === "draft",
+    sendOffer: buyer && openStatus === "draft",
+    withdrawOffer: buyer && (openStatus === "sent" || openStatus === "acknowledged"),
+    acknowledgeOffer: role === "realtor" && openStatus === "sent",
   };
 }
 
@@ -628,6 +628,7 @@ export async function getHome(actorUserId: string | null, searchId: string, home
     actorUserId: access.userId,
     role: access.role,
   });
+  const offers = await readHomeOffers(row.id, searchId, access.role);
   const home: HomeDetail = {
     id: row.id,
     searchId: row.searchId,
@@ -647,9 +648,9 @@ export async function getHome(actorUserId: string | null, searchId: string, home
     })),
     match: scoreHome(await readCriteria(searchId), mapHomeFacts(row)),
     ...collaboration,
-    offerIntent: null,
-    offerHistory: [],
-    can: canFor(access.role),
+    offerIntent: offers.offerIntent,
+    offerHistory: offers.offerHistory,
+    can: canFor(access.role, offers.openStatus),
   };
   return { ok: true as const, home };
 }
@@ -676,6 +677,14 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
   const cover = new Map<string, string>();
   for (const photo of photoRows) {
     if (!cover.has(photo.homeId)) cover.set(photo.homeId, photoUrl(photo.id));
+  }
+  const waiting = new Set<string>();
+  if (ids.length > 0) {
+    const sent = await getDb()
+      .select({ homeId: offerIntents.homeId })
+      .from(offerIntents)
+      .where(and(inArray(offerIntents.homeId, ids), eq(offerIntents.status, "sent")));
+    for (const item of sent) waiting.add(item.homeId);
   }
   const rules = await readCriteria(searchId);
   const chosen = normalized.filters;
@@ -711,7 +720,7 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
       firstFailLabel: scored.firstFailLabel,
       tally: voteInfo?.tally ?? { yes: 0, maybe: 0, no: 0, unvoted: 0 },
       myVote: vote,
-      waitingOnRealtor: false,
+      waitingOnRealtor: waiting.has(row.id),
     });
   }
   return { ok: true as const, homes: list };

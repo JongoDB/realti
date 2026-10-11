@@ -443,35 +443,41 @@ describe("docs/specs/shared-search.md", () => {
   it("blocks delete when offer history is sent, acknowledged, or withdrawn, and not for a draft", async () => {
     const homeId = await savedHome();
     await getDb().execute(sql`
-      create table if not exists offer_intents (
-        id uuid primary key default gen_random_uuid(),
-        home_id uuid not null,
-        search_id uuid not null,
-        status text not null
+      insert into offer_intents (
+        home_id, search_id, created_by_user_id, offer_price_cents,
+        inspection, financing, appraisal, sale_of_current_home, status
+      ) values (
+        ${homeId}::uuid, ${searchId}::uuid, ${buyerId}, 100,
+        false, false, false, false, 'draft'
       )
     `);
-    try {
-      await getDb().execute(sql`
-        insert into offer_intents (home_id, search_id, status) values (${homeId}, ${searchId}, 'draft')
-      `);
-      expect(await deleteHome(buyerId, searchId, homeId)).toEqual({ ok: true, homeId });
-      const again = await savedHome("https://example.com/listing/offer");
-      await getDb().execute(sql`
-        insert into offer_intents (home_id, search_id, status) values (${again}, ${searchId}, 'sent')
-      `);
-      expect(await deleteHome(buyerId, searchId, again)).toEqual({ ok: false, code: "offer_history_exists" });
-      const still = await getHome(buyerId, searchId, again);
-      expect(still.ok).toBe(true);
-      await getDb().execute(sql`delete from offer_intents where home_id = ${again}`);
-      await getDb().execute(sql`
-        insert into offer_intents (home_id, search_id, status) values (${again}, ${searchId}, 'acknowledged')
-      `);
-      expect(await deleteHome(buyerId, searchId, again)).toEqual({ ok: false, code: "offer_history_exists" });
-      await getDb().execute(sql`update offer_intents set status = 'withdrawn' where home_id = ${again}`);
-      expect(await deleteHome(buyerId, searchId, again)).toEqual({ ok: false, code: "offer_history_exists" });
-    } finally {
-      await getDb().execute(sql`drop table if exists offer_intents`);
-    }
+    expect(await deleteHome(buyerId, searchId, homeId)).toEqual({ ok: true, homeId });
+    const again = await savedHome("https://example.com/listing/offer");
+    await getDb().execute(sql`
+      insert into offer_intents (
+        home_id, search_id, created_by_user_id, offer_price_cents,
+        inspection, financing, appraisal, sale_of_current_home, status
+      ) values (
+        ${again}::uuid, ${searchId}::uuid, ${buyerId}, 100,
+        false, false, false, false, 'sent'
+      )
+    `);
+    expect(await deleteHome(buyerId, searchId, again)).toEqual({ ok: false, code: "offer_history_exists" });
+    const still = await getHome(buyerId, searchId, again);
+    expect(still.ok).toBe(true);
+    await getDb().execute(sql`delete from offer_intents where home_id = ${again}::uuid`);
+    await getDb().execute(sql`
+      insert into offer_intents (
+        home_id, search_id, created_by_user_id, offer_price_cents,
+        inspection, financing, appraisal, sale_of_current_home, status
+      ) values (
+        ${again}::uuid, ${searchId}::uuid, ${buyerId}, 100,
+        false, false, false, false, 'acknowledged'
+      )
+    `);
+    expect(await deleteHome(buyerId, searchId, again)).toEqual({ ok: false, code: "offer_history_exists" });
+    await getDb().execute(sql`update offer_intents set status = 'withdrawn' where home_id = ${again}::uuid`);
+    expect(await deleteHome(buyerId, searchId, again)).toEqual({ ok: false, code: "offer_history_exists" });
   });
 
   it("deletes home blobs best-effort and does not restore the home when blob delete fails", async () => {

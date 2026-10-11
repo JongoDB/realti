@@ -54,3 +54,9 @@ export const acknowledgeDisclaimer =
   "Acknowledging means you saw the request. It does not send an offer to the listing agent.";
 
 export const waitingOnRealtorLabel = "Waiting on realtor";
+
+export const offerEmailFailed = "The in-app request is saved and the email did not send.";
+
+export const buyerWithdrewRequest = "The buyer withdrew the request.";
+
+export const offerAcknowledgedEmail = "Your realtor acknowledged the request.";

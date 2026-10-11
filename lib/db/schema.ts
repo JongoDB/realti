@@ -370,6 +370,94 @@ export const comments = pgTable(
   ],
 );
 
+export const offerIntents = pgTable(
+  "offer_intents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    homeId: uuid("home_id")
+      .notNull()
+      .references(() => homes.id, { onDelete: "cascade" }),
+    searchId: uuid("search_id")
+      .notNull()
+      .references(() => searches.id, { onDelete: "cascade" }),
+    createdByUserId: text("created_by_user_id")
+      .notNull()
+      .references(() => user.id),
+    offerPriceCents: bigint("offer_price_cents", { mode: "number" }).notNull(),
+    inspection: boolean("inspection").notNull().default(false),
+    financing: boolean("financing").notNull().default(false),
+    appraisal: boolean("appraisal").notNull().default(false),
+    saleOfCurrentHome: boolean("sale_of_current_home").notNull().default(false),
+    contingencyOther: text("contingency_other"),
+    note: text("note"),
+    ackNote: text("ack_note"),
+    status: text("status").notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true, mode: "date" }),
+    acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true, mode: "date" }),
+    acknowledgedByUserId: text("acknowledged_by_user_id").references(() => user.id),
+    withdrawnAt: timestamp("withdrawn_at", { withTimezone: true, mode: "date" }),
+    withdrawnByUserId: text("withdrawn_by_user_id").references(() => user.id),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("offer_intents_one_open_uidx")
+      .on(table.homeId)
+      .where(sql`${table.status} in ('draft', 'sent', 'acknowledged')`),
+    check(
+      "offer_intents_price_chk",
+      sql`${table.offerPriceCents} > 0 and ${table.offerPriceCents} <= 10000000000`,
+    ),
+    check(
+      "offer_intents_status_chk",
+      sql`${table.status} in ('draft', 'sent', 'acknowledged', 'withdrawn')`,
+    ),
+    check(
+      "offer_intents_other_chk",
+      sql`${table.contingencyOther} is null or char_length(${table.contingencyOther}) between 1 and 500`,
+    ),
+    check(
+      "offer_intents_note_chk",
+      sql`${table.note} is null or char_length(${table.note}) between 1 and 2000`,
+    ),
+    check(
+      "offer_intents_ack_chk",
+      sql`${table.ackNote} is null or char_length(${table.ackNote}) between 1 and 2000`,
+    ),
+  ],
+);
+
+export const offerIntentEvents = pgTable(
+  "offer_intent_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    offerIntentId: uuid("offer_intent_id")
+      .notNull()
+      .references(() => offerIntents.id, { onDelete: "cascade" }),
+    fromStatus: text("from_status"),
+    toStatus: text("to_status").notNull(),
+    action: text("action").notNull(),
+    actorUserId: text("actor_user_id")
+      .notNull()
+      .references(() => user.id),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "offer_intent_events_from_chk",
+      sql`${table.fromStatus} is null or ${table.fromStatus} in ('draft', 'sent', 'acknowledged', 'withdrawn')`,
+    ),
+    check(
+      "offer_intent_events_to_chk",
+      sql`${table.toStatus} in ('draft', 'sent', 'acknowledged', 'withdrawn')`,
+    ),
+    check(
+      "offer_intent_events_action_chk",
+      sql`${table.action} in ('create', 'send', 'acknowledge', 'withdraw')`,
+    ),
+  ],
+);
+
 export const photoUploads = pgTable(
   "photo_uploads",
   {

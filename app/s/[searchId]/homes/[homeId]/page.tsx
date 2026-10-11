@@ -8,6 +8,7 @@ import {
   factsYouEntered,
   formatVoteLine,
   householdNoteHelper,
+  offerEmailFailed,
   openListingLabel,
   summaryHelper,
   voteNoteHelper,
@@ -24,6 +25,7 @@ import {
   setVoteAction,
   updateHouseholdNoteAction,
 } from "./actions";
+import { OfferPanel } from "./offer-form";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +40,7 @@ export default async function HomeDetailPage({
   searchParams,
 }: {
   params: Promise<{ searchId: string; homeId: string }>;
-  searchParams: Promise<{ duplicate?: string; error?: string }>;
+  searchParams: Promise<{ duplicate?: string; error?: string; offerEmail?: string }>;
 }) {
   const { searchId, homeId } = await params;
   const session = await getSession();
@@ -55,9 +57,10 @@ export default async function HomeDetailPage({
   const { home } = loaded;
   const facts = home.facts;
   return (
-    <main className="mx-auto flex w-full max-w-[40rem] flex-col gap-3">
+    <main className="mx-auto flex w-full max-w-[40rem] flex-1 flex-col gap-3">
       {query.duplicate === "1" ? <p>{duplicateHomeCopy}</p> : null}
       {query.error ? <p>{query.error}</p> : null}
+      {query.offerEmail === "failed" ? <p>{offerEmailFailed}</p> : null}
       <h1>{factsYouEntered}</h1>
       {facts.addressLine ? <p>Address {facts.addressLine}</p> : null}
       {facts.city ? <p>City {facts.city}</p> : null}
@@ -218,7 +221,8 @@ export default async function HomeDetailPage({
           ))}
         </ul>
       </section>
-      <div className="sticky bottom-0 flex flex-col gap-2 bg-white py-2">
+      <OfferPanel searchId={searchId} homeId={homeId} offer={home.offerIntent} can={home.can} />
+      <div className="sticky bottom-11 mt-auto flex flex-col gap-2 bg-white py-2">
         <form action={setVoteAction} className="flex flex-col gap-2">
           <input type="hidden" name="searchId" value={searchId} />
           <input type="hidden" name="homeId" value={homeId} />
