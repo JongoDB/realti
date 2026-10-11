@@ -207,8 +207,8 @@ export default async function SearchPage({
                 {/* React text nodes escape the apostrophe in hasn't and haven't. */}
                 <p dangerouslySetInnerHTML={{ __html: formatVoteLine(home.tally) }} />
                 {home.myVote === "yes" ? <p>You: Yes</p> : null}
-                {home.myVote === "maybe" ? <p>You: Maybe</p> : null}
-                {home.myVote === "no" ? <p>You: No</p> : null}
+                {home.myVote === "maybe" ? <p>Maybe</p> : null}
+                {home.myVote === "no" ? <p>No</p> : null}
                 {home.waitingOnRealtor ? <p>{waitingOnRealtorLabel}</p> : null}
                 {home.coverPhotoUrl ? (
                   // Same-origin member route. next/image would leave this app.

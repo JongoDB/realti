@@ -401,6 +401,8 @@ describe("docs/specs/shared-search.md", () => {
     expect(html).toContain("shown on the bar");
     expect(html).toContain('aria-pressed="true"');
     expect(html).toContain(voteNoteHelper);
+    expect(html).toMatch(/<textarea[^>]*id="vote-note"[^>]*>/);
+    expect(html).not.toMatch(/<input[^>]*id="vote-note"/);
     expect(html).toContain(householdNoteHelper);
     await signIn("realtor@example.com", mailer);
     const realtorHtml = await renderDetail();

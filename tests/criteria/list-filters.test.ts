@@ -371,6 +371,34 @@ describe("docs/specs/shared-search.md", () => {
     expect(votedList.match(/You: /g)?.length).toBe(1);
     expect(votedList).not.toContain("You: Maybe");
     expect(votedList).not.toContain("You: No");
+
+    await getDb().execute(sql`
+      update votes set vote = 'maybe'
+      where home_id = ${passing}::uuid and user_id = ${buyerId}
+    `);
+    const maybeList = renderToStaticMarkup(
+      await SearchPage({
+        params: Promise.resolve({ searchId }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(maybeList).toContain("<p>Maybe</p>");
+    expect(maybeList).not.toContain("You: Maybe");
+    expect(maybeList).not.toContain("You: Yes");
+
+    await getDb().execute(sql`
+      update votes set vote = 'no'
+      where home_id = ${passing}::uuid and user_id = ${buyerId}
+    `);
+    const noList = renderToStaticMarkup(
+      await SearchPage({
+        params: Promise.resolve({ searchId }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(noList).toContain("<p>No</p>");
+    expect(noList).not.toContain("You: No");
+    expect(noList).not.toContain("You: Yes");
     expect(votedList).not.toContain(clearVoteLabel);
     expect(votedList).not.toContain("aria-pressed");
     expect(votedList).toContain("Price 900000");

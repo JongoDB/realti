@@ -223,7 +223,8 @@ export default async function HomeDetailPage({
           <input type="hidden" name="searchId" value={searchId} />
           <input type="hidden" name="homeId" value={homeId} />
           <label htmlFor="vote-note">{voteNoteHelper}</label>
-          <input id="vote-note" name="note" maxLength={500} defaultValue={home.myVote?.note ?? ""} />
+          {/* Return on a single-line input submits the first button and records Yes. */}
+          <textarea id="vote-note" name="note" rows={1} maxLength={500} defaultValue={home.myVote?.note ?? ""} />
           <div className="flex flex-wrap gap-2">
             <button
               type="submit"
