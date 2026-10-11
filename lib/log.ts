@@ -25,6 +25,10 @@ type LogLevel = "info" | "warn" | "error";
 
 type LogEventName =
   | "search.created"
+  | "invite.created"
+  | "invite.accepted"
+  | "invite.revoked"
+  | "member.removed"
   | "authz.denied"
   | "auth.signup_blocked"
   | "email.failed";

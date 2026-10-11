@@ -12,7 +12,7 @@ import {
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
-  name: text("name").notNull(),
+  name: text("name"),
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").notNull(),
   image: text("image"),
@@ -108,6 +108,35 @@ export const memberships = pgTable(
       .on(table.searchId)
       .where(sql`${table.role} = 'buyer' and ${table.removedAt} is null`),
     check("memberships_role_chk", sql`${table.role} in ('buyer', 'partner', 'realtor')`),
+  ],
+);
+
+export const invitations = pgTable(
+  "invitations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    searchId: uuid("search_id")
+      .notNull()
+      .references(() => searches.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: text("role").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    invitedByUserId: text("invited_by_user_id")
+      .notNull()
+      .references(() => user.id),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true, mode: "date" }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true, mode: "date" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("invitations_role_chk", sql`${table.role} in ('partner', 'realtor')`),
+    check("invitations_email_lower_chk", sql`${table.email} = lower(${table.email})`),
+    uniqueIndex("invitations_one_pending_uidx")
+      .on(table.searchId, table.email)
+      .where(sql`${table.acceptedAt} is null and ${table.revokedAt} is null`),
+    index("invitations_search_created_idx").on(table.searchId, table.createdAt),
+    index("invitations_email_idx").on(table.email),
   ],
 );
 

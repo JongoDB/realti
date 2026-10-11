@@ -29,7 +29,7 @@ export async function resetApp() {
   setTestRequestHeaders(new Headers());
   const db = getDb();
   await db.execute(
-    sql`truncate table email_dispatches, memberships, searches, session, account, verification, "user" cascade`,
+    sql`truncate table email_dispatches, invitations, memberships, searches, session, account, verification, "user" cascade`,
   );
   const mailer = new MemoryMailer();
   setMailerForTests(mailer);

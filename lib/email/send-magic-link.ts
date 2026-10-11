@@ -1,6 +1,6 @@
-import { and, count, eq, gt, sql } from "drizzle-orm";
+import { and, count, eq, gt, isNull, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { emailDispatches } from "../db/schema";
+import { emailDispatches, invitations, memberships, user } from "../db/schema";
 import { logEvent } from "../log";
 import { getMailer } from "./mailer";
 
@@ -17,17 +17,49 @@ function allowlistAllows(email: string) {
   return emails.includes(email);
 }
 
+async function allowlistBlocks(email: string) {
+  if (allowlistAllows(email)) return false;
+  // A non-empty allowlist blocks strangers only. A user row, an active membership,
+  // or a still-pending invite is enough to send.
+  const db = getDb();
+  const [existingUser] = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(sql`lower(${user.email}) = ${email}`)
+    .limit(1);
+  if (existingUser) return false;
+  const [active] = await db
+    .select({ id: memberships.id })
+    .from(memberships)
+    .innerJoin(user, eq(user.id, memberships.userId))
+    .where(and(sql`lower(${user.email}) = ${email}`, isNull(memberships.removedAt)))
+    .limit(1);
+  if (active) return false;
+  const [pending] = await db
+    .select({ id: invitations.id })
+    .from(invitations)
+    .where(
+      and(
+        eq(invitations.email, email),
+        isNull(invitations.acceptedAt),
+        isNull(invitations.revokedAt),
+        gt(invitations.expiresAt, new Date()),
+      ),
+    )
+    .limit(1);
+  if (pending) return false;
+  logEvent({
+    level: "info",
+    msg: "signup blocked by allowlist",
+    event: "auth.signup_blocked",
+    email,
+  });
+  return true;
+}
+
 export async function deliverMagicLink(input: { email: string; url: string; token: string }) {
   const email = input.email.trim().toLowerCase();
-  if (!allowlistAllows(email)) {
-    logEvent({
-      level: "info",
-      msg: "signup blocked by allowlist",
-      event: "auth.signup_blocked",
-      email,
-    });
-    return;
-  }
+  if (await allowlistBlocks(email)) return;
   await getDb().transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('magic-link'), hashtext(${email}))`);
     const since = new Date(Date.now() - hourMs);

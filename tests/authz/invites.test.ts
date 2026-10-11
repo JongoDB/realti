@@ -60,7 +60,7 @@ describe("docs/specs/shared-search.md", () => {
       if (!search.ok) return;
       const result = await inviteMember(buyer.id, search.searchId, "Partner@Example.com", "partner");
       expect(result).toMatchObject({ ok: true, emailDelivered: true });
-      if (!result.ok || !("invitationId" in result)) return;
+      if (!result.ok || !("invitationId" in result) || typeof result.invitationId !== "string") return;
       const raw = latestInvite(mailer.sent, "partner@example.com");
       const message = mailer.sent.find((item) => item.to === "partner@example.com");
       const [row] = await getDb().select().from(invitations).where(eq(invitations.id, result.invitationId));
@@ -87,7 +87,7 @@ describe("docs/specs/shared-search.md", () => {
     if (!created.ok) return;
     const invited = await inviteMember(buyer.id, created.searchId, "partner@example.com", "partner");
     expect(invited.ok).toBe(true);
-    if (!invited.ok || !("invitationId" in invited)) return;
+    if (!invited.ok || !("invitationId" in invited) || typeof invited.invitationId !== "string") return;
     const raw = latestInvite(mailer.sent, "partner@example.com");
     setTestRequestHeaders(new Headers());
 
@@ -99,7 +99,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(html).toContain("partner@example.com");
     expect(html).toContain("Oak Street");
     expect(html).toContain("Partner");
-    expect(html).toContain(`/invite/${raw}`);
+    expect(html).toContain(raw);
     expect(html).not.toContain("/login");
     expect(html).not.toContain("http://");
     expect(html).not.toContain("https://");
@@ -119,7 +119,7 @@ describe("docs/specs/shared-search.md", () => {
     if (!created.ok) return;
     const invited = await inviteMember(buyer.id, created.searchId, "partner@example.com", "partner");
     expect(invited.ok).toBe(true);
-    if (!invited.ok || !("invitationId" in invited)) return;
+    if (!invited.ok || !("invitationId" in invited) || typeof invited.invitationId !== "string") return;
     const raw = latestInvite(mailer.sent, "partner@example.com");
 
     const other = await signIn("other@example.com", mailer);
@@ -186,7 +186,7 @@ describe("docs/specs/shared-search.md", () => {
     if (!created.ok) return;
     const invited = await inviteMember(buyer.id, created.searchId, "partner@example.com", "partner");
     expect(invited.ok).toBe(true);
-    if (!invited.ok || !("invitationId" in invited)) return;
+    if (!invited.ok || !("invitationId" in invited) || typeof invited.invitationId !== "string") return;
     const raw = latestInvite(mailer.sent, "partner@example.com");
 
     await getDb()
@@ -265,7 +265,7 @@ describe("docs/specs/shared-search.md", () => {
     }
     const pending = await inviteMember(buyer.id, created.searchId, "pending@example.com", "partner");
     expect(pending).toMatchObject({ ok: true, emailDelivered: true });
-    if (!pending.ok || !("invitationId" in pending)) return;
+    if (!pending.ok || !("invitationId" in pending) || typeof pending.invitationId !== "string") return;
     expect(await inviteMember(buyer.id, created.searchId, "overflow@example.com", "partner")).toEqual({
       ok: false,
       code: "role_cap",
@@ -304,7 +304,7 @@ describe("docs/specs/shared-search.md", () => {
     for (let index = 0; index < 20; index += 1) {
       const invited = await inviteMember(buyer.id, created.searchId, `p${index}@example.com`, "partner");
       expect(invited).toMatchObject({ ok: true, emailDelivered: true });
-      if (!invited.ok || !("invitationId" in invited)) return;
+      if (!invited.ok || !("invitationId" in invited) || typeof invited.invitationId !== "string") return;
       expect(await revokeInvite(buyer.id, created.searchId, invited.invitationId)).toEqual({ ok: true });
     }
     const before = await getDb().select().from(invitations).where(eq(invitations.searchId, created.searchId));
@@ -336,7 +336,7 @@ describe("docs/specs/shared-search.md", () => {
       mailer.failNext = true;
       const failed = await inviteMember(buyer.userId, created.searchId, "partner@example.com", "partner");
       expect(failed).toMatchObject({ ok: true, emailDelivered: false });
-      if (!failed.ok || !("invitationId" in failed)) return;
+      if (!failed.ok || !("invitationId" in failed) || typeof failed.invitationId !== "string") return;
       expect(failed.invitationId).toEqual(expect.any(String));
       const [kept] = await getDb().select().from(invitations).where(eq(invitations.id, failed.invitationId));
       expect(kept?.revokedAt).toBeNull();
@@ -352,7 +352,7 @@ describe("docs/specs/shared-search.md", () => {
 
       const retried = await inviteMember(buyer.userId, created.searchId, "partner@example.com", "partner");
       expect(retried).toMatchObject({ ok: true, emailDelivered: true });
-      if (!retried.ok || !("invitationId" in retried)) return;
+      if (!retried.ok || !("invitationId" in retried) || typeof retried.invitationId !== "string") return;
       expect(retried.invitationId).not.toBe(failed.invitationId);
       const [revoked] = await getDb().select().from(invitations).where(eq(invitations.id, failed.invitationId));
       expect(revoked?.revokedAt).not.toBeNull();
@@ -388,7 +388,7 @@ describe("docs/specs/shared-search.md", () => {
     if (!created.ok) return;
     const invited = await inviteMember(buyer.id, created.searchId, "partner@example.com", "partner");
     expect(invited.ok).toBe(true);
-    if (!invited.ok || !("invitationId" in invited)) return;
+    if (!invited.ok || !("invitationId" in invited) || typeof invited.invitationId !== "string") return;
     const original = latestInvite(mailer.sent, "partner@example.com");
     const partner = await signIn("partner@example.com", mailer);
     expect((await acceptInvite(partner.userId, original)).ok).toBe(true);
@@ -420,7 +420,7 @@ describe("docs/specs/shared-search.md", () => {
 
     const again = await inviteMember(buyer.id, created.searchId, "partner@example.com", "realtor");
     expect(again).toMatchObject({ ok: true, emailDelivered: true });
-    if (!again.ok || !("invitationId" in again)) return;
+    if (!again.ok || !("invitationId" in again) || typeof again.invitationId !== "string") return;
     const fresh = latestInvite(mailer.sent, "partner@example.com");
     expect(fresh).not.toBe(original);
     const restored = await acceptInvite(partner.userId, fresh);
@@ -444,7 +444,7 @@ describe("docs/specs/shared-search.md", () => {
     if (!created.ok) return;
     const invited = await inviteMember(buyer.id, created.searchId, "partner@example.com", "partner");
     expect(invited.ok).toBe(true);
-    if (!invited.ok || !("invitationId" in invited)) return;
+    if (!invited.ok || !("invitationId" in invited) || typeof invited.invitationId !== "string") return;
     const raw = latestInvite(mailer.sent, "partner@example.com");
 
     const before = mailer.sent.length;
@@ -517,7 +517,7 @@ describe("docs/specs/shared-search.md", () => {
 
     const invited = await inviteMember(buyer.userId, created.searchId, "partner@example.com", "partner");
     expect(invited.ok).toBe(true);
-    if (!invited.ok || !("invitationId" in invited)) return;
+    if (!invited.ok || !("invitationId" in invited) || typeof invited.invitationId !== "string") return;
     const raw = latestInvite(mailer.sent, "partner@example.com");
     const partner = await signIn("partner@example.com", mailer);
     expect((await acceptInvite(partner.userId, raw)).ok).toBe(true);

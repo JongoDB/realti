@@ -1,11 +1,12 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { magicLink } from "better-auth/plugins";
+import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { acceptedCallbackUrl, isSafeCallbackUrl } from "./callback-url";
 import { getDb, type AppDatabase } from "./db/client";
-import { authSchema } from "./db/schema";
+import { authSchema, session as sessionTable } from "./db/schema";
 import { deliverMagicLink } from "./email/send-magic-link";
 import { redactForLog } from "./log";
 import { sessionCookieName } from "./session-cookie";
@@ -74,6 +75,19 @@ export function getAuth() {
 
 export async function getSession() {
   return getAuth().api.getSession({ headers: await headers() });
+}
+
+export async function endSession() {
+  const hdrs = await headers();
+  const current = await getAuth().api.getSession({ headers: hdrs });
+  try {
+    await getAuth().api.signOut({ headers: hdrs });
+  } catch {
+    // Delete the row below if the API could not clear it.
+  }
+  if (!current?.user.id) return;
+  const still = await getAuth().api.getSession({ headers: hdrs });
+  if (still) await getDb().delete(sessionTable).where(eq(sessionTable.userId, current.user.id));
 }
 
 export async function requestMagicLink(input: {
