@@ -875,7 +875,6 @@ describe("docs/specs/shared-search.md", () => {
     const created = await createSearch(userId, "Screens");
     expect(created.ok).toBe(true);
     if (!created.ok) return;
-    await getDb().insert(memberships).values({ searchId: created.searchId, userId: realtorId, role: "realtor" });
     const empty = renderToStaticMarkup(
       await SearchPage({
         params: Promise.resolve({ searchId: created.searchId }),

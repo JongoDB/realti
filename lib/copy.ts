@@ -24,6 +24,10 @@ export const checkEmail = "Check your email";
 
 export const summaryHelper = "Your summary. Do not paste the listing description.";
 
+export const factsYouEntered = "Facts you entered";
+
+export const pastedLinkLabel = "Pasted link";
+
 export const voteNoteHelper =
   "Vote note · visible to everyone in this search, including your realtor";
 

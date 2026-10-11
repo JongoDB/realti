@@ -3,9 +3,10 @@ import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
-import { emptyHomesList } from "@/lib/copy";
+import { emptyHomesList, saveHomeLabel } from "@/lib/copy";
 import { getDb } from "@/lib/db/client";
 import { searches } from "@/lib/db/schema";
+import { listHomes } from "@/lib/homes/commands";
 
 export const dynamic = "force-dynamic";
 
@@ -33,10 +34,32 @@ export default async function SearchPage({
   if (!access.ok) notFound();
   const [search] = await getDb().select().from(searches).where(eq(searches.id, searchId));
   if (!search) notFound();
+  const listed = await listHomes(session.user.id, searchId);
+  if (!listed.ok) notFound();
   return (
-    <main>
+    <main className="mx-auto w-full max-w-[40rem]">
       <h1>{search.name}</h1>
-      <p>{emptyHomesList}</p>
+      {access.role === "realtor" ? null : (
+        <a className="inline-flex min-h-11 min-w-11 items-center" href={`/s/${searchId}/homes/new`}>
+          {saveHomeLabel}
+        </a>
+      )}
+      {listed.homes.length === 0 ? (
+        <p>{emptyHomesList}</p>
+      ) : (
+        <ul>
+          {listed.homes.map((home) => (
+            <li key={home.id}>
+              <a href={`/s/${searchId}/homes/${home.id}`}>{home.city ?? home.displayHost}</a>
+              {home.coverPhotoUrl ? (
+                // Same-origin member route. next/image would leave this app.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img alt="" src={home.coverPhotoUrl} />
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
     </main>
   );
 }

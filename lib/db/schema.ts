@@ -1,9 +1,14 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   check,
   index,
+  integer,
+  jsonb,
+  numeric,
   pgTable,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -149,4 +154,139 @@ export const emailDispatches = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
   },
   (table) => [index("email_dispatches_kind_email_created_idx").on(table.kind, table.email, table.createdAt)],
+);
+
+const propertyTypes = "'single_family', 'condo', 'townhouse', 'multi_family', 'manufactured', 'land', 'other'";
+const homeStatuses = "'active', 'pending', 'contingent', 'sold', 'off_market', 'unsure'";
+const uspsStates =
+  "'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'DC', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY'";
+
+export const homes = pgTable(
+  "homes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    searchId: uuid("search_id")
+      .notNull()
+      .references(() => searches.id, { onDelete: "cascade" }),
+    source: text("source").notNull(),
+    sourceListingId: text("source_listing_id"),
+    sourceUrl: text("source_url").notNull(),
+    canonicalUrl: text("canonical_url").notNull(),
+    addressLine: text("address_line"),
+    city: text("city"),
+    state: text("state"),
+    zip: text("zip"),
+    priceCents: bigint("price_cents", { mode: "number" }),
+    beds: numeric("beds", { precision: 4, scale: 1, mode: "number" }),
+    baths: numeric("baths", { precision: 4, scale: 1, mode: "number" }),
+    sqft: integer("sqft"),
+    lotSqft: integer("lot_sqft"),
+    hoaMonthlyCents: bigint("hoa_monthly_cents", { mode: "number" }),
+    taxAnnualCents: bigint("tax_annual_cents", { mode: "number" }),
+    yearBuilt: integer("year_built"),
+    daysOnMarket: integer("days_on_market"),
+    propertyType: text("property_type"),
+    status: text("status"),
+    parkingSpaces: numeric("parking_spaces", { precision: 4, scale: 1, mode: "number" }),
+    garage: boolean("garage"),
+    summary: text("summary"),
+    fieldProvenance: jsonb("field_provenance").$type<Record<string, "user">>().notNull().default({}),
+    savedByUserId: text("saved_by_user_id")
+      .notNull()
+      .references(() => user.id),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("homes_search_canonical_uidx").on(table.searchId, table.canonicalUrl),
+    uniqueIndex("homes_source_listing_uidx")
+      .on(table.searchId, table.source, table.sourceListingId)
+      .where(sql`${table.sourceListingId} is not null`),
+    index("homes_search_created_idx").on(table.searchId, table.createdAt.desc()),
+    check("homes_source_chk", sql`${table.source} in ('zillow', 'redfin', 'realtor', 'other')`),
+    check("homes_source_url_chk", sql`char_length(${table.sourceUrl}) between 1 and 2000`),
+    check("homes_canonical_chk", sql`char_length(${table.canonicalUrl}) between 1 and 2000`),
+    check(
+      "homes_listing_id_chk",
+      sql`${table.sourceListingId} is null or char_length(${table.sourceListingId}) between 1 and 64`,
+    ),
+    check("homes_address_chk", sql`${table.addressLine} is null or char_length(${table.addressLine}) <= 200`),
+    check("homes_city_chk", sql`${table.city} is null or char_length(${table.city}) <= 80`),
+    check("homes_state_chk", sql`${table.state} is null or ${table.state} in (${sql.raw(uspsStates)})`),
+    check("homes_zip_chk", sql`${table.zip} is null or ${table.zip} ~ '^[0-9]{5}(-[0-9]{4})?$'`),
+    check(
+      "homes_price_chk",
+      sql`${table.priceCents} is null or (${table.priceCents} > 0 and ${table.priceCents} <= 10000000000)`,
+    ),
+    check(
+      "homes_beds_chk",
+      sql`${table.beds} is null or (${table.beds} >= 0 and ${table.beds} <= 99 and ${table.beds} = trunc(${table.beds}))`,
+    ),
+    check(
+      "homes_baths_chk",
+      sql`${table.baths} is null or (${table.baths} >= 0 and ${table.baths} <= 99 and ${table.baths} * 2 = trunc(${table.baths} * 2))`,
+    ),
+    check("homes_sqft_chk", sql`${table.sqft} is null or ${table.sqft} between 1 and 1000000`),
+    check("homes_lot_chk", sql`${table.lotSqft} is null or ${table.lotSqft} between 1 and 1000000`),
+    check(
+      "homes_hoa_chk",
+      sql`${table.hoaMonthlyCents} is null or (${table.hoaMonthlyCents} >= 0 and ${table.hoaMonthlyCents} <= 10000000000)`,
+    ),
+    check(
+      "homes_tax_chk",
+      sql`${table.taxAnnualCents} is null or (${table.taxAnnualCents} >= 0 and ${table.taxAnnualCents} <= 10000000000)`,
+    ),
+    check("homes_year_chk", sql`${table.yearBuilt} is null or ${table.yearBuilt} between 1700 and 2100`),
+    check("homes_dom_chk", sql`${table.daysOnMarket} is null or ${table.daysOnMarket} between 0 and 100000`),
+    check("homes_property_chk", sql`${table.propertyType} is null or ${table.propertyType} in (${sql.raw(propertyTypes)})`),
+    check("homes_status_chk", sql`${table.status} is null or ${table.status} in (${sql.raw(homeStatuses)})`),
+    check(
+      "homes_parking_chk",
+      sql`${table.parkingSpaces} is null or (${table.parkingSpaces} >= 0 and ${table.parkingSpaces} <= 99 and ${table.parkingSpaces} * 2 = trunc(${table.parkingSpaces} * 2))`,
+    ),
+    check("homes_summary_chk", sql`${table.summary} is null or char_length(${table.summary}) <= 500`),
+  ],
+);
+
+export const photos = pgTable(
+  "photos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    homeId: uuid("home_id")
+      .notNull()
+      .references(() => homes.id, { onDelete: "cascade" }),
+    storageKey: text("storage_key").notNull(),
+    contentType: text("content_type").notNull(),
+    byteSize: integer("byte_size").notNull(),
+    position: smallint("position").notNull(),
+    uploadedByUserId: text("uploaded_by_user_id")
+      .notNull()
+      .references(() => user.id),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("photos_home_position_uidx").on(table.homeId, table.position),
+    check("photos_position_chk", sql`${table.position} between 0 and 7`),
+    check("photos_type_chk", sql`${table.contentType} = 'image/webp'`),
+    check("photos_size_chk", sql`${table.byteSize} between 1 and 4000000`),
+  ],
+);
+
+export const photoUploads = pgTable(
+  "photo_uploads",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    homeId: uuid("home_id")
+      .notNull()
+      .references(() => homes.id, { onDelete: "cascade" }),
+    uploadedByUserId: text("uploaded_by_user_id")
+      .notNull()
+      .references(() => user.id),
+    storageKey: text("storage_key").notNull().unique(),
+    declaredContentType: text("declared_content_type").notNull(),
+    declaredByteSize: integer("declared_byte_size").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true, mode: "date" }),
+  },
+  (table) => [index("photo_uploads_home_idx").on(table.homeId)],
 );

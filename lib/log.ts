@@ -29,9 +29,13 @@ type LogEventName =
   | "invite.accepted"
   | "invite.revoked"
   | "member.removed"
+  | "home.created"
+  | "home.updated"
+  | "home.deleted"
   | "authz.denied"
   | "auth.signup_blocked"
-  | "email.failed";
+  | "email.failed"
+  | "blob.failed";
 
 export function logEvent(entry: {
   level?: LogLevel;

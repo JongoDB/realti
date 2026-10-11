@@ -15,6 +15,13 @@
       "when": 1791681449275,
       "tag": "0001_invitations",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791685992748,
+      "tag": "0002_homes_photos",
+      "breakpoints": true
     }
   ]
 }

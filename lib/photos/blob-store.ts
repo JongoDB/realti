@@ -1,0 +1,65 @@
+export type BlobStore = {
+  put(key: string, body: Uint8Array, contentType: string): Promise<void>;
+  read(key: string): Promise<{ body: Uint8Array; byteSize: number } | null>;
+  delete(key: string): Promise<void>;
+};
+
+export type MemoryBlobStore = BlobStore & {
+  objects: Map<string, { body: Uint8Array; contentType: string }>;
+  delete: (key: string) => Promise<void>;
+};
+
+let testStore: BlobStore | null = null;
+
+export function setBlobStoreForTests(store: BlobStore | null) {
+  testStore = store;
+}
+
+export function createMemoryBlobStore(): MemoryBlobStore {
+  const objects = new Map<string, { body: Uint8Array; contentType: string }>();
+  return {
+    objects,
+    async put(key, body, contentType) {
+      objects.set(key, { body: new Uint8Array(body), contentType });
+    },
+    async read(key) {
+      const found = objects.get(key);
+      if (!found) return null;
+      const body = new Uint8Array(found.body);
+      return { body, byteSize: body.byteLength };
+    },
+    async delete(key) {
+      objects.delete(key);
+    },
+  };
+}
+
+const vercelStore: BlobStore = {
+  async put(key, body, contentType) {
+    const { put } = await import("@vercel/blob");
+    await put(key, Buffer.from(body), {
+      access: "private",
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      contentType,
+    });
+  },
+  async read(key) {
+    const { get } = await import("@vercel/blob");
+    const result = await get(key, { access: "private" });
+    if (!result || result.statusCode !== 200 || !result.stream) return null;
+    const body = new Uint8Array(await new Response(result.stream).arrayBuffer());
+    return { body, byteSize: body.byteLength };
+  },
+  async delete(key) {
+    const { del } = await import("@vercel/blob");
+    await del(key);
+  },
+};
+
+export function getBlobStore(): BlobStore {
+  if (testStore) return testStore;
+  // Tests inject a store so this process never opens a Vercel client.
+  if (process.env.NODE_ENV === "test") throw new Error("blob store is not set");
+  return vercelStore;
+}
