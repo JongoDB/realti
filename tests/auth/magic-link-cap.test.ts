@@ -1,0 +1,73 @@
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
+import { requestMagicLink } from "../../lib/auth";
+import { getDb } from "../../lib/db/client";
+import { emailDispatches } from "../../lib/db/schema";
+import { resetApp } from "../helpers/db";
+
+const origin = "http://localhost:3000";
+
+async function dispatchCount(email: string) {
+  const rows = await getDb()
+    .select()
+    .from(emailDispatches)
+    .where(eq(emailDispatches.email, email));
+  return rows.length;
+}
+
+describe("docs/specs/shared-search.md", () => {
+  beforeEach(async () => {
+    await resetApp();
+  });
+
+  it("suppresses the sixth magic link in an hour and still returns check_email", async () => {
+    const { mailer } = await resetApp();
+    const email = "buyer@example.com";
+    for (let n = 0; n < 5; n += 1) {
+      const result = await requestMagicLink({ email, origin, callbackUrl: "/" });
+      expect(result).toEqual({ ok: true, code: "check_email" });
+    }
+    expect(mailer.sent).toHaveLength(5);
+    expect(await dispatchCount(email)).toBe(5);
+
+    const sixth = await requestMagicLink({ email, origin, callbackUrl: "/" });
+    expect(sixth).toEqual({ ok: true, code: "check_email" });
+    expect(mailer.sent).toHaveLength(5);
+    expect(await dispatchCount(email)).toBe(5);
+  });
+
+  it("inserts no email_dispatches row when the allowlist suppresses the send", async () => {
+    const { mailer } = await resetApp();
+    process.env.SIGNUP_ALLOWLIST = "buyer@example.com";
+    const blocked = await requestMagicLink({
+      email: "Stranger@Example.com",
+      origin,
+      callbackUrl: "/",
+    });
+    expect(blocked).toEqual({ ok: true, code: "check_email" });
+    expect(mailer.sent).toHaveLength(0);
+    expect(await dispatchCount("stranger@example.com")).toBe(0);
+
+    const allowed = await requestMagicLink({
+      email: "buyer@example.com",
+      origin,
+      callbackUrl: "/",
+    });
+    expect(allowed).toEqual({ ok: true, code: "check_email" });
+    expect(mailer.sent.map((message) => message.to)).toEqual(["buyer@example.com"]);
+    expect(await dispatchCount("buyer@example.com")).toBe(1);
+  });
+
+  it("inserts no email_dispatches row when the mailer throws", async () => {
+    const { mailer } = await resetApp();
+    mailer.failNext = true;
+    const result = await requestMagicLink({
+      email: "buyer@example.com",
+      origin,
+      callbackUrl: "/",
+    });
+    expect(result).toEqual({ ok: true, code: "check_email" });
+    expect(mailer.sent).toHaveLength(0);
+    expect(await dispatchCount("buyer@example.com")).toBe(0);
+  });
+});

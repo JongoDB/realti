@@ -1,0 +1,45 @@
+import { vi } from "vitest";
+
+process.env.AUTH_SECRET ??= "test-secret-test-secret-test-secret";
+process.env.BETTER_AUTH_URL ??= "http://localhost:3000";
+process.env.EMAIL_FROM ??= "Realti <noreply@example.com>";
+
+vi.mock("next/headers", async () => {
+  const { testRequestHeaders } = await import("./helpers/request-headers");
+  return {
+    headers: async () => testRequestHeaders.current,
+    cookies: async () => {
+      const cookie = testRequestHeaders.current.get("cookie") ?? "";
+      const map = new Map<string, string>();
+      for (const part of cookie.split(";")) {
+        const trimmed = part.trim();
+        if (!trimmed) continue;
+        const eq = trimmed.indexOf("=");
+        if (eq === -1) continue;
+        map.set(trimmed.slice(0, eq), trimmed.slice(eq + 1));
+      }
+      return {
+        get(name: string) {
+          const value = map.get(name);
+          return value === undefined ? undefined : { name, value };
+        },
+        getAll() {
+          return [...map.entries()].map(([name, value]) => ({ name, value }));
+        },
+      };
+    },
+  };
+});
+
+vi.mock("next/navigation", () => ({
+  redirect: (url: string) => {
+    const error = new Error("NEXT_REDIRECT");
+    (error as Error & { digest: string }).digest = `NEXT_REDIRECT;replace;${url};307;`;
+    throw error;
+  },
+  notFound: () => {
+    const error = new Error("NEXT_NOT_FOUND");
+    (error as Error & { digest: string }).digest = "NEXT_NOT_FOUND";
+    throw error;
+  },
+}));
