@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add home, phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&amp;family=Geist:wght@400..700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F4E5A}a:hover{color:#163A43}
+button{font:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #1F4E5A;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F4F5F3; font-family: 'Geist', system-ui, sans-serif; color: #18212B; -webkit-font-smoothing: antialiased">
+<div style="position: absolute; top: 0; left: 0; right: 0; bottom: 112px; overflow-y: auto; scrollbar-width: none">
+
+<header style="display: flex; align-items: center; gap: 4px; height: 56px; padding: 6px 16px 0 6px; box-sizing: border-box">
+<a href="Main.dc.html" aria-label="Close" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #18212B"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></a>
+<h1 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -0.025em">Add home</h1>
+</header>
+
+<div style="padding: 10px 16px 0; display: flex; flex-direction: column; gap: 14px">
+<div>
+<label for="listing-link" style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px">Listing link</label>
+<div style="display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 6px 0 12px; border-radius: 14px; border: 1.5px solid #1F4E5A; background: #FFFFFF; box-sizing: border-box">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5B6470" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"></path><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"></path></svg>
+<input id="listing-link" value="zillow.com/homedetails/2210-Brantley-Rd-China-Grove" style="flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 15px; color: #18212B">
+<button style="height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: #EEF1EC; font-size: 14px; font-weight: 600; color: #18212B">Clear</button>
+</div>
+<div role="status" style="margin-top: 8px; display: flex; align-items: center; gap: 6px; font-size: 13px; color: #1A6A44; font-weight: 550"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>Read from Zillow. Check the facts below.</div>
+</div>
+
+<article style="background: #FFFFFF; border: 1px solid #E3E6E1; border-radius: 18px; overflow: hidden; display: flex">
+<img src="/_blob/1b29e7d87a6f47307d2dfbdb5ae71547" alt="" style="width: 116px; height: 116px; object-fit: cover; flex: none; display: block">
+<div style="padding: 12px 14px; min-width: 0">
+<div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums">$439,900</div>
+<div style="display: flex; gap: 10px; margin-top: 4px; font-size: 13px; color: #47505B"><span><b style="color: #18212B; font-weight: 650">3</b> bd</span><span><b style="color: #18212B; font-weight: 650">2</b> ba</span><span><b style="color: #18212B; font-weight: 650">1,860</b> sqft</span></div>
+<div style="margin-top: 4px; font-size: 13px; color: #5B6470; line-height: 1.35">2210 Brantley Rd, China Grove, NC 28023</div>
+</div>
+</article>
+
+<section aria-labelledby="check" style="background: #FFFFFF; border: 1px solid #E3E6E1; border-radius: 18px; padding: 4px 0">
+<h2 id="check" style="margin: 0; padding: 12px 16px 6px; font-size: 15px; font-weight: 650">Check the facts</h2>
+<sc-for list="{{facts}}" as="f" hint-placeholder-count="8">
+<button style="width: 100%; min-height: 48px; padding: 0 16px; border: 0; border-top: 1px solid #EFF1ED; background: transparent; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left">
+<span style="font-size: 14px; color: #47505B">{{f.label}}</span>
+<span style="display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: {{f.weight}}; color: {{f.color}}; font-variant-numeric: tabular-nums">{{f.value}}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AA2AC" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></span>
+</button>
+</sc-for>
+</section>
+
+<p style="margin: 0 4px 8px; font-size: 13px; color: #5B6470; line-height: 1.45">Adding several homes? <a href="#" style="font-weight: 600">Paste a list of links</a></p>
+</div>
+</div>
+
+<div style="position: absolute; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,0.97); border-top: 1px solid #E3E6E1; padding: 12px 16px 30px; box-sizing: border-box">
+<a href="Main.dc.html" style="height: 52px; border-radius: 14px; background: #1F4E5A; color: #FFFFFF; text-decoration: none; font-size: 16px; font-weight: 650; display: flex; align-items: center; justify-content: center">Add home</a>
+<p style="margin: 8px 0 0; text-align: center; font-size: 12px; color: #5B6470">Pat, Rae and Gran will see it on the list.</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const filled = { weight: '600', color: '#18212B' };
+    const missing = { weight: '600', color: '#1F4E5A' };
+    return {
+      facts: [
+        Object.assign({ label: 'Price', value: '$439,900' }, filled),
+        Object.assign({ label: 'Beds', value: '3' }, filled),
+        Object.assign({ label: 'Baths', value: '2' }, filled),
+        Object.assign({ label: 'Living area', value: '1,860 sqft' }, filled),
+        Object.assign({ label: 'Lot', value: '1.2 acres' }, filled),
+        Object.assign({ label: 'Home type', value: 'Single family' }, filled),
+        Object.assign({ label: 'Status', value: 'For sale' }, filled),
+        Object.assign({ label: 'HOA', value: 'Add' }, missing),
+        Object.assign({ label: 'Garage', value: 'Add' }, missing)
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

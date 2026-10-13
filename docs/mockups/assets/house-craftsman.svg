@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">
+<rect width="800" height="500" fill="#E4E1D8"/>
+<path d="M0 330 C50 296 110 296 150 322 C190 300 240 302 270 326 L270 372 L0 372 Z" fill="#A9B39A"/>
+<path d="M540 326 C580 296 640 298 676 322 C716 300 770 302 800 320 L800 372 L540 372 Z" fill="#A9B39A"/>
+<rect y="366" width="800" height="134" fill="#93AC6B"/>
+<path d="M330 500 L372 374 L420 374 L452 500 Z" fill="#CFC4B0"/>
+<rect x="210" y="214" width="380" height="160" fill="#7C9076"/>
+<g stroke="#6F8369" stroke-width="2">
+<line x1="210" y1="230" x2="590" y2="230"/><line x1="210" y1="246" x2="590" y2="246"/><line x1="210" y1="262" x2="590" y2="262"/><line x1="210" y1="278" x2="590" y2="278"/><line x1="210" y1="294" x2="590" y2="294"/><line x1="210" y1="310" x2="590" y2="310"/><line x1="210" y1="326" x2="590" y2="326"/><line x1="210" y1="342" x2="590" y2="342"/><line x1="210" y1="358" x2="590" y2="358"/>
+</g>
+<polygon points="182,222 400,128 618,222" fill="#5A4A3E"/>
+<polygon points="400,150 560,214 240,214" fill="#E9E2D2"/>
+<g stroke="#D7CDB8" stroke-width="2"><line x1="300" y1="190" x2="300" y2="214"/><line x1="330" y1="178" x2="330" y2="214"/><line x1="360" y1="166" x2="360" y2="214"/><line x1="400" y1="152" x2="400" y2="214"/><line x1="440" y1="166" x2="440" y2="214"/><line x1="470" y1="178" x2="470" y2="214"/><line x1="500" y1="190" x2="500" y2="214"/></g>
+<polygon points="248,282 400,236 552,282" fill="#5A4A3E"/>
+<rect x="258" y="282" width="284" height="10" fill="#EFE8D8"/>
+<polygon points="264,292 284,292 280,340 268,340" fill="#EFE8D8"/>
+<polygon points="516,292 536,292 532,340 520,340" fill="#EFE8D8"/>
+<rect x="258" y="340" width="36" height="34" fill="#9C9286"/>
+<rect x="506" y="340" width="36" height="34" fill="#9C9286"/>
+<rect x="378" y="302" width="40" height="72" fill="#7A3F2B"/>
+<rect x="386" y="310" width="24" height="16" fill="#E8D7A8"/>
+<g fill="#2F3D40" stroke="#EFE8D8" stroke-width="5"><rect x="306" y="306" width="54" height="48"/><rect x="436" y="306" width="54" height="48"/><rect x="226" y="240" width="40" height="34"/><rect x="534" y="240" width="40" height="34"/></g>
+<rect x="210" y="372" width="380" height="8" fill="#C7BCA8"/>
+<circle cx="640" cy="342" r="40" fill="#6B8A57"/><circle cx="676" cy="356" r="28" fill="#79976A"/>
+<circle cx="128" cy="350" r="30" fill="#6B8A57"/>
+</svg>

@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Brief, phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&amp;family=Geist:wght@400..700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F4E5A}a:hover{color:#163A43}
+button{font:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid #1F4E5A;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 390px; height: 1500px; position: relative; overflow: hidden; background: #F4F5F3; font-family: 'Geist', system-ui, sans-serif; color: #18212B; -webkit-font-smoothing: antialiased">
+
+<header style="display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 6px 8px 0 16px; box-sizing: border-box">
+<a href="Main.dc.html" aria-label="Realti" style="display: flex; align-items: center; gap: 7px; text-decoration: none; color: #18212B">
+<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5" fill="none" stroke="#1F4E5A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path><path d="M6.5 10v10h11V10" fill="none" stroke="#1F4E5A" stroke-width="2.6" stroke-linejoin="round"></path><rect x="10.2" y="14" width="3.6" height="6" rx="0.8" fill="#1F4E5A"></rect></svg>
+<span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 21px; font-weight: 700; letter-spacing: -0.03em">realti</span>
+</a>
+<button aria-label="Your account, Bea" style="width: 44px; height: 44px; border: 0; background: transparent; padding: 0; display: flex; align-items: center; justify-content: center"><span style="width: 34px; height: 34px; border-radius: 999px; background: #ECE1D0; color: #5C4630; display: flex; align-items: center; justify-content: center; font-weight: 650; font-size: 14px">B</span></button>
+</header>
+
+<div style="padding: 8px 16px 0">
+<h1 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 34px; font-weight: 700; letter-spacing: -0.035em; line-height: 1.05">Brief</h1>
+<p style="margin: 6px 0 0; font-size: 15px; color: #5B6470; line-height: 1.45">What the household needs. Every home is scored against these rules.</p>
+</div>
+
+<div style="padding: 16px 16px 0; display: flex; flex-direction: column; gap: 12px">
+
+<section aria-labelledby="b-price" style="background: #FFFFFF; border: 1px solid #E3E6E1; border-radius: 18px; padding: 16px">
+<h2 id="b-price" style="margin: 0 0 12px; font-size: 15px; font-weight: 650">Price</h2>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<button style="height: 52px; border-radius: 12px; border: 1px solid #DCE0DB; background: #FFFFFF; padding: 0 12px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; text-align: left"><span style="font-size: 12px; color: #5B6470">Minimum</span><span style="font-size: 15px; font-weight: 600; color: #5B6470">No min</span></button>
+<button style="height: 52px; border-radius: 12px; border: 1.5px solid #1F4E5A; background: #F3F7F8; padding: 0 12px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; text-align: left"><span style="font-size: 12px; color: #1F4E5A">Maximum</span><span style="font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums">$600,000</span></button>
+</div>
+</section>
+
+<section aria-labelledby="b-rooms" style="background: #FFFFFF; border: 1px solid #E3E6E1; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 16px">
+<h2 id="b-rooms" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Rooms</h2>
+<div>
+<div style="margin: 0 0 10px; font-size: 15px; font-weight: 650">Bedrooms</div>
+<div role="group" aria-label="Bedrooms" style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border: 1px solid #DCE0DB; border-radius: 12px; overflow: hidden">
+<button aria-pressed="false" style="height: 44px; border: 0; border-right: 1px solid #E3E6E1; background: #FFFFFF; font-size: 14px; font-weight: 550">Any</button>
+<button aria-pressed="false" style="height: 44px; border: 0; border-right: 1px solid #E3E6E1; background: #FFFFFF; font-size: 14px; font-weight: 550">1+</button>
+<button aria-pressed="false" style="height: 44px; border: 0; border-right: 1px solid #E3E6E1; background: #FFFFFF; font-size: 14px; font-weight: 550">2+</button>
+<button aria-pressed="true" style="height: 44px; border: 0; background: #18212B; color: #FFFFFF; font-size: 14px; font-weight: 650">3+</button>
+<button aria-pressed="false" style="height: 44px; border: 0; border-right: 1px solid #E3E6E1; background: #FFFFFF; font-size: 14px; font-weight: 550">4+</button>
+<button aria-pressed="false" style="height: 44px; border: 0; background: #FFFFFF; font-size: 14px; font-weight: 550">5+</button>
+</div>
+</div>
+<div>
+<div style="margin: 0 0 10px; font-size: 15px; font-weight: 650">Bathrooms</div>
+<div role="group" aria-label="Bathrooms" style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border: 1px solid #DCE0DB; border-radius: 12px; overflow: hidden">
+<button aria-pressed="false" style="height: 44px; border: 0; border-right: 1px solid #E3E6E1; background: #FFFFFF; font-size: 14px; font-weight: 550">Any</button>
+<button aria-pressed="false" style="height: 44px; border: 0; border-right: 1px solid #E3E6E1; background: #FFFFFF; font-size: 14px; font-weight: 550">1+</button>
+<button aria-pressed="false" style="height: 44px; border: 0; border-right: 1px solid #E3E6E1; background: #FFFFFF; font-size: 14px; font-weight: 550">1.5+</button>
+<button aria-pressed="true" style="height: 44px; border: 0; background: #18212B; color: #FFFFFF; font-size: 14px; font-weight: 650">2+</button>
+<button aria-pressed="false" style="height: 44px; border: 0; border-right: 1px solid #E3E6E1; background: #FFFFFF; font-size: 14px; font-weight: 550">3+</button>
+<button aria-pressed="false" style="height: 44px; border: 0; background: #FFFFFF; font-size: 14px; font-weight: 550">4+</button>
+</div>
+</div>
+<div>
+<div style="margin: 0 0 10px; font-size: 15px; font-weight: 650">Garage</div>
+<div role="group" aria-label="Garage stalls" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid #DCE0DB; border-radius: 12px; overflow: hidden">
+<button aria-pressed="false" style="height: 44px; border: 0; border-right: 1px solid #E3E6E1; background: #FFFFFF; font-size: 14px; font-weight: 550">Any</button>
+<button aria-pressed="false" style="height: 44px; border: 0; border-right: 1px solid #E3E6E1; background: #FFFFFF; font-size: 14px; font-weight: 550">1+</button>
+<button aria-pressed="true" style="height: 44px; border: 0; background: #18212B; color: #FFFFFF; font-size: 14px; font-weight: 650">2+</button>
+<button aria-pressed="false" style="height: 44px; border: 0; background: #FFFFFF; font-size: 14px; font-weight: 550">3+</button>
+</div>
+</div>
+</section>
+
+<section aria-labelledby="b-size" style="background: #FFFFFF; border: 1px solid #E3E6E1; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 14px">
+<h2 id="b-size" style="margin: 0; font-size: 15px; font-weight: 650">Size</h2>
+<div>
+<div style="font-size: 13px; color: #5B6470; margin-bottom: 6px">Living area</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<button style="height: 44px; border-radius: 12px; border: 1.5px solid #1F4E5A; background: #F3F7F8; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; font-size: 15px; font-weight: 600"><span>1,700 sqft</span><span style="font-size: 12px; color: #1F4E5A; font-weight: 550">min</span></button>
+<button style="height: 44px; border-radius: 12px; border: 1px solid #DCE0DB; background: #FFFFFF; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; font-size: 15px; color: #5B6470"><span>No max</span><span style="font-size: 12px">max</span></button>
+</div>
+</div>
+<div>
+<div style="font-size: 13px; color: #5B6470; margin-bottom: 6px">Lot</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<button style="height: 44px; border-radius: 12px; border: 1.5px solid #1F4E5A; background: #F3F7F8; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; font-size: 15px; font-weight: 600"><span>1 acre</span><span style="font-size: 12px; color: #1F4E5A; font-weight: 550">min</span></button>
+<button style="height: 44px; border-radius: 12px; border: 1px solid #DCE0DB; background: #FFFFFF; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; font-size: 15px; color: #5B6470"><span>No max</span><span style="font-size: 12px">max</span></button>
+</div>
+</div>
+</section>
+
+<section aria-labelledby="b-type" style="background: #FFFFFF; border: 1px solid #E3E6E1; border-radius: 18px; padding: 16px">
+<h2 id="b-type" style="margin: 0 0 4px; font-size: 15px; font-weight: 650">Home type</h2>
+<p style="margin: 0 0 12px; font-size: 13px; color: #5B6470">Leave all off to consider any type.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button aria-pressed="true" style="height: 40px; padding: 0 14px 0 10px; border-radius: 999px; border: 1.5px solid #1F4E5A; background: #E2ECEE; color: #1F4E5A; font-size: 14px; font-weight: 650; display: flex; align-items: center; gap: 6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>Single family</button>
+<button aria-pressed="false" style="height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #DCE0DB; background: #FFFFFF; font-size: 14px; font-weight: 550">Townhouse</button>
+<button aria-pressed="false" style="height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #DCE0DB; background: #FFFFFF; font-size: 14px; font-weight: 550">Condo</button>
+<button aria-pressed="false" style="height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #DCE0DB; background: #FFFFFF; font-size: 14px; font-weight: 550">Multi-family</button>
+<button aria-pressed="false" style="height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #DCE0DB; background: #FFFFFF; font-size: 14px; font-weight: 550">Manufactured</button>
+<button aria-pressed="false" style="height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #DCE0DB; background: #FFFFFF; font-size: 14px; font-weight: 550">Land</button>
+</div>
+</section>
+
+<section aria-labelledby="b-where" style="background: #FFFFFF; border: 1px solid #E3E6E1; border-radius: 18px; padding: 16px">
+<h2 id="b-where" style="margin: 0 0 12px; font-size: 15px; font-weight: 650">Where</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; border: 1px solid #DCE0DB; border-radius: 12px">
+<span style="height: 32px; padding: 0 4px 0 12px; border-radius: 8px; background: #EEF1EC; font-size: 14px; font-weight: 550; display: flex; align-items: center; gap: 2px">Mooresville<button aria-label="Remove Mooresville" style="width: 28px; height: 28px; border: 0; background: transparent; padding: 0; display: flex; align-items: center; justify-content: center; color: #5B6470"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button></span>
+<span style="height: 32px; padding: 0 4px 0 12px; border-radius: 8px; background: #EEF1EC; font-size: 14px; font-weight: 550; display: flex; align-items: center; gap: 2px">Salisbury<button aria-label="Remove Salisbury" style="width: 28px; height: 28px; border: 0; background: transparent; padding: 0; display: flex; align-items: center; justify-content: center; color: #5B6470"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button></span>
+<span style="height: 32px; padding: 0 4px 0 12px; border-radius: 8px; background: #EEF1EC; font-size: 14px; font-weight: 550; display: flex; align-items: center; gap: 2px">China Grove<button aria-label="Remove China Grove" style="width: 28px; height: 28px; border: 0; background: transparent; padding: 0; display: flex; align-items: center; justify-content: center; color: #5B6470"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button></span>
+<span style="height: 32px; display: flex; align-items: center; padding: 0 6px; font-size: 14px; color: #5B6470">Add a city</span>
+</div>
+</section>
+
+<button style="display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 16px; border: 1px solid #E3E6E1; border-radius: 18px; background: #FFFFFF; text-align: left; width: 100%">
+<span style="flex: 1"><span style="display: block; font-size: 15px; font-weight: 650">More rules</span><span style="display: block; font-size: 13px; color: #5B6470; margin-top: 2px">Status, year built, HOA, taxes, stories, parking</span></span>
+<span style="height: 24px; padding: 0 8px; border-radius: 999px; background: #E2ECEE; color: #1F4E5A; font-size: 12px; font-weight: 650; display: flex; align-items: center">1 set</span>
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5B6470" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+</button>
+</div>
+
+<div role="status" style="position: absolute; left: 12px; right: 12px; bottom: 96px; height: 60px; border-radius: 16px; background: #18212B; color: #FFFFFF; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 16px; box-shadow: 0 10px 28px rgba(24,33,43,0.25)">
+<span style="flex: 1; font-size: 14px; font-weight: 550">2 unsaved changes</span>
+<button style="height: 44px; padding: 0 12px; border: 0; background: transparent; color: #C9D2DA; font-size: 14px; font-weight: 600">Discard</button>
+<button style="height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: #FFFFFF; color: #18212B; font-size: 14px; font-weight: 650">Save brief</button>
+</div>
+
+<nav aria-label="Search sections" style="position: absolute; left: 0; right: 0; bottom: 0; height: 84px; background: rgba(255,255,255,0.97); border-top: 1px solid #E3E6E1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 6px 4px 22px; box-sizing: border-box">
+<a href="Main.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #5B6470; font-size: 11px; font-weight: 550"><span style="width: 52px; height: 30px; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"></path><path d="M3 10a2 2 0 0 1 .7-1.5l7-6a2 2 0 0 1 2.6 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg></span>Homes</a>
+<a href="Offers.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #5B6470; font-size: 11px; font-weight: 550"><span style="width: 52px; height: 30px; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></svg></span>Offers</a>
+<a href="AddHome.dc.html" aria-label="Add home" style="display: flex; align-items: center; justify-content: center; text-decoration: none"><span style="width: 52px; height: 52px; border-radius: 18px; background: #1F4E5A; color: #FFFFFF; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 18px rgba(31,78,90,0.3)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg></span></a>
+<a href="#" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #1F4E5A; font-size: 11px; font-weight: 650"><span style="width: 52px; height: 30px; border-radius: 999px; background: #E2ECEE; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 17 2 2 4-4"></path><path d="m3 7 2 2 4-4"></path><path d="M13 6h8"></path><path d="M13 12h8"></path><path d="M13 18h8"></path></svg></span>Brief</a>
+<a href="#" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: #5B6470; font-size: 11px; font-weight: 550"><span style="width: 52px; height: 30px; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.9"></path><path d="M16 3.1a4 4 0 0 1 0 7.8"></path></svg></span>People</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1500}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

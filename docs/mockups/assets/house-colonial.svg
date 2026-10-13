@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">
+<rect width="800" height="500" fill="#E2E6EC"/>
+<path d="M0 334 C60 300 120 302 170 330 C210 306 250 306 280 328 L280 372 L0 372 Z" fill="#A5B4A3"/>
+<path d="M520 330 C560 300 620 300 660 326 C700 302 760 304 800 324 L800 372 L520 372 Z" fill="#A5B4A3"/>
+<rect y="366" width="800" height="134" fill="#8EAA68"/>
+<path d="M370 500 L384 374 L416 374 L430 500 Z" fill="#D9D3C6"/>
+<rect x="176" y="170" width="448" height="202" fill="#A65A42"/>
+<g stroke="#954E39" stroke-width="2">
+<line x1="176" y1="190" x2="624" y2="190"/><line x1="176" y1="210" x2="624" y2="210"/><line x1="176" y1="230" x2="624" y2="230"/><line x1="176" y1="250" x2="624" y2="250"/><line x1="176" y1="270" x2="624" y2="270"/><line x1="176" y1="290" x2="624" y2="290"/><line x1="176" y1="310" x2="624" y2="310"/><line x1="176" y1="330" x2="624" y2="330"/><line x1="176" y1="350" x2="624" y2="350"/>
+</g>
+<polygon points="160,176 220,108 580,108 640,176" fill="#454B52"/>
+<rect x="244" y="88" width="24" height="44" fill="#8C4A36"/>
+<rect x="166" y="170" width="468" height="10" fill="#F4F2EC"/>
+<g fill="#2E3B44" stroke="#F4F2EC" stroke-width="5">
+<rect x="212" y="200" width="44" height="58"/><rect x="304" y="200" width="44" height="58"/><rect x="452" y="200" width="44" height="58"/><rect x="544" y="200" width="44" height="58"/>
+<rect x="212" y="290" width="44" height="58"/><rect x="304" y="290" width="44" height="58"/><rect x="452" y="290" width="44" height="58"/><rect x="544" y="290" width="44" height="58"/>
+<rect x="378" y="200" width="44" height="58"/>
+</g>
+<g fill="#1E2328">
+<rect x="198" y="200" width="10" height="58"/><rect x="260" y="200" width="10" height="58"/><rect x="290" y="200" width="10" height="58"/><rect x="352" y="200" width="10" height="58"/>
+<rect x="438" y="200" width="10" height="58"/><rect x="500" y="200" width="10" height="58"/><rect x="530" y="200" width="10" height="58"/><rect x="592" y="200" width="10" height="58"/>
+<rect x="198" y="290" width="10" height="58"/><rect x="260" y="290" width="10" height="58"/><rect x="290" y="290" width="10" height="58"/><rect x="352" y="290" width="10" height="58"/>
+<rect x="438" y="290" width="10" height="58"/><rect x="500" y="290" width="10" height="58"/><rect x="530" y="290" width="10" height="58"/><rect x="592" y="290" width="10" height="58"/>
+</g>
+<polygon points="360,290 400,262 440,290" fill="#F4F2EC"/>
+<rect x="364" y="290" width="8" height="84" fill="#F4F2EC"/><rect x="428" y="290" width="8" height="84" fill="#F4F2EC"/>
+<rect x="382" y="300" width="36" height="74" fill="#1F4E5A"/>
+<rect x="166" y="370" width="468" height="8" fill="#CFC8BA"/>
+<circle cx="150" cy="356" r="26" fill="#5F8051"/><circle cx="650" cy="356" r="26" fill="#5F8051"/>
+<circle cx="80" cy="330" r="46" fill="#6E8C5C"/><rect x="76" y="360" width="8" height="18" fill="#6B5444"/>
+</svg>
