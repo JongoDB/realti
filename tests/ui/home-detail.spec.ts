@@ -265,6 +265,40 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await expect(conversation.getByRole("tab", { name: detailCopy.commentsTab(0) })).toBeVisible();
   });
 
+  test("shares the page with the share sheet or copies its link, and copies the address", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: appOrigin });
+    await page.setViewportSize(phone);
+    await signInAs(context, rich.cookies.buyer);
+    await open(page, home("dogwood"));
+    // No share sheet here, so Share copies the link.
+    await page.evaluate(() => Object.defineProperty(navigator, "share", { value: undefined, configurable: true }));
+    await page.getByRole("button", { name: detailCopy.share }).click();
+    await expect(page.getByText(detailCopy.linkCopied)).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
+
+    await page.getByRole("button", { name: detailCopy.copyAddress }).click();
+    await expect(page.getByText(detailCopy.addressCopied)).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("118 Dogwood Hollow Rd, Mooresville, NC 28115");
+
+    // With a share sheet, Share hands it the page.
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        value: async (data: ShareData) => {
+          (window as unknown as { shared: ShareData }).shared = data;
+        },
+      });
+    });
+    await page.getByRole("button", { name: detailCopy.share }).click();
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { shared?: ShareData }).shared))
+      .toEqual({ title: "118 Dogwood Hollow Rd", url: page.url() });
+
+    const listing = page.getByRole("link", { name: "Open on Zillow" });
+    await expect(listing).toHaveAttribute("target", "_blank");
+    await expect(listing).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
   test("fits from 320px to 1920px with no sideways scroll", async ({ page, context }) => {
     await signInAs(context, rich.cookies.buyer);
     for (const width of [320, 390, 768, 1024, 1280, 1920]) {
