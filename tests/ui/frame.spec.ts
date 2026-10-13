@@ -103,7 +103,68 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     }
     // The legacy homes page has its own Add home link in <main>; this one is the nav's.
     await expect(banner.getByRole("link", { name: "Add home", exact: true })).toBeVisible();
-    await expect(banner.getByRole("link", { name: /Lake Norman search/ })).toBeVisible();
+    // Bea owns this search and is in no other, so "/" would send her straight back here: the
+    // name is plain text, with no switcher link.
+    await expect(banner.getByText("Lake Norman search", { exact: true })).toBeVisible();
+    await expect(banner.getByRole("link", { name: /Lake Norman search/ })).toHaveCount(0);
+
+    // Every target in the desktop nav is at least 44px tall (spec § Accessibility).
+    const targets = [
+      ...(await nav.getByRole("link").all()),
+      banner.getByRole("link", { name: "Add home", exact: true }),
+      banner.getByRole("link", { name: "Realti, home" }),
+      banner.getByRole("button", { name: "Your account, Bea" }),
+    ];
+    for (const target of targets) {
+      const box = await target.boundingBox();
+      if (!box) throw new Error("desktop nav target has no box");
+      expect(box.height, String(target)).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  test("desktop switcher links to the search list for a member with one", async ({ page, context }) => {
+    await page.setViewportSize(desktop);
+    await signInAs(context, household.cookies.partner);
+    await page.goto(`/s/${household.searchId}`);
+
+    const switcher = page.getByRole("banner").getByRole("link", { name: "Switch search, current: Lake Norman search" });
+    await expect(switcher).toBeVisible();
+    await expect(switcher).toHaveAttribute("href", "/");
+    expect((await switcher.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+  });
+
+  test("keyboard focus in the account menu is plainly visible", async ({ page, context }) => {
+    await page.setViewportSize(phone);
+    await signInAs(context, household.cookies.buyer);
+    await page.goto(`/s/${household.searchId}`);
+
+    await page.getByRole("button", { name: "Your account, Bea" }).focus();
+    await page.keyboard.press("Enter");
+    const settings = page.getByRole("menu").getByRole("menuitem", { name: "Search settings" });
+    await expect(settings).toBeFocused();
+    const style = await settings.evaluate((element) => {
+      const computed = getComputedStyle(element);
+      return {
+        outline: `${computed.outlineStyle} ${computed.outlineWidth} ${computed.outlineColor}`,
+        offset: computed.outlineOffset,
+        background: computed.backgroundColor,
+      };
+    });
+    // A 2px brand ring inset into the row, on the brand tint.
+    expect(style).toEqual({ outline: "solid 2px rgb(31, 78, 90)", offset: "-2px", background: "rgb(226, 236, 238)" });
+  });
+
+  test("focus scrolls clear of the phone tab bar, and only where there is one", async ({ page, context }) => {
+    await signInAs(context, household.cookies.buyer);
+    const scrollPadding = () => page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingBottom);
+
+    await page.setViewportSize(phone);
+    await page.goto(`/s/${household.searchId}`);
+    await expect(sectionNav(page)).toBeVisible();
+    expect(await scrollPadding()).toBe("84px");
+
+    await page.setViewportSize(desktop);
+    expect(await scrollPadding()).toBe("auto");
   });
 
   test("account menu signs out to the login page", async ({ page, context }) => {

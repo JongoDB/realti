@@ -25,7 +25,7 @@ const props = {
   searchName: "Oak Street",
   offers: true,
   user: { id: "user-1", name: "Bea", email: "buyer@example.com" },
-  allSearches: false,
+  allSearches: true,
 };
 
 function render(path: string) {

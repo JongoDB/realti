@@ -204,17 +204,29 @@ describe("docs/specs/ui-overhaul.md", () => {
       return html.split(needle).length - 1;
     }
 
-    it("frames the buyer's search with both navs, the switcher, and the account menu", async () => {
+    it("frames the buyer's search with both navs, the search name, and the account menu", async () => {
       const { searchId } = await seedSearch();
       const html = await renderLayout(searchId);
       expect(html).toContain("page body");
       expect(count(html, 'aria-label="Search sections"')).toBe(2);
       expect(html).toContain('aria-label="Realti, home"');
-      expect(html).toContain('aria-label="Switch search, current: Oak Street"');
+      // The buyer owns this search and is in no other, so "/" would send her straight back:
+      // the name is plain text, not a switcher.
+      expect(html).toContain(">Oak Street<");
+      expect(html).not.toContain("Switch search");
       expect(html).toContain('aria-label="Your account, buyer@example.com"');
       expect(count(html, `href="/s/${searchId}/offers"`)).toBe(2);
       expect(html).toContain('aria-label="Add home"');
       expect(html).not.toContain("waiting");
+    });
+
+    it("links the search name to the search list for a member who has one", async () => {
+      const { mailer, searchId } = await seedSearch();
+      const partner = await signIn("partner@example.com", mailer);
+      await getDb().insert(memberships).values({ searchId, userId: partner.userId, role: "partner" });
+      const html = await renderLayout(searchId);
+      const switcher = html.match(/<a [^>]*aria-label="Switch search, current: Oak Street"[^>]*>/)?.[0];
+      expect(switcher).toContain('href="/"');
     });
 
     it("gives family four tabs and no Offers", async () => {

@@ -13,8 +13,14 @@ export function AppHeader({
   allSearches?: boolean;
   className?: string;
 }) {
+  // viewportFit is cover, so in landscape the notch side needs the safe-area inset.
   return (
-    <header className={cn("flex h-14 items-center justify-between bg-ground pr-2 pl-4", className)}>
+    <header
+      className={cn(
+        "flex h-14 items-center justify-between bg-ground pr-[max(0.5rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]",
+        className,
+      )}
+    >
       <Wordmark searchId={searchId} />
       <AccountMenu user={user} searchId={searchId} allSearches={allSearches} />
     </header>

@@ -68,6 +68,13 @@
     outline: 2px solid var(--color-brand);
     outline-offset: 2px;
   }
+  /* Below lg the fixed tab bar covers the bottom of the screen. Scroll focused controls clear of
+     it. Sub-pages render no tab bar (components/realti/search-chrome.tsx), so they get no padding. */
+  html:has([data-slot="tab-bar"]) {
+    @variant max-lg {
+      scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom));
+    }
+  }
   ::selection { background: var(--color-brand-tint); }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {

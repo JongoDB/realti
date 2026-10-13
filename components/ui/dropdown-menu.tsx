@@ -37,12 +37,14 @@ function DropdownMenuGroup(props: ComponentProps<typeof DropdownMenuPrimitive.Gr
   return <DropdownMenuPrimitive.Group data-slot="dropdown-menu-group" {...props} />;
 }
 
+// The highlighted row gets the brand tint. Keyboard focus also gets the brand ring, inset so the
+// menu's edge doesn't clip it.
 function DropdownMenuItem({ className, ...props }: ComponentProps<typeof DropdownMenuPrimitive.Item>) {
   return (
     <DropdownMenuPrimitive.Item
       data-slot="dropdown-menu-item"
       className={cn(
-        "flex h-10 cursor-default items-center gap-2 rounded-[8px] px-3 text-sm text-ink outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-chip [&_svg]:size-4 [&_svg]:shrink-0",
+        "flex h-10 cursor-default items-center gap-2 rounded-[8px] px-3 text-sm text-ink outline-hidden select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-brand data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-brand-tint [&_svg]:size-4 [&_svg]:shrink-0",
         className,
       )}
       {...props}

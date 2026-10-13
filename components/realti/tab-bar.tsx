@@ -37,10 +37,12 @@ export function TabBar({
         data-slot="tab-bar-spacer"
         className={cn("h-[calc(84px+env(safe-area-inset-bottom))]", className)}
       />
+      {/* data-slot="tab-bar" also turns on the page's scroll padding (globals.css). */}
       <nav
         aria-label="Search sections"
+        data-slot="tab-bar"
         className={cn(
-          "fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md",
+          "fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] backdrop-blur-md",
           className,
         )}
       >
