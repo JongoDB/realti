@@ -1,7 +1,6 @@
 @layer theme, base, components, utilities;
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "./legacy.css";
 
 @theme {
   --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
@@ -27,18 +26,6 @@
   --color-no-tint: #fbe6e3;
   --color-unknown: #cdd2d6;
   --color-chip: #eef1ec;
-
-  /* legacy names used by .legacy pages until PR 8 */
-  --color-paper: #eef0f4;
-  --color-spruce: #146c4e;
-  --color-card: #ffffff;
-  --color-floor: #e7ebf2;
-  --color-fail: #8d3d36;
-  --color-stage-text: #1c2430;
-  --color-stage-muted: #5c6778;
-  --color-stage-link: #146c4e;
-  --color-stage-error: #8d3d36;
-  --color-focus: #1f4e5a;
 
   --radius-card: 18px;
   --radius-control: 12px;
