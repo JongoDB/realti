@@ -2,6 +2,7 @@ import { Children, createElement, isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import SearchLayout from "../../app/s/[searchId]/layout";
+import SearchNotFound from "../../app/s/[searchId]/not-found";
 import { AppHeader } from "../../components/realti/app-header";
 import { DesktopNav } from "../../components/realti/desktop-nav";
 import { getDb } from "../../lib/db/client";
@@ -90,10 +91,10 @@ describe("docs/specs/ui-overhaul.md", () => {
       return { mailer, buyer, searchId: created.searchId, homeId: saved.homeId };
     }
 
-    async function renderLayout(searchId: string) {
+    async function renderLayout(searchId: string, children: ReactNode = createElement("main", null, "page body")) {
       pathname.current = `/s/${searchId}`;
       const tree = await SearchLayout({
-        children: createElement("main", null, "page body"),
+        children,
         params: Promise.resolve({ searchId }),
       });
       return renderToStaticMarkup(tree);
@@ -181,6 +182,20 @@ describe("docs/specs/ui-overhaul.md", () => {
       await getDb().insert(memberships).values({ searchId: second.searchId, userId: buyer.userId, role: "partner" });
       await signIn("buyer@example.com", mailer);
       expect(await allSearchesFlags(searchId)).toEqual([true, true]);
+    });
+
+    it("keeps the frame around a not-found page and links back to the search's homes", async () => {
+      const { mailer, searchId } = await seedSearch();
+      const framed = await renderLayout(searchId, createElement(SearchNotFound));
+      expect(count(framed, 'aria-label="Search sections"')).toBe(2);
+      expect(framed).toContain("Page not found");
+      expect(framed).toMatch(new RegExp(`<a [^>]*href="/s/${searchId}"[^>]*>Back to homes</a>`));
+
+      // A non-member gets no frame, and /s/<id> would only 404 again.
+      await signIn("stranger@example.com", mailer);
+      const bare = await renderLayout(searchId, createElement(SearchNotFound));
+      expect(bare).not.toContain("Search sections");
+      expect(bare).toMatch(/<a [^>]*href="\/"[^>]*>Go to your searches<\/a>/);
     });
 
     it("renders the page bare without a membership or a session", async () => {

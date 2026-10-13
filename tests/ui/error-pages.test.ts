@@ -4,7 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 import ErrorPage from "../../app/error";
 import GlobalError from "../../app/global-error";
 import NotFound from "../../app/not-found";
+import SearchError from "../../app/s/[searchId]/error";
+import SearchNotFound from "../../app/s/[searchId]/not-found";
 import { EmptyState } from "../../components/realti/empty-state";
+import { FramedSearch } from "../../components/realti/search-frame";
 
 // next/font/google is replaced by the Next compiler; outside it the loaders don't exist.
 vi.mock("next/font/google", () => {
@@ -20,6 +23,32 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(html).toContain('href="/"');
     expect(html).toContain("Go to your searches");
     expect(html).not.toContain("legacy");
+  });
+
+  it("links a not-found inside a search back to that search's homes", () => {
+    const framed = renderToStaticMarkup(createElement(FramedSearch, { searchId: "abc" }, createElement(SearchNotFound)));
+    expect(framed).toContain("Page not found");
+    expect(framed).toContain("The link may be old, or you may not have access to this search.");
+    expect(framed).toMatch(/<a [^>]*href="\/s\/abc"[^>]*>Back to homes<\/a>/);
+    expect(framed).not.toContain("Go to your searches");
+
+    // Without the frame the viewer isn't a member, and /s/<id> would 404 again.
+    const bare = renderToStaticMarkup(createElement(SearchNotFound));
+    expect(bare).toMatch(/<a [^>]*href="\/"[^>]*>Go to your searches<\/a>/);
+    expect(bare).not.toContain("Back to homes");
+  });
+
+  it("links a failed page inside a search back to that search's homes", () => {
+    const props = { error: new Error("boom"), reset: () => {}, retry: () => {} };
+    const framed = renderToStaticMarkup(createElement(FramedSearch, { searchId: "abc" }, createElement(SearchError, props)));
+    expect(framed).toContain("This page didn&#x27;t load");
+    expect(framed).toContain("Try again. If it keeps happening, go back to your homes.");
+    expect(framed).toContain(">Try again</button>");
+    expect(framed).toMatch(/<a [^>]*href="\/s\/abc"[^>]*>Back to homes<\/a>/);
+    expect(framed).not.toContain("boom");
+
+    const bare = renderToStaticMarkup(createElement(SearchError, props));
+    expect(bare).toMatch(/<a [^>]*href="\/"[^>]*>Back to homes<\/a>/);
   });
 
   it("offers Try again and Back to homes when a page fails", () => {

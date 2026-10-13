@@ -1,5 +1,6 @@
 import { AppHeader } from "@/components/realti/app-header";
 import { DesktopNav } from "@/components/realti/desktop-nav";
+import { FramedSearch } from "@/components/realti/search-frame";
 import { TabBar } from "@/components/realti/tab-bar";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
@@ -45,7 +46,9 @@ export default async function SearchLayout({
         className="hidden lg:block"
       />
       <AppHeader user={user} searchId={searchId} allSearches={allSearches} className="lg:hidden" />
-      <div className="pb-[calc(84px+env(safe-area-inset-bottom))] lg:pb-0">{children}</div>
+      <div className="pb-[calc(84px+env(safe-area-inset-bottom))] lg:pb-0">
+        <FramedSearch searchId={searchId}>{children}</FramedSearch>
+      </div>
       <TabBar searchId={searchId} offers={offers} offersBadge={offersBadge} className="lg:hidden" />
     </div>
   );
