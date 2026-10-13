@@ -153,7 +153,7 @@ Branch: `feat/ui-overhaul-2-frame` from `chore/ui-overhaul-1-repair`.
   }
   ::selection { background: var(--color-brand-tint); }
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
   }
 }
 ```
@@ -181,16 +181,16 @@ Patterns follow shadcn/ui (new-york, Tailwind 4, `radix-ui` umbrella package), r
 - `Button` (cva):
   - Variants: `primary` (`bg-brand text-white hover:bg-brand-strong`), `secondary` (`bg-surface border border-line-strong text-ink hover:bg-ground`), `ghost` (`text-ink hover:bg-chip`), `destructive` (`text-no-text hover:bg-no-tint`), `inverse` (`bg-white text-brand`).
   - Sizes: `sm` (h-9 px-3 text-sm), `md` (h-11 px-4, default), `lg` (h-12 px-5 text-[15px]), `icon` (size-11).
-  - Base classes: `inline-flex items-center justify-center gap-2 rounded-[--radius-control] font-semibold transition-colors disabled:opacity-50 disabled:pointer-events-none`.
+  - Base classes: `inline-flex items-center justify-center gap-2 rounded-control font-semibold transition-colors disabled:opacity-50 disabled:pointer-events-none`.
   - Props: `asChild` via Radix Slot, and `pending?: boolean`, which renders a `Loader2` spinner with `aria-busy` and disables the button.
-- `Input` and `Textarea`: h-11 (Textarea min-h-24), `rounded-[--radius-control] border border-line-strong bg-surface px-3 text-base`, with `aria-invalid:border-no`.
+- `Input` and `Textarea`: h-11 (Textarea min-h-24), `rounded-control border border-line-strong bg-surface px-3 text-base`, with `aria-invalid:border-no`.
 - `Avatar`:
   - `name` and `id` props. It renders the first letter of the name (falling back to the email) in a 6-entry pastel palette chosen by `avatarTone(id)`.
   - `avatarTone(id)`: sum of char codes mod 6, returning `{ bg, fg }`. Palette: `[#ECE1D0/#5C4630, #D8E6EC/#2F4F5C, #E9DEEA/#5A3D5C, #DDEBD9/#35553A, #F3DED6/#6B3B2C, #E2E2F1/#3E3F6B]`.
   - Sizes: `sm` 28, `md` 34, `lg` 40. An optional `ring` prop takes a vote color.
 - `Segmented`: Radix `ToggleGroup` type `single`, items `h-11`, with the selected item `bg-ink text-white`. It renders inside a bordered row and requires an `aria-label`.
 - `Sheet`: the responsive wrapper. Below 768 px it renders the `Drawer` (vaul), and at 768 px and up the `Dialog`, switching with `useMediaQuery("(min-width: 768px)")`. It exposes `Sheet`, `SheetTrigger`, `SheetContent`, `SheetHeader`, `SheetTitle`, `SheetDescription`, `SheetFooter`, and `SheetClose`. Every content has a title (sr-only when the design hides it) and a visible close button.
-- `Toaster`: sonner's `Toaster` with `position="top-center"`, rich colors off, and toast classes using the surface, ink, and shadow-float tokens.
+- `Toaster`: sonner's `Toaster` with `position="top-center"`, rich colors off. Sonner's own CSS sits outside Tailwind's layers, so theme it through its variables (`--normal-bg`, `--normal-text`, `--normal-border`, `--border-radius`) as shadcn's `sonner.tsx` does, with `shadow-float!` for the shadow.
 - Tests in `primitives.test.ts`:
   - `cn("px-2", "px-4")` returns `"px-4"`.
   - `avatarTone` is stable for one id and lands in the palette.
@@ -324,7 +324,7 @@ Remove the `data-guide-*` attributes and any guide imports. Rewrite or delete te
 
 The manifest:
 - `name: "Realti"`, `short_name: "Realti"`, `start_url: "/"`, `display: "standalone"`
-- `background_color: "#f4f5f3"`, `theme_color: "#1f4e5a"`
+- `background_color: "#f4f5f3"`, `theme_color: "#f4f5f3"` (matches the viewport `themeColor`)
 - icons: `/icon.svg` (`any`) and `/apple-icon.png` (180)
 
 Commit: `feat: add web app manifest and icons`.
@@ -353,6 +353,10 @@ Specs (`describe("docs/specs/ui-overhaul.md")`); every test blocks off-host requ
 Update `mobile-detail.spec.ts` only where the frame changed (for example, the old dock). Its vote assertions still hold on the legacy detail page.
 
 Commit: `test: add phone and desktop frame specs`.
+
+### Rule for later PRs
+
+Legacy element rules (`.legacy button`, `.legacy input`, and so on) leak into any new primitive rendered inside a `.legacy` page. Remove `legacy` from a page's root before adding new components to it.
 
 ### Task 2.10: Verify and review PR 2
 
