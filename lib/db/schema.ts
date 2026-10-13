@@ -197,6 +197,7 @@ export const homes = pgTable(
     parkingSpaces: numeric("parking_spaces", { precision: 4, scale: 1, mode: "number" }),
     garage: boolean("garage"),
     summary: text("summary"),
+    imageUrl: text("image_url"),
     traitFacts: jsonb("trait_facts").$type<TraitFacts>().notNull().default({}),
     fieldProvenance: jsonb("field_provenance").$type<Record<string, "user">>().notNull().default({}),
     savedByUserId: text("saved_by_user_id")
@@ -254,6 +255,10 @@ export const homes = pgTable(
     ),
     check("homes_summary_chk", sql`${table.summary} is null or char_length(${table.summary}) <= 500`),
     check("homes_trait_facts_chk", sql`jsonb_typeof(${table.traitFacts}) = 'object'`),
+    check(
+      "homes_image_url_chk",
+      sql`${table.imageUrl} is null or (char_length(${table.imageUrl}) <= 2000 and ${table.imageUrl} like 'https://%')`,
+    ),
   ],
 );
 

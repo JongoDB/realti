@@ -1,0 +1,230 @@
+import { describe, expect, it, vi } from "vitest";
+import { extractListing } from "../../lib/listings/extract";
+import { acceptListingImageUrl } from "../../lib/listings/image-url";
+import { readListing } from "../../lib/listings/read-listing";
+
+const hagueUrl = "https://www.zillow.com/homedetails/227-S-Hague-Ave-Columbus-OH-43204/33848330_zpid/";
+const hinesUrl = "https://www.redfin.com/OH/Columbus/3548-Hines-Rd-43230/home/79705266";
+const sunburyUrl =
+  "https://www.realtor.com/realestateandhomes-detail/984-Sunbury-Rd_Columbus_OH_43219_M30821-45699";
+
+const zillowPhoto = "https://photos.zillowstatic.com/fp/1a2b3c-cc_ft_960.jpg";
+const zillowSecond = "https://photos.zillowstatic.com/fp/4d5e6f-cc_ft_960.jpg";
+const redfinPhoto = "https://ssl.cdn-redfin.com/photo/68/bigphoto/266/79705266_0.jpg";
+const realtorPhoto = "https://ap.rdcpix.com/abc123l-m1234567890od-w1024_h768.jpg";
+
+function page(head: string, body = "") {
+  return `<!doctype html><html><head>${head}</head><body>${body}</body></html>`;
+}
+
+function jsonLd(value: unknown) {
+  return `<script type="application/ld+json">${JSON.stringify(value)}</script>`;
+}
+
+function residence(street: string, city: string, extra: Record<string, unknown> = {}) {
+  return {
+    "@type": "SingleFamilyResidence",
+    address: { streetAddress: street, addressLocality: city, addressRegion: "OH", postalCode: "43204" },
+    floorSize: { value: 1400, unitCode: "FTK" },
+    offers: { "@type": "Offer", price: 164900 },
+    ...extra,
+  };
+}
+
+function htmlResponse(body: string, status = 200) {
+  return new Response(body, { status, headers: { "content-type": "text/html" } });
+}
+
+describe("docs/specs/ui-overhaul.md", () => {
+  describe("acceptListingImageUrl", () => {
+    it("keeps an https image on the listing site or that site's image CDN", () => {
+      expect(acceptListingImageUrl(zillowPhoto, "zillow")).toBe(zillowPhoto);
+      expect(acceptListingImageUrl("https://zillowstatic.com/a.jpg", "zillow")).toBe("https://zillowstatic.com/a.jpg");
+      expect(acceptListingImageUrl("https://www.zillow.com/img/a.jpg", "zillow")).toBe("https://www.zillow.com/img/a.jpg");
+      expect(acceptListingImageUrl(redfinPhoto, "redfin")).toBe(redfinPhoto);
+      expect(acceptListingImageUrl("https://www.redfin.com/a.jpg", "redfin")).toBe("https://www.redfin.com/a.jpg");
+      expect(acceptListingImageUrl(realtorPhoto, "realtor")).toBe(realtorPhoto);
+      expect(acceptListingImageUrl("https://static.realtor.com/a.jpg", "realtor")).toBe(
+        "https://static.realtor.com/a.jpg",
+      );
+    });
+
+    it("returns the normalized URL", () => {
+      expect(acceptListingImageUrl("  HTTPS://Photos.ZillowStatic.com:443/fp/a.jpg  ", "zillow")).toBe(
+        "https://photos.zillowstatic.com/fp/a.jpg",
+      );
+    });
+
+    it("refuses another site's CDN for this listing", () => {
+      expect(acceptListingImageUrl(redfinPhoto, "zillow")).toBeNull();
+      expect(acceptListingImageUrl(zillowPhoto, "redfin")).toBeNull();
+      expect(acceptListingImageUrl(zillowPhoto, "realtor")).toBeNull();
+      expect(acceptListingImageUrl(realtorPhoto, "zillow")).toBeNull();
+    });
+
+    it("always refuses a link that is not a listing site", () => {
+      expect(acceptListingImageUrl(zillowPhoto, "other")).toBeNull();
+      expect(acceptListingImageUrl("https://example.com/a.jpg", "other")).toBeNull();
+    });
+
+    it("refuses data URIs, http, credentials, ports, IP hosts, foreign hosts, and lookalikes", () => {
+      const refused = [
+        "data:image/png;base64,iVBORw0KGgo=",
+        "javascript:alert(1)",
+        "http://photos.zillowstatic.com/fp/a.jpg",
+        "//photos.zillowstatic.com/fp/a.jpg",
+        "/fp/a.jpg",
+        "https://user:pass@photos.zillowstatic.com/fp/a.jpg",
+        "https://photos.zillowstatic.com:8443/fp/a.jpg",
+        "https://photos.zillowstatic.com./fp/a.jpg",
+        "https://127.0.0.1/a.jpg",
+        "https://169.254.169.254/latest",
+        "https://[::1]/a.jpg",
+        "https://example.com/a.jpg",
+        "https://zillowstatic.com.evil.com/a.jpg",
+        "https://photos.zillowstatic.com.evil.com/a.jpg",
+        "https://evilzillowstatic.com/a.jpg",
+        "https://zillow.com.evil.com/a.jpg",
+        "https://evilzillow.com/a.jpg",
+        "https://zillowstatic.co/a.jpg",
+        "",
+        "   ",
+      ];
+      for (const raw of refused) expect(acceptListingImageUrl(raw, "zillow"), raw).toBeNull();
+    });
+
+    it("refuses a value that is not a string or is longer than 2000 characters", () => {
+      expect(acceptListingImageUrl(null, "zillow")).toBeNull();
+      expect(acceptListingImageUrl(undefined, "zillow")).toBeNull();
+      expect(acceptListingImageUrl(42, "zillow")).toBeNull();
+      expect(acceptListingImageUrl({ url: zillowPhoto }, "zillow")).toBeNull();
+      expect(acceptListingImageUrl([zillowPhoto], "zillow")).toBeNull();
+      const base = "https://photos.zillowstatic.com/fp/";
+      const fits = `${base}${"a".repeat(2000 - base.length)}`;
+      expect(fits).toHaveLength(2000);
+      expect(acceptListingImageUrl(fits, "zillow")).toBe(fits);
+      expect(acceptListingImageUrl(`${fits}a`, "zillow")).toBeNull();
+    });
+  });
+
+  describe("capture during the listing read", () => {
+    it("takes og:image when the page matches the home", () => {
+      const html = page(
+        `<meta property="og:image" content="${zillowPhoto}"><meta name="twitter:image" content="${zillowSecond}">`,
+        jsonLd(residence("227 South Hague Avenue", "Columbus")),
+      );
+      const extracted = extractListing(html, hagueUrl);
+      expect(extracted.matched).toBe(true);
+      expect(extracted.imageUrl).toBe(zillowPhoto);
+    });
+
+    it("takes twitter:image when og:image is missing or refused", () => {
+      const html = page(
+        `<meta property="og:image" content="https://cdn.example.com/a.jpg"><meta name="twitter:image" content="${zillowSecond}">`,
+        jsonLd(residence("227 South Hague Avenue", "Columbus")),
+      );
+      expect(extractListing(html, hagueUrl).imageUrl).toBe(zillowSecond);
+    });
+
+    it("prefers the matching JSON-LD residence's image array over og:image", () => {
+      const html = page(
+        `<meta property="og:image" content="${zillowSecond}">`,
+        jsonLd(residence("227 South Hague Avenue", "Columbus", { image: ["data:image/png;base64,AAAA", zillowPhoto] })),
+      );
+      expect(extractListing(html, hagueUrl).imageUrl).toBe(zillowPhoto);
+    });
+
+    it("reads a JSON-LD ImageObject and an array of them", () => {
+      const single = page(
+        "",
+        jsonLd({
+          "@type": ["Product", "RealEstateListing"],
+          offers: { "@type": "Offer", price: 354900 },
+          mainEntity: residence("3548 Hines Rd", "Columbus", { image: { "@type": "ImageObject", url: redfinPhoto } }),
+        }),
+      );
+      expect(extractListing(single, hinesUrl).imageUrl).toBe(redfinPhoto);
+
+      const list = page(
+        "",
+        jsonLd(
+          residence("984 Sunbury Rd", "Columbus", {
+            image: [
+              { "@type": "ImageObject", url: "https://evilrdcpix.com/a.jpg" },
+              { "@type": "ImageObject", url: realtorPhoto },
+            ],
+          }),
+        ),
+      );
+      expect(extractListing(list, sunburyUrl).imageUrl).toBe(realtorPhoto);
+    });
+
+    it("does not take a neighbor's JSON-LD image", () => {
+      const html = page(
+        `<meta property="og:image" content="${zillowSecond}">`,
+        jsonLd({
+          "@type": "ItemList",
+          itemListElement: [
+            residence("8595 Pleasant Plain Rd", "Brookville", { image: zillowPhoto }),
+            residence("227 South Hague Avenue", "Columbus"),
+          ],
+        }),
+      );
+      expect(extractListing(html, hagueUrl).imageUrl).toBe(zillowSecond);
+    });
+
+    it("takes no image when the page is a different home", () => {
+      const html = page(
+        `<meta property="og:image" content="${zillowPhoto}">`,
+        jsonLd(residence("8595 Pleasant Plain Rd", "Brookville", { image: zillowPhoto })),
+      );
+      const extracted = extractListing(html, hagueUrl);
+      expect(extracted.matched).toBe(false);
+      expect(extracted.imageUrl).toBeNull();
+    });
+
+    it("takes no image from a foreign host", () => {
+      const html = page(
+        `<meta property="og:image" content="https://images.evil.com/house.jpg"><meta name="twitter:image" content="http://photos.zillowstatic.com/a.jpg">`,
+        jsonLd(residence("227 South Hague Avenue", "Columbus", { image: "https://zillowstatic.com.evil.com/a.jpg" })),
+      );
+      const extracted = extractListing(html, hagueUrl);
+      expect(extracted.matched).toBe(true);
+      expect(extracted.imageUrl).toBeNull();
+    });
+
+    it("returns the image in the read result and nothing for a mismatched, blocked, or other read", async () => {
+      const matched = page(
+        `<meta property="og:image" content="${zillowPhoto}">`,
+        jsonLd(residence("227 South Hague Avenue", "Columbus")),
+      );
+      const read = await readListing(hagueUrl, async () => htmlResponse(matched));
+      expect(read).toMatchObject({ ok: true, fetched: true, matched: true, imageUrl: zillowPhoto });
+
+      const mismatched = page(
+        `<meta property="og:image" content="${zillowPhoto}">`,
+        jsonLd(residence("8595 Pleasant Plain Rd", "Brookville")),
+      );
+      const missed = await readListing(hagueUrl, async () => htmlResponse(mismatched));
+      expect(missed).toEqual({ ok: true, fetched: false, message: "The listing site did not return the page." });
+
+      const blocked = await readListing(hagueUrl, async () =>
+        htmlResponse(`Access denied <meta property="og:image" content="${zillowPhoto}">`),
+      );
+      expect(blocked).toMatchObject({
+        ok: true,
+        fetched: true,
+        notice: "The listing site did not return the page. The address is from the link.",
+        imageUrl: null,
+      });
+
+      const other = vi.fn();
+      expect(await readListing("https://example.com/house.jpg", other)).toEqual({
+        ok: true,
+        fetched: false,
+        message: "This link stays a link. Realti only reads Zillow, Redfin, and Realtor.com.",
+      });
+      expect(other).not.toHaveBeenCalled();
+    });
+  });
+});

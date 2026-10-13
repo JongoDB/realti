@@ -1,3 +1,6 @@
+import { acceptListingImageUrl } from "../listings/image-url";
+import type { Source } from "../listings/parse-url";
+
 export function mapInt8(value: string | number | bigint | null | undefined): number | null {
   if (value == null) return null;
   const numeric = typeof value === "bigint" ? Number(value) : Number(value);
@@ -61,4 +64,9 @@ export function userProvenance(value: unknown): Record<string, "user"> {
     if (item === "user") provenance[key] = "user";
   }
   return provenance;
+}
+
+// Stored images passed the allowlist on save. Checking again keeps any other write off the page.
+export function listingImageUrl(row: { source: string; imageUrl: string | null }): string | null {
+  return acceptListingImageUrl(row.imageUrl, row.source as Source);
 }

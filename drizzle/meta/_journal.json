@@ -57,6 +57,13 @@
       "when": 1791712000000,
       "tag": "0007_family_role",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1791901842052,
+      "tag": "0008_listing_image",
+      "breakpoints": true
     }
   ]
 }

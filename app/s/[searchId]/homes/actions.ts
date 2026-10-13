@@ -232,6 +232,7 @@ export async function saveHomeAction(formData: FormData) {
   const result = await saveHome(session?.user.id ?? null, searchId, {
     url: String(formData.get("url") ?? ""),
     facts: facts.facts,
+    imageUrl: textOrNull(formData, "imageUrl"),
   });
   if (!result.ok && result.code === "unauthenticated") redirect("/login");
   if (!result.ok && result.code === "not_found") notFound();
@@ -251,7 +252,9 @@ export async function updateHomeAction(formData: FormData) {
   if (!session) redirect("/login");
   const facts = readFacts(formData);
   if (!facts.ok) redirect(`${base}?error=validation&field=${facts.field}`);
-  const result = await updateHome(session?.user.id ?? null, searchId, homeId, facts.facts);
+  // The image field is present only after a re-read of the listing.
+  const reread = formData.has("imageUrl") ? { imageUrl: textOrNull(formData, "imageUrl") } : undefined;
+  const result = await updateHome(session?.user.id ?? null, searchId, homeId, facts.facts, reread);
   if (!result.ok && result.code === "unauthenticated") redirect("/login");
   if (!result.ok && result.code === "not_found") notFound();
   if (!result.ok) redirect(`${base}?error=${result.code}`);

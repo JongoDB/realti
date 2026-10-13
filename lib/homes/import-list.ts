@@ -125,11 +125,12 @@ function factsFromPostal(url: string): HomeFactsInput | undefined {
 }
 
 function fromRead(read: ReadListingResult) {
-  if (!read.ok) return { facts: undefined, fromLink: false, unread: true, skip: true };
-  if (!read.fetched) return { facts: undefined, fromLink: false, unread: true, skip: false };
+  if (!read.ok) return { facts: undefined, imageUrl: null, fromLink: false, unread: true, skip: true };
+  if (!read.fetched) return { facts: undefined, imageUrl: null, fromLink: false, unread: true, skip: false };
   const unread = typeof read.notice === "string" && read.notice.includes("did not return the page");
   return {
     facts: factsFromExtract(read.facts, read.traits),
+    imageUrl: read.imageUrl,
     fromLink: unread,
     unread,
     skip: false,
@@ -167,6 +168,7 @@ export async function importHomes(
       continue;
     }
     let facts: HomeFactsInput | undefined;
+    let imageUrl: string | null = null;
     let fromLink = false;
     if (parsed.source === "other") {
       facts = undefined;
@@ -180,13 +182,15 @@ export async function importHomes(
         continue;
       }
       facts = taken.facts;
+      imageUrl = taken.imageUrl;
       fromLink = taken.fromLink;
       if (taken.unread) counts.unread = true;
     } else {
       facts = factsFromPostal(url);
       fromLink = Boolean(facts);
     }
-    const saved = await saveHome(actorUserId, searchId, { url, facts });
+    // saveHome checks the image against this link's site again before storing it.
+    const saved = await saveHome(actorUserId, searchId, { url, facts, imageUrl });
     if (!saved.ok && saved.code === "duplicate_home") {
       counts.already += 1;
       continue;

@@ -14,7 +14,13 @@ function codeText(value: string) {
   return parsed.ok ? "" : parsed.code;
 }
 
-export function ListingUrlField({ defaultValue = "" }: { defaultValue?: string }) {
+export function ListingUrlField({
+  defaultValue = "",
+  onUrlInput,
+}: {
+  defaultValue?: string;
+  onUrlInput?: (value: string) => void;
+}) {
   return (
     <div
       className="flex flex-col gap-2"
@@ -26,6 +32,7 @@ export function ListingUrlField({ defaultValue = "" }: { defaultValue?: string }
         const code = root.querySelector("[data-listing-code]");
         if (recognition) recognition.textContent = recognitionText(input.value);
         if (code) code.textContent = codeText(input.value);
+        onUrlInput?.(input.value);
       }}
     >
       <div className="field">

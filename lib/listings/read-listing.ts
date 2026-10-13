@@ -33,6 +33,7 @@ function addressFromLink(url: string): ReadListingResult | null {
     uncertain: [],
     missing: ["Price", "Beds", "Baths", "Living area", "Lot"],
     matched: true,
+    imageUrl: null,
   };
 }
 

@@ -1,0 +1,2 @@
+ALTER TABLE "homes" ADD COLUMN "image_url" text;--> statement-breakpoint
+ALTER TABLE "homes" ADD CONSTRAINT "homes_image_url_chk" CHECK ("homes"."image_url" is null or (char_length("homes"."image_url") <= 2000 and "homes"."image_url" like 'https://%'));

@@ -9,6 +9,7 @@ import type { OverallMatch } from "../criteria/evaluate";
 import { getDb } from "../db/client";
 import { homes, memberships, offerIntents, photoUploads, photos, user } from "../db/schema";
 import { postalIdentity, samePostalHome } from "../listings/address-match";
+import { acceptListingImageUrl } from "../listings/image-url";
 import { displayHostFor, parseListingUrl, type Source } from "../listings/parse-url";
 import { homeCap } from "../limits";
 import { logEvent } from "../log";
@@ -25,7 +26,7 @@ import {
   type VoteView,
 } from "./collaborate";
 import { readHomeOffers, type OfferIntentView } from "../offers/read";
-import { mapHomeFacts, userProvenance } from "./dto";
+import { listingImageUrl, mapHomeFacts, userProvenance } from "./dto";
 
 export { homeCap };
 
@@ -101,6 +102,7 @@ export type HomeDetail = {
   sourceUrl: string;
   canonicalUrl: string;
   displayHost: string;
+  imageUrl: string | null;
   facts: {
     addressLine: string | null;
     city: string | null;
@@ -173,6 +175,7 @@ export type HomeListItem = {
   source: Source;
   canonicalUrl: string;
   displayHost: string;
+  imageUrl: string | null;
   coverPhotoUrl: string | null;
   matchOverall: OverallMatch;
   firstFailLabel: string | null;
@@ -484,7 +487,7 @@ async function findByCanonical(tx: Pick<ReturnType<typeof getDb>, "select">, sea
 export async function saveHome(
   actorUserId: string | null,
   searchId: string,
-  input: { url: string; facts?: HomeFactsInput },
+  input: { url: string; facts?: HomeFactsInput; imageUrl?: unknown },
 ): Promise<SaveResult> {
   const access = await member(actorUserId, searchId);
   if (!access.ok) return access;
@@ -500,6 +503,8 @@ export async function saveHome(
     traitFacts = normalized.traits;
   }
   const applied = applyFacts({}, facts.values);
+  // A posted image is user-controlled. One the allowlist refuses is dropped, not an error.
+  const imageUrl = acceptListingImageUrl(input.imageUrl, parsed.source);
   const saved = await getDb().transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('home-cap'), hashtext(${searchId}))`);
     const existing = parsed.sourceListingId
@@ -558,6 +563,7 @@ export async function saveHome(
             parkingSpaces: (applied.columns.parking_spaces ?? null) as number | null,
             garage: (applied.columns.garage ?? null) as boolean | null,
             summary: (applied.columns.summary ?? null) as string | null,
+            imageUrl,
             traitFacts,
           })
           .returning({ id: homes.id });
@@ -589,6 +595,7 @@ export async function updateHome(
   searchId: string,
   homeId: string,
   patch: HomeFactsInput,
+  reread?: { imageUrl?: unknown },
 ) {
   const access = await member(actorUserId, searchId, ["buyer", "partner"]);
   if (!access.ok) return access;
@@ -606,6 +613,8 @@ export async function updateHome(
     if (!normalized.ok) return { ok: false as const, code: "validation" as const };
     nextTraits = normalized.traits;
   }
+  // Only a re-read replaces the image, and only with one the allowlist accepts.
+  const nextImage = reread ? acceptListingImageUrl(reread.imageUrl, row.source as Source) : null;
   try {
     await getDb()
       .update(homes)
@@ -665,6 +674,7 @@ export async function updateHome(
           ? (applied.columns.summary as string | null)
           : row.summary,
         ...(nextTraits ? { traitFacts: nextTraits } : {}),
+        ...(nextImage ? { imageUrl: nextImage } : {}),
       })
       .where(eq(homes.id, row.id));
   } catch (error) {
@@ -772,6 +782,7 @@ export async function getHome(actorUserId: string | null, searchId: string, home
     sourceUrl: row.sourceUrl,
     canonicalUrl: row.canonicalUrl,
     displayHost: displayHostFor(row.source as Source, row.canonicalUrl),
+    imageUrl: listingImageUrl(row),
     facts,
     traits,
     provenance: userProvenance(row.fieldProvenance),
@@ -898,6 +909,7 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
       source: row.source as Source,
       canonicalUrl: row.canonicalUrl,
       displayHost: displayHostFor(row.source as Source, row.canonicalUrl),
+      imageUrl: listingImageUrl(row),
       coverPhotoUrl: cover.get(row.id) ?? null,
       matchOverall: scored.overall,
       firstFailLabel: scored.firstFailLabel,

@@ -118,10 +118,13 @@ export function ImportForm({
   const [defaults, setDefaults] = useState<FactDefaults | undefined>(undefined);
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState("");
+  // The listing image from the last read. Editing the link drops it, so it never lands on another home.
+  const [imageUrl, setImageUrl] = useState("");
 
   return (
     <>
-      <ListingUrlField />
+      <ListingUrlField onUrlInput={() => setImageUrl("")} />
+      <input type="hidden" name="imageUrl" value={imageUrl} />
       <button
         type="button"
         className="min-h-11 min-w-11"
@@ -131,6 +134,7 @@ export function ImportForm({
           if (!form) return;
           const url = String(new FormData(form).get("url") ?? "");
           setNotice("Reading the listing…");
+          setImageUrl("");
           const result = await previewListingAction(searchId, url);
           if (!result.ok) {
             setNotice(result.code);
@@ -140,6 +144,7 @@ export function ImportForm({
             setNotice(result.message);
             return;
           }
+          if (String(new FormData(form).get("url") ?? "") === url) setImageUrl(result.imageUrl ?? "");
           setDefaults(mergeDefaults(readCurrent(form), extractedDefaults(result.facts, result.traits)));
           setRevision((value) => value + 1);
           const lines: string[] = [];

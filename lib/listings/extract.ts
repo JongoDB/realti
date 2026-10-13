@@ -1,5 +1,7 @@
 import { acreSqft, type TraitFacts } from "../brief/model";
 import { addressFromListingUrl, addressMatches, normalizeCity, parseStreetLine, type ListingSubject } from "./address-match";
+import { acceptListingImageUrl } from "./image-url";
+import { parseListingUrl, type Source } from "./parse-url";
 
 export type ExtractedFacts = {
   addressLine?: string;
@@ -26,6 +28,7 @@ export type ListingExtract = {
   uncertain: string[];
   missing: string[];
   matched: boolean;
+  imageUrl: string | null;
 };
 
 const states = new Set([
@@ -355,10 +358,11 @@ function blankExtract(): ListingExtract {
     uncertain: [],
     missing: ["Address", "Price", "Beds", "Baths", "Living area", "Lot"],
     matched: false,
+    imageUrl: null,
   };
 }
 
-function finishDraft(draft: Draft, matched: boolean): ListingExtract {
+function finishDraft(draft: Draft, matched: boolean, imageUrl: string | null): ListingExtract {
   const before = JSON.stringify({ facts: draft.facts, traits: draft.traits });
   const uncertain = new Set<string>();
   const description = draft.descriptions.join("\n");
@@ -372,7 +376,7 @@ function finishDraft(draft: Draft, matched: boolean): ListingExtract {
   if (draft.facts.baths == null) missing.push("Baths");
   if (draft.facts.sqft == null) missing.push("Living area");
   if (draft.facts.lotSqft == null) missing.push("Lot");
-  return { facts: draft.facts, traits: draft.traits, uncertain: [...uncertain], missing, matched };
+  return { facts: draft.facts, traits: draft.traits, uncertain: [...uncertain], missing, matched, imageUrl };
 }
 
 function textField(record: Record<string, unknown> | null, key: string) {
@@ -480,12 +484,51 @@ function absorbRoot(root: unknown, draft: Draft) {
   }
 }
 
-function enclosingListing(frame: Frame, subject: ListingSubject) {
+function enclosingFrame(frame: Frame, subject: ListingSubject) {
   let current = frame;
   while (current.parent && !otherHome(current.parent.value, subject, new Set())) {
     current = current.parent;
   }
-  return current.value;
+  return current;
+}
+
+function imageCandidates(value: unknown): unknown[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) {
+    return value.flatMap((item) => {
+      if (typeof item === "string") return [item];
+      const record = asRecord(item);
+      return record ? [record.url, record.contentUrl] : [];
+    });
+  }
+  const record = asRecord(value);
+  return record ? [record.url, record.contentUrl] : [];
+}
+
+// The matching residence's own image first, then each enclosing record up to its listing.
+function residenceImages(frame: Frame, top: Frame) {
+  const found: unknown[] = [];
+  let current: Frame | null = frame;
+  while (current) {
+    const record = asRecord(current.value);
+    if (record && "image" in record) found.push(...imageCandidates(record.image));
+    if (current === top) break;
+    current = current.parent;
+  }
+  return found;
+}
+
+function pickImage(html: string, residence: unknown[], source: Source) {
+  const candidates = [
+    ...residence,
+    meta(html, "property", "og:image") ?? meta(html, "name", "og:image"),
+    meta(html, "name", "twitter:image") ?? meta(html, "property", "twitter:image"),
+  ];
+  for (const candidate of candidates) {
+    const accepted = acceptListingImageUrl(candidate, source);
+    if (accepted) return accepted;
+  }
+  return null;
 }
 
 function finiteNumber(value: unknown): number | null {
@@ -713,9 +756,10 @@ function draftHasHome(draft: Draft) {
   return Boolean(draft.facts.addressLine || draft.facts.priceCents != null || draft.facts.sqft != null);
 }
 
-function extractMatched(html: string, subject: ListingSubject): ListingExtract {
+function extractMatched(html: string, subject: ListingSubject, source: Source): ListingExtract {
   let best: Draft | null = null;
   let bestScore = -1;
+  let bestImages: unknown[] = [];
   const scripts = html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
   for (const script of scripts) {
     let data: unknown;
@@ -733,11 +777,13 @@ function extractMatched(html: string, subject: ListingSubject): ListingExtract {
     });
     for (const frame of matches) {
       const draft: Draft = { facts: {}, traits: {}, descriptions: [] };
-      absorbRoot(enclosingListing(frame, subject), draft);
+      const top = enclosingFrame(frame, subject);
+      absorbRoot(top.value, draft);
       const score = richness(draft);
       if (!best || score > bestScore) {
         best = draft;
         bestScore = score;
+        bestImages = residenceImages(frame, top);
       }
     }
   }
@@ -745,10 +791,10 @@ function extractMatched(html: string, subject: ListingSubject): ListingExtract {
     const draft: Draft = { facts: {}, traits: {}, descriptions: [] };
     fillEmbedded(html, subject, draft);
     if (!draftHasHome(draft)) return blankExtract();
-    return finishDraft(draft, true);
+    return finishDraft(draft, true, pickImage(html, [], source));
   }
   fillEmbedded(html, subject, best);
-  return finishDraft(best, true);
+  return finishDraft(best, true, pickImage(html, bestImages, source));
 }
 
 function addressFromTitle(title: string, draft: Draft) {
@@ -767,7 +813,8 @@ export function extractListing(html: string, pageUrl?: string): ListingExtract {
   if (pageUrl) {
     const subject = addressFromListingUrl(pageUrl);
     if (!subject) return blankExtract();
-    return extractMatched(html, subject);
+    const parsed = parseListingUrl(pageUrl);
+    return extractMatched(html, subject, parsed.ok ? parsed.source : "other");
   }
   const draft: Draft = { facts: {}, traits: {}, descriptions: [] };
   const seen = new Set<unknown>();
@@ -804,5 +851,6 @@ export function extractListing(html: string, pageUrl?: string): ListingExtract {
     uncertain: [...uncertain],
     missing,
     matched: true,
+    imageUrl: null,
   };
 }

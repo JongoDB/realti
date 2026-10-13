@@ -199,6 +199,7 @@ describe("docs/specs/decision-room.md", () => {
       uncertain: [],
       missing: ["Price", "Beds", "Baths", "Living area", "Lot"],
       matched: true,
+      imageUrl: null,
     });
   });
 
