@@ -2,11 +2,17 @@ import { createElement, type ComponentProps, type MouseEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { Avatar, avatarTone } from "../../components/ui/avatar";
+import { AvatarStack } from "../../components/ui/avatar-stack";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { segmentedSelect, segmentedValue } from "../../components/ui/segmented";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
+import { Switch, SwitchRow } from "../../components/ui/switch";
+import { ToggleChip } from "../../components/ui/toggle-chip";
 import { Toaster } from "../../components/ui/toaster";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../components/ui/tooltip";
 import { cn } from "../../lib/utils";
+import { elements, textContent } from "../helpers/html";
 
 const palette = [
   { bg: "#ECE1D0", fg: "#5C4630" },
@@ -151,5 +157,140 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(plain.position).toBe("top-center");
     expect(plain.style["--normal-bg"]).toBe("var(--color-surface)");
     expect(plain.toastOptions.classNames.toast.split(" ").sort()).toEqual(["font-sans", "shadow-float!"]);
+  });
+
+  it("draws a select trigger 44px tall with the control radius and the strong line", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        Select,
+        { defaultValue: "500000" },
+        createElement(
+          SelectTrigger,
+          { "aria-label": "Maximum price" },
+          createElement(SelectValue, { placeholder: "No max" }),
+        ),
+        createElement(SelectContent, null, createElement(SelectItem, { value: "500000" }, "$500,000")),
+      ),
+    );
+    const [trigger] = elements(html, "button");
+    expect(trigger?.attrs.role).toBe("combobox");
+    expect(trigger?.attrs["aria-label"]).toBe("Maximum price");
+    expect(trigger?.attrs.type).toBe("button");
+    for (const token of ["h-11", "rounded-control", "border-line-strong", "bg-surface", "text-base"]) {
+      expect(trigger?.attrs.class.split(" ")).toContain(token);
+    }
+
+    const empty = renderToStaticMarkup(
+      createElement(
+        Select,
+        null,
+        createElement(SelectTrigger, { "aria-label": "Minimum price" }, createElement(SelectValue, { placeholder: "No min" })),
+      ),
+    );
+    expect(textContent(empty)).toContain("No min");
+  });
+
+  it("floats select options on the surface with the float shadow, like the dropdown menu", () => {
+    const portal = SelectContent({ children: "x" });
+    const content = portal.props.children as { props: { className: string; position: string } };
+    for (const token of ["rounded-control", "border-line", "bg-surface", "shadow-float"]) {
+      expect(content.props.className.split(" ")).toContain(token);
+    }
+    expect(content.props.position).toBe("popper");
+  });
+
+  it("renders a toggle chip as a pressed button with a check, and plain when off", () => {
+    const on = renderToStaticMarkup(createElement(ToggleChip, { pressed: true }, "Single family"));
+    const [onButton] = elements(on, "button");
+    expect(onButton?.attrs.type).toBe("button");
+    expect(onButton?.attrs["aria-pressed"]).toBe("true");
+    expect(onButton?.name).toBe("Single family");
+    expect(onButton?.html).toContain("<svg");
+    for (const token of ["rounded-full", "border-brand", "bg-brand-tint", "text-brand"]) {
+      expect(onButton?.attrs.class.split(" ")).toContain(token);
+    }
+
+    const off = renderToStaticMarkup(createElement(ToggleChip, { pressed: false }, "Condo"));
+    const [offButton] = elements(off, "button");
+    expect(offButton?.attrs["aria-pressed"]).toBe("false");
+    expect(offButton?.html).not.toContain("<svg");
+    expect(offButton?.attrs.class.split(" ")).toContain("border-line-strong");
+    expect(offButton?.attrs.class.split(" ")).not.toContain("bg-brand-tint");
+
+    const loose = renderToStaticMarkup(createElement(ToggleChip, { defaultPressed: true }, "Land"));
+    expect(elements(loose, "button")[0]?.attrs["aria-pressed"]).toBe("true");
+  });
+
+  it("renders a switch with its checked state, and a row that labels it with a 44px target", () => {
+    const off = renderToStaticMarkup(createElement(Switch, { "aria-label": "No HOA" }));
+    const [offSwitch] = elements(off, "button");
+    expect(offSwitch?.attrs.role).toBe("switch");
+    expect(offSwitch?.attrs["aria-checked"]).toBe("false");
+
+    const on = renderToStaticMarkup(createElement(Switch, { "aria-label": "No HOA", checked: true }));
+    expect(elements(on, "button")[0]?.attrs["aria-checked"]).toBe("true");
+    expect(elements(on, "button")[0]?.attrs.class).toContain("data-[state=checked]:bg-brand");
+
+    const row = renderToStaticMarkup(
+      createElement(SwitchRow, { label: "Quiet road", description: "Not on a highway", defaultChecked: true }),
+    );
+    const [label] = elements(row, "label");
+    const [control] = elements(row, "button");
+    expect(label?.attrs.class.split(" ")).toContain("min-h-11");
+    expect(label?.attrs.for).toBe(control?.attrs.id);
+    expect(label?.text).toContain("Quiet road");
+    expect(label?.text).toContain("Not on a highway");
+    expect(control?.attrs["aria-checked"]).toBe("true");
+    expect(control?.attrs["aria-describedby"]).toBeTruthy();
+    expect(row).toContain(`id="${control?.attrs["aria-describedby"]}"`);
+  });
+
+  it("renders a tooltip trigger closed, and its content dark and small", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        Tooltip,
+        null,
+        createElement(TooltipTrigger, null, "Bea"),
+        createElement(TooltipContent, null, "Bea voted yes"),
+      ),
+    );
+    const [trigger] = elements(html, "button");
+    expect(trigger?.attrs["data-state"]).toBe("closed");
+    expect(trigger?.text).toBe("Bea");
+    // Closed content isn't in the page; the trigger's own text still is.
+    expect(html).not.toContain("Bea voted yes");
+
+    const portal = TooltipContent({ children: "Bea voted yes" });
+    const content = portal.props.children as { props: { className: string } };
+    for (const token of ["bg-ink", "text-white", "text-xs"]) {
+      expect(content.props.className.split(" ")).toContain(token);
+    }
+  });
+
+  it("overlaps an avatar stack, rings each avatar in its color, and names each person", () => {
+    const html = renderToStaticMarkup(
+      createElement(AvatarStack, {
+        items: [
+          { id: "member-a", name: "Bea", ring: "var(--color-yes)", label: "Bea voted yes" },
+          { id: "member-b", name: "Pat" },
+        ],
+      }),
+    );
+    const [list] = elements(html, "ul");
+    const items = elements(html, "li");
+    expect(list).toBeTruthy();
+    expect(items).toHaveLength(2);
+    expect(items[0]?.attrs.class.split(" ")).toContain("-mr-1");
+    expect(items[0]?.html).toContain("box-shadow:0 0 0 2px var(--color-yes)");
+    expect(items[0]?.html).toContain("border-white");
+    // The avatars are hidden from screen readers; the label or the name is read instead.
+    expect(items[0]?.name).toBe("Bea voted yes");
+    expect(items[1]?.name).toBe("Pat");
+    expect(items[1]?.html).not.toContain("box-shadow");
+    // A label is also the tooltip, so the first item is a tooltip trigger and the second isn't.
+    expect(items[0]?.attrs["data-state"]).toBe("closed");
+    expect(items[1]?.attrs["data-state"]).toBeUndefined();
+
+    expect(renderToStaticMarkup(createElement(AvatarStack, { items: [] }))).toBe("");
   });
 });
