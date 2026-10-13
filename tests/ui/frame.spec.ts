@@ -99,8 +99,18 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await page.setViewportSize(phone);
     await signInAs(context, household.cookies.realtor);
     await page.goto(`/s/${household.searchId}`);
-    await expect(sectionNav(page).getByRole("link", { name: "Offers, 1 waiting", exact: true })).toBeVisible();
+    const offers = sectionNav(page).getByRole("link", { name: "Offers, 1 waiting", exact: true });
+    await expect(offers).toBeVisible();
+    // Sighted people see the count; screen readers get it once, in the name.
+    const badge = offers.getByText("1", { exact: true });
+    await expect(badge).toBeVisible();
+    await expect(badge).toHaveAttribute("aria-hidden", "true");
 
+    await page.setViewportSize(desktop);
+    const desktopOffers = sectionNav(page).getByRole("link", { name: "Offers, 1 waiting", exact: true });
+    await expect(desktopOffers.getByText("1", { exact: true })).toBeVisible();
+
+    await page.setViewportSize(phone);
     await signInAs(context, household.cookies.partner);
     await page.goto(`/s/${household.searchId}`);
     await expect(sectionNav(page).getByRole("link", { name: "Offers", exact: true })).toBeVisible();
@@ -140,6 +150,27 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       if (!box) throw new Error("desktop nav target has no box");
       expect(box.height, String(target)).toBeGreaterThanOrEqual(44);
     }
+  });
+
+  test("desktop nav marks the current section and has no Offers for family", async ({ page, context }) => {
+    await page.setViewportSize(desktop);
+    await signInAs(context, household.cookies.buyer);
+    await page.goto(`/s/${household.searchId}`);
+    const nav = page.getByRole("banner").getByRole("navigation", { name: "Search sections" });
+    await expect(nav.getByRole("link", { name: "Homes", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(nav.locator("[aria-current]")).toHaveCount(1);
+
+    await page.goto(`/s/${household.searchId}/members`);
+    await expect(nav.getByRole("link", { name: "People", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("link", { name: "Homes", exact: true })).not.toHaveAttribute("aria-current");
+
+    await signInAs(context, household.cookies.family);
+    await page.goto(`/s/${household.searchId}`);
+    await expect(nav.getByRole("link")).toHaveCount(3);
+    for (const name of ["Homes", "Brief", "People"]) {
+      await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
+    }
+    await expect(page.getByRole("banner").getByRole("link", { name: /Offers/ })).toHaveCount(0);
   });
 
   test("desktop switcher links to the search list for a member with one", async ({ page, context }) => {
@@ -186,6 +217,50 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await page.setViewportSize(desktop);
     expect(await scrollPadding()).toBe("auto");
   });
+
+  for (const [label, viewport] of [
+    ["phone", phone],
+    ["desktop", desktop],
+  ] as const) {
+    test(`account menu lists the account, settings, and sign out on ${label}`, async ({ page, context }) => {
+      await page.setViewportSize(viewport);
+      await signInAs(context, household.cookies.buyer);
+      await page.goto(`/s/${household.searchId}`);
+
+      await page.getByRole("button", { name: "Your account, Bea" }).click();
+      const menu = page.getByRole("menu");
+      await expect(menu).toBeVisible();
+      await expect(menu.getByText("Bea", { exact: true })).toBeVisible();
+      await expect(menu.getByText("buyer@example.com", { exact: true })).toBeVisible();
+      const settings = menu.getByRole("menuitem", { name: "Search settings" });
+      await expect(settings).toHaveAttribute("href", `/s/${household.searchId}/members`);
+      await expect(menu.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+      // Bea owns this search and is in no other, so "/" would send her straight back here.
+      await expect(menu.getByRole("menuitem", { name: "All searches" })).toHaveCount(0);
+      await expect(menu.getByRole("menuitem")).toHaveCount(2);
+
+      // Let the menu finish fading in: mid-fade, its text is genuinely low contrast.
+      await menu.evaluate((element) =>
+        Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+      );
+      const results = await new AxeBuilder({ page }).include('[role="menu"]').analyze();
+      const blocking = results.violations
+        .filter((violation) => violation.impact === "serious" || violation.impact === "critical")
+        .map((violation) => ({ id: violation.id, targets: violation.nodes.map((node) => node.target.join(" ")) }));
+      expect(blocking).toEqual([]);
+      await page.keyboard.press("Escape");
+      await expect(menu).toBeHidden();
+
+      // Pat's only search is Bea's, so "/" lists it: All searches shows for her.
+      await signInAs(context, household.cookies.partner);
+      await page.goto(`/s/${household.searchId}`);
+      await page.getByRole("button", { name: "Your account, Pat" }).click();
+      await expect(menu.getByText("partner@example.com", { exact: true })).toBeVisible();
+      await expect(menu.getByRole("menuitem", { name: "All searches" })).toHaveAttribute("href", "/");
+      await expect(menu.getByRole("menuitem", { name: "Search settings" })).toBeVisible();
+      await expect(menu.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+    });
+  }
 
   test("account menu signs out to the login page", async ({ page, context }) => {
     await page.setViewportSize(phone);
@@ -240,16 +315,20 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     });
   }
 
-  test("fonts are self-hosted and Geist loads", async ({ page, context }) => {
+  test("fonts are self-hosted and Geist and Bricolage load", async ({ page, context }) => {
     await page.setViewportSize(phone);
     await signInAs(context, household.cookies.buyer);
     await page.goto(`/s/${household.searchId}`);
 
     await page.evaluate(() => document.fonts.ready);
-    expect(await page.evaluate(() => document.fonts.check("16px Geist"))).toBe(true);
-    const geistLoaded = await page.evaluate(() =>
-      [...document.fonts].some((face) => face.family.replace(/["']/g, "") === "Geist" && face.status === "loaded"),
-    );
-    expect(geistLoaded).toBe(true);
+    for (const family of ["Geist", "Bricolage Grotesque"]) {
+      expect(await page.evaluate((name) => document.fonts.check(`16px ${name}`), family), family).toBe(true);
+      // check() is also true when no face has the name at all, so look for a loaded face too.
+      const loaded = await page.evaluate(
+        (name) => [...document.fonts].some((face) => face.family.replace(/["']/g, "") === name && face.status === "loaded"),
+        family,
+      );
+      expect(loaded, family).toBe(true);
+    }
   });
 });

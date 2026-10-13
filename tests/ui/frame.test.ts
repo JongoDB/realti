@@ -13,6 +13,7 @@ import { saveHome } from "../../lib/homes/commands";
 import { isSubPage, rebuiltSubPages, searchNavItems } from "../../lib/search-nav";
 import { createSearch } from "../../lib/searches/create-search";
 import { resetApp } from "../helpers/db";
+import { elements, links } from "../helpers/html";
 import { setTestRequestHeaders } from "../helpers/request-headers";
 import { signIn } from "../helpers/session";
 
@@ -204,6 +205,21 @@ describe("docs/specs/ui-overhaul.md", () => {
       return html.split(needle).length - 1;
     }
 
+    // The two "Search sections" navs: the phone tab bar (every tab, Add home included) and the
+    // desktop nav (the sections; its Add home button sits beside it). Each item's spoken name.
+    function sectionNavs(html: string) {
+      const navs = elements(html, "nav").filter((nav) => nav.attrs["aria-label"] === "Search sections");
+      const phone = navs.filter((nav) => nav.attrs["data-slot"] === "tab-bar");
+      const desktop = navs.filter((nav) => nav.attrs["data-slot"] !== "tab-bar");
+      expect(phone).toHaveLength(1);
+      expect(desktop).toHaveLength(1);
+      const read = (nav: (typeof navs)[number]) => ({
+        items: elements(nav.html, "li").length,
+        names: links(nav.html).map((link) => link.name),
+      });
+      return { phone: read(phone[0]), desktop: read(desktop[0]) };
+    }
+
     it("frames the buyer's search with both navs, the search name, and the account menu", async () => {
       const { searchId } = await seedSearch();
       const html = await renderLayout(searchId);
@@ -212,12 +228,15 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(html).toContain('aria-label="Realti, home"');
       // The buyer owns this search and is in no other, so "/" would send her straight back:
       // the name is plain text, not a switcher.
-      expect(html).toContain(">Oak Street<");
-      expect(html).not.toContain("Switch search");
+      expect(elements(html, "header").some((header) => header.text.includes("Oak Street"))).toBe(true);
+      expect(links(html).filter((link) => link.name.includes("Oak Street"))).toEqual([]);
       expect(html).toContain('aria-label="Your account, buyer@example.com"');
-      expect(count(html, `href="/s/${searchId}/offers"`)).toBe(2);
-      expect(html).toContain('aria-label="Add home"');
-      expect(html).not.toContain("waiting");
+      // No badge for the buyer: the Offers tab's name is just "Offers".
+      expect(sectionNavs(html)).toEqual({
+        phone: { items: 5, names: ["Homes", "Offers", "Add home", "Brief", "People"] },
+        desktop: { items: 4, names: ["Homes", "Offers", "Brief", "People"] },
+      });
+      expect(links(html)).toContainEqual({ name: "Add home", href: `/s/${searchId}/homes/new` });
     });
 
     it("links the search name to the search list for a member who has one", async () => {
@@ -225,8 +244,7 @@ describe("docs/specs/ui-overhaul.md", () => {
       const partner = await signIn("partner@example.com", mailer);
       await getDb().insert(memberships).values({ searchId, userId: partner.userId, role: "partner" });
       const html = await renderLayout(searchId);
-      const switcher = html.match(/<a [^>]*aria-label="Switch search, current: Oak Street"[^>]*>/)?.[0];
-      expect(switcher).toContain('href="/"');
+      expect(links(html)).toContainEqual({ name: "Switch search, current: Oak Street", href: "/" });
     });
 
     it("gives family four tabs and no Offers", async () => {
@@ -234,9 +252,11 @@ describe("docs/specs/ui-overhaul.md", () => {
       const family = await signIn("family@example.com", mailer);
       await getDb().insert(memberships).values({ searchId, userId: family.userId, role: "family" });
       const html = await renderLayout(searchId);
-      expect(count(html, `href="/s/${searchId}/offers"`)).toBe(0);
-      expect(html).toContain("grid-cols-4");
-      expect(html).not.toContain("grid-cols-5");
+      expect(sectionNavs(html)).toEqual({
+        phone: { items: 4, names: ["Homes", "Add home", "Brief", "People"] },
+        desktop: { items: 3, names: ["Homes", "Brief", "People"] },
+      });
+      expect(links(html).filter((link) => link.href === `/s/${searchId}/offers`)).toEqual([]);
     });
 
     it("badges Offers for the realtor with requests waiting, and for no one else", async () => {
@@ -249,12 +269,21 @@ describe("docs/specs/ui-overhaul.md", () => {
         status: "sent",
         sentAt: new Date(),
       });
-      expect(await renderLayout(searchId)).not.toContain("waiting");
+      const forBuyer = sectionNavs(await renderLayout(searchId));
+      expect(forBuyer.phone.names).toEqual(["Homes", "Offers", "Add home", "Brief", "People"]);
+      expect(forBuyer.desktop.names).toEqual(["Homes", "Offers", "Brief", "People"]);
 
       const realtor = await signIn("realtor@example.com", mailer);
       await getDb().insert(memberships).values({ searchId, userId: realtor.userId, role: "realtor" });
       const html = await renderLayout(searchId);
-      expect(count(html, ">Offers, 1 waiting<")).toBe(2);
+      const forRealtor = sectionNavs(html);
+      expect(forRealtor.phone.names).toEqual(["Homes", "Offers, 1 waiting", "Add home", "Brief", "People"]);
+      expect(forRealtor.desktop.names).toEqual(["Homes", "Offers, 1 waiting", "Brief", "People"]);
+      // The count also shows: a "1" that screen readers skip, since the name already says it.
+      for (const nav of elements(html, "nav")) {
+        const offers = elements(nav.html, "a").find((link) => link.attrs.href === `/s/${searchId}/offers`);
+        expect(offers?.text.split(" ")).toContain("1");
+      }
     });
 
     it("offers All searches unless / would send the user straight back", async () => {
