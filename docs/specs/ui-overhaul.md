@@ -256,7 +256,7 @@ Each PR starts with failing tests whose `describe` names this spec, and is done 
 
 1. **chore: repair migrations and lint.** Rebuild drizzle snapshots, add db scripts, fix the three lint errors, and ignore `.playwright-mcp/`.
 2. **feat: design system and app frame.** Tokens, fonts, shadcn primitives, `AppHeader`, `TabBar`, `DesktopNav`, account menu, toasts, `lib/errors.ts`, error, loading, and not-found pages, the manifest and icons, and removal of the guide. Screens not yet rebuilt keep their old styles under a `.legacy` wrapper until their PR.
-3. **feat: listing image.** `homes.image_url` with migration `0008`, capture during the read, `HomeImage` with credit and fallback, and, if approved, removal of the browser-UA retry plus a per-member read limit.
+3. **feat: listing image.** `homes.image_url` with migration `0008`, capture during the read (residence image, else a page-level image only when the page's canonical URL names the home; exact CDN hosts), re-validation on save and read, and removal of the browser-UA retry with one total read budget. `HomeImage` (credit and fallback) ships with the first screen that shows images (PR 4). The per-member read limit needs persistent storage and is a follow-up.
 4. **feat: homes list.** The Get started card, cards, pile and Your turn chips, the filter sheet, sort, group by, quick vote with undo, the desktop grid and household rail, and empty states.
 5. **feat: home detail.** Images and photo upload, header, verdict, fit rows, facts, conversation tabs, the vote bar and desktop decision panel, the offer sheet, and remove with confirm.
 6. **feat: add home.** Paste-to-read, the preview card, check-the-facts rows, the bulk sheet, preserved input, and Edit facts in the same style.
