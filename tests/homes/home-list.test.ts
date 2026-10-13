@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import HomeDetailPage from "../../app/s/[searchId]/homes/[homeId]/page";
 import SearchPage from "../../app/s/[searchId]/page";
 import { postalIdentity, samePostalHome } from "../../lib/listings/address-match";
-import { emptyHomesList, noHomesMatch } from "../../lib/copy";
+import { listCopy } from "../../lib/copy/list";
 import { getDb } from "../../lib/db/client";
 import { homes, memberships, user } from "../../lib/db/schema";
 import { deleteHome, getHome, listHomes, saveHome, updateHome } from "../../lib/homes/commands";
@@ -14,6 +14,7 @@ import { importHomes, listAddedCopy } from "../../lib/homes/import-list";
 import { removeMember } from "../../lib/members";
 import { createSearch } from "../../lib/searches/create-search";
 import { insertUser, resetApp } from "../helpers/db";
+import { elements, links, textContent } from "../helpers/html";
 import { signIn } from "../helpers/session";
 
 describe("docs/specs/home-list.md", () => {
@@ -240,7 +241,7 @@ describe("docs/specs/home-list.md", () => {
       expect(partnerHome?.addedByName).toBe("Bea Partner");
     });
 
-    it("shows who added a home, and says when nothing matches", async () => {
+    it("moves who added a home to the home page, and says when nothing matches", async () => {
       const { mailer } = await resetApp();
       const session = await signIn("screen-list@example.com", mailer);
       const created = await createSearch(session.userId, "Screen");
@@ -253,12 +254,9 @@ describe("docs/specs/home-list.md", () => {
           searchParams: Promise.resolve({}),
         }),
       );
-      expect(empty).toContain(emptyHomesList);
-      expect(empty).toContain("Search homes");
-      expect(empty).toContain("Filters");
-      expect(empty).toContain('<details class="filter-menu">');
-      expect(empty).not.toContain("<details open");
-      expect(empty).not.toContain("Show homes");
+      expect(textContent(empty)).toContain(listCopy.empty.title);
+      expect(textContent(empty)).toContain(listCopy.empty.body);
+      expect(empty).not.toContain("<details");
       expect(empty).not.toContain('method="get"');
       expect(empty).not.toContain("Expand homes");
       const saved = await saveHome(session.userId, created.searchId, {
@@ -281,11 +279,11 @@ describe("docs/specs/home-list.md", () => {
           searchParams: Promise.resolve({ list: "2 added. 0 already saved." }),
         }),
       );
-      expect(list).toContain(line);
-      expect(list).toContain("2 added. 0 already saved.");
-      expect(list).toContain("Search homes");
-      expect(list).toContain('<details class="filter-menu">');
-      expect(list).not.toContain("Show homes");
+      expect(list).not.toContain(line);
+      expect(list).not.toContain("Added by");
+      expect(textContent(list)).toContain("2 added. 0 already saved.");
+      expect(textContent(list)).toContain(listCopy.search.label);
+      expect(list).not.toContain("<details");
       const detail = renderToStaticMarkup(
         await HomeDetailPage({
           params: Promise.resolve({ searchId: created.searchId, homeId: saved.homeId }),
@@ -300,10 +298,9 @@ describe("docs/specs/home-list.md", () => {
           searchParams: Promise.resolve({ q: "zzzz" }),
         }),
       );
-      expect(missed).toContain(noHomesMatch);
-      expect(missed).toContain("Search homes");
+      expect(textContent(missed)).toContain(listCopy.empty.filteredTitle);
+      expect(textContent(missed)).toContain(listCopy.search.label);
       expect(missed).toContain('value="zzzz"');
-      expect(missed).not.toContain("Show homes");
       expect(missed).not.toContain("10 Main St");
 
       const priced = renderToStaticMarkup(
@@ -312,7 +309,7 @@ describe("docs/specs/home-list.md", () => {
           searchParams: Promise.resolve({ maxPrice: "150,000", group: "city" }),
         }),
       );
-      expect(priced).toContain(noHomesMatch);
+      expect(textContent(priced)).toContain(listCopy.empty.filteredTitle);
 
       const grouped = renderToStaticMarkup(
         await SearchPage({
@@ -320,10 +317,10 @@ describe("docs/specs/home-list.md", () => {
           searchParams: Promise.resolve({ group: "city" }),
         }),
       );
-      expect(grouped).toContain("<h2>Austin</h2>");
+      expect(elements(grouped, "h2").map((heading) => heading.text)).toContain("Austin");
     });
 
-    it("shows each home's facts and starts the home closed", async () => {
+    it("shows each home's facts on its card, leaving out what isn't entered", async () => {
       const { mailer } = await resetApp();
       const session = await signIn("fold-list@example.com", mailer);
       const created = await createSearch(session.userId, "Fold");
@@ -351,59 +348,42 @@ describe("docs/specs/home-list.md", () => {
         },
       });
       expect(bare.ok && saved.ok).toBe(true);
-      const loaded = await listHomes(session.userId, created.searchId);
-      expect(loaded.ok).toBe(true);
-      if (!loaded.ok) return;
-      const line = addedLine("Ada Buyer", false, loaded.homes[0]?.createdAt ?? "");
+      if (!bare.ok || !saved.ok) return;
       const list = renderToStaticMarkup(
         await SearchPage({
           params: Promise.resolve({ searchId: created.searchId }),
           searchParams: Promise.resolve({}),
         }),
       );
-      expect(list).toContain('<details class="home-fold">');
-      expect(list).toContain('<details class="filter-menu">');
-      expect(list).not.toContain("<details open");
-      expect(list).toContain("Expand homes");
-      expect(list).toContain("Collapse homes");
-      expect(list).toContain("Search homes");
-      expect(list).not.toContain("Show homes");
-      const summaries = list
-        .split('<details class="home-fold">')
-        .slice(1)
-        .map((part) => part.slice(part.indexOf("<summary>"), part.indexOf("</summary>")));
-      expect(summaries).toHaveLength(2);
-      for (const summary of summaries) expect(summary).not.toContain("<a");
-      const open = summaries.find((summary) => summary.includes("10 Main St, Austin, TX 78701"));
-      expect(open).toBeTruthy();
-      expect(open).toContain("$200,000");
-      expect(open).toContain(line);
-      expect(list).toContain("Status For sale");
-      expect(list).toContain("Type Single family");
-      expect(list).toContain("Site Zillow");
-      expect(list).toContain("City Austin");
-      expect(list).toContain("State TX");
-      expect(list).toContain("ZIP 78701");
-      expect(list).toContain("Beds 4");
-      expect(list).toContain("Baths 2");
-      expect(list).toContain("Sqft 1800");
-      expect(list).toContain("Acres 1");
-      expect(list).toContain("You haven't voted");
-      expect(list).toContain("Match Not scored");
-      expect(list).toContain("View on Zillow");
-      expect(list).toContain("Open home");
-      expect(list).not.toContain("Status active");
-      expect(list).toContain("Status not entered");
-      expect(list).toContain("Type not entered");
-      expect(list).toContain("City not entered");
-      expect(list).toContain("State not entered");
-      expect(list).toContain("ZIP not entered");
-      expect(list).toContain("Beds not entered");
-      expect(list).toContain("Baths not entered");
-      expect(list).toContain("Sqft not entered");
-      expect(list).toContain("Lot not entered");
-      expect(list).toContain("Price not entered");
-      expect(list).toContain("Site example.com");
+      expect(list).not.toContain("<details");
+      expect(list).not.toContain("Expand homes");
+      expect(list).not.toContain("Collapse homes");
+      expect(list).not.toContain("Match");
+      const cards = elements(list, "article");
+      expect(cards.map((card) => card.attrs["aria-label"])).toEqual(["10 Main St", "9 Bare Ln"]);
+      const [full, empty] = cards;
+      expect(links(full?.html ?? "")[0]).toEqual({
+        name: "10 Main St, Austin, TX 78701",
+        href: `/s/${created.searchId}/homes/${saved.homeId}`,
+      });
+      for (const fact of ["For sale", "$200,000", "4 bd 2 ba 1,800 sqft 1 ac", "No votes yet"]) {
+        expect(full?.text).toContain(fact);
+      }
+      // City, State, and ZIP rows are gone: the address line already has them.
+      for (const old of ["City Austin", "State TX", "ZIP 78701", "Status For sale", "Type Single family", "Site Zillow"]) {
+        expect(list).not.toContain(old);
+      }
+      expect(links(empty?.html ?? "")[0]).toEqual({
+        name: "9 Bare Ln",
+        href: `/s/${created.searchId}/homes/${bare.homeId}`,
+      });
+      expect(empty?.text).toContain("Price not entered");
+      // Missing facts are left out, not shown as "not entered" rows.
+      expect(empty?.text).not.toMatch(/\b(bd|ba|sqft|ac)\b/);
+      expect(list).not.toMatch(/(Beds|Baths|Sqft|Lot|City|State|ZIP|Status|Type) not entered/);
+      expect(elements(list, "button").map((button) => button.name)).toEqual(
+        expect.arrayContaining(["More actions for 10 Main St", "More actions for 9 Bare Ln"]),
+      );
     });
   });
 

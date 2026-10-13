@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import HomePage from "../../app/page";
 import SearchPage from "../../app/s/[searchId]/page";
 import { requireMember } from "../../lib/authz";
-import { emptyHomesList } from "../../lib/copy";
+import { listCopy } from "../../lib/copy/list";
 import { getDb } from "../../lib/db/client";
 import { memberships, searches } from "../../lib/db/schema";
 import { createSearch } from "../../lib/searches/create-search";
@@ -13,8 +13,9 @@ import { setTestRequestHeaders } from "../helpers/request-headers";
 import { redirectPath } from "../helpers/redirect";
 import { signIn } from "../helpers/session";
 
-const emptyListSentence =
-  "Paste a listing link. Realti reads that one page and fills what it can. You confirm before it is saved.";
+// The empty list copy from docs/specs/ui-overhaul.md § Copy.
+const emptyListTitle = "No homes yet";
+const emptyListSentence = "Paste a link from Zillow, Redfin, or Realtor.com to add the first one.";
 
 describe("docs/specs/shared-search.md", () => {
   beforeEach(async () => {
@@ -34,7 +35,9 @@ describe("docs/specs/shared-search.md", () => {
     });
     const html = renderToStaticMarkup(page);
 
-    expect(emptyHomesList).toBe(emptyListSentence);
+    expect(listCopy.empty.title).toBe(emptyListTitle);
+    expect(listCopy.empty.body).toBe(emptyListSentence);
+    expect(html).toContain(emptyListTitle);
     expect(html).toContain(emptyListSentence);
   });
 

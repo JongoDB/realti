@@ -14,6 +14,7 @@ import type { MemoryMailer } from "../../lib/email/memory-mailer";
 import { createSearch } from "../../lib/searches/create-search";
 import { insertUser, resetApp } from "../helpers/db";
 import { redirectPath } from "../helpers/redirect";
+import { elements, textContent } from "../helpers/html";
 import { signIn } from "../helpers/session";
 
 describe("docs/specs/shared-search.md", () => {
@@ -199,6 +200,10 @@ describe("docs/specs/shared-search.md", () => {
     });
     const missing = await add("missing", { city: "Blankville", beds: null, priceCents: null });
 
+    // The list shows each home's price and stats and never the legacy criteria (docs/specs/ui-overhaul.md).
+    const listText = (html: string) => textContent(html);
+    const cardFor = (html: string, homeId: string) =>
+      elements(html, "article").find((card) => card.html.includes(`/s/${searchId}/homes/${homeId}"`));
     const unevaluated = renderToStaticMarkup(
       await SearchPage({
         params: Promise.resolve({ searchId }),
@@ -206,22 +211,15 @@ describe("docs/specs/shared-search.md", () => {
       }),
     );
     expect(unevaluated).not.toContain("No criteria set");
-    expect(unevaluated).toContain("215 Valley St");
-    expect(unevaluated).toContain("$900,000");
-    expect(unevaluated).toContain("Beds 3");
-    expect(unevaluated).toContain("Baths 2");
-    expect(unevaluated).toContain("Sqft 1400");
+    expect(unevaluated).not.toContain("Match");
+    expect(listText(unevaluated)).toContain("215 Valley St");
+    expect(listText(unevaluated)).toContain("$900,000");
+    expect(listText(unevaluated)).toContain("3 bd 2 ba 1,400 sqft");
     expect(unevaluated).not.toContain("Status active");
-    expect(unevaluated).toContain("Yes 0 · Maybe 0 · No 0");
-    expect(unevaluated).toContain("You haven't voted");
-    expect(unevaluated).not.toContain("You:");
+    expect(listText(cardFor(unevaluated, passing)?.html ?? "")).toContain("No votes yet");
+    expect(listText(cardFor(unevaluated, passing)?.html ?? "")).toContain("Your turn to vote");
     expect(unevaluated).not.toContain(clearVoteLabel);
-    expect(unevaluated).not.toContain("aria-pressed");
     expect(unevaluated).not.toContain("Meets criteria");
-    expect(unevaluated).not.toContain("overflow-x-auto");
-    expect(unevaluated).toContain("overflow-x-hidden");
-    expect(unevaluated).toContain("max-w-[40rem]");
-
     expect(
       await createCriterion(buyerId, searchId, {
         polarity: "must_have",
@@ -259,17 +257,12 @@ describe("docs/specs/shared-search.md", () => {
     expect(three).not.toMatch(/and \d+ more/);
     expect(three).not.toContain("Meets criteria");
     expect(three).not.toContain("Missing facts");
-    expect(three).toContain("215 Valley St");
-    expect(three).toContain("$900,000");
-    expect(three).toContain("Beds 3");
-    expect(three).toContain("Baths 2");
-    expect(three).toContain("Sqft 1400");
+    expect(listText(three)).toContain("215 Valley St");
+    expect(listText(three)).toContain("$900,000");
+    expect(listText(three)).toContain("3 bd 2 ba 1,400 sqft");
     expect(three).not.toContain("Status active");
-    expect(three).toContain("Failtown");
-    expect(three).toContain("Blankville");
-    expect(three).toContain("Yes 0 · Maybe 0 · No 0");
-    expect(three).toContain("You haven't voted");
-    expect(three).not.toContain("3 haven't voted");
+    expect(listText(three)).toContain("Failtown");
+    expect(listText(three)).toContain("Blankville");
     expect(three).toContain(`/s/${searchId}/homes/${passing}`);
     expect(three).toContain(`/s/${searchId}/homes/${failing}`);
     expect(three).toContain(`/s/${searchId}/homes/${missing}`);
@@ -300,9 +293,9 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({ maxPriceCents: "90000000" }),
       }),
     );
-    expect(priced).toContain("Oakland");
-    expect(priced).toContain("Failtown");
-    expect(priced).not.toContain("Blankville");
+    expect(listText(priced)).toContain("Oakland");
+    expect(listText(priced)).toContain("Failtown");
+    expect(listText(priced)).not.toContain("Blankville");
 
     const beds = renderToStaticMarkup(
       await SearchPage({
@@ -310,17 +303,19 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({ minBeds: "3" }),
       }),
     );
-    expect(beds).toContain("Oakland");
-    expect(beds).not.toContain("Blankville");
-    expect(beds).not.toContain("Failtown");
+    expect(listText(beds)).toContain("Oakland");
+    expect(listText(beds)).not.toContain("Blankville");
+    expect(listText(beds)).not.toContain("Failtown");
 
+    // A value the list can't use is dropped: every home shows, and no code is printed.
     const invalid = renderToStaticMarkup(
       await SearchPage({
         params: Promise.resolve({ searchId }),
         searchParams: Promise.resolve({ match: "nope" }),
       }),
     );
-    expect(invalid).toContain("validation");
+    expect(invalid).not.toContain("validation");
+    expect(elements(invalid, "article")).toHaveLength(3);
 
     const buyerDetail = renderToStaticMarkup(
       await HomeDetailPage({
@@ -356,13 +351,13 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(votedList).toContain("You: Yes");
-    expect(votedList).toContain("Yes 1 · Maybe 0 · No 0");
-    expect(votedList).toContain("Yes 0 · Maybe 0 · No 0");
-    expect(votedList).not.toContain("2 haven't voted");
-    expect(votedList.match(/You: /g)?.length).toBe(1);
-    expect(votedList).not.toContain("You: Maybe");
-    expect(votedList).not.toContain("You: No");
+    // The voted card shows the tally instead of the vote buttons; the others still ask.
+    const voted = cardFor(votedList, passing);
+    expect(listText(voted?.html ?? "")).toContain("1 yes");
+    expect(voted?.html).not.toContain("aria-pressed");
+    expect(listText(voted?.html ?? "")).not.toContain("Your turn");
+    expect(listText(cardFor(votedList, failing)?.html ?? "")).toContain("No votes yet");
+    expect(votedList).not.toContain(clearVoteLabel);
 
     await getDb().execute(sql`
       update votes set vote = 'maybe'
@@ -374,9 +369,8 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(maybeList).toContain("<p>Maybe</p>");
-    expect(maybeList).not.toContain("You: Maybe");
-    expect(maybeList).not.toContain("You: Yes");
+    expect(listText(cardFor(maybeList, passing)?.html ?? "")).toContain("1 maybe");
+    expect(listText(cardFor(maybeList, passing)?.html ?? "")).not.toContain("1 yes");
 
     await getDb().execute(sql`
       update votes set vote = 'no'
@@ -388,15 +382,10 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(noList).toContain("<p>No</p>");
-    expect(noList).not.toContain("You: No");
-    expect(noList).not.toContain("You: Yes");
-    expect(votedList).not.toContain(clearVoteLabel);
-    expect(votedList).not.toContain("aria-pressed");
-    expect(votedList).toContain("$900,000");
-    expect(votedList).toContain("Beds 3");
-    expect(votedList).toContain("Baths 2");
-    expect(votedList).toContain("Sqft 1400");
+    expect(listText(cardFor(noList, passing)?.html ?? "")).toContain("1 no");
+    expect(listText(cardFor(noList, passing)?.html ?? "")).not.toContain("1 maybe");
+    expect(listText(votedList)).toContain("$900,000");
+    expect(listText(votedList)).toContain("3 bd 2 ba 1,400 sqft");
     expect(votedList).not.toContain("Status active");
   });
 

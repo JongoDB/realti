@@ -1,0 +1,350 @@
+"use client";
+
+import { ChevronDown } from "lucide-react";
+import Link from "next/link";
+import { startTransition, useEffect, useOptimistic, useRef, useState, type ReactNode } from "react";
+import { EmptyState } from "@/components/realti/empty-state";
+import { HomeCard, pendingRemoval, type CardHome } from "@/components/realti/home-card";
+import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toaster";
+import { listCopy, type ListPile } from "@/lib/copy/list";
+import { errorMessage } from "@/lib/errors";
+import type { VoteValue } from "@/lib/homes/collaborate";
+import type { HomeListItem, HomeSaver } from "@/lib/homes/commands";
+import { groupHomes } from "@/lib/homes/group-list";
+import { cn } from "@/lib/utils";
+import { quickVoteAction } from "./homes/[homeId]/actions";
+import { FiltersSheet, type FilterDraft } from "./filters-sheet";
+import { GetStarted, type GetStartedSteps } from "./get-started";
+import { HouseholdRail, type RailMember } from "./household-rail";
+import {
+  emptyFilters,
+  listCounts,
+  listPiles,
+  serializeListState,
+  shownPile,
+  toVoteCounts,
+  visibleHomes,
+  withVote,
+  type ListState,
+  type Viewer,
+} from "./list-view";
+import { SortMenu } from "./sort-menu";
+
+// Replaces the list's query string without a navigation. While a sheet's own history entry is
+// current (components/ui/sheet.tsx), its close is about to go Back, so wait for that first;
+// replacing now would rewrite the sheet's entry and Back would restore the old URL.
+function replaceQuery(path: string, query: string) {
+  const url = query ? `${path}?${query}` : path;
+  const write = () => {
+    if (`${window.location.pathname}${window.location.search}` !== url) window.history.replaceState(null, "", url);
+  };
+  const state = window.history.state as { realtiSheet?: unknown } | null;
+  if (state?.realtiSheet) {
+    window.addEventListener("popstate", () => window.setTimeout(write, 0), { once: true });
+    return;
+  }
+  write();
+}
+
+function SearchIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-[18px] shrink-0 text-muted">
+      <circle cx="11" cy="11" r="7.5" />
+      <path d="m20.5 20.5-4.2-4.2" />
+    </svg>
+  );
+}
+
+const gridClass = "grid gap-3.5 sm:grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))] lg:gap-5";
+const emptyClass = "rounded-card border border-dashed border-line-strong bg-surface px-5 py-8";
+
+export type HomesListProps = {
+  searchId: string;
+  searchName: string;
+  // A member of more than one search gets a switcher link to "/". A single-search owner would
+  // bounce straight back (app/page.tsx), so for them the name is plain text.
+  switcher: boolean;
+  homes: HomeListItem[];
+  savers: HomeSaver[];
+  viewer: Viewer;
+  canAddPhoto: boolean;
+  briefActive: boolean;
+  briefChips: string[];
+  buyerName: string | null;
+  members: RailMember[];
+  getStarted: GetStartedSteps | null;
+  initial: ListState;
+  notice: string | null;
+};
+
+// The homes list (docs/specs/ui-overhaul.md § Homes list; docs/mockups/Main.dc.html below lg,
+// DesktopHomes.dc.html from lg). The search, piles, sort, and filters run here against the
+// whole list, and stay in the URL. Votes from a card show at once and roll back on failure.
+export function HomesList(props: HomesListProps) {
+  const { searchId, viewer, briefActive } = props;
+  const [state, setState] = useState(props.initial);
+  // A navigation to this list with other params (a tab, a link) resets what it shows.
+  const initialQuery = serializeListState(props.initial);
+  const [appliedQuery, setAppliedQuery] = useState(initialQuery);
+  if (initialQuery !== appliedQuery) {
+    setAppliedQuery(initialQuery);
+    setState(props.initial);
+  }
+
+  const [homes, applyVote] = useOptimistic(
+    props.homes,
+    (current: HomeListItem[], change: { homeId: string; vote: VoteValue | null }) =>
+      withVote(current, change.homeId, viewer, change.vote),
+  );
+
+  const query = serializeListState(state);
+  const written = useRef(initialQuery);
+  useEffect(() => {
+    if (written.current === query) return;
+    written.current = query;
+    replaceQuery(window.location.pathname, query);
+  }, [query]);
+
+  useEffect(() => {
+    const removed = pendingRemoval.current;
+    if (removed && !props.homes.some((home) => home.id === removed.id)) {
+      pendingRemoval.current = null;
+      toast(listCopy.card.removed(removed.street));
+    }
+  }, [props.homes]);
+
+  function update(patch: Partial<ListState>) {
+    setState((current) => ({ ...current, ...patch }));
+  }
+
+  function vote(home: CardHome, next: VoteValue | null, undoing = false) {
+    const previous = home.myVote;
+    startTransition(async () => {
+      applyVote({ homeId: home.id, vote: next });
+      // A failure rolls the card back: the optimistic vote ends with this transition.
+      const result = await quickVoteAction(searchId, home.id, next).catch(() => ({ ok: false as const, code: null }));
+      if (!result.ok) {
+        toast.error(errorMessage(result.code));
+        return;
+      }
+      if (undoing) return;
+      toast(next ? listCopy.card.voted(next) : listCopy.card.cleared, {
+        action: { label: listCopy.card.undo, onClick: () => vote({ ...home, myVote: next }, previous, true) },
+      });
+    });
+  }
+
+  const pile = shownPile(state.view, briefActive);
+  // On phone the chips scroll sideways: keep the chosen one in view, from a link too.
+  const chipRow = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = chipRow.current;
+    const chosen = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!row || !chosen) return;
+    const left = chosen.offsetLeft - row.offsetLeft;
+    if (left < row.scrollLeft || left + chosen.offsetWidth > row.scrollLeft + row.clientWidth) {
+      row.scrollTo({ left: Math.max(0, left - 16) });
+    }
+  }, [pile]);
+  const shown = visibleHomes(homes, state, briefActive);
+  const counts = listCounts(homes, state, briefActive);
+  const waiting = homes.filter((home) => home.myVote == null).length;
+  const hasHomes = homes.length > 0;
+  const piles = listPiles.filter((key) => briefActive || key === "all" || key === "turn");
+  const narrowed = state.q.trim() !== "" || JSON.stringify(state.filters) !== JSON.stringify(emptyFilters);
+  const groups = state.group ? groupHomes(shown, state.group) : null;
+
+  function countFor(draft: FilterDraft) {
+    return visibleHomes(homes, { ...state, filters: draft.filters }, briefActive).length;
+  }
+
+  function clearAll() {
+    update({ q: "", view: "all", filters: emptyFilters });
+  }
+
+  const cards = (list: HomeListItem[]) => (
+    <div className={gridClass}>
+      {list.map((home) => (
+        <HomeCard key={home.id} home={home} searchId={searchId} canAddPhoto={props.canAddPhoto} onVote={vote} />
+      ))}
+    </div>
+  );
+
+  let results: ReactNode;
+  if (!hasHomes) {
+    results =
+      viewer.role === "family" ? (
+        <EmptyState title={listCopy.empty.title} className={emptyClass}>
+          {props.buyerName ? listCopy.empty.family(props.buyerName) : listCopy.empty.familyNoBuyer}
+        </EmptyState>
+      ) : (
+        <EmptyState
+          title={listCopy.empty.title}
+          className={emptyClass}
+          action={
+            <Button asChild>
+              <Link href={`/s/${searchId}/homes/new`}>{listCopy.empty.add}</Link>
+            </Button>
+          }
+        >
+          {listCopy.empty.body}
+        </EmptyState>
+      );
+  } else if (shown.length === 0 && pile === "turn" && !narrowed) {
+    results = (
+      <EmptyState title={listCopy.empty.caughtUpTitle} className={emptyClass}>
+        {listCopy.empty.caughtUpBody}
+      </EmptyState>
+    );
+  } else if (shown.length === 0) {
+    results = (
+      <EmptyState
+        title={listCopy.empty.filteredTitle}
+        className={emptyClass}
+        action={
+          <Button variant="secondary" onClick={clearAll}>
+            {listCopy.empty.clear}
+          </Button>
+        }
+      >
+        {listCopy.empty.filteredBody}
+      </EmptyState>
+    );
+  } else if (groups) {
+    results = (
+      <div className="flex flex-col gap-6">
+        {groups.map((group) => (
+          <section key={`${group.key}:${group.title}`} aria-label={group.title}>
+            <h2 className="mb-3 font-display text-[19px] leading-tight font-bold tracking-[-0.02em] text-ink">{group.title}</h2>
+            {cards(group.homes)}
+          </section>
+        ))}
+      </div>
+    );
+  } else {
+    results = cards(shown);
+  }
+
+  return (
+    <>
+      <div className="px-4 lg:flex lg:flex-wrap lg:items-end lg:justify-between lg:gap-4 lg:px-0">
+        <div>
+          {props.switcher ? (
+            <Link
+              href="/"
+              aria-label={listCopy.switchSearch(props.searchName)}
+              className="inline-flex h-10 max-w-full items-center gap-1 text-sm font-medium text-muted lg:hidden"
+            >
+              <span className="truncate">{props.searchName}</span>
+              <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
+            </Link>
+          ) : (
+            <p className="flex h-10 items-center truncate text-sm font-medium text-muted lg:hidden">{props.searchName}</p>
+          )}
+          <div className="flex items-baseline justify-between gap-3">
+            <h1
+              id="homes-title"
+              tabIndex={-1}
+              className="font-display text-[34px] leading-[1.05] font-bold tracking-[-0.035em] text-ink focus:outline-none lg:text-[40px]"
+            >
+              {listCopy.title}
+            </h1>
+            <span className="text-sm text-muted tabular-nums lg:hidden">{listCopy.saved(homes.length)}</span>
+          </div>
+          <p className="mt-1.5 hidden text-[15px] text-muted lg:block">{listCopy.summary(homes.length, waiting)}</p>
+        </div>
+        {hasHomes ? (
+          <search className="flex gap-2 pt-4 lg:flex-wrap lg:pt-0">
+            <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-control border border-line-strong bg-surface px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand lg:w-[300px] lg:flex-none">
+              <SearchIcon />
+              <span className="sr-only">{listCopy.search.label}</span>
+              <input
+                type="search"
+                name="q"
+                value={state.q}
+                autoComplete="off"
+                placeholder={listCopy.search.placeholder}
+                onChange={(event) => update({ q: event.target.value })}
+                className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted lg:text-[15px]"
+              />
+            </label>
+            <FiltersSheet
+              filters={state.filters}
+              group={state.group}
+              savers={props.savers}
+              countFor={countFor}
+              onApply={(draft) => update({ filters: draft.filters, group: draft.group })}
+            />
+            <SortMenu sort={state.sort} onSort={(sort) => update({ sort })} variant="button" className="hidden lg:flex" />
+          </search>
+        ) : null}
+      </div>
+
+      {props.notice ? (
+        <p role="status" className="mx-4 mt-3 rounded-control bg-brand-tint px-3 py-2 text-sm text-brand lg:mx-0 lg:mt-5">
+          {props.notice}
+        </p>
+      ) : null}
+
+      {props.getStarted ? (
+        <div className="mt-4 px-4 lg:mt-5 lg:px-0">
+          <GetStarted searchId={searchId} steps={props.getStarted} />
+        </div>
+      ) : null}
+
+      {hasHomes ? (
+        <>
+          <div
+            ref={chipRow}
+            role="group"
+            aria-label={listCopy.pilesLabel}
+            className="mt-2 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] lg:mt-4 lg:flex-wrap lg:overflow-visible lg:px-0 [&::-webkit-scrollbar]:hidden"
+          >
+            {piles.map((key: ListPile) => {
+              const pressed = pile === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  data-slot="pile-chip"
+                  aria-pressed={pressed}
+                  onClick={() => update({ view: pressed && key !== "all" ? "all" : key })}
+                  className={cn(
+                    "flex h-10 flex-none items-center gap-[7px] rounded-full border px-3.5 text-sm whitespace-nowrap transition-colors duration-150 lg:px-4",
+                    pressed
+                      ? "border-ink bg-ink font-semibold text-white"
+                      : "border-line-strong bg-surface font-[550] text-ink hover:bg-ground",
+                  )}
+                >
+                  {listCopy.piles[key]}
+                  <span className="tabular-nums opacity-70">{counts[key]}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center justify-between px-4 py-1.5 text-[13px] text-muted lg:block lg:p-0">
+            <p role="status" className="lg:sr-only">
+              {listCopy.results(shown.length)}
+            </p>
+            <SortMenu sort={state.sort} onSort={(sort) => update({ sort })} variant="text" className="lg:hidden" />
+          </div>
+        </>
+      ) : null}
+
+      <div className={cn("lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-7", hasHomes ? "lg:mt-4" : "mt-4 lg:mt-5")}>
+        <div className="min-w-0 px-4 pb-6 lg:px-0 lg:pb-0">{results}</div>
+        <HouseholdRail
+          className="hidden lg:flex"
+          searchId={searchId}
+          viewerRole={viewer.role}
+          briefChips={props.briefChips}
+          buyerName={props.buyerName}
+          members={props.members}
+          toVote={toVoteCounts(homes, props.members.map((member) => member.userId))}
+          homeCount={homes.length}
+        />
+      </div>
+    </>
+  );
+}

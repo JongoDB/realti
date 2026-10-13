@@ -153,6 +153,7 @@ describe("docs/specs/family-role.md", () => {
     if (!listed.ok) return;
     const buyerHome = listed.homes.find((home) => home.id === saved.homeId);
     expect(buyerHome?.waitingOnRealtor).toBe(false);
+    expect(buyerHome?.canRemove).toBe(false);
     expect(buyerHome?.priceCents).toBe(42500000);
 
     await signIn("kin@example.com", mailer);
@@ -167,7 +168,9 @@ describe("docs/specs/family-role.md", () => {
     );
     expect(listHtml).not.toContain(waitingOnRealtorLabel);
     expect(listHtml).not.toContain(removeHomeLabel);
-    expect(listHtml).toContain(`/s/${created.searchId}/homes/new`);
+    // Adding a home is in the frame's tab bar and nav now (tests/ui/frame.spec.ts); the card
+    // opens the home.
+    expect(listHtml).toContain(`/s/${created.searchId}/homes/${saved.homeId}`);
     expect(listHtml).toContain("Columbus");
     const detailHtml = renderToStaticMarkup(
       await HomeDetailPage({

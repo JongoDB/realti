@@ -15,6 +15,7 @@ import type { MemoryMailer } from "../../lib/email/memory-mailer";
 import { createSearch } from "../../lib/searches/create-search";
 import { insertUser, resetApp } from "../helpers/db";
 import { setTestRequestHeaders } from "../helpers/request-headers";
+import { buttonNames as buttons, elements } from "../helpers/html";
 import { signIn } from "../helpers/session";
 
 describe("docs/specs/buyer-brief.md", () => {
@@ -89,31 +90,29 @@ describe("docs/specs/buyer-brief.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(html.indexOf("Worth a look")).toBeGreaterThan(-1);
-    expect(html.indexOf("Worth a look")).toBeLessThan(html.indexOf("Check these"));
-    expect(html.indexOf("Check these")).toBeLessThan(html.indexOf("Ruled out"));
-    expect(html).toContain("215 Valley St");
-    expect(html).toContain("Oakland");
-    expect(html).toContain("2 of 2");
-    expect(html).toContain('class="meter"');
-    expect(html).toContain('aria-hidden="true"');
-    expect(html).toContain("1 of 1 extras");
-    expect(html).toContain("Acres 2");
-    expect(html).toContain("View on Zillow");
-    expect(html).toContain('target="_blank"');
-    expect(html).toContain('rel="noopener noreferrer"');
-    expect(html).toContain("<h2>Ruled out</h2>");
-    expect(html).not.toContain("<details open");
-    expect(html).toContain("Beds at least 3");
-    expect(html).toContain('class="miss"');
-    expect(html).toContain('class="listing"');
-    expect(html).toContain('class="home ruled"');
-    expect(html).toContain("Open home");
-    expect(html).toContain("Copy address");
-    expect(html).toContain('popover="auto"');
-    expect(html).not.toContain('role="menu"');
-    expect(html).toContain("12 Ridge Rd");
-    expect(html).toContain("9 Highway Ln");
+    // The piles are chips with counts, and each card shows its fit (docs/specs/ui-overhaul.md).
+    const pileChips = elements(html, "button")
+      .filter((button) => button.attrs["data-slot"] === "pile-chip")
+      .map((button) => button.name);
+    expect(pileChips).toEqual(["All 3", "Your turn 3", "Worth a look 1", "Check these 1", "Ruled out 1"]);
+    const cards = elements(html, "article");
+    expect(cards.map((card) => card.attrs["aria-label"])).toEqual(["215 Valley St", "12 Ridge Rd", "9 Highway Ln"]);
+    const [valley, ridge, highway] = cards;
+    expect(valley?.text).toContain("Oakland");
+    expect(valley?.text).toContain("2 of 2 fit");
+    expect(valley?.text).toContain("2 ac");
+    expect(valley?.html).toContain('aria-hidden="true"');
+    expect(ridge?.text).toContain("1 of 2 fit");
+    expect(highway?.text).toContain("Misses 1 of 2");
+    expect(highway?.text).toContain("Fewer than 3 beds");
+    expect(highway?.text).toContain("Ruled out: fewer than 3 beds");
+    expect(buttons(highway?.html ?? "")).toContain("More actions for 9 Highway Ln");
+    expect(html).not.toContain("<details");
+
+    const ruledOnly = renderToStaticMarkup(
+      await SearchPage({ params: Promise.resolve({ searchId }), searchParams: Promise.resolve({ view: "ruled" }) }),
+    );
+    expect(elements(ruledOnly, "article").map((card) => card.attrs["aria-label"])).toEqual(["9 Highway Ln"]);
 
     if (!ruled.ok) return;
     const detail = renderToStaticMarkup(
@@ -252,19 +251,17 @@ describe("docs/specs/buyer-brief.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(html).toContain("Ruled out");
-    expect(html).toContain("227 S Hague Ave");
-    expect(html).toContain("Lot at least 1 acre");
-    expect(html).toContain("Living area at least 1,700 sqft");
-    expect(html).toContain("Baths at least 2");
-    expect(html).toContain('class="miss"');
-    expect(html).toContain('class="rules"');
-    expect(html).toContain('class="home ruled"');
-    expect(html).toContain('class="listing"');
-    expect(html).toContain("View on Zillow");
-    expect(html).toContain('target="_blank"');
-    expect(html).toContain('rel="noopener noreferrer"');
-    expect(html).toContain("<h2>Ruled out</h2>");
+    // The starter brief still scores the home page, but the list waits for a saved brief: no
+    // pile chips, no fit, and no ruled-out line (docs/specs/ui-overhaul.md § Homes list).
+    const pileChips = elements(html, "button")
+      .filter((button) => button.attrs["data-slot"] === "pile-chip")
+      .map((button) => button.name);
+    expect(pileChips).toEqual(["All 1", "Your turn 1"]);
+    const hague = elements(html, "article")[0];
+    expect(hague?.attrs["aria-label"]).toBe("227 S Hague Ave");
+    expect(hague?.text).not.toContain("Lot is under");
+    expect(hague?.text).not.toMatch(/of \d+ fit|Misses/);
+    expect(hague?.text).toContain("$164,900");
 
     if (!saved.ok) return;
     const detail = renderToStaticMarkup(

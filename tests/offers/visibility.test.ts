@@ -19,7 +19,7 @@ import { getDb } from "../../lib/db/client";
 import { memberships, offerIntents } from "../../lib/db/schema";
 import type { MemoryMailer } from "../../lib/email/memory-mailer";
 import { addHouseholdNote } from "../../lib/homes/collaborate";
-import { getHome, saveHome, type HomeDetail } from "../../lib/homes/commands";
+import { getHome, listHomes, saveHome, type HomeDetail } from "../../lib/homes/commands";
 import { getOfferIntent } from "../../lib/offers/read";
 import { applyOfferAction, type OfferActionResult } from "../../lib/offers/transition";
 import { countSentIntents } from "../../lib/searches/counts";
@@ -272,7 +272,14 @@ describe("docs/specs/shared-search.md", () => {
     expect(JSON.stringify(sent)).not.toContain(householdBody);
   });
 
-  it("counts sent intents on the switcher and the list card, and not drafts", async () => {
+  it("counts sent intents on the switcher and the list rows, and not drafts", async () => {
+    // The list card no longer says "Waiting on realtor" (docs/specs/ui-overhaul.md § Homes list);
+    // the switcher and Offers do. The list rows still carry it.
+    const waitingRows = async () => {
+      const listed = await listHomes(partnerId, searchId);
+      if (!listed.ok) throw new Error(listed.code);
+      return listed.homes.filter((home) => home.waitingOnRealtor).map((home) => home.id);
+    };
     assertOk(await applyOfferAction(buyerId, searchId, homeId, "create", { offerPriceCents: 90_000_000 }));
     expect(await countSentIntents(searchId)).toBe(0);
     await signIn("partner@example.com", mailer);
@@ -285,6 +292,7 @@ describe("docs/specs/shared-search.md", () => {
       }),
     );
     expect(draftList).not.toContain(waitingOnRealtorLabel);
+    expect(await waitingRows()).toEqual([]);
 
     assertOk(await applyOfferAction(buyerId, searchId, homeId, "send"));
     expect(await countSentIntents(searchId)).toBe(1);
@@ -296,7 +304,8 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(sentList).toContain(waitingOnRealtorLabel);
+    expect(sentList).not.toContain(waitingOnRealtorLabel);
+    expect(await waitingRows()).toEqual([homeId]);
 
     assertOk(await applyOfferAction(realtorId, searchId, homeId, "acknowledge", {}));
     expect(await countSentIntents(searchId)).toBe(0);
@@ -309,6 +318,7 @@ describe("docs/specs/shared-search.md", () => {
       }),
     );
     expect(acknowledgedList).not.toContain(waitingOnRealtorLabel);
+    expect(await waitingRows()).toEqual([]);
 
     const second = await saveHome(buyerId, searchId, {
       url: "https://example.com/listing/second-sent",
