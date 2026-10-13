@@ -2,19 +2,15 @@ import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
-import { addHomeLabel, addTheseHomesLabel, pasteLinksHelper, pasteLinksLabel, pasteLinksPlaceholder } from "@/lib/copy";
-import { importHomesAction, saveHomeAction } from "../actions";
-import { ImportForm } from "./import-form";
+import { listMembers, shownName } from "@/lib/members";
+import { AddHomeForm } from "./add-home-form";
 
 export const dynamic = "force-dynamic";
 
-export default async function AddHomePage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ searchId: string }>;
-  searchParams: Promise<{ error?: string; field?: string }>;
-}) {
+// The bar's line names everyone else in the search, as the mockup does: "Pat, Rae and Gran".
+const roleOrder: Record<string, number> = { buyer: 0, partner: 1, realtor: 2, family: 3 };
+
+export default async function AddHomePage({ params }: { params: Promise<{ searchId: string }> }) {
   const { searchId } = await params;
   const session = await getSession();
   if (!session) {
@@ -24,27 +20,9 @@ export default async function AddHomePage({
   }
   const access = await requireMember(session.user.id, searchId);
   if (!access.ok) notFound();
-  const query = await searchParams;
-  const error = query.error ?? undefined;
-  return (
-    <main className="legacy mx-auto flex w-full max-w-[40rem] flex-col gap-3">
-      <h1>{addHomeLabel}</h1>
-      <form action={saveHomeAction} className="flex flex-col gap-3">
-        <input type="hidden" name="searchId" value={searchId} />
-        <ImportForm searchId={searchId} error={error} field={query.field} />
-        <button className="primary min-h-11 min-w-11" style={{ minHeight: 44, minWidth: 44 }} type="submit">
-          {addHomeLabel}
-        </button>
-      </form>
-      <form action={importHomesAction} className="flex flex-col gap-3">
-        <input type="hidden" name="searchId" value={searchId} />
-        <label htmlFor="links">{pasteLinksLabel}</label>
-        <textarea id="links" name="links" rows={8} placeholder={pasteLinksPlaceholder} style={{ minHeight: "8rem" }} />
-        <p>{pasteLinksHelper}</p>
-        <button className="primary" type="submit">
-          {addTheseHomesLabel}
-        </button>
-      </form>
-    </main>
-  );
+  const others = (await listMembers(searchId))
+    .filter((member) => member.userId !== session.user.id)
+    .map((member) => ({ role: member.role, name: shownName(member.name, member.email).split(/\s+/)[0] }))
+    .sort((a, b) => (roleOrder[a.role] ?? 9) - (roleOrder[b.role] ?? 9) || a.name.localeCompare(b.name));
+  return <AddHomeForm searchId={searchId} names={others.map((member) => member.name)} />;
 }

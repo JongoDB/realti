@@ -7,7 +7,6 @@ import { getHome, listHomes, saveHome, updateHome } from "../../lib/homes/comman
 import { importHomes } from "../../lib/homes/import-list";
 import { createSearch } from "../../lib/searches/create-search";
 import { insertUser, resetApp } from "../helpers/db";
-import { redirectPath } from "../helpers/redirect";
 import { signIn } from "../helpers/session";
 
 const zillowUrl = "https://www.zillow.com/homedetails/215-Valley-St-San-Francisco-CA-94131/15067794_zpid/";
@@ -184,25 +183,24 @@ describe("docs/specs/ui-overhaul.md", () => {
       form.set("searchId", created.searchId);
       form.set("url", zillowUrl);
       form.set("imageUrl", zillowPhoto);
-      const path = await redirectPath(() => saveHomeAction(form));
-      const homeId = path.split("/").pop() ?? "";
-      expect(path).toBe(`/s/${created.searchId}/homes/${homeId}`);
+      const saved = await saveHomeAction(null, form);
+      if (!saved?.ok) throw new Error("save failed");
+      const homeId = saved.homeId;
       expect(await imageOf(homeId)).toBe(zillowPhoto);
 
       const forged = new FormData();
       forged.set("searchId", created.searchId);
       forged.set("url", "https://www.zillow.com/homedetails/1-Elm-St-Austin-TX-78701/9_zpid/");
       forged.set("imageUrl", "https://images.evil.com/house.jpg");
-      const forgedPath = await redirectPath(() => saveHomeAction(forged));
-      const forgedId = forgedPath.split("/").pop() ?? "";
-      expect(forgedPath).toBe(`/s/${created.searchId}/homes/${forgedId}`);
-      expect(await imageOf(forgedId)).toBeNull();
+      const forgedSaved = await saveHomeAction(null, forged);
+      if (!forgedSaved?.ok) throw new Error("forged save failed");
+      expect(await imageOf(forgedSaved.homeId)).toBeNull();
 
       const edit = new FormData();
       edit.set("searchId", created.searchId);
       edit.set("homeId", homeId);
       edit.set("beds", "4");
-      expect(await redirectPath(() => updateHomeAction(edit))).toBe(`/s/${created.searchId}/homes/${homeId}`);
+      expect(await updateHomeAction(null, edit)).toEqual({ ok: true, homeId });
       expect(await imageOf(homeId)).toBe(zillowPhoto);
 
       const reread = new FormData();
@@ -210,7 +208,7 @@ describe("docs/specs/ui-overhaul.md", () => {
       reread.set("homeId", homeId);
       reread.set("beds", "4");
       reread.set("imageUrl", zillowSecond);
-      expect(await redirectPath(() => updateHomeAction(reread))).toBe(`/s/${created.searchId}/homes/${homeId}`);
+      expect(await updateHomeAction(null, reread)).toEqual({ ok: true, homeId });
       expect(await imageOf(homeId)).toBe(zillowSecond);
     });
   });

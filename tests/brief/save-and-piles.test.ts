@@ -282,15 +282,12 @@ describe("docs/specs/buyer-brief.md", () => {
     expect(detail.indexOf("View on Zillow")).toBeLessThan(detail.indexOf("You haven't voted"));
   });
 
-  it("asks to read one listing on the add form, and refuses a preview without access", async () => {
+  it("reads one pasted listing on the add form, and refuses a preview without access", async () => {
     await signIn("buyer@example.com", mailer);
-    const add = renderToStaticMarkup(
-      await AddHomePage({
-        params: Promise.resolve({ searchId }),
-        searchParams: Promise.resolve({}),
-      }),
-    );
-    expect(add).toContain("Read this listing");
+    const add = renderToStaticMarkup(await AddHomePage({ params: Promise.resolve({ searchId }) }));
+    // docs/specs/ui-overhaul.md § Add home: one link field, read as it is pasted, with no button.
+    expect(add).toContain('<label for="listing-link"');
+    expect(add).not.toContain("Read this listing");
     expect(add).not.toContain("Import");
     expect(add).not.toContain("Loading");
     expect(add).not.toContain("Fetching");

@@ -17,6 +17,7 @@ import { deleteHome, saveHome, updateHome, type HomeFactsInput } from "@/lib/hom
 import { importHomes } from "@/lib/homes/import-list";
 import { readListing } from "@/lib/listings/read-listing";
 import { completePhoto, deletePhoto } from "@/lib/photos/complete";
+import type { HomeFormState, ImportFormState } from "./form-state";
 
 const searchIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -199,66 +200,78 @@ function readFacts(form: FormData): { ok: true; facts: HomeFactsInput } | { ok: 
   return { ok: true, facts };
 }
 
+// The Playwright dev server runs with E2E=1, and then a listing read gets local test pages
+// (e2e-listing-fetch.ts) instead of the network, so no spec reaches the listing sites.
+async function listingFetch(): Promise<typeof fetch | undefined> {
+  if (process.env.E2E !== "1") return undefined;
+  const { e2eListingFetch } = await import("./e2e-listing-fetch");
+  return e2eListingFetch as typeof fetch;
+}
+
+// A link the command refuses is a problem with the link field.
+const linkCodes = new Set(["invalid_url", "https_required", "host_not_allowed"]);
+
 export async function previewListingAction(searchId: string, url: string) {
   if (!searchIdPattern.test(searchId)) return { ok: false as const, code: "not_found" as const };
   const session = await getSession();
   if (!session) return { ok: false as const, code: "unauthenticated" as const };
   const access = await requireMember(session.user.id, searchId);
   if (!access.ok) return access;
-  return readListing(url);
+  return readListing(url, await listingFetch());
 }
 
-export async function importHomesAction(formData: FormData) {
+// Results go back to the bulk sheet (useActionState), so a bad paste keeps its text. Success
+// goes to the list with the counts sentence, as before.
+export async function importHomesAction(_previous: ImportFormState, formData: FormData): Promise<ImportFormState> {
   const searchId = String(formData.get("searchId") ?? "");
   if (!searchIdPattern.test(searchId)) notFound();
   const session = await getSession();
   if (!session) redirect("/login");
-  const result = await importHomes(session.user.id, searchId, String(formData.get("links") ?? ""));
+  const links = String(formData.get("links") ?? "");
+  const result = await importHomes(session.user.id, searchId, links, await listingFetch());
   if (!result.ok && result.code === "unauthenticated") redirect("/login");
   if (!result.ok && result.code === "not_found") notFound();
-  if (!result.ok && result.code === "home_cap") redirect(`/s/${searchId}/homes/new?error=home_cap`);
-  if (!result.ok) redirect(`/s/${searchId}/homes/new?error=${result.code}`);
-  redirect(`/s/${searchId}?list=${encodeURIComponent(result.copy)}`);
+  if (!result.ok) return { ok: false, code: result.code };
+  return { ok: true, href: `/s/${searchId}?list=${encodeURIComponent(result.copy)}` };
 }
 
-export async function saveHomeAction(formData: FormData) {
+// Returns to the form instead of redirecting with ?error=, so nothing typed or read is lost.
+// The form opens the new home on success.
+export async function saveHomeAction(_previous: HomeFormState, formData: FormData): Promise<HomeFormState> {
   const searchId = String(formData.get("searchId") ?? "");
   if (!searchIdPattern.test(searchId)) notFound();
-  const base = `/s/${searchId}/homes/new`;
   const session = await getSession();
   if (!session) redirect("/login");
   const facts = readFacts(formData);
-  if (!facts.ok) redirect(`${base}?error=validation&field=${facts.field}`);
-  const result = await saveHome(session?.user.id ?? null, searchId, {
+  if (!facts.ok) return { ok: false, code: "validation", field: facts.field };
+  const result = await saveHome(session.user.id, searchId, {
     url: String(formData.get("url") ?? ""),
     facts: facts.facts,
     imageUrl: textOrNull(formData, "imageUrl"),
   });
   if (!result.ok && result.code === "unauthenticated") redirect("/login");
   if (!result.ok && result.code === "not_found") notFound();
-  if (!result.ok && result.code === "duplicate_home") {
-    redirect(`/s/${searchId}/homes/${result.homeId}?duplicate=1`);
-  }
-  if (!result.ok) redirect(`${base}?error=${result.code}`);
-  redirect(`/s/${searchId}/homes/${result.homeId}`);
+  if (!result.ok && result.code === "duplicate_home") return { ok: false, code: result.code, homeId: result.homeId };
+  if (!result.ok && linkCodes.has(result.code)) return { ok: false, code: result.code, field: "url" };
+  if (!result.ok) return { ok: false, code: result.code };
+  return { ok: true, homeId: result.homeId };
 }
 
-export async function updateHomeAction(formData: FormData) {
+export async function updateHomeAction(_previous: HomeFormState, formData: FormData): Promise<HomeFormState> {
   const searchId = String(formData.get("searchId") ?? "");
   const homeId = String(formData.get("homeId") ?? "");
   if (!searchIdPattern.test(searchId)) notFound();
-  const base = `/s/${searchId}/homes/${homeId}/edit`;
   const session = await getSession();
   if (!session) redirect("/login");
   const facts = readFacts(formData);
-  if (!facts.ok) redirect(`${base}?error=validation&field=${facts.field}`);
+  if (!facts.ok) return { ok: false, code: "validation", field: facts.field };
   // The image field is present only after a re-read of the listing.
   const reread = formData.has("imageUrl") ? { imageUrl: textOrNull(formData, "imageUrl") } : undefined;
-  const result = await updateHome(session?.user.id ?? null, searchId, homeId, facts.facts, reread);
+  const result = await updateHome(session.user.id, searchId, homeId, facts.facts, reread);
   if (!result.ok && result.code === "unauthenticated") redirect("/login");
   if (!result.ok && result.code === "not_found") notFound();
-  if (!result.ok) redirect(`${base}?error=${result.code}`);
-  redirect(`/s/${searchId}/homes/${homeId}`);
+  if (!result.ok) return { ok: false, code: result.code };
+  return { ok: true, homeId: result.homeId };
 }
 
 export async function completePhotoAction(searchId: string, homeId: string, storageKey: string) {

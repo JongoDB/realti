@@ -45,4 +45,6 @@ vi.mock("next/navigation", () => ({
     (error as Error & { digest: string }).digest = "NEXT_NOT_FOUND";
     throw error;
   },
+  // Client forms (Add home, Edit facts) navigate after saving; a server render never does.
+  useRouter: () => ({ push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} }),
 }));

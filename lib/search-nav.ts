@@ -8,7 +8,10 @@ export type SubPageKind = "detail" | "new" | "edit";
 
 // The legacy versions of those pages have no back control, so they keep the frame. The PR that
 // rebuilds one adds its kind here: "detail" in PR 5, "new" and "edit" in PR 6.
-export const rebuiltSubPages: readonly SubPageKind[] = [];
+export const rebuiltSubPages: readonly SubPageKind[] = [
+  "new",
+  "edit",
+];
 
 function subPageKind(searchId: string, path: string): SubPageKind | null {
   const base = `/s/${searchId}/homes/`;
