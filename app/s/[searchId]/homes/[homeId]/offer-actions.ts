@@ -1,7 +1,9 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
+import { getHome } from "@/lib/homes/commands";
 import { applyOfferAction, type OfferActionResult } from "@/lib/offers/transition";
 
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -119,4 +121,98 @@ export async function acknowledgeOfferAction(formData: FormData) {
     }),
     route.back,
   );
+}
+
+// The home page's offer request actions (docs/specs/ui-overhaul.md § Forms, feedback, and errors).
+// They return a result instead of redirecting, so the sheet keeps what was typed and shows
+// errorMessage(code) under the price. The redirecting actions above stay for other callers.
+
+export type OfferRequestResult =
+  | { ok: true; status: "draft" | "sent" | "acknowledged" | "withdrawn" | null; emailDelivered: boolean }
+  | { ok: false; code: string; field?: string };
+
+export type OfferRequestState = OfferRequestResult | null;
+
+function idsOf(searchId: string, homeId: string) {
+  return idPattern.test(searchId) && idPattern.test(homeId);
+}
+
+function refreshOffer(searchId: string, homeId: string) {
+  revalidatePath(`/s/${searchId}/homes/${homeId}`);
+  revalidatePath(`/s/${searchId}`);
+  revalidatePath(`/s/${searchId}/offers`);
+}
+
+function settle(result: OfferActionResult, searchId: string, homeId: string): OfferRequestResult {
+  if (!result.ok) return { ok: false, code: result.code };
+  refreshOffer(searchId, homeId);
+  return { ok: true, status: result.status, emailDelivered: result.emailDelivered };
+}
+
+async function viewerId() {
+  const session = await getSession();
+  return session?.user.id ?? null;
+}
+
+// The offer sheet: Save draft (intent "save") or Send to <realtor> (intent "send", which saves
+// the terms first). A home with a draft updates it; one without creates it.
+export async function saveOfferRequestAction(_state: OfferRequestState, formData: FormData): Promise<OfferRequestState> {
+  const route = routeOf(formData);
+  if (!route) return { ok: false, code: "not_found" };
+  const userId = await viewerId();
+  if (!userId) return { ok: false, code: "unauthenticated" };
+  const price = dollarsToCents(String(formData.get("offerPrice") ?? ""));
+  if (price == null) return { ok: false, code: "validation", field: "offerPrice" };
+  const loaded = await getHome(userId, route.searchId, route.homeId);
+  if (!loaded.ok) return { ok: false, code: loaded.code };
+  const terms = {
+    offerPriceCents: price,
+    inspection: checked(formData, "inspection"),
+    financing: checked(formData, "financing"),
+    appraisal: checked(formData, "appraisal"),
+    saleOfCurrentHome: checked(formData, "saleOfCurrentHome"),
+    contingencyOther: textField(formData, "contingencyOther"),
+    note: textField(formData, "note"),
+  };
+  const draft = loaded.home.offerIntent?.status === "draft";
+  const saved = await applyOfferAction(userId, route.searchId, route.homeId, draft ? "update" : "create", terms);
+  if (!saved.ok) {
+    return saved.code === "validation" ? { ok: false, code: "validation", field: "offerPrice" } : { ok: false, code: saved.code };
+  }
+  if (formData.get("intent") !== "send") return settle(saved, route.searchId, route.homeId);
+  return settle(await applyOfferAction(userId, route.searchId, route.homeId, "send"), route.searchId, route.homeId);
+}
+
+async function transition(searchId: string, homeId: string, action: "send" | "withdraw" | "delete") {
+  if (!idsOf(searchId, homeId)) return { ok: false as const, code: "not_found" };
+  const userId = await viewerId();
+  if (!userId) return { ok: false as const, code: "unauthenticated" };
+  return settle(await applyOfferAction(userId, searchId, homeId, action), searchId, homeId);
+}
+
+export async function sendOfferRequestAction(searchId: string, homeId: string): Promise<OfferRequestResult> {
+  return transition(searchId, homeId, "send");
+}
+
+export async function withdrawOfferRequestAction(searchId: string, homeId: string): Promise<OfferRequestResult> {
+  return transition(searchId, homeId, "withdraw");
+}
+
+export async function deleteOfferRequestAction(searchId: string, homeId: string): Promise<OfferRequestResult> {
+  return transition(searchId, homeId, "delete");
+}
+
+export async function acknowledgeOfferRequestAction(
+  _state: OfferRequestState,
+  formData: FormData,
+): Promise<OfferRequestState> {
+  const route = routeOf(formData);
+  if (!route) return { ok: false, code: "not_found" };
+  const userId = await viewerId();
+  if (!userId) return { ok: false, code: "unauthenticated" };
+  const result = await applyOfferAction(userId, route.searchId, route.homeId, "acknowledge", {
+    ackNote: textField(formData, "ackNote"),
+  });
+  if (!result.ok && result.code === "validation") return { ok: false, code: "validation", field: "ackNote" };
+  return settle(result, route.searchId, route.homeId);
 }
