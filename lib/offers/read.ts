@@ -1,8 +1,9 @@
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { requireMember, type Role } from "../authz";
 import { getDb } from "../db/client";
-import { homes, offerIntents, user } from "../db/schema";
-import { mapInt8 } from "../homes/dto";
+import { homes, offerIntents, photos, user } from "../db/schema";
+import { listingImageUrl, mapInt8 } from "../homes/dto";
+import type { Source } from "../listings/parse-url";
 import { shownName } from "../members";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -28,7 +29,15 @@ export type OfferIntentView = {
   createdAt: string;
 };
 
-export type SearchOfferView = OfferIntentView & { homeLabel: string };
+// The Offers screen's card also shows the home: its list price and its picture
+// (docs/specs/ui-overhaul.md § Offers).
+export type SearchOfferView = OfferIntentView & {
+  homeLabel: string;
+  listPriceCents: number | null;
+  imageUrl: string | null;
+  coverPhotoUrl: string | null;
+  source: Source;
+};
 
 type OfferRow = {
   id: string;
@@ -52,6 +61,9 @@ type OfferRow = {
   addressLine?: string | null;
   city?: string | null;
   state?: string | null;
+  listPriceCents?: string | number | bigint | null;
+  imageUrl?: string | null;
+  source?: string;
 };
 
 export function offerHomeLabel(home: {
@@ -176,19 +188,46 @@ export async function listSearchOffers(
       addressLine: homes.addressLine,
       city: homes.city,
       state: homes.state,
+      listPriceCents: homes.priceCents,
+      imageUrl: homes.imageUrl,
+      source: homes.source,
     })
     .from(offerIntents)
     .innerJoin(homes, eq(homes.id, offerIntents.homeId))
     .leftJoin(user, eq(user.id, offerIntents.acknowledgedByUserId))
     .where(and(eq(offerIntents.searchId, searchId), eq(homes.searchId, searchId)));
-  const offers = rows
-    .flatMap((row) => {
-      const offer = mapOffer(row);
-      if (!offer || !visibleTo(access.role, offer.status)) return [];
-      return [{ row, offer, homeLabel: offerHomeLabel(row) }];
-    })
+  const visible = rows.flatMap((row) => {
+    const offer = mapOffer(row);
+    if (!offer || !visibleTo(access.role, offer.status)) return [];
+    return [{ row, offer }];
+  });
+  const homeIds = [...new Set(visible.map((item) => item.offer.homeId))];
+  // The first uploaded photo is the cover, as on the homes list.
+  const photoRows =
+    homeIds.length === 0
+      ? []
+      : await getDb()
+          .select({ id: photos.id, homeId: photos.homeId })
+          .from(photos)
+          .where(inArray(photos.homeId, homeIds))
+          .orderBy(asc(photos.position));
+  const cover = new Map<string, string>();
+  for (const photo of photoRows) {
+    if (!cover.has(photo.homeId)) cover.set(photo.homeId, `/api/photos/${photo.id}`);
+  }
+  const offers = visible
     .sort((a, b) => byActivity(a.row, b.row))
-    .map((item) => ({ ...item.offer, homeLabel: item.homeLabel }));
+    .map(({ row, offer }) => {
+      const source = (row.source ?? "other") as Source;
+      return {
+        ...offer,
+        homeLabel: offerHomeLabel(row),
+        listPriceCents: mapInt8(row.listPriceCents ?? null),
+        imageUrl: listingImageUrl({ source, imageUrl: row.imageUrl ?? null }),
+        coverPhotoUrl: cover.get(offer.homeId) ?? null,
+        source,
+      };
+    });
   return { ok: true, offers };
 }
 

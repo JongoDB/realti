@@ -25,11 +25,13 @@ import { applyOfferAction, type OfferActionResult } from "../../lib/offers/trans
 import { countSentIntents } from "../../lib/searches/counts";
 import { createSearch } from "../../lib/searches/create-search";
 import { insertUser, resetApp } from "../helpers/db";
+import { elements, textContent } from "../helpers/html";
 import { redirectPath } from "../helpers/redirect";
 import { signIn } from "../helpers/session";
 
 const householdBody = "HOUSEHOLD-SECRET-NOTE-9f3a";
 const offerNote = "OFFER-NOTE-FOR-REALTOR-9f3a";
+const offersPageDisclaimer = "Realti never sends anything to a seller.";
 
 function flags(home: HomeDetail) {
   return {
@@ -239,8 +241,9 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(offersHtml).toContain(notAnOfferDisclaimer);
-    expect(offersHtml).toContain("withdrawn");
+    // docs/specs/ui-overhaul.md § Offers: the page subtitle carries the disclaimer.
+    expect(textContent(offersHtml)).toContain(offersPageDisclaimer);
+    expect(textContent(offersHtml)).toContain("Withdrawn");
   });
 
   it("emails city and state, the price, and not a household note", async () => {
@@ -360,7 +363,8 @@ describe("docs/specs/shared-search.md", () => {
     );
     expect(html.indexOf("older-draft")).toBeGreaterThan(-1);
     expect(html.indexOf("older-draft")).toBeLessThan(html.indexOf("newer-draft"));
-    expect(html.split(notAnOfferDisclaimer).length - 1).toBe(2);
+    expect(elements(html, "article")).toHaveLength(2);
+    expect(textContent(html).split(offersPageDisclaimer).length - 1).toBe(1);
 
     await getDb().execute(sql`
       update offer_intents
@@ -382,7 +386,7 @@ describe("docs/specs/shared-search.md", () => {
     );
     expect(realtorHtml).toContain("newer-draft");
     expect(realtorHtml).not.toContain("older-draft");
-    expect(realtorHtml).toContain(notAnOfferDisclaimer);
+    expect(textContent(realtorHtml)).toContain(offersPageDisclaimer);
   });
 
   it("rejects an extra decimal place and keeps a comma price in cents", async () => {
