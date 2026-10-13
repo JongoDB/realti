@@ -49,25 +49,25 @@ Reference: `phone-homes-1.jpg`, `phone-homes-2.jpg`, `desktop-homes-1.jpg`, `des
 Reference: `phone-detail-1.png`, `phone-detail-2.png`, `desktop-detail-1.jpg`, `desktop-detail-2.jpg`.
 
 **Images and header**
-- [ ] Phone: a 292px full-bleed hero with round white back (←), share, and ⋯ buttons. "1 of N" pill bottom-left, "Image via <site>" bottom-right.
-- [ ] Desktop: "← All homes" link, then a 420px rounded banner with an "All N photos" button and the credit.
-- [ ] Status pill (tinted, with dot) plus "Added by <name> on <date>".
-- [ ] Phone: price 36px. Desktop: H1 street 36px, city line 17px muted.
-- [ ] A stat grid with the number over a small label (beds, baths, sqft, acres; desktop adds built).
-- [ ] Phone: the street and city lines, then two buttons: "Open on <site> ↗" and "⧉ Copy address".
+- [x] Phone: a 292px full-bleed hero with round white back (←), share, and ⋯ buttons. "1 of N" pill bottom-left, "Image via <site>" bottom-right.
+- [x] Desktop: "← All homes" link, then a 420px rounded banner with an "All N photos" button and the credit.
+- [x] Status pill (tinted, with dot) plus "Added by <name> on <date>".
+- [x] Phone: price 36px. Desktop: H1 street 36px, city line 17px muted.
+- [x] A stat grid with the number over a small label (beds, baths, sqft, acres; desktop adds built).
+- [x] Phone: the street and city lines, then two buttons: "Open on <site> ↗" and "⧉ Copy address".
 
 **Sections**
-- [ ] **Household verdict** card: a title plus the tally. Desktop adds a proportion bar. One row per voter: avatar, name, role or "(you)", a vote pill (phone) or vote word (desktop), and the vote note.
-- [ ] **Fits your brief** card: "N of M" in the title. Rows: a check, question, or cross icon in a tinted circle, then the rule sentence, then the home's value right-aligned. Failed rows first.
-- [ ] **Facts** card: a 2-column (phone) or auto-fill (desktop) definition list with formatted values, "Edit facts", and "Read from <site> on <date>."
-- [ ] **Conversation** card: tabs "Comments N" and "🔒 Household notes N" (no notes tab for realtor or family). A thread with avatar, name, time, and text. The composer placeholder says who can see it. A brand send button on phone, "Post" on desktop.
-- [ ] **Offer** card, buyer only: a brand-filled card, "Ready to make a move?", a short sentence, and a white "Ask <realtor> to write an offer" button. It opens a sheet.
-- [ ] "Remove this home" is a red text button at the bottom (buyer and partner), with a confirm dialog.
+- [x] **Household verdict** card: a title plus the tally. Desktop adds a proportion bar. One row per voter: avatar, name, role or "(you)", a vote pill (phone) or vote word (desktop), and the vote note.
+- [x] **Fits your brief** card: "N of M" in the title. Rows: a check, question, or cross icon in a tinted circle, then the rule sentence, then the home's value right-aligned. Failed rows first.
+- [x] **Facts** card: a 2-column (phone) or auto-fill (desktop) definition list with formatted values, "Edit facts", and "Read from <site> on <date>."
+- [x] **Conversation** card: tabs "Comments N" and "🔒 Household notes N" (no notes tab for realtor or family). A thread with avatar, name, time, and text. The composer placeholder says who can see it. A brand send button on phone, "Post" on desktop.
+- [x] **Offer** card, buyer only: a brand-filled card, "Ready to make a move?", a short sentence, and a white "Ask <realtor> to write an offer" button. It opens a sheet.
+- [x] "Remove this home" is a red text button at the bottom (buyer and partner), with a confirm dialog.
 
 **Voting**
-- [ ] Phone: a fixed vote bar with "Your vote" plus "Edit note", and a 48px Yes / Maybe / No segmented control. The selected button is solid green, amber, or red with white text.
-- [ ] Desktop: a sticky right panel with the price 40px, "$N per sqft", the vote control, "Edit your vote note", "Ask <realtor> to write an offer", "Open on <site>" plus "Copy address", the one-line disclaimer, and "Remove this home" below it.
-- [ ] The phone tab bar is hidden on this page, and the vote bar replaces it.
+- [x] Phone: a fixed vote bar with "Your vote" plus "Edit note", and a 48px Yes / Maybe / No segmented control. The selected button is solid green, amber, or red with white text.
+- [x] Desktop: a sticky right panel with the price 40px, "$N per sqft", the vote control, "Edit your vote note", "Ask <realtor> to write an offer", "Open on <site>" plus "Copy address", the one-line disclaimer, and "Remove this home" below it.
+- [x] The phone tab bar is hidden on this page, and the vote bar replaces it.
 
 ## Add home (PR 6): `AddHome.dc.html`
 
