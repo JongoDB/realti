@@ -110,7 +110,7 @@ Only in answer to an action: sheets slide, toasts enter, a vote button fills, an
   - When the viewer has not voted: "Your turn to vote" plus Yes, Maybe, and No buttons on the card. Voting from the card is optimistic and shows a toast with Undo.
 - **Removed.** The disclosure triangle, Expand homes and Collapse homes, "Added by <email> · <timestamp>" on the card (it moves to the home page), the duplicated price, the City/State/ZIP rows, and "Match Not scored".
 - **Desktop.** Cards sit in a grid (`minmax(340px, 1fr)`) beside a 300 px household rail: the brief as chips plus Edit brief, then each person with "<N> to vote", plus Invite someone for the buyer.
-- **Empty.** Buyer, partner, and realtor see "No homes yet", then "Paste a link from Zillow, Redfin, or Realtor.com to add the first one.", then an Add home button. Family sees "No homes yet. <buyer first name> will add homes here." An empty filter result says "No homes match these filters" with a Clear filters button.
+- **Empty.** Everyone sees "No homes yet", then "Paste a link from Zillow, Redfin, or Realtor.com to add the first one.", then an Add home button. That includes family, who can add a home and have Add home in their tab bar (`docs/specs/family-role.md`). An empty filter result says "No homes match these filters" with a Clear filters button.
 
 ### Home detail (`/s/[searchId]/homes/[homeId]`)
 

@@ -192,24 +192,20 @@ export function HomesList(props: HomesListProps) {
 
   let results: ReactNode;
   if (!hasHomes) {
-    results =
-      viewer.role === "family" ? (
-        <EmptyState title={listCopy.empty.title} variant="card">
-          {props.buyerName ? listCopy.empty.family(props.buyerName) : listCopy.empty.familyNoBuyer}
-        </EmptyState>
-      ) : (
-        <EmptyState
-          title={listCopy.empty.title}
-          variant="card"
-          action={
-            <Button asChild>
-              <Link href={`/s/${searchId}/homes/new`}>{listCopy.empty.add}</Link>
-            </Button>
-          }
-        >
-          {listCopy.empty.body}
-        </EmptyState>
-      );
+    // Every role can add a home, family included (docs/specs/family-role.md).
+    results = (
+      <EmptyState
+        title={listCopy.empty.title}
+        variant="card"
+        action={
+          <Button asChild>
+            <Link href={`/s/${searchId}/homes/new`}>{listCopy.empty.add}</Link>
+          </Button>
+        }
+      >
+        {listCopy.empty.body}
+      </EmptyState>
+    );
   } else if (shown.length === 0 && pile === "turn" && !narrowed) {
     results = (
       <EmptyState title={listCopy.empty.caughtUpTitle} variant="card">

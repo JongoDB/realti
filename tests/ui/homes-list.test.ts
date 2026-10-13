@@ -312,7 +312,8 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(chips(html)).toEqual([]);
     });
 
-    it("tells family who will add homes, with no Add home button", async () => {
+    // docs/specs/family-role.md: family can add a home, so they get the household's empty state.
+    it("gives family the same empty list and Add home as the household", async () => {
       const { mailer, searchId, buyerId } = await newSearch();
       const family = await insertUser("gran@example.com");
       await getDb().insert(memberships).values({ searchId, userId: family.id, role: "family" });
@@ -321,9 +322,10 @@ describe("docs/specs/ui-overhaul.md", () => {
       const html = await renderList(searchId);
       const body = main(html);
       expect(body.text).toContain("No homes yet");
-      expect(body.text).toContain("Bea will add homes here.");
+      expect(body.text).toContain("Paste a link from Zillow, Redfin, or Realtor.com to add the first one.");
+      expect(body.text).not.toContain("will add homes here");
       expect(body.text).not.toContain("Get started");
-      expect(links(body.html).filter((link) => link.href?.endsWith("/homes/new"))).toEqual([]);
+      expect(links(body.html)).toContainEqual({ name: "Add home", href: `/s/${searchId}/homes/new` });
     });
 
     it("hides the pile chips and the fit until the buyer saves a brief, and checks off the steps done", async () => {

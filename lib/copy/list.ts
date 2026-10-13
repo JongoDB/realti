@@ -147,8 +147,6 @@ export const listCopy = {
   empty: {
     title: "No homes yet",
     body: "Paste a link from Zillow, Redfin, or Realtor.com to add the first one.",
-    family: (buyer: string) => `${buyer} will add homes here.`,
-    familyNoBuyer: "The buyer will add homes here.",
     add: "Add home",
     filteredTitle: "No homes match these filters",
     filteredBody: "Try a different search, or clear the filters to see every home.",

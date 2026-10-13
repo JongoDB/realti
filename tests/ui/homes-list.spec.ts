@@ -482,15 +482,19 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       await expect(main.getByRole("region", { name: "Get started" })).toHaveCount(0);
     });
 
-    test("family is told who will add homes, with no Add home button", async ({ page, context }) => {
+    // docs/specs/family-role.md: family can add a home, and their tab bar has Add home.
+    test("family gets the same empty list and Add home as the household", async ({ page, context }) => {
       await signInAs(context, rich.cookies.family);
       for (const viewport of [phone, desktop]) {
         await page.setViewportSize(viewport);
         await openList(page, rich);
         const main = page.getByRole("main");
         await expect(main.getByRole("heading", { name: "No homes yet" })).toBeVisible();
-        await expect(main.getByText("Bea will add homes here.")).toBeVisible();
-        await expect(main.getByRole("link", { name: "Add home", exact: true })).toHaveCount(0);
+        await expect(main.getByText("Paste a link from Zillow, Redfin, or Realtor.com to add the first one.")).toBeVisible();
+        await expect(main.getByRole("link", { name: "Add home", exact: true })).toHaveAttribute(
+          "href",
+          `/s/${rich.searchId}/homes/new`,
+        );
         await expect(main.getByRole("region", { name: "Get started" })).toHaveCount(0);
         expect(await blocking(page)).toEqual([]);
       }
