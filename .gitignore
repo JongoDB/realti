@@ -28,3 +28,4 @@ test-results/
 
 # Browser automation output
 .playwright-mcp/
+*.tsbuildinfo
