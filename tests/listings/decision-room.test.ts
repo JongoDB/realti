@@ -1,6 +1,8 @@
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { FactFields } from "../../app/s/[searchId]/homes/fact-fields";
+import { FactRows } from "../../app/s/[searchId]/homes/fact-fields";
+import { emptyFacts } from "../../app/s/[searchId]/homes/fact-values";
 import { addressFromListingUrl, postalFromListingUrl } from "../../lib/listings/address-match";
 import { extractListing } from "../../lib/listings/extract";
 import { readListing } from "../../lib/listings/read-listing";
@@ -445,17 +447,32 @@ describe("docs/specs/decision-room.md", () => {
     if (read.ok && read.fetched) expect(read.facts.priceCents).toBeUndefined();
   });
 
-  it("keeps confirm fields open and trait rules inside More facts", () => {
-    const html = renderToStaticMarkup(FactFields({}));
-    expect(html.indexOf('name="addressLine"')).toBeLessThan(html.indexOf('name="status"'));
-    expect(html.indexOf('name="sqft"')).toBeLessThan(html.indexOf('name="stories"'));
-    expect(html.indexOf('name="stories"')).toBeLessThan(html.indexOf('name="status"'));
-    expect(html.indexOf('name="status"')).toBeLessThan(html.indexOf('name="summary"'));
-    expect(html.indexOf('name="summary"')).toBeLessThan(html.indexOf("<details>"));
-    expect(html).toContain(">More facts</summary>");
-    expect(html).not.toContain("<details open");
-    expect(html.indexOf("<details>")).toBeLessThan(html.indexOf('name="hvac"'));
+  // docs/specs/ui-overhaul.md § Add home replaces the open form with fact rows; the trait rules
+  // still sit in a closed More facts.
+  it("keeps the confirm facts in view and trait rules inside a closed More facts", () => {
+    const html = renderToStaticMarkup(
+      createElement(FactRows, {
+        values: { ...emptyFacts, status: "active", propertyType: "single_family", sqft: "1860" },
+        onChange: () => {},
+      }),
+    );
+    const row = (key: string) => html.indexOf(`data-fact-row="${key}"`);
+    expect(row("price")).toBeGreaterThan(-1);
+    expect(row("price")).toBeLessThan(row("beds"));
+    expect(row("beds")).toBeLessThan(row("baths"));
+    expect(row("baths")).toBeLessThan(row("sqft"));
+    expect(row("sqft")).toBeLessThan(row("propertyType"));
+    expect(row("propertyType")).toBeLessThan(row("status"));
+    expect(row("status")).toBeLessThan(row("stories"));
+    expect(row("stories")).toBeLessThan(row("address"));
+    expect(row("address")).toBeLessThan(row("more"));
+    expect(html).toMatch(/data-fact-row="more" aria-expanded="false"/);
+    // Trait rules post with the form but show only once More facts is open.
+    expect(html).toContain('name="hvac"');
+    expect(row("hvac")).toBe(-1);
+    expect(html).not.toContain("Heat and cool");
     expect(html).toContain("Living area");
+    expect(html).toContain("1,860 sqft");
     expect(html).toContain("For sale");
     expect(html).toContain("Single family");
   });

@@ -35,7 +35,8 @@ vi.mock("next/headers", async () => {
 });
 
 vi.mock("next/navigation", () => ({
-  // Client components rendered on the server in tests read the router; nothing navigates here.
+  // Client components rendered on the server in tests (the home page, Add home, Edit facts) read the
+  // router to navigate after an action; a server render never navigates.
   useRouter: () => ({ push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} }),
   redirect: (url: string) => {
     const error = new Error("NEXT_REDIRECT");

@@ -7,16 +7,12 @@ import { deleteHomeAction, saveHomeAction } from "../../app/s/[searchId]/homes/a
 import EditHomePage from "../../app/s/[searchId]/homes/[homeId]/edit/page";
 import HomeDetailPage from "../../app/s/[searchId]/homes/[homeId]/page";
 import AddHomePage from "../../app/s/[searchId]/homes/new/page";
-import { ListingUrlField } from "../../app/s/[searchId]/homes/new/url-field";
 import SearchPage from "../../app/s/[searchId]/page";
 import { POST as photoToken } from "../../app/api/photos/token/route";
 import {
-  duplicateHomeCopy,
   factsYouEntered,
   homeStaysCopy,
-  listingUrlHelper,
   addHomeLabel,
-  pasteLinksLabel,
   pastedLinkLabel,
   photoHelper,
   removeHomeLabel,
@@ -24,6 +20,7 @@ import {
   summaryHelper,
   waitingOnRealtorLabel,
 } from "../../lib/copy";
+import { addCopy } from "../../lib/copy/add";
 import { detailCopy } from "../../lib/copy/detail";
 import { getDb } from "../../lib/db/client";
 import { homes, memberships, photoUploads, photos } from "../../lib/db/schema";
@@ -901,9 +898,7 @@ describe("docs/specs/shared-search.md", () => {
     bad.set("searchId", created.searchId);
     bad.set("url", "https://example.com/listing/money");
     bad.set("price", "10.999");
-    const badPath = await redirectPath(() => saveHomeAction(bad));
-    expect(badPath).toContain("error=validation");
-    expect(badPath).toContain("field=price");
+    expect(await saveHomeAction(null, bad)).toEqual({ ok: false, code: "validation", field: "price" });
     expect(await getDb().select().from(homes)).toHaveLength(0);
 
     const form = new FormData();
@@ -913,10 +908,10 @@ describe("docs/specs/shared-search.md", () => {
     form.set("hoa", "0");
     form.set("tax", "10.9");
     form.set("city", "Oakland");
-    const path = await redirectPath(() => saveHomeAction(form));
-    const homeId = path.split("/").pop()?.split("?")[0];
-    expect(path.startsWith(`/s/${created.searchId}/homes/`)).toBe(true);
-    const loaded = await getHome(userId, created.searchId, homeId ?? "");
+    const result = await saveHomeAction(null, form);
+    expect(result).toMatchObject({ ok: true });
+    const homeId = result?.ok ? result.homeId : "";
+    const loaded = await getHome(userId, created.searchId, homeId);
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     expect(loaded.home.facts.priceCents).toBe(123450);
@@ -925,7 +920,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(loaded.home.facts.city).toBe("Oakland");
   });
 
-  it("navigates to the existing home on duplicate_home and leaves its facts unchanged", async () => {
+  it("returns the existing home on duplicate_home and leaves its facts unchanged", async () => {
     const { mailer } = await resetApp();
     const { userId } = await signIn("buyer@example.com", mailer);
     const created = await createSearch(userId, "Dup");
@@ -935,26 +930,20 @@ describe("docs/specs/shared-search.md", () => {
     first.set("searchId", created.searchId);
     first.set("url", zpidLower);
     first.set("city", "Keep");
-    const firstPath = await redirectPath(() => saveHomeAction(first));
-    const homeId = firstPath.split("/").pop() ?? "";
+    const firstResult = await saveHomeAction(null, first);
+    if (!firstResult?.ok) throw new Error("first save failed");
+    const homeId = firstResult.homeId;
     const second = new FormData();
     second.set("searchId", created.searchId);
     second.set("url", zpidUpper);
     second.set("city", "Overwrite");
-    const secondPath = await redirectPath(() => saveHomeAction(second));
-    expect(secondPath).toBe(`/s/${created.searchId}/homes/${homeId}?duplicate=1`);
+    // docs/specs/ui-overhaul.md § Add home: the form shows the duplicate inline, with a link to
+    // this home, and keeps what was typed (tests/ui/add-home.spec.ts).
+    expect(await saveHomeAction(null, second)).toEqual({ ok: false, code: "duplicate_home", homeId });
     const loaded = await getHome(userId, created.searchId, homeId);
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     expect(loaded.home.facts.city).toBe("Keep");
-    const page = await HomeDetailPage({
-      params: Promise.resolve({ searchId: created.searchId, homeId }),
-      searchParams: Promise.resolve({ duplicate: "1" }),
-    });
-    const html = renderToStaticMarkup(page);
-    expect(html).toContain(duplicateHomeCopy);
-    expect(html).toContain("Keep");
-    expect(html).not.toContain("Overwrite");
   });
 
   it("renders add, edit, detail, and list for a phone-width column", async () => {
@@ -975,36 +964,16 @@ describe("docs/specs/shared-search.md", () => {
     expect(empty).toContain("max-w-[1280px]");
     expect(empty).not.toContain("Import");
 
-    const urlHtml = renderToStaticMarkup(
-      ListingUrlField({
-        defaultValue:
-          "https://www.zillow.com/homedetails/215-Valley-St-San-Francisco-CA-94131/15067794_zpid/",
-      }),
-    );
-    expect(urlHtml).toContain("Zillow · 15067794");
-    expect(urlHtml).toContain(listingUrlHelper);
-    expect(urlHtml).toContain("<label");
-    const httpHtml = renderToStaticMarkup(
-      ListingUrlField({ defaultValue: "http://www.zillow.com/homedetails/1_zpid/" }),
-    );
-    expect(httpHtml).toContain("https_required");
-    expect(httpHtml).not.toContain("Loading");
-    expect(httpHtml).not.toContain("Fetching");
-
-    const add = renderToStaticMarkup(
-      await AddHomePage({
-        params: Promise.resolve({ searchId: created.searchId }),
-        searchParams: Promise.resolve({ error: "validation", field: "price" }),
-      }),
-    );
+    // docs/specs/ui-overhaul.md § Add home: one link field with its helper, the facts hidden until
+    // a link or Enter facts by hand, a 52px Add home button, and the page column.
+    const add = renderToStaticMarkup(await AddHomePage({ params: Promise.resolve({ searchId: created.searchId }) }));
     expect(add).toContain(addHomeLabel);
     expect(add).not.toContain(saveHomeLabel);
-    expect(add).toContain(listingUrlHelper);
-    expect(add).toContain(summaryHelper);
-    expect(add).toContain("validation");
-    expect(add).toContain("min-height:44px");
-    expect(add).toContain("min-width:44px");
-    expect(add).toContain("max-w-[40rem]");
+    expect(add).toContain(addCopy.linkHelper);
+    expect(add).toContain(addCopy.byHand);
+    expect(add).not.toContain(summaryHelper);
+    expect(add).toContain("h-[52px]");
+    expect(add).toContain("max-w-[560px]");
     expect(add).not.toContain("Import");
 
     const saved = await saveHome(userId, created.searchId, {
@@ -1073,16 +1042,14 @@ describe("docs/specs/shared-search.md", () => {
     expect(detail).toContain("max-w-[1280px]");
 
     const edit = renderToStaticMarkup(
-      await EditHomePage({
-        params: Promise.resolve({ searchId: created.searchId, homeId: saved.homeId }),
-        searchParams: Promise.resolve({}),
-      }),
+      await EditHomePage({ params: Promise.resolve({ searchId: created.searchId, homeId: saved.homeId }) }),
     );
     expect(edit).toContain(pastedLinkLabel);
     expect(edit).toContain(zpidLower);
-    expect(edit).toContain(summaryHelper);
+    // The summary is a fact row in More facts, posted with the form.
+    expect(edit).toContain('name="summary" value="Quiet block"');
     expect(edit).not.toContain('name="url"');
-    expect(edit).toContain("max-w-[40rem]");
+    expect(edit).toContain("max-w-[560px]");
 
     const list = renderToStaticMarkup(
       await SearchPage({
@@ -1135,13 +1102,10 @@ describe("docs/specs/shared-search.md", () => {
     expect(realtorDetail).not.toContain("Clear vote");
     expect(realtorDetail).not.toContain("Send to realtor");
     const realtorAdd = renderToStaticMarkup(
-      await AddHomePage({
-        params: Promise.resolve({ searchId: created.searchId }),
-        searchParams: Promise.resolve({}),
-      }),
+      await AddHomePage({ params: Promise.resolve({ searchId: created.searchId }) }),
     );
     expect(realtorAdd).toContain(addHomeLabel);
-    expect(realtorAdd).toContain(pasteLinksLabel);
+    expect(realtorAdd).toContain(addCopy.severalLink);
     expect(realtorAdd).not.toContain("Import");
     expect(realtorAdd).not.toContain("Loading");
     expect(realtorAdd).not.toContain("Fetching");

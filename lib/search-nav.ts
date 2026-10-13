@@ -6,9 +6,9 @@ export type NavKey = "homes" | "offers" | "add" | "brief" | "people";
 // phone the frame drops its header and tab bar there (docs/specs/ui-overhaul.md § App frame).
 export type SubPageKind = "detail" | "new" | "edit";
 
-// The legacy versions of those pages have no back control, so they keep the frame. The PR that
-// rebuilds one adds its kind here: "detail" in PR 5, "new" and "edit" in PR 6.
-export const rebuiltSubPages: readonly SubPageKind[] = ["detail"];
+// Each kind is listed once its rebuilt page ships its own back or close control: "detail" in PR 5,
+// "new" and "edit" in PR 6. A kind left off keeps the phone frame.
+export const rebuiltSubPages: readonly SubPageKind[] = ["detail", "new", "edit"];
 
 function subPageKind(searchId: string, path: string): SubPageKind | null {
   const base = `/s/${searchId}/homes/`;
