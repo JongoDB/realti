@@ -28,8 +28,8 @@ import { useDetail } from "./detail-state";
 export type ThreadItem = {
   id: string;
   author: string;
-  // Picks the avatar's color: the member's id where known.
-  avatarKey: string;
+  // The author's user id, which picks their avatar color on every screen.
+  authorId: string;
   formerMember: boolean;
   // "2h ago", worked out on the server so the markup matches after hydration.
   when: string;
@@ -171,7 +171,7 @@ function Thread({
     <ol className="flex flex-col gap-3.5 pt-3.5">
       {items.map((item) => (
         <li key={item.id} className="group flex gap-2.5">
-          <Avatar name={item.author} id={item.avatarKey} className="size-[30px] text-xs font-[650]" />
+          <Avatar name={item.author} id={item.authorId} className="size-[30px] text-xs font-[650]" />
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-2">
               <p className="text-[13px] leading-[1.3]">

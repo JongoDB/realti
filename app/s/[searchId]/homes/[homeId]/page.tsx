@@ -69,6 +69,7 @@ const roleRank = (role: string) => roleOrder[role] ?? 9;
 
 type ThreadSource = {
   id: string;
+  authorUserId: string;
   authorDisplayName: string;
   formerMember: boolean;
   createdAt: string;
@@ -154,18 +155,11 @@ export default async function HomeDetailPage({
   const rows = home.brief ? fitRows(brief, home.brief, { ...facts, traits: home.traits }) : [];
   const extras = home.brief ? extrasHits(home.brief) : null;
 
-  // Comments carry the author's name, not their id. Key their avatar by the member's id when the
-  // name is unambiguous, so a person has the same color here as in the verdict and on the list.
-  const named = new Map<string, string | null>();
-  for (const person of [...members, ...home.votes.map((vote) => ({ userId: vote.userId, name: vote.displayName }))]) {
-    const known = named.get(person.name);
-    named.set(person.name, known === undefined || known === person.userId ? person.userId : null);
-  }
   const thread = (items: readonly ThreadSource[]): ThreadItem[] =>
     items.map((item) => ({
       id: item.id,
       author: item.authorDisplayName,
-      avatarKey: named.get(item.authorDisplayName) ?? item.authorDisplayName,
+      authorId: item.authorUserId,
       formerMember: item.formerMember,
       when: relativeTime(item.createdAt, now),
       body: item.body,

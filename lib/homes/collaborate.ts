@@ -24,6 +24,8 @@ export type VoteView = {
 export type ListVoter = { userId: string; name: string; role: Role; vote: VoteValue };
 export type CommentView = {
   id: string;
+  // The author's id keys their avatar color, the same on every screen.
+  authorUserId: string;
   authorDisplayName: string;
   authorRole: Role;
   formerMember: boolean;
@@ -33,6 +35,7 @@ export type CommentView = {
 };
 export type HouseholdNoteView = {
   id: string;
+  authorUserId: string;
   authorDisplayName: string;
   authorRole: Role;
   formerMember: boolean;
@@ -272,6 +275,7 @@ export async function readHomeCollaboration(input: {
       return [
         {
           id: row.id,
+          authorUserId: row.authorUserId,
           authorDisplayName: personName({ name: row.name, email: row.email }),
           authorRole,
           formerMember: removed.has(row.authorUserId),
@@ -304,6 +308,7 @@ export async function readHomeCollaboration(input: {
     return [
       {
         id: row.id,
+        authorUserId: row.authorUserId,
         authorDisplayName: personName({ name: row.name, email: row.email }),
         authorRole,
         formerMember: removed.has(row.authorUserId),
