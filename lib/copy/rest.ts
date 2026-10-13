@@ -1,13 +1,7 @@
 // Copy for the PR 8 screens (docs/specs/ui-overhaul.md § Offers, § People, § Sign in, check
 // email, invite, switcher): Offers, People, Search settings, Sign in, the invite page, and "/".
+import { listNames } from "../names";
 import { sentenceStart } from "./detail";
-
-// "Bea", "Bea and Pat", "Bea, Pat, and Sam".
-export function listNames(names: readonly string[]): string {
-  if (names.length <= 1) return names[0] ?? "";
-  if (names.length === 2) return `${names[0]} and ${names[1]}`;
-  return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
-}
 
 const zone = "America/New_York";
 

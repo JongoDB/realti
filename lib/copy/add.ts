@@ -9,12 +9,7 @@ import {
   pasteLinksPlaceholder,
   saveHomeLabel,
 } from "../copy";
-
-// "Pat", "Pat and Rae", "Pat, Rae and Gran": the mockup's list, with no serial comma.
-export function joinNames(names: readonly string[]) {
-  if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
+import { listNames } from "../names";
 
 export const addCopy = {
   title: addHomeLabel,
@@ -45,7 +40,7 @@ export const addCopy = {
   bulkPlaceholder: pasteLinksPlaceholder,
   bulkSubmit: addTheseHomesLabel,
   submit: addHomeLabel,
-  willSee: (names: readonly string[]) => `${joinNames(names)} will see it on the list.`,
+  willSee: (names: readonly string[]) => `${listNames(names)} will see it on the list.`,
   added: "Home added",
   duplicate: "This home is already saved.",
   openIt: "Open it",

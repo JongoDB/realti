@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { personName, realtorName } from "../../lib/names";
+import { listNames, personName, realtorName } from "../../lib/names";
 
 describe("docs/specs/ui-overhaul.md § Copy: how Realti names people", () => {
   describe("personName", () => {
@@ -17,6 +17,16 @@ describe("docs/specs/ui-overhaul.md § Copy: how Realti names people", () => {
     it("keeps an address with no local part whole rather than naming nobody", () => {
       expect(personName({ name: null, email: "@example.com" })).toBe("@example.com");
       expect(personName({ name: null, email: "not-an-email" })).toBe("not-an-email");
+    });
+  });
+
+  describe("listNames", () => {
+    it("lists names with a serial comma", () => {
+      expect(listNames([])).toBe("");
+      expect(listNames(["Pat"])).toBe("Pat");
+      expect(listNames(["Pat", "Rae"])).toBe("Pat and Rae");
+      expect(listNames(["Pat", "Rae", "Gran"])).toBe("Pat, Rae, and Gran");
+      expect(listNames(["you", "Pat", "Sam", "Gran"])).toBe("you, Pat, Sam, and Gran");
     });
   });
 

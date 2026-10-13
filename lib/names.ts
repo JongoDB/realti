@@ -15,6 +15,13 @@ export function personName({ name, email }: NamedPerson): string {
   return at > 0 ? address.slice(0, at) : address;
 }
 
+// "Pat", "Pat and Rae", "Pat, Rae, and Gran": every list of names, with a serial comma.
+export function listNames(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
+}
+
 export const noRealtor = "your realtor";
 
 // <realtor> in the copy: the realtor's personName, or "your realtor" when the search has none.

@@ -8,7 +8,7 @@ import { AddHomeForm } from "./add-home-form";
 
 export const dynamic = "force-dynamic";
 
-// The bar's line names everyone else in the search, as the mockup does: "Pat, Rae and Gran".
+// The bar's line names everyone else in the search: "Pat, Rae, and Gran" (lib/names.ts listNames).
 const roleOrder: Record<string, number> = { buyer: 0, partner: 1, realtor: 2, family: 3 };
 
 export default async function AddHomePage({ params }: { params: Promise<{ searchId: string }> }) {

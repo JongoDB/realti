@@ -7,7 +7,7 @@ import { importHomesAction, saveHomeAction, updateHomeAction } from "../../app/s
 import { FactRows } from "../../app/s/[searchId]/homes/fact-fields";
 import { emptyFacts, factsFromRead, type FactValues } from "../../app/s/[searchId]/homes/fact-values";
 import AddHomePage from "../../app/s/[searchId]/homes/new/page";
-import { addCopy, joinNames } from "../../lib/copy/add";
+import { addCopy } from "../../lib/copy/add";
 import { getDb } from "../../lib/db/client";
 import { homes, memberships, user } from "../../lib/db/schema";
 import { errorMessage } from "../../lib/errors";
@@ -63,12 +63,10 @@ function renderRows(values: FactValues, extra: Partial<Parameters<typeof FactRow
 
 describe("docs/specs/ui-overhaul.md", () => {
   describe("names on the Add home bar", () => {
-    it("joins first names the way the mockup does", () => {
-      expect(joinNames([])).toBe("");
-      expect(joinNames(["Pat"])).toBe("Pat");
-      expect(joinNames(["Pat", "Rae"])).toBe("Pat and Rae");
-      expect(joinNames(["Pat", "Rae", "Gran"])).toBe("Pat, Rae and Gran");
-      expect(addCopy.willSee(["Pat", "Rae", "Gran"])).toBe("Pat, Rae and Gran will see it on the list.");
+    // Name lists use a serial comma everywhere (lib/names.ts listNames, tests/ui/names.test.ts).
+    it("lists the other members with a serial comma", () => {
+      expect(addCopy.willSee(["Pat"])).toBe("Pat will see it on the list.");
+      expect(addCopy.willSee(["Pat", "Rae", "Gran"])).toBe("Pat, Rae, and Gran will see it on the list.");
     });
   });
 
@@ -182,7 +180,7 @@ describe("docs/specs/ui-overhaul.md", () => {
       );
       expect(text).toContain("Adding several homes? Paste a list of links");
       // Partner, realtor, then family, as in the mockup.
-      expect(text).toContain("Pat, Rae and Gran will see it on the list.");
+      expect(text).toContain("Pat, Rae, and Gran will see it on the list.");
       expect(text).not.toContain("Check the facts");
       for (const word of ["Import", "Loading", "Fetching"]) expect(html).not.toContain(word);
     });

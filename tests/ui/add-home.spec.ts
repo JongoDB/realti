@@ -143,7 +143,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       await expectTabBar(page, false);
       await expect(page.getByText("Zillow, Redfin, Realtor.com, or any listing page.")).toBeVisible();
       await expect(facts(page)).toHaveCount(0);
-      await expect(page.getByText("Pat, Rae and Gran will see it on the list.")).toBeVisible();
+      await expect(page.getByText("Pat, Rae, and Gran will see it on the list.")).toBeVisible();
 
       const box = await linkField(page).locator("xpath=..").boundingBox();
       expect(box?.height).toBe(52);
