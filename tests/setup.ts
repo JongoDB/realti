@@ -5,7 +5,7 @@ process.env.BETTER_AUTH_URL ??= "http://localhost:3000";
 process.env.EMAIL_FROM ??= "Realti <noreply@example.com>";
 
 vi.mock("next/headers", async () => {
-  const { testRequestHeaders } = await import("./helpers/request-headers");
+  const { deletedTestCookies, testRequestHeaders } = await import("./helpers/request-headers");
   return {
     headers: async () => testRequestHeaders.current,
     cookies: async () => {
@@ -25,6 +25,9 @@ vi.mock("next/headers", async () => {
         },
         getAll() {
           return [...map.entries()].map(([name, value]) => ({ name, value }));
+        },
+        delete(cookie: string | { name: string; path?: string; secure?: boolean }) {
+          deletedTestCookies.push(typeof cookie === "string" ? { name: cookie } : cookie);
         },
       };
     },

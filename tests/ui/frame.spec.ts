@@ -31,6 +31,26 @@ function sectionNav(page: Page) {
   return page.getByRole("navigation", { name: "Search sections" });
 }
 
+// After sign out nothing from the search comes back: not on Back, where Next's client router
+// cache would otherwise restore the page, and not on a fresh visit.
+async function expectSignedOut(page: Page, searchId: string) {
+  await expect(page).toHaveURL(`${appOrigin}/login`);
+
+  await page.goBack();
+  await expect
+    .poll(async () => {
+      if (new URL(page.url()).pathname === "/login") return "sign in";
+      const shown = (await sectionNav(page).count()) + (await page.getByText("Lake Norman search").count());
+      return shown === 0 ? "nothing from the search" : "search content";
+    })
+    .not.toBe("search content");
+  await expect(page).toHaveURL(/\/login(\?|$)/);
+
+  await page.goto(`/s/${searchId}`);
+  expect(new URL(page.url()).pathname).toBe("/login");
+  await expect(sectionNav(page)).toHaveCount(0);
+}
+
 test.describe("docs/specs/ui-overhaul.md", () => {
   let household: Household;
   let outbound: string[];
@@ -180,7 +200,22 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     const signOut = menu.getByRole("menuitem", { name: "Sign out" });
     await expect(signOut).toBeVisible();
     await signOut.click();
-    await expect(page).toHaveURL(`${appOrigin}/login`);
+    await expectSignedOut(page, household.searchId);
+  });
+
+  test("account menu signs out from the keyboard", async ({ page, context }) => {
+    await page.setViewportSize(phone);
+    await signInAs(context, household.cookies.buyer);
+    await page.goto(`/s/${household.searchId}`);
+
+    await page.getByRole("button", { name: "Your account, Bea" }).focus();
+    await page.keyboard.press("Enter");
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem", { name: "Search settings" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(menu.getByRole("menuitem", { name: "Sign out" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expectSignedOut(page, household.searchId);
   });
 
   for (const [label, viewport] of [
