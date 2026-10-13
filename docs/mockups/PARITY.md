@@ -13,7 +13,7 @@ Known mockup defects (do not copy them):
 - [x] Phone top bar: wordmark left, avatar menu right.
 - [x] Phone tab bar: Homes, Offers (realtor badge), raised Add home, Brief, People. The current tab has a tinted pill, brand color, and `aria-current`.
 - [x] Desktop top nav: wordmark, search switcher, Homes / Offers / Brief / People, Add home button, avatar. No tab bar.
-- [ ] Account menu: name and email, All searches (hidden only when the user owns a search and has no other active membership, since `/` would redirect them straight back), Search settings, Sign out.
+- [x] Account menu: name and email, All searches (hidden only when the user owns a search and has no other active membership, since `/` would redirect them straight back), Search settings, Sign out.
 
 ## Homes list (PR 4): `Main.dc.html`, `DesktopHomes.dc.html`
 
@@ -99,13 +99,29 @@ Reference: `phone-brief-1.png`, `phone-brief-2.png`.
 
 Reference: `phone-offers.jpg`.
 
-- [ ] Title "Offers" plus "Requests for <realtor> to write an offer. Realti never sends anything to a seller."
-- [ ] Card: a 56px thumbnail, the street (truncated), "Listed at $X", and a status pill on the right.
-- [ ] "your price" amount (Bricolage, 28px), contingency chips, and the note.
-- [ ] A 3-step progress bar: Saved, Sent to <realtor>, <realtor> confirms, each with a date or "Not yet".
-- [ ] Actions per role: "Message <realtor>" plus a red "Withdraw" text button (sent); "Send to <realtor>" (brand) plus "Edit" (draft); "Confirm" for the realtor.
-- [ ] Draft note: "Only <buyer> and <partner> can see a draft."
+- [x] Title "Offers" plus "Requests for <realtor> to write an offer. Realti never sends anything to a seller."
+- [x] Card: a 56px thumbnail, the street (truncated), "Listed at $X", and a status pill on the right.
+- [x] "your price" amount (Bricolage, 28px), contingency chips, and the note.
+- [x] A 3-step progress bar: Saved, Sent to <realtor>, <realtor> confirms, each with a date or "Not yet". (A draft has none, as in the artboard.)
+- [x] Actions per role: "Message <realtor>" plus a red "Withdraw" text button (sent); "Send to <realtor>" (brand) plus "Edit" (draft); "Confirm" for the realtor.
+- [x] Draft note: "Only <buyer> and <partner> can see a draft."
 
 ## People, sign-in, invite, switcher (PR 8)
 
-There are no artboards for these. Build them from spec § Screens with the same tokens and components.
+There are no artboards for these. Build them from spec § Screens with the same tokens and components. The boxes below are the spec's (§ People; § Sign in, check email, invite, switcher; § Forms, feedback, and errors).
+
+**People**
+- [x] Title "People" (34px / 40px) with "N people in <search>." The buyer's Invite button sits beside it.
+- [x] Roster rows: avatar, display name with "(you)", the email under it only when it differs, and a role badge. The buyer gets a ⋯ More menu with Remove, behind a confirm.
+- [x] Pending invites with role and expiry. An invite whose email didn't go out says "Invite email didn't send" with Resend.
+- [x] Invite sheet: email, a Partner / Family/friend / Realtor segmented control with what the role can see, and Send invite. Back closes it; an error keeps what was typed.
+- [x] Your profile: the display name. Partners, family, and realtors see no admin controls.
+- [x] Search settings (`/s/<id>/settings`): the buyer renames; everyone else reads the name. The account menu links here.
+
+**Sign in, check email, invite, switcher**
+- [x] Sign in: wordmark, "Sign in to Realti", one email field, "Email me a sign-in link". Desktop splits with a house illustration panel.
+- [x] Check email: "Check your email", "We sent a sign-in link to <email>.", Use a different email.
+- [x] An expired or used link (Better Auth's `?error=INVALID_TOKEN`) reads "That link expired. Send a new one." No code shows.
+- [x] Invite: a card with the search name, who invited them, the role and what it can see, and Accept (or the sign-in link).
+- [x] Invite expired, canceled, and for a different email: a plain sentence and one next step. The mismatch shows both emails and Sign out.
+- [x] Switcher: a card per search with the first home's image, name, role, home count, and "<N> waiting on <realtor>". One-field create form with Create search.
