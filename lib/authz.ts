@@ -3,7 +3,13 @@ import { getDb } from "./db/client";
 import { memberships } from "./db/schema";
 import { logEvent } from "./log";
 
-export type Role = "buyer" | "partner" | "realtor";
+const roles = ["buyer", "partner", "family", "realtor"] as const;
+
+export type Role = (typeof roles)[number];
+
+export function isRole(role: string): role is Role {
+  return (roles as readonly string[]).includes(role);
+}
 
 export type MemberContext = {
   userId: string;
@@ -39,7 +45,7 @@ export async function requireMember(
         isNull(memberships.removedAt),
       ),
     );
-  if (!row || (row.role !== "buyer" && row.role !== "partner" && row.role !== "realtor")) {
+  if (!row || !isRole(row.role)) {
     logEvent({
       msg: "membership denied",
       event: "authz.denied",

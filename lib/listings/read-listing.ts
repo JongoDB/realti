@@ -1,20 +1,52 @@
-import { extractListing, type ListingExtract } from "./extract";
+import { addressFromListingUrl, postalFromListingUrl } from "./address-match";
+import { extractListing, type ExtractedFacts, type ListingExtract } from "./extract";
 import { fetchListingPage } from "./fetch-listing";
 import { parseListingUrl } from "./parse-url";
 
 const blockedMessage = "The listing site did not return the page.";
+const linkAddressNotice = "The listing site did not return the page. The address is from the link.";
 const otherHostMessage = "This link stays a link. Realti only reads Zillow, Redfin, and Realtor.com.";
 
 export type ReadListingResult =
   | { ok: false; code: "invalid_url" | "https_required" | "host_not_allowed" }
   | { ok: true; fetched: false; message: string }
-  | ({ ok: true; fetched: true } & ListingExtract);
+  | ({ ok: true; fetched: true; notice?: string } & ListingExtract);
+
+function urlToMatch(pasted: string, finalUrl: string | undefined) {
+  if (addressFromListingUrl(pasted)) return pasted;
+  if (finalUrl && addressFromListingUrl(finalUrl)) return finalUrl;
+  return pasted;
+}
+
+function addressFromLink(url: string): ReadListingResult | null {
+  const postal = postalFromListingUrl(url);
+  if (!postal) return null;
+  const facts: ExtractedFacts = { addressLine: postal.addressLine, city: postal.city };
+  if (postal.state) facts.state = postal.state;
+  if (postal.zip) facts.zip = postal.zip;
+  return {
+    ok: true,
+    fetched: true,
+    notice: linkAddressNotice,
+    facts,
+    traits: {},
+    uncertain: [],
+    missing: ["Price", "Beds", "Baths", "Living area", "Lot"],
+    matched: true,
+  };
+}
 
 export async function readListing(url: string, fetchImpl?: typeof fetch): Promise<ReadListingResult> {
   const parsed = parseListingUrl(url);
   if (!parsed.ok) return parsed;
   if (parsed.source === "other") return { ok: true, fetched: false, message: otherHostMessage };
-  const fetched = await fetchListingPage(url.trim(), fetchImpl);
-  if (!fetched.ok) return { ok: true, fetched: false, message: blockedMessage };
-  return { ok: true, fetched: true, ...extractListing(fetched.html) };
+  const trimmed = url.trim();
+  const fetched = await fetchListingPage(trimmed, fetchImpl);
+  if (!fetched.ok) {
+    const source = addressFromListingUrl(trimmed) ? trimmed : fetched.finalUrl;
+    return (source ? addressFromLink(source) : null) ?? { ok: true, fetched: false, message: blockedMessage };
+  }
+  const extracted = extractListing(fetched.html, urlToMatch(trimmed, fetched.finalUrl));
+  if (!extracted.matched) return { ok: true, fetched: false, message: blockedMessage };
+  return { ok: true, fetched: true, ...extracted };
 }

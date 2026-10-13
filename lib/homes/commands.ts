@@ -1,15 +1,19 @@
 import { and, asc, count, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { requireMember, type Role } from "../authz";
 import { readBrief } from "../brief/commands";
-import type { TraitFacts } from "../brief/model";
+import { starterBrief, type TraitFacts } from "../brief/model";
 import { normalizeTraits, storedTraits } from "../brief/parse";
 import { scoreBrief, type BriefScore, type Pile } from "../brief/score";
 import { readCriteria, scoreHome } from "../criteria/commands";
 import type { OverallMatch } from "../criteria/evaluate";
 import { getDb } from "../db/client";
-import { homes, offerIntents, photoUploads, photos } from "../db/schema";
+import { homes, memberships, offerIntents, photoUploads, photos, user } from "../db/schema";
+import { postalIdentity, samePostalHome } from "../listings/address-match";
 import { displayHostFor, parseListingUrl, type Source } from "../listings/parse-url";
 import { logEvent } from "../log";
+import { shownName } from "../members";
+import { matchesHomeFilters } from "./filter-list";
+import { isHomeGroup } from "./group-list";
 import { getBlobStore } from "../photos/blob-store";
 import {
   readHomeCollaboration,
@@ -118,6 +122,7 @@ export type HomeDetail = {
   traits: TraitFacts;
   provenance: Record<string, "user">;
   attribution: null;
+  added: { userId: string; name: string; formerMember: boolean; createdAt: string };
   photos: { id: string; url: string; position: number; canDelete: boolean }[];
   match: {
     overall: OverallMatch;
@@ -156,6 +161,7 @@ export type HomeListItem = {
   city: string | null;
   state: string | null;
   addressLine: string | null;
+  zip: string | null;
   priceCents: number | null;
   beds: number | null;
   baths: number | null;
@@ -172,9 +178,22 @@ export type HomeListItem = {
   fitLabel: string | null;
   bonusLabel: string | null;
   briefFailLabel: string | null;
+  briefFailLabels: string[];
   tally: Tally;
   myVote: "yes" | "maybe" | "no" | null;
   waitingOnRealtor: boolean;
+  canRemove: boolean;
+  addedByUserId: string;
+  addedByName: string;
+  formerMember: boolean;
+  createdAt: string;
+  propertyType: string | null;
+};
+
+export type HomeSaver = {
+  userId: string;
+  name: string;
+  formerMember: boolean;
 };
 
 export type HomeListFilters = {
@@ -183,6 +202,14 @@ export type HomeListFilters = {
   status?: string;
   minBeds?: number;
   maxPriceCents?: number;
+  q?: string;
+  group?: string;
+  addedBy?: string;
+  propertyType?: string;
+  site?: string;
+  minBaths?: number;
+  addedFrom?: string;
+  addedThrough?: string;
 };
 
 const matchFilters = new Set(["any", "pass", "fail", "unknown", "unevaluated"]);
@@ -197,6 +224,8 @@ const statusFilters = new Set([
   "unsure",
   "not_entered",
 ]);
+const siteFilters = new Set(["any", "zillow", "redfin", "realtor", "other"]);
+const propertyFilters = new Set(["any", "not_entered", ...propertyTypes]);
 
 type SaveResult =
   | { ok: true; homeId: string }
@@ -324,14 +353,41 @@ function applyFacts(provenance: Record<string, "user">, values: Partial<Record<F
   return { provenance: next, columns };
 }
 
-function normalizeFilters(filters?: HomeListFilters) {
+function realCalendarDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  if (!year || !month || !day) return false;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+export function normalizeFilters(filters?: HomeListFilters) {
   const match = filters?.match ?? "any";
   const myVote = filters?.myVote ?? "any";
   const status = filters?.status ?? "any";
+  const group = filters?.group ?? "pile";
+  const addedBy = filters?.addedBy ?? "any";
+  const propertyType = filters?.propertyType ?? "any";
+  const site = filters?.site ?? "any";
+  const q = filters?.q?.trim() ?? "";
   if (!matchFilters.has(match) || !voteFilters.has(myVote) || !statusFilters.has(status)) {
     return { ok: false as const, code: "validation" as const };
   }
+  if (!isHomeGroup(group) || !propertyFilters.has(propertyType) || !siteFilters.has(site)) {
+    return { ok: false as const, code: "validation" as const };
+  }
+  if (addedBy !== "any" && !uuidPattern.test(addedBy)) return { ok: false as const, code: "validation" as const };
+  if (q.length > 200) return { ok: false as const, code: "validation" as const };
+  if (filters?.addedFrom && !realCalendarDate(filters.addedFrom)) {
+    return { ok: false as const, code: "validation" as const };
+  }
+  if (filters?.addedThrough && !realCalendarDate(filters.addedThrough)) {
+    return { ok: false as const, code: "validation" as const };
+  }
   if (filters?.minBeds != null && (typeof filters.minBeds !== "number" || !Number.isFinite(filters.minBeds))) {
+    return { ok: false as const, code: "validation" as const };
+  }
+  if (filters?.minBaths != null && (typeof filters.minBaths !== "number" || !Number.isFinite(filters.minBaths))) {
     return { ok: false as const, code: "validation" as const };
   }
   if (
@@ -348,6 +404,14 @@ function normalizeFilters(filters?: HomeListFilters) {
       status,
       minBeds: filters?.minBeds,
       maxPriceCents: filters?.maxPriceCents,
+      q: q || undefined,
+      group,
+      addedBy,
+      propertyType,
+      site,
+      minBaths: filters?.minBaths,
+      addedFrom: filters?.addedFrom,
+      addedThrough: filters?.addedThrough,
     },
   };
 }
@@ -357,7 +421,7 @@ function canFor(role: Role, openStatus: "draft" | "sent" | "acknowledged" | null
   const buyer = role === "buyer";
   return {
     editFacts: household,
-    deleteHome: buyer,
+    deleteHome: household,
     vote: true,
     comment: true,
     addHouseholdNote: household,
@@ -420,7 +484,7 @@ export async function saveHome(
   searchId: string,
   input: { url: string; facts?: HomeFactsInput },
 ): Promise<SaveResult> {
-  const access = await member(actorUserId, searchId, ["buyer", "partner"]);
+  const access = await member(actorUserId, searchId);
   if (!access.ok) return access;
   const sourceUrl = input.url.trim();
   const parsed = parseListingUrl(sourceUrl);
@@ -440,6 +504,23 @@ export async function saveHome(
       ? await findByListing(tx, searchId, parsed.source, parsed.sourceListingId)
       : await findByCanonical(tx, searchId, parsed.canonicalUrl);
     if (existing) return { ok: false as const, code: "duplicate_home" as const, homeId: existing };
+    const addressLine = typeof applied.columns.address_line === "string" ? applied.columns.address_line : null;
+    const city = typeof applied.columns.city === "string" ? applied.columns.city : null;
+    const zip = typeof applied.columns.zip === "string" ? applied.columns.zip : null;
+    const incoming = postalIdentity(addressLine, city, zip);
+    if (incoming) {
+      const posted = await tx
+        .select({ id: homes.id, addressLine: homes.addressLine, city: homes.city, zip: homes.zip })
+        .from(homes)
+        .where(eq(homes.searchId, searchId))
+        .limit(homeCap);
+      for (const row of posted) {
+        const other = postalIdentity(row.addressLine, row.city, row.zip);
+        if (other && samePostalHome(incoming, other)) {
+          return { ok: false as const, code: "duplicate_home" as const, homeId: row.id };
+        }
+      }
+    }
     const [counted] = await tx.select({ n: count() }).from(homes).where(eq(homes.searchId, searchId));
     if (Number(counted?.n ?? 0) >= homeCap) return { ok: false as const, code: "home_cap" as const };
     // Hook runs before the savepoint so the winning row is still visible after rollback.
@@ -593,7 +674,7 @@ export async function updateHome(
 }
 
 export async function deleteHome(actorUserId: string | null, searchId: string, homeId: string) {
-  const access = await member(actorUserId, searchId, ["buyer"]);
+  const access = await member(actorUserId, searchId, ["buyer", "partner"]);
   if (!access.ok) return access;
   const removed = await getDb().transaction(async (tx) => {
     if (!uuidPattern.test(homeId)) return { ok: false as const, code: "not_found" as const };
@@ -644,6 +725,23 @@ export async function deleteHome(actorUserId: string | null, searchId: string, h
   return { ok: true as const, homeId };
 }
 
+async function loadAdded(searchId: string, userId: string, createdAt: Date): Promise<HomeDetail["added"]> {
+  const [person] = await getDb()
+    .select({ name: user.name, email: user.email })
+    .from(user)
+    .where(eq(user.id, userId));
+  const [membership] = await getDb()
+    .select({ removedAt: memberships.removedAt })
+    .from(memberships)
+    .where(and(eq(memberships.searchId, searchId), eq(memberships.userId, userId)));
+  return {
+    userId,
+    name: person ? shownName(person.name, person.email) : "Former member",
+    formerMember: !membership || membership.removedAt != null,
+    createdAt: createdAt.toISOString(),
+  };
+}
+
 export async function getHome(actorUserId: string | null, searchId: string, homeId: string) {
   const access = await member(actorUserId, searchId);
   if (!access.ok) return access;
@@ -676,6 +774,7 @@ export async function getHome(actorUserId: string | null, searchId: string, home
     traits,
     provenance: userProvenance(row.fieldProvenance),
     attribution: null,
+    added: await loadAdded(searchId, row.savedByUserId, row.createdAt),
     photos: photoRows.map((photo) => ({
       id: photo.id,
       url: photoUrl(photo.id),
@@ -683,7 +782,7 @@ export async function getHome(actorUserId: string | null, searchId: string, home
       canDelete: canDeletePhoto(access.role, access.userId, photo.uploadedByUserId),
     })),
     match: scoreHome(await readCriteria(searchId), facts),
-    brief: savedBrief ? scoreBrief(savedBrief, { ...facts, traits }) : null,
+    brief: scoreBrief(savedBrief ?? starterBrief, { ...facts, traits }),
     ...collaboration,
     offerIntent: offers.offerIntent,
     offerHistory: offers.offerHistory,
@@ -716,37 +815,78 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
     if (!cover.has(photo.homeId)) cover.set(photo.homeId, photoUrl(photo.id));
   }
   const waiting = new Set<string>();
-  if (ids.length > 0) {
+  const blocked = new Set<string>();
+  const showWaiting = access.role !== "family";
+  if (showWaiting && ids.length > 0) {
     const sent = await getDb()
       .select({ homeId: offerIntents.homeId })
       .from(offerIntents)
       .where(and(inArray(offerIntents.homeId, ids), eq(offerIntents.status, "sent")));
     for (const item of sent) waiting.add(item.homeId);
   }
+  const canRemoveHomes = access.role === "buyer" || access.role === "partner";
+  if (canRemoveHomes && ids.length > 0) {
+    const history = await getDb()
+      .select({ homeId: offerIntents.homeId })
+      .from(offerIntents)
+      .where(
+        and(
+          inArray(offerIntents.homeId, ids),
+          inArray(offerIntents.status, ["sent", "acknowledged", "withdrawn"]),
+        ),
+      );
+    for (const item of history) blocked.add(item.homeId);
+  }
   const rules = await readCriteria(searchId);
   const savedBrief = await readBrief(searchId);
   const chosen = normalized.filters;
+  const saverIds = [...new Set(rows.map((row) => row.savedByUserId))];
+  const peopleRows =
+    saverIds.length === 0
+      ? []
+      : await getDb()
+          .select({ id: user.id, name: user.name, email: user.email })
+          .from(user)
+          .where(inArray(user.id, saverIds));
+  const memberRows =
+    saverIds.length === 0
+      ? []
+      : await getDb()
+          .select({ userId: memberships.userId, removedAt: memberships.removedAt })
+          .from(memberships)
+          .where(and(eq(memberships.searchId, searchId), inArray(memberships.userId, saverIds)));
+  const people = new Map(peopleRows.map((person) => [person.id, person]));
+  const memberByUser = new Map(memberRows.map((memberRow) => [memberRow.userId, memberRow]));
+  const savers: HomeSaver[] = [];
+  const seenSavers = new Set<string>();
+  for (const row of rows) {
+    if (seenSavers.has(row.savedByUserId)) continue;
+    seenSavers.add(row.savedByUserId);
+    const person = people.get(row.savedByUserId);
+    const membership = memberByUser.get(row.savedByUserId);
+    savers.push({
+      userId: row.savedByUserId,
+      name: person ? shownName(person.name, person.email) : "Former member",
+      formerMember: !membership || membership.removedAt != null,
+    });
+  }
   const votesByHome = await readListVotes(searchId, ids, access.userId);
   const list: HomeListItem[] = [];
   for (const row of rows) {
     const facts = mapHomeFacts(row);
     const traits = storedTraits(row.traitFacts);
     const scored = scoreHome(rules, facts);
-    const briefScore = savedBrief ? scoreBrief(savedBrief, { ...facts, traits }) : null;
+    const briefScore = scoreBrief(savedBrief ?? starterBrief, { ...facts, traits });
     const voteInfo = votesByHome.get(row.id);
     const vote = voteInfo?.myVote ?? null;
-    if (chosen.match !== "any" && scored.overall !== chosen.match) continue;
-    if (chosen.myVote === "unvoted" && vote) continue;
-    if (chosen.myVote !== "any" && chosen.myVote !== "unvoted" && vote !== chosen.myVote) continue;
-    if (chosen.status === "not_entered" && row.status != null) continue;
-    if (chosen.status !== "any" && chosen.status !== "not_entered" && row.status !== chosen.status) continue;
-    if (chosen.minBeds != null && (facts.beds == null || facts.beds < chosen.minBeds)) continue;
-    if (chosen.maxPriceCents != null && (facts.priceCents == null || facts.priceCents > chosen.maxPriceCents)) continue;
-    list.push({
+    const person = people.get(row.savedByUserId);
+    const membership = memberByUser.get(row.savedByUserId);
+    const item = {
       id: row.id,
       city: row.city,
       state: row.state,
       addressLine: row.addressLine,
+      zip: row.zip,
       priceCents: facts.priceCents ?? null,
       beds: facts.beds ?? null,
       baths: facts.baths ?? null,
@@ -759,14 +899,25 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
       coverPhotoUrl: cover.get(row.id) ?? null,
       matchOverall: scored.overall,
       firstFailLabel: scored.firstFailLabel,
-      pile: briefScore?.pile ?? null,
-      fitLabel: briefScore?.fitLabel ?? null,
-      bonusLabel: briefScore?.bonusLabel ?? null,
-      briefFailLabel: briefScore?.firstFailLabel ?? null,
+      pile: briefScore.pile,
+      fitLabel: briefScore.fitLabel,
+      bonusLabel: briefScore.bonusLabel,
+      briefFailLabel: briefScore.firstFailLabel,
+      briefFailLabels: briefScore.rules
+        .filter((rule) => rule.kind === "required" && rule.result === "fail")
+        .map((rule) => rule.label),
       tally: voteInfo?.tally ?? { yes: 0, maybe: 0, no: 0, unvoted: 0 },
       myVote: vote,
-      waitingOnRealtor: waiting.has(row.id),
-    });
+      waitingOnRealtor: showWaiting && waiting.has(row.id),
+      canRemove: canRemoveHomes && !blocked.has(row.id),
+      addedByUserId: row.savedByUserId,
+      addedByName: person ? shownName(person.name, person.email) : "Former member",
+      formerMember: !membership || membership.removedAt != null,
+      createdAt: row.createdAt.toISOString(),
+      propertyType: row.propertyType,
+    };
+    if (!matchesHomeFilters(item, chosen)) continue;
+    list.push(item);
   }
-  return { ok: true as const, homes: list, briefActive: savedBrief != null };
+  return { ok: true as const, homes: list, briefActive: true, savers };
 }

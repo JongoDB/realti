@@ -119,7 +119,7 @@ export const memberships = pgTable(
     uniqueIndex("memberships_one_buyer_uidx")
       .on(table.searchId)
       .where(sql`${table.role} = 'buyer' and ${table.removedAt} is null`),
-    check("memberships_role_chk", sql`${table.role} in ('buyer', 'partner', 'realtor')`),
+    check("memberships_role_chk", sql`${table.role} in ('buyer', 'partner', 'family', 'realtor')`),
   ],
 );
 
@@ -142,7 +142,7 @@ export const invitations = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
   },
   (table) => [
-    check("invitations_role_chk", sql`${table.role} in ('partner', 'realtor')`),
+    check("invitations_role_chk", sql`${table.role} in ('partner', 'family', 'realtor')`),
     check("invitations_email_lower_chk", sql`${table.email} = lower(${table.email})`),
     uniqueIndex("invitations_one_pending_uidx")
       .on(table.searchId, table.email)
@@ -328,7 +328,7 @@ export const votes = pgTable(
     primaryKey({ columns: [table.homeId, table.userId] }),
     check("votes_vote_chk", sql`${table.vote} in ('yes', 'maybe', 'no')`),
     check("votes_note_chk", sql`${table.note} is null or char_length(${table.note}) between 1 and 500`),
-    check("votes_role_chk", sql`${table.voterRole} in ('buyer', 'partner', 'realtor')`),
+    check("votes_role_chk", sql`${table.voterRole} in ('buyer', 'partner', 'family', 'realtor')`),
   ],
 );
 
@@ -373,7 +373,7 @@ export const comments = pgTable(
     index("comments_home_created_idx").on(table.homeId, table.createdAt),
     index("comments_author_created_idx").on(table.authorUserId, table.createdAt),
     check("comments_body_chk", sql`char_length(${table.body}) between 1 and 2000`),
-    check("comments_role_chk", sql`${table.authorRole} in ('buyer', 'partner', 'realtor')`),
+    check("comments_role_chk", sql`${table.authorRole} in ('buyer', 'partner', 'family', 'realtor')`),
   ],
 );
 

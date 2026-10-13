@@ -13,7 +13,8 @@ import {
   roadValues,
   type TraitFacts,
 } from "@/lib/brief/model";
-import { saveHome, updateHome, type HomeFactsInput } from "@/lib/homes/commands";
+import { deleteHome, saveHome, updateHome, type HomeFactsInput } from "@/lib/homes/commands";
+import { importHomes } from "@/lib/homes/import-list";
 import { readListing } from "@/lib/listings/read-listing";
 import { completePhoto, deletePhoto } from "@/lib/photos/complete";
 
@@ -165,6 +166,10 @@ function readFacts(form: FormData): { ok: true; facts: HomeFactsInput } | { ok: 
   if (baths === "invalid") return { ok: false, field: "baths" };
   const parkingSpaces = readHalf(form, "parkingSpaces");
   if (parkingSpaces === "invalid") return { ok: false, field: "parkingSpaces" };
+  const stories = readWhole(form, "stories");
+  if (stories === "invalid" || (typeof stories === "number" && (stories < 1 || stories > 50))) {
+    return { ok: false, field: "stories" };
+  }
   const garageRaw = textOrNull(form, "garage");
   if (garageRaw != null && garageRaw !== "true" && garageRaw !== "false") {
     return { ok: false, field: "garage" };
@@ -189,7 +194,8 @@ function readFacts(form: FormData): { ok: true; facts: HomeFactsInput } | { ok: 
   facts.garage = garageRaw == null ? null : garageRaw === "true";
   const traits = readTraits(form);
   if (traits === "invalid") return { ok: false, field: "traits" };
-  if (traits) facts.traits = traits;
+  if (traits) facts.traits = form.has("stories") ? { ...traits, stories } : traits;
+  else if (typeof stories === "number") facts.traits = { stories };
   return { ok: true, facts };
 }
 
@@ -197,9 +203,22 @@ export async function previewListingAction(searchId: string, url: string) {
   if (!searchIdPattern.test(searchId)) return { ok: false as const, code: "not_found" as const };
   const session = await getSession();
   if (!session) return { ok: false as const, code: "unauthenticated" as const };
-  const access = await requireMember(session.user.id, searchId, ["buyer", "partner"]);
+  const access = await requireMember(session.user.id, searchId);
   if (!access.ok) return access;
   return readListing(url);
+}
+
+export async function importHomesAction(formData: FormData) {
+  const searchId = String(formData.get("searchId") ?? "");
+  if (!searchIdPattern.test(searchId)) notFound();
+  const session = await getSession();
+  if (!session) redirect("/login");
+  const result = await importHomes(session.user.id, searchId, String(formData.get("links") ?? ""));
+  if (!result.ok && result.code === "unauthenticated") redirect("/login");
+  if (!result.ok && result.code === "not_found") notFound();
+  if (!result.ok && result.code === "home_cap") redirect(`/s/${searchId}/homes/new?error=home_cap`);
+  if (!result.ok) redirect(`/s/${searchId}/homes/new?error=${result.code}`);
+  redirect(`/s/${searchId}?list=${encodeURIComponent(result.copy)}`);
 }
 
 export async function saveHomeAction(formData: FormData) {
@@ -242,6 +261,19 @@ export async function updateHomeAction(formData: FormData) {
 export async function completePhotoAction(searchId: string, homeId: string, storageKey: string) {
   const session = await getSession();
   return completePhoto(session?.user.id ?? null, searchId, homeId, storageKey);
+}
+
+export async function deleteHomeAction(formData: FormData) {
+  const searchId = String(formData.get("searchId") ?? "");
+  const homeId = String(formData.get("homeId") ?? "");
+  if (!searchIdPattern.test(searchId) || !searchIdPattern.test(homeId)) notFound();
+  const session = await getSession();
+  if (!session) redirect("/login");
+  const result = await deleteHome(session.user.id, searchId, homeId);
+  if (!result.ok && result.code === "unauthenticated") redirect("/login");
+  if (!result.ok && result.code === "not_found") notFound();
+  if (!result.ok) redirect(`/s/${searchId}/homes/${homeId}?error=${result.code}`);
+  redirect(`/s/${searchId}`);
 }
 
 export async function deletePhotoAction(formData: FormData) {

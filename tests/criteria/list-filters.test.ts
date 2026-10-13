@@ -205,18 +205,19 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(unevaluated).toContain("No criteria set");
+    expect(unevaluated).not.toContain("No criteria set");
     expect(unevaluated).toContain("215 Valley St");
     expect(unevaluated).toContain("$900,000");
     expect(unevaluated).toContain("Beds 3");
     expect(unevaluated).toContain("Baths 2");
     expect(unevaluated).toContain("Sqft 1400");
-    expect(unevaluated).toContain("Status active");
-    expect(unevaluated).toContain("Yes 0 · Maybe 0 · No 0 3 haven't voted");
+    expect(unevaluated).not.toContain("Status active");
+    expect(unevaluated).toContain("Yes 0 · Maybe 0 · No 0");
+    expect(unevaluated).toContain("You haven't voted");
     expect(unevaluated).not.toContain("You:");
     expect(unevaluated).not.toContain(clearVoteLabel);
     expect(unevaluated).not.toContain("aria-pressed");
-    expect(unevaluated).toContain("No criteria");
+    expect(unevaluated).not.toContain("Meets criteria");
     expect(unevaluated).not.toContain("overflow-x-auto");
     expect(unevaluated).toContain("overflow-x-hidden");
     expect(unevaluated).toContain("max-w-[40rem]");
@@ -252,25 +253,23 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    const bedsAt = three.indexOf("Must have: beds ≥ 3");
-    const bathsAt = three.indexOf("Must have: baths ≥ 2");
-    const sqftAt = three.indexOf("Must have: sqft ≥ 1,200");
-    expect(bedsAt).toBeGreaterThan(-1);
-    expect(bathsAt).toBeGreaterThan(bedsAt);
-    expect(sqftAt).toBeGreaterThan(bathsAt);
+    expect(three).not.toContain("Must have: beds ≥ 3");
+    expect(three).not.toContain("Must have: baths ≥ 2");
+    expect(three).not.toContain("Must have: sqft ≥ 1,200");
     expect(three).not.toMatch(/and \d+ more/);
-    expect(three).toContain("Meets criteria");
-    expect(three).toContain("Must have: beds ≥ 3");
-    expect(three).toContain("Missing facts");
+    expect(three).not.toContain("Meets criteria");
+    expect(three).not.toContain("Missing facts");
     expect(three).toContain("215 Valley St");
     expect(three).toContain("$900,000");
     expect(three).toContain("Beds 3");
     expect(three).toContain("Baths 2");
     expect(three).toContain("Sqft 1400");
-    expect(three).toContain("Status active");
+    expect(three).not.toContain("Status active");
     expect(three).toContain("Failtown");
     expect(three).toContain("Blankville");
-    expect(three).toContain("Yes 0 · Maybe 0 · No 0 3 haven't voted");
+    expect(three).toContain("Yes 0 · Maybe 0 · No 0");
+    expect(three).toContain("You haven't voted");
+    expect(three).not.toContain("3 haven't voted");
     expect(three).toContain(`/s/${searchId}/homes/${passing}`);
     expect(three).toContain(`/s/${searchId}/homes/${failing}`);
     expect(three).toContain(`/s/${searchId}/homes/${missing}`);
@@ -289,9 +288,10 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(four.indexOf("Must have: beds ≥ 3")).toBeLessThan(four.indexOf("Must have: baths ≥ 2"));
-    expect(four.indexOf("Must have: baths ≥ 2")).toBeLessThan(four.indexOf("Must have: sqft ≥ 1,200"));
-    expect(four).toContain("and 1 more");
+    expect(four).not.toContain("Must have: beds ≥ 3");
+    expect(four).not.toContain("Must have: baths ≥ 2");
+    expect(four).not.toContain("Must have: sqft ≥ 1,200");
+    expect(four).not.toContain("and 1 more");
     expect(four).not.toContain("Must have: year built ≥ 1990");
 
     const priced = renderToStaticMarkup(
@@ -357,8 +357,9 @@ describe("docs/specs/shared-search.md", () => {
       }),
     );
     expect(votedList).toContain("You: Yes");
-    expect(votedList).toContain("Yes 1 · Maybe 0 · No 0 2 haven't voted");
-    expect(votedList).toContain("Yes 0 · Maybe 0 · No 0 3 haven't voted");
+    expect(votedList).toContain("Yes 1 · Maybe 0 · No 0");
+    expect(votedList).toContain("Yes 0 · Maybe 0 · No 0");
+    expect(votedList).not.toContain("2 haven't voted");
     expect(votedList.match(/You: /g)?.length).toBe(1);
     expect(votedList).not.toContain("You: Maybe");
     expect(votedList).not.toContain("You: No");
@@ -396,7 +397,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(votedList).toContain("Beds 3");
     expect(votedList).toContain("Baths 2");
     expect(votedList).toContain("Sqft 1400");
-    expect(votedList).toContain("Status active");
+    expect(votedList).not.toContain("Status active");
   });
 
   it("counts pass, fail, and unknown on the criteria page", async () => {

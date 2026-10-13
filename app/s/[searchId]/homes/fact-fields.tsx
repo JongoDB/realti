@@ -33,6 +33,7 @@ export type FactDefaults = {
   beds?: string;
   baths?: string;
   sqft?: string;
+  stories?: string;
   lotSqft?: string;
   yearBuilt?: string;
   daysOnMarket?: string;
@@ -159,11 +160,31 @@ export function FactFields({
       />
       <TextField id="zip" label="ZIP" autoComplete="postal-code" defaultValue={value.zip} error={error} field={field} />
       <TextField id="price" label="Price" inputMode="decimal" defaultValue={value.price} error={error} field={field} />
-      <TextField id="hoa" label="HOA monthly" inputMode="decimal" defaultValue={value.hoa} error={error} field={field} />
-      <TextField id="tax" label="Annual tax" inputMode="decimal" defaultValue={value.tax} error={error} field={field} />
       <TextField id="beds" label="Beds" inputMode="numeric" defaultValue={value.beds} error={error} field={field} />
       <TextField id="baths" label="Baths" inputMode="decimal" defaultValue={value.baths} error={error} field={field} />
-      <TextField id="sqft" label="Sqft" inputMode="numeric" defaultValue={value.sqft} error={error} field={field} />
+      <TextField id="sqft" label="Living area" inputMode="numeric" defaultValue={value.sqft} error={error} field={field} />
+      <TextField id="stories" label="Stories" inputMode="numeric" defaultValue={value.stories} error={error} field={field} />
+      <div className="field">
+        <label htmlFor="status">Status</label>
+        <select id="status" name="status" defaultValue={value.status ?? ""}>
+          <option value="">Not entered</option>
+          {statuses.map((item) => (
+            <option key={item} value={item}>
+              {statusPhrase(item)}
+            </option>
+          ))}
+        </select>
+        <FieldError error={error} field={field} name="status" />
+      </div>
+      <div className="field">
+        <label htmlFor="summary">{summaryHelper}</label>
+        <textarea id="summary" name="summary" maxLength={500} defaultValue={value.summary ?? ""} />
+        <FieldError error={error} field={field} name="summary" />
+      </div>
+      <details>
+        <summary className="flex min-h-11 items-center">More facts</summary>
+      <TextField id="hoa" label="HOA monthly" inputMode="decimal" defaultValue={value.hoa} error={error} field={field} />
+      <TextField id="tax" label="Annual tax" inputMode="decimal" defaultValue={value.tax} error={error} field={field} />
       <TextField id="lotSqft" label="Lot sqft" inputMode="numeric" defaultValue={value.lotSqft} error={error} field={field} />
       <TextField
         id="yearBuilt"
@@ -200,18 +221,6 @@ export function FactFields({
           ))}
         </select>
         <FieldError error={error} field={field} name="propertyType" />
-      </div>
-      <div className="field">
-        <label htmlFor="status">Status</label>
-        <select id="status" name="status" defaultValue={value.status ?? ""}>
-          <option value="">Not entered</option>
-          {statuses.map((item) => (
-            <option key={item} value={item}>
-              {statusPhrase(item)}
-            </option>
-          ))}
-        </select>
-        <FieldError error={error} field={field} name="status" />
       </div>
       <div className="field">
         <label htmlFor="garage">Garage</label>
@@ -344,11 +353,7 @@ export function FactFields({
         error={error}
         field={field}
       />
-      <div className="field">
-        <label htmlFor="summary">{summaryHelper}</label>
-        <textarea id="summary" name="summary" maxLength={500} defaultValue={value.summary ?? ""} />
-        <FieldError error={error} field={field} name="summary" />
-      </div>
+      </details>
       {error && !field ? <p className="error">{error}</p> : null}
     </>
   );

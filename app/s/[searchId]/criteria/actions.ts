@@ -3,6 +3,7 @@
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { saveBrief } from "@/lib/brief/commands";
+import { listingStatusValues, propertyTypeValues } from "@/lib/brief/model";
 import { createCriterion, deleteCriterion } from "@/lib/criteria/commands";
 import { valueKind } from "@/lib/criteria/fields";
 
@@ -85,8 +86,17 @@ export async function createCriterionAction(formData: FormData) {
   redirect(path);
 }
 
-function checked(form: FormData, name: string) {
-  return form.get(name) != null;
+function allowList<T extends string>(form: FormData, name: string, allowed: readonly T[]): T[] | null {
+  const picked = new Set(form.getAll(name).map(String));
+  const values = allowed.filter((value) => picked.has(value));
+  return values.length ? values : null;
+}
+
+function tokens(raw: string, splitter: RegExp): string[] | null {
+  const text = raw.trim();
+  if (!text) return null;
+  const parts = text.split(splitter).map((part) => part.trim()).filter((part) => part.length > 0);
+  return parts.length ? parts : null;
 }
 
 function optionalNumber(raw: string): number | null | "invalid" {
@@ -99,42 +109,93 @@ function optionalNumber(raw: string): number | null | "invalid" {
 
 function readBriefForm(form: FormData) {
   const minAcres = optionalNumber(String(form.get("minAcres") ?? ""));
+  const maxAcres = optionalNumber(String(form.get("maxAcres") ?? ""));
   const minSqft = optionalNumber(String(form.get("minSqft") ?? ""));
+  const maxSqft = optionalNumber(String(form.get("maxSqft") ?? ""));
   const minBeds = optionalNumber(String(form.get("minBeds") ?? ""));
+  const maxBeds = optionalNumber(String(form.get("maxBeds") ?? ""));
   const minBaths = optionalNumber(String(form.get("minBaths") ?? ""));
+  const maxBaths = optionalNumber(String(form.get("maxBaths") ?? ""));
+  const minParkingSpaces = optionalNumber(String(form.get("minParking") ?? ""));
+  const maxParkingSpaces = optionalNumber(String(form.get("maxParking") ?? ""));
+  const minStories = optionalNumber(String(form.get("minStories") ?? ""));
+  const maxStories = optionalNumber(String(form.get("maxStories") ?? ""));
   const minGarageStalls = optionalNumber(String(form.get("minGarageStalls") ?? ""));
+  const maxGarageStalls = optionalNumber(String(form.get("maxGarageStalls") ?? ""));
+  const minYearBuilt = optionalNumber(String(form.get("minYear") ?? ""));
+  const maxYearBuilt = optionalNumber(String(form.get("maxYear") ?? ""));
+  const minDaysOnMarket = optionalNumber(String(form.get("minDays") ?? ""));
+  const maxDaysOnMarket = optionalNumber(String(form.get("maxDays") ?? ""));
   const priceText = String(form.get("maxPrice") ?? "").trim();
+  const minPriceText = String(form.get("minPrice") ?? "").trim();
+  const hoaText = String(form.get("maxHoa") ?? "").trim();
+  const taxText = String(form.get("maxTax") ?? "").trim();
+  const minPerSqftText = String(form.get("minPricePerSqft") ?? "").trim();
+  const perSqftText = String(form.get("maxPricePerSqft") ?? "").trim();
   const maxPriceCents = priceText ? dollarsToCents(priceText) : null;
+  const minPriceCents = minPriceText ? dollarsToCents(minPriceText) : null;
+  const minPricePerSqftCents = minPerSqftText ? dollarsToCents(minPerSqftText) : null;
+  const maxPricePerSqftCents = perSqftText ? dollarsToCents(perSqftText) : null;
+  const maxHoaMonthlyCents = hoaText ? dollarsToCents(hoaText) : null;
+  const maxTaxAnnualCents = taxText ? dollarsToCents(taxText) : null;
   if (
     minAcres === "invalid" ||
+    maxAcres === "invalid" ||
     minSqft === "invalid" ||
+    maxSqft === "invalid" ||
     minBeds === "invalid" ||
+    maxBeds === "invalid" ||
     minBaths === "invalid" ||
+    maxBaths === "invalid" ||
+    minParkingSpaces === "invalid" ||
+    maxParkingSpaces === "invalid" ||
+    minStories === "invalid" ||
+    maxStories === "invalid" ||
     minGarageStalls === "invalid" ||
-    (priceText && maxPriceCents == null)
+    maxGarageStalls === "invalid" ||
+    minYearBuilt === "invalid" ||
+    maxYearBuilt === "invalid" ||
+    minDaysOnMarket === "invalid" ||
+    maxDaysOnMarket === "invalid" ||
+    (priceText && maxPriceCents == null) ||
+    (minPriceText && minPriceCents == null) ||
+    (hoaText && maxHoaMonthlyCents == null) ||
+    (taxText && maxTaxAnnualCents == null) ||
+    (minPerSqftText && minPricePerSqftCents == null) ||
+    (perSqftText && maxPricePerSqftCents == null)
   ) {
     return null;
   }
   return {
-    excludeManufactured: checked(form, "excludeManufactured"),
+    allowedPropertyTypes: allowList(form, "allowType", propertyTypeValues),
+    allowedStatuses: allowList(form, "allowStatus", listingStatusValues),
+    allowedCities: tokens(String(form.get("cities") ?? ""), /,/),
+    allowedStates: tokens(String(form.get("states") ?? ""), /[,\s]+/),
+    allowedZips: tokens(String(form.get("zips") ?? ""), /[,\s]+/),
     minAcres,
+    maxAcres,
     minSqft,
+    maxSqft,
     minBeds,
+    maxBeds,
     minBaths,
-    requireForcedAir: checked(form, "requireForcedAir"),
-    foundationCrawlOrBasement: checked(form, "foundationCrawlOrBasement"),
+    maxBaths,
+    minParkingSpaces,
+    maxParkingSpaces,
+    minStories,
+    maxStories,
     minGarageStalls,
-    neighborsNoneOrMinimal: checked(form, "neighborsNoneOrMinimal"),
-    hoaNone: checked(form, "hoaNone"),
-    noSubdivision: checked(form, "noSubdivision"),
-    outsideCity: checked(form, "outsideCity"),
-    carpetNoneOrMinimal: checked(form, "carpetNoneOrMinimal"),
-    quietRoad: checked(form, "quietRoad"),
+    maxGarageStalls,
+    minPricePerSqftCents,
+    maxPricePerSqftCents,
+    minYearBuilt,
+    maxYearBuilt,
+    minDaysOnMarket,
+    maxDaysOnMarket,
+    minPriceCents,
     maxPriceCents,
-    bonusOutbuilding: checked(form, "bonusOutbuilding"),
-    bonusFenced: checked(form, "bonusFenced"),
-    bonusFinishedBasement: checked(form, "bonusFinishedBasement"),
-    bonusAppliances: checked(form, "bonusAppliances"),
+    maxHoaMonthlyCents,
+    maxTaxAnnualCents,
   };
 }
 

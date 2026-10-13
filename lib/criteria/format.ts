@@ -20,22 +20,22 @@ const phrases: Record<FieldKey, string> = {
 };
 
 const propertyWords: Record<string, string> = {
-  single_family: "single family",
-  condo: "condo",
-  townhouse: "townhouse",
-  multi_family: "multi-family",
-  manufactured: "manufactured",
-  land: "land",
-  other: "other",
+  single_family: "Single family",
+  condo: "Condo",
+  townhouse: "Townhouse",
+  multi_family: "Multi-family",
+  manufactured: "Manufactured",
+  land: "Land",
+  other: "Other",
 };
 
 const statusWords: Record<string, string> = {
-  active: "active",
-  pending: "pending",
-  contingent: "contingent",
-  sold: "sold",
-  off_market: "off market",
-  unsure: "not sure",
+  active: "For sale",
+  pending: "Pending",
+  contingent: "Contingent",
+  sold: "Sold",
+  off_market: "Off market",
+  unsure: "Not sure",
 };
 
 const operatorPhrases: Record<string, string> = {

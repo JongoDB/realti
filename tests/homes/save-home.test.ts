@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import sharp from "sharp";
 import { beforeEach, describe, expect, it } from "vitest";
 import HomePage from "../../app/page";
-import { saveHomeAction } from "../../app/s/[searchId]/homes/actions";
+import { deleteHomeAction, saveHomeAction } from "../../app/s/[searchId]/homes/actions";
 import EditHomePage from "../../app/s/[searchId]/homes/[homeId]/edit/page";
 import HomeDetailPage from "../../app/s/[searchId]/homes/[homeId]/page";
 import AddHomePage from "../../app/s/[searchId]/homes/new/page";
@@ -14,11 +14,14 @@ import {
   duplicateHomeCopy,
   emptyHomesList,
   factsYouEntered,
+  homeStaysCopy,
   householdNoteHelper,
   listingUrlHelper,
-  openListingLabel,
+  addHomeLabel,
+  pasteLinksLabel,
   pastedLinkLabel,
   photoHelper,
+  removeHomeLabel,
   saveHomeLabel,
   summaryHelper,
   waitingOnRealtorLabel,
@@ -314,11 +317,9 @@ describe("docs/specs/shared-search.md", () => {
     expect(loaded.home.sourceListingId).toBeNull();
   });
 
-  it("forbids a realtor to save and allows a partner", async () => {
-    expect(await saveHome(realtorId, searchId, { url: "https://example.com/listing/no" })).toEqual({
-      ok: false,
-      code: "forbidden",
-    });
+  it("lets a realtor save a home and keeps edit closed", async () => {
+    const realtorSaved = await saveHome(realtorId, searchId, { url: "https://example.com/listing/no" });
+    expect(realtorSaved.ok).toBe(true);
     expect(await saveHome(null, searchId, { url: "https://example.com/listing/no" })).toEqual({
       ok: false,
       code: "unauthenticated",
@@ -433,9 +434,8 @@ describe("docs/specs/shared-search.md", () => {
       ok: false,
       code: "not_found",
     });
-    expect(await deleteHome(partnerId, searchId, homeId)).toEqual({ ok: false, code: "forbidden" });
     expect(await deleteHome(realtorId, searchId, homeId)).toEqual({ ok: false, code: "forbidden" });
-    const removed = await deleteHome(buyerId, searchId, homeId);
+    const removed = await deleteHome(partnerId, searchId, homeId);
     expect(removed).toEqual({ ok: true, homeId });
     expect(await getHome(buyerId, searchId, homeId)).toEqual({ ok: false, code: "not_found" });
   });
@@ -463,6 +463,7 @@ describe("docs/specs/shared-search.md", () => {
       )
     `);
     expect(await deleteHome(buyerId, searchId, again)).toEqual({ ok: false, code: "offer_history_exists" });
+    expect(await deleteHome(partnerId, searchId, again)).toEqual({ ok: false, code: "offer_history_exists" });
     const still = await getHome(buyerId, searchId, again);
     expect(still.ok).toBe(true);
     await getDb().execute(sql`delete from offer_intents where home_id = ${again}::uuid`);
@@ -968,7 +969,9 @@ describe("docs/specs/shared-search.md", () => {
       }),
     );
     expect(empty).toContain(emptyHomesList);
-    expect(empty).toContain(saveHomeLabel);
+    expect(empty).toContain(addHomeLabel);
+    expect(empty).toContain('data-guide="add-home"');
+    expect(empty).not.toContain("How to use Realti");
     expect(empty).toContain(`/s/${created.searchId}/homes/new`);
     expect(empty).toContain("max-w-[40rem]");
     expect(empty).not.toContain("Import");
@@ -995,7 +998,8 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({ error: "validation", field: "price" }),
       }),
     );
-    expect(add).toContain(saveHomeLabel);
+    expect(add).toContain(addHomeLabel);
+    expect(add).not.toContain(saveHomeLabel);
     expect(add).toContain(listingUrlHelper);
     expect(add).toContain(summaryHelper);
     expect(add).toContain("validation");
@@ -1009,6 +1013,8 @@ describe("docs/specs/shared-search.md", () => {
       facts: {
         addressLine: "215 Valley St",
         city: "Oakland",
+        state: "CA",
+        zip: "94601",
         priceCents: 90_000_000,
         beds: 3,
         baths: 2.5,
@@ -1028,14 +1034,25 @@ describe("docs/specs/shared-search.md", () => {
     expect(detail).toContain(factsYouEntered);
     expect(detail).toContain(summaryHelper);
     expect(detail).not.toContain(photoHelper);
-    expect(detail).toContain("Address 215 Valley St");
+    expect(detail).toContain(">Address</dt>");
+    expect(detail).toContain(">215 Valley St</dd>");
+    expect(detail).toContain(">Status</dt>");
+    expect(detail).toContain(">For sale</dd>");
+    expect(detail).toContain('data-copy="215 Valley St, Oakland, CA 94601"');
     expect(detail).toContain("$900,000");
     expect(detail).toContain("Beds 3");
     expect(detail).toContain("Baths 2.5");
     expect(detail).toContain("Sqft 1400");
-    expect(detail).toContain("Status active");
+    expect(detail.indexOf("You haven't voted")).toBeLessThan(detail.indexOf(factsYouEntered));
+    expect(detail.indexOf(">Yes</button>")).toBeLessThan(detail.indexOf(factsYouEntered));
     expect(detail).toContain(`/s/${created.searchId}/homes/${saved.homeId}/edit`);
-    expect(detail).toContain(openListingLabel);
+    expect(detail).toContain('class="hold-action danger"');
+    expect(detail).toContain('class="danger remove-home"');
+    expect(detail.indexOf(removeHomeLabel)).toBeLessThan(detail.indexOf(factsYouEntered));
+    expect(detail.lastIndexOf(removeHomeLabel)).toBeGreaterThan(detail.lastIndexOf(factsYouEntered));
+    expect(detail).not.toContain(homeStaysCopy);
+    expect(detail).toContain("View on Zillow");
+    expect(detail).not.toContain("Open listing");
     expect(detail).toContain('target="_blank"');
     expect(detail).toContain('rel="noopener noreferrer"');
     expect(detail).toContain(
@@ -1044,7 +1061,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(detail).not.toContain("utm_source");
     expect(detail).toContain("Oakland");
     expect(detail).toContain("Quiet block");
-    expect(detail).toContain('data-placeholder="photo"');
+    expect(detail).not.toContain('data-placeholder="photo"');
     expect(detail).not.toContain("<img");
     expect(detail).not.toContain("Clear vote");
     expect(detail).toContain(householdNoteHelper);
@@ -1077,9 +1094,13 @@ describe("docs/specs/shared-search.md", () => {
     expect(list).toContain("Beds 3");
     expect(list).toContain("Baths 2.5");
     expect(list).toContain("Sqft 1400");
-    expect(list).toContain("Status active");
-    expect(list).toContain(saveHomeLabel);
-    expect(list).toContain("No criteria set");
+    expect(list).not.toContain("Status active");
+    expect(list).toContain(addHomeLabel);
+    expect(list).toContain('class="hold-action danger"');
+    expect(list).toContain(removeHomeLabel);
+    expect(list).toContain('data-copy="215 Valley St, Oakland, CA 94601"');
+    expect(list).toContain("You haven't voted");
+    expect(list).not.toContain("No criteria set");
 
     const { userId: realtorSession } = await signIn("realtor-screen@example.com", mailer);
     await getDb().insert(memberships).values({
@@ -1093,7 +1114,8 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(realtorList).not.toContain(`/homes/new`);
+    expect(realtorList).toContain(`/homes/new`);
+    expect(realtorList).not.toContain(removeHomeLabel);
     expect(realtorList).toContain("$900,000");
     expect(realtorList).toContain("215 Valley St");
     const realtorDetail = renderToStaticMarkup(
@@ -1105,15 +1127,146 @@ describe("docs/specs/shared-search.md", () => {
     expect(realtorDetail).toContain("$900,000");
     expect(realtorDetail).toContain("Beds 3");
     expect(realtorDetail).not.toContain(`/homes/${saved.homeId}/edit`);
+    expect(realtorDetail).not.toContain(removeHomeLabel);
+    expect(realtorDetail).not.toContain(homeStaysCopy);
     expect(realtorDetail).not.toContain("Meets criteria");
     expect(realtorDetail).not.toContain("Clear vote");
     expect(realtorDetail).not.toContain("Send to realtor");
-    await expect(
-      AddHomePage({
+    const realtorAdd = renderToStaticMarkup(
+      await AddHomePage({
         params: Promise.resolve({ searchId: created.searchId }),
         searchParams: Promise.resolve({}),
       }),
-    ).rejects.toThrow(/NEXT_NOT_FOUND/);
+    );
+    expect(realtorAdd).toContain(addHomeLabel);
+    expect(realtorAdd).toContain(pasteLinksLabel);
+    expect(realtorAdd).not.toContain("Import");
+    expect(realtorAdd).not.toContain("Loading");
+    expect(realtorAdd).not.toContain("Fetching");
+  });
+
+  it("removes a home for the buyer and keeps one with a sent request", async () => {
+    const { mailer } = await resetApp();
+    const { userId } = await signIn("buyer-remove@example.com", mailer);
+    const created = await createSearch(userId, "Remove");
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const saved = await saveHome(userId, created.searchId, { url: "https://example.com/listing/remove" });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    const open = renderToStaticMarkup(
+      await HomeDetailPage({
+        params: Promise.resolve({ searchId: created.searchId, homeId: saved.homeId }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(open).toContain('class="danger remove-home"');
+    expect(open).toContain('class="hold-action danger"');
+    expect(open.lastIndexOf(removeHomeLabel)).toBeGreaterThan(open.lastIndexOf("Comments"));
+    const listed = renderToStaticMarkup(
+      await SearchPage({
+        params: Promise.resolve({ searchId: created.searchId }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(listed).toContain('class="hold-action danger"');
+    const form = new FormData();
+    form.set("searchId", created.searchId);
+    form.set("homeId", saved.homeId);
+    expect(await redirectPath(() => deleteHomeAction(form))).toBe(`/s/${created.searchId}`);
+    expect(await getHome(userId, created.searchId, saved.homeId)).toEqual({ ok: false, code: "not_found" });
+
+    const kept = await saveHome(userId, created.searchId, { url: "https://example.com/listing/kept" });
+    expect(kept.ok).toBe(true);
+    if (!kept.ok) return;
+    await getDb().execute(sql`
+      insert into offer_intents (
+        home_id, search_id, created_by_user_id, offer_price_cents,
+        inspection, financing, appraisal, sale_of_current_home, status
+      ) values (
+        ${kept.homeId}::uuid, ${created.searchId}::uuid, ${userId}, 100,
+        false, false, false, false, 'sent'
+      )
+    `);
+    const blocked = renderToStaticMarkup(
+      await HomeDetailPage({
+        params: Promise.resolve({ searchId: created.searchId, homeId: kept.homeId }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(blocked).toContain(homeStaysCopy);
+    expect(blocked.lastIndexOf(homeStaysCopy)).toBeGreaterThan(blocked.lastIndexOf("Comments"));
+    expect(blocked).not.toContain(removeHomeLabel);
+    expect(blocked).not.toContain('class="danger remove-home"');
+    const keptList = renderToStaticMarkup(
+      await SearchPage({
+        params: Promise.resolve({ searchId: created.searchId }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(keptList).not.toContain(removeHomeLabel);
+    const again = new FormData();
+    again.set("searchId", created.searchId);
+    again.set("homeId", kept.homeId);
+    expect(await redirectPath(() => deleteHomeAction(again))).toBe(
+      `/s/${created.searchId}/homes/${kept.homeId}?error=offer_history_exists`,
+    );
+    expect((await getHome(userId, created.searchId, kept.homeId)).ok).toBe(true);
+
+    const partner = await signIn("partner-remove@example.com", mailer);
+    await getDb().insert(memberships).values({
+      searchId: created.searchId,
+      userId: partner.userId,
+      role: "partner",
+    });
+    const partnerHtml = renderToStaticMarkup(
+      await HomeDetailPage({
+        params: Promise.resolve({ searchId: created.searchId, homeId: kept.homeId }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(partnerHtml).toContain(homeStaysCopy);
+    expect(partnerHtml).not.toContain(removeHomeLabel);
+    const partnerList = renderToStaticMarkup(
+      await SearchPage({
+        params: Promise.resolve({ searchId: created.searchId }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(partnerList).not.toContain(removeHomeLabel);
+    expect(await redirectPath(() => deleteHomeAction(again))).toBe(
+      `/s/${created.searchId}/homes/${kept.homeId}?error=offer_history_exists`,
+    );
+
+    const partnerSaved = await saveHome(partner.userId, created.searchId, {
+      url: "https://example.com/listing/partner-remove",
+    });
+    expect(partnerSaved.ok).toBe(true);
+    if (!partnerSaved.ok) return;
+    const partnerOpen = renderToStaticMarkup(
+      await HomeDetailPage({
+        params: Promise.resolve({ searchId: created.searchId, homeId: partnerSaved.homeId }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(partnerOpen).toContain('class="danger remove-home"');
+    expect(partnerOpen).toContain('class="hold-action danger"');
+    expect(partnerOpen.lastIndexOf(removeHomeLabel)).toBeGreaterThan(partnerOpen.lastIndexOf("Comments"));
+    const partnerOpenList = renderToStaticMarkup(
+      await SearchPage({
+        params: Promise.resolve({ searchId: created.searchId }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(partnerOpenList).toContain(removeHomeLabel);
+    const partnerForm = new FormData();
+    partnerForm.set("searchId", created.searchId);
+    partnerForm.set("homeId", partnerSaved.homeId);
+    expect(await redirectPath(() => deleteHomeAction(partnerForm))).toBe(`/s/${created.searchId}`);
+    expect(await getHome(partner.userId, created.searchId, partnerSaved.homeId)).toEqual({
+      ok: false,
+      code: "not_found",
+    });
   });
 
   it("renders a delete control only when photo.canDelete is true", async () => {

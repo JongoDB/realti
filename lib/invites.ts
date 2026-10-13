@@ -11,9 +11,13 @@ import { roleLabel } from "./members";
 const inviteTtlMs = 14 * 24 * 60 * 60 * 1000;
 const inviteWindowMs = 24 * 60 * 60 * 1000;
 const inviteRateCap = 20;
-const roleCaps = { partner: 6, realtor: 2 } as const;
+const roleCaps = { partner: 6, family: 12, realtor: 2 } as const;
 const tokenPattern = /^[0-9a-f]{64}$/;
-type InviteRole = "partner" | "realtor";
+type InviteRole = keyof typeof roleCaps;
+
+function isInviteRole(role: string): role is InviteRole {
+  return role === "partner" || role === "family" || role === "realtor";
+}
 
 export function normalizeInviteToken(token: string) {
   const normalized = token.trim().toLowerCase();
@@ -36,7 +40,7 @@ function oneLine(value: string) {
 function parseInvite(email: string, role: string): { email: string; role: InviteRole } | null {
   const normalized = email.trim().toLowerCase();
   if (!z.email().safeParse(normalized).success) return null;
-  if (role !== "partner" && role !== "realtor") return null;
+  if (!isInviteRole(role)) return null;
   return { email: normalized, role };
 }
 
@@ -203,7 +207,7 @@ export type InviteView =
   | {
       state: "open";
       email: string;
-      role: "partner" | "realtor";
+      role: InviteRole;
       searchName: string;
       searchId: string;
       expiresAt: Date;
@@ -234,7 +238,7 @@ export async function loadInvite(rawToken: string): Promise<InviteView> {
     .from(invitations)
     .innerJoin(searches, eq(searches.id, invitations.searchId))
     .where(eq(invitations.tokenHash, hashToken(token)));
-  if (!row || row.revokedAt || (row.role !== "partner" && row.role !== "realtor")) {
+  if (!row || row.revokedAt || !isInviteRole(row.role)) {
     return { state: "invite_revoked" };
   }
   if (row.acceptedAt) {
@@ -265,7 +269,7 @@ export async function acceptInvite(actorUserId: string | null, rawToken: string)
   const result = await getDb().transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('accept-invite'), hashtext(${tokenHash}))`);
     const [row] = await tx.select().from(invitations).where(eq(invitations.tokenHash, tokenHash));
-    if (!row || row.revokedAt || (row.role !== "partner" && row.role !== "realtor")) {
+    if (!row || row.revokedAt || !isInviteRole(row.role)) {
       return { ok: false as const, code: "invite_revoked" as const };
     }
     const [membership] = await tx

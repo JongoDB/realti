@@ -31,7 +31,7 @@ export default async function LoginPage({
       <p className="mark">Realti</p>
       <h1>Sign in</h1>
       <p className="lede">A link comes to your inbox. There is no password.</p>
-      <form action={signInAction} className="flex flex-col gap-3">
+      <form action={signInAction} className="sheet flex flex-col gap-3">
         <input type="hidden" name="callbackUrl" value={callbackUrl} />
         <div className="field">
           <label htmlFor="email">Email</label>

@@ -337,6 +337,8 @@ UI `can` flags are hints for hiding controls. The server functions are the contr
 
 ### Roles (normative)
 
+`docs/specs/family-role.md` adds the `family` invite role. Partner and realtor stay as this table says.
+
 | Action | Buyer | Partner | Realtor |
 | --- | --- | --- | --- |
 | Create a search, if they own none | yes | yes, as themselves | yes, as themselves |
@@ -347,9 +349,11 @@ UI `can` flags are hints for hiding controls. The server functions are the contr
 | Read members | yes | yes | yes |
 | Create or delete a criterion | yes | no | no |
 | Read criteria | yes | yes | yes |
-| Add a home, edit facts, upload a photo | yes | yes | no |
+| Add a home | yes | yes | yes |
+| Edit facts, upload a photo | yes | yes | no |
 | Delete a photo they uploaded | yes | yes | no |
-| Delete any photo, or delete a home | yes | no | no |
+| Delete any photo | yes | no | no |
+| Delete a home | yes | yes | no |
 | Vote, edit own vote note, clear own vote | yes | yes | yes |
 | Read all votes and vote notes | yes | yes | yes |
 | Create a household note | yes | yes | no |
@@ -452,8 +456,9 @@ Duplicate detection on save, in order:
 
 1. If `sourceListingId` is non-null, an existing home in the same search with the same `source` and `source_listing_id` is a duplicate.
 2. Otherwise an existing home with the same `canonical_url` is a duplicate.
-3. Duplicate returns `duplicate_home` and the existing `homeId`. Do not insert. Do not patch the submitted facts onto the existing home. The add screen navigates to that home and shows the exact copy `This link is already saved. The facts on this form were not written.`
-4. A unique-index violation on `(search_id, canonical_url)` or on `homes_source_listing_uidx`, including a race between two saves, is caught inside the save transaction and returned as `duplicate_home` plus the existing id. It must not surface as a 500.
+3. A street number, street name, and city that match an existing home in the same search are the same duplicate. Street suffixes and case do not matter. A unit does not split them. Directionals stay on the street. When both ZIPs are present and the first five digits differ, it is not a duplicate. When either ZIP is missing, it is still a duplicate. Different street numbers are not duplicates. No parsed address means only rules 1 and 2 apply. The existing row is not patched.
+4. Duplicate returns `duplicate_home` and the existing `homeId`. Do not insert. Do not patch the submitted facts onto the existing home. The add screen navigates to that home and shows the exact copy `This link is already saved. The facts on this form were not written.`
+5. A unique-index violation on `(search_id, canonical_url)` or on `homes_source_listing_uidx`, including a race between two saves, is caught inside the save transaction and returned as `duplicate_home` plus the existing id. It must not surface as a 500.
 
 The `_zpid` and `_ZPID` fixtures for id `15067794` are duplicates of each other under rule 1 even if their canonical paths differ in case.
 
@@ -461,7 +466,7 @@ No Open Graph fetch, no oEmbed, no image proxy, no HTML preview.
 
 ### Saving a home (normative)
 
-`saveHome` requires buyer or partner. Required input is one successfully parsed URL. Every fact is optional.
+`saveHome` requires an active member. `updateHome` requires buyer or partner. Required input is one successfully parsed URL. Every fact is optional.
 
 Null means "not entered". The server must not coerce null to `0`, `false`, or empty string. `false` is a real garage value. `0` is a real HOA and a real days-on-market only when the user submitted 0.
 
@@ -1036,10 +1041,10 @@ Bottom navigation on search screens: Homes, Offers, Criteria, Members. On the ho
 | Sign in | `/login` | Enter email. Always ends on "Check your email" for a valid address. Reads `callbackUrl` only through `isSafeCallbackUrl`. |
 | Accept invite | `/invite/[token]` | No session required to render. Valid token: invited email, role, search name, expiry, and a magic link. Matching session: Accept. Mismatched session: both emails and Sign out back to this path. Revoked and expired states match the auth section. |
 | Search switcher | `/` | No session: redirect to `/login`. This page does not render that case. Otherwise use the membership-row rule under this table. Owns no search: create-search form above the list, and do not redirect. Owns a search and has no other active membership: redirect to that search. Owns a search and has another active membership: the list only, no create form. After create, redirect to the new search. Name is trimmed, then 1 to 80 characters; whitespace-only is `validation`. |
-| List | `/s/[searchId]` | Filters, criteria summary (first three labels in position order, then `and N more`), cards, add-home button for buyer and partner. |
+| List | `/s/[searchId]` | Filters, criteria summary (first three labels in position order, then `and N more`), cards, add-home button for buyer and partner. The buyer and a partner see `Remove home` in the press-and-hold and right-click menu on a card unless a sent, acknowledged, or withdrawn request exists. |
 | Add home | `/s/[searchId]/homes/new` | URL field, then fact fields. On `duplicate_home`, leave the existing facts unchanged and show the duplicate copy. |
 | Edit home | `/s/[searchId]/homes/[homeId]/edit` | Fact fields only. Read-only `Pasted link` shows `sourceUrl`. No URL input. Buyer and partner only. |
-| Detail | `/s/[searchId]/homes/[homeId]` | Photos with `canDelete`, facts, provenance, match breakdown, open-listing link, household notes, thread, offer action, sticky vote bar including the note field and `Clear vote`. |
+| Detail | `/s/[searchId]/homes/[homeId]` | Photos with `canDelete`, facts, provenance, match breakdown, open-listing link, household notes, thread, offer action, sticky vote bar including the note field and `Clear vote`. The buyer and a partner see a red `Remove home` button at the bottom of the page, and the same control last in the right-click and press-and-hold menu, unless a sent, acknowledged, or withdrawn request exists. That case hides both controls and shows the stay sentence at the bottom of the page. Family and the realtor see neither. A successful remove returns to the homes list. A draft does not block removal. |
 | Criteria | `/s/[searchId]/criteria` | Buyer: add and delete. Others: read only. Each criterion shows its label and how many homes `evaluateCriterion` marks `pass`, `fail`, and `unknown`. Do not show an unevaluated count on a criterion row. When the search has no criteria, show `No must-haves or must-nots yet.` and no fake per-rule counts. The list still uses overall `unevaluated`. |
 | Members | `/s/[searchId]/members` | Roster, pending invites (including invites whose email did not send), own display name, sign out. Buyer: invite, remove, and rename. Rename uses the same trim and 1–80 rule as create. Partners and realtors see the search name as text and no rename input. `validation` renders next to the rename field. |
 | Offers | `/s/[searchId]/offers` | Visible intents for this search, sorted by the activity time defined on the offer. Drafts included for buyer and partner only. Partner draft rows are read-only. The non-offer disclaimer is on every visible status. |
@@ -1068,9 +1073,9 @@ Photo helper, exact:
 
 `Upload photos you took or have rights to use. Don't upload the listing site's photos.`
 
-Add-home primary button label is `Save home`, not `Import`.
+The homes list control label is `Add home`. The add-home heading and submit label are `Add home`. The edit-home submit label stays `Save home`, not `Import`. The buyer and partner remove control label is `Remove home`. It is a red button at the bottom of the home, and the last action in their right-click and press-and-hold menu on the card and on the home. When a sent, acknowledged, or withdrawn request exists, that control is absent and the bottom of the page says `This home stays. A request was already sent.`
 
-Duplicate save copy, exact: `This link is already saved. The facts on this form were not written.`
+Duplicate save copy, exact: `This link is already saved. The facts on this form were not written.` The same sentence is used when the street number, street name, and city match an existing home. `docs/specs/home-list.md` says when that match applies.
 
 Clear control label, exact: `Clear vote`.
 
@@ -1096,8 +1101,9 @@ Server Actions call these and map results to the UI. Return values are `{ ok: tr
 | `removeMember(actor, searchId, userId)` | buyer, not self | `removed_at`, and revoke still-pending invitations for that email on that search |
 | `setDisplayName(actor, name)` | self | `user.name` |
 | `createCriterion` / `deleteCriterion` | buyer | criteria |
-| `saveHome` / `updateHome` | buyer, partner | homes |
-| `deleteHome` | buyer | blocked when offer history exists |
+| `saveHome` | buyer, partner, family, realtor | homes |
+| `updateHome` | buyer, partner | homes |
+| `deleteHome` | buyer, partner | blocked when offer history exists |
 | `preparePhoto` / `completePhoto` / `deletePhoto` | as in the role matrix | blobs |
 | `listHomes` / `getHome` | member | role-specific DTO |
 | `setVote` / `clearVote` | member | votes |
@@ -1483,7 +1489,7 @@ Each behavior PR starts with a commit that adds a failing test, then commits tha
 - **Branch:** `feature/save-home`
 - **Files:** `homes`, `photos`, and `photo_uploads` migrations (`hoa_monthly_cents` is `bigint`), `lib/listings/parse-url.ts`, `lib/homes/commands.ts`, `lib/homes/dto.ts` money mapping, `lib/photos/blob-store.ts`, `lib/photos/complete.ts`, add, edit, and detail pages, photo token route, `tests/listings/parse-url.test.ts`, `tests/homes/save-home.test.ts`.
 - **Depends on:** PR 3.
-- **Test first:** `tests/listings/parse-url.test.ts` with every fixture in the URL parsing section, including the non-default port and port 443, the `fetch` tripwire, and the source-text assertion. Then `tests/homes/save-home.test.ts` for null facts staying null, provenance `user`, duplicate zpid not overwriting facts, both unique-index races returning `duplicate_home`, URL fields rejected on update, realtor `forbidden` to save, partner allowed to save, `home_cap`, `canDelete`, partner delete of someone else's photo as `forbidden`, and the in-memory blob port. No test calls Vercel Blob. The photo cases also assert: the kept object is WebP (`content_type` `image/webp` and `byte_size` equal to those bytes); the second ready photo gets position 1 and does not replace the cover while position 0 exists; after position 0 is deleted, the next completion receives position 0 and becomes the cover; delete does not renumber the survivor. When the buyer completes a partner's upload, `photos.uploaded_by_user_id` is the partner and `photo_uploads.completed_at` is set. An oversize WebP returns `photo_too_large`, deletes the upload row and the blob, and inserts no ready row. A non-owner switcher row for that search shows home count 1 after the save.
+- **Test first:** `tests/listings/parse-url.test.ts` with every fixture in the URL parsing section, including the non-default port and port 443, the `fetch` tripwire, and the source-text assertion. Then `tests/homes/save-home.test.ts` for null facts staying null, provenance `user`, duplicate zpid not overwriting facts, both unique-index races returning `duplicate_home`, URL fields rejected on update, a realtor and a partner allowed to save, a realtor `forbidden` to update, `home_cap`, `canDelete`, partner delete of someone else's photo as `forbidden`, and the in-memory blob port. No test calls Vercel Blob. The photo cases also assert: the kept object is WebP (`content_type` `image/webp` and `byte_size` equal to those bytes); the second ready photo gets position 1 and does not replace the cover while position 0 exists; after position 0 is deleted, the next completion receives position 0 and becomes the cover; delete does not renumber the survivor. When the buyer completes a partner's upload, `photos.uploaded_by_user_id` is the partner and `photo_uploads.completed_at` is set. An oversize WebP returns `photo_too_large`, deletes the upload row and the blob, and inserts no ready row. A non-owner switcher row for that search shows home count 1 after the save.
 - **Description:** Paste path and manual facts are usable on a phone-width form. The pasted URL is immutable after insert. Photos upload through `BlobStore`, are re-encoded to WebP, and strip metadata. Position is the smallest free integer in 0–7. The completion transaction copies `photo_uploads.uploaded_by_user_id` onto the photo and sets `completed_at`. In-flight uploads are rows whose `completed_at` is null. They count toward the cap and expire on the next `preparePhoto` after one hour. A size or decode rejection deletes that row. A lost position race that returns `photo_cap` leaves it incomplete. No code path requests the listing host. Detail page shows facts and "Open listing" but not yet votes, notes, or criteria. The switcher home count reads the `homes` table.
 
 ### PR 5 — feat: score homes against must-haves and must-nots

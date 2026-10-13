@@ -1,5 +1,5 @@
 import { and, asc, count, eq, gt, inArray, isNull, sql } from "drizzle-orm";
-import { requireMember, type Role } from "../authz";
+import { isRole, requireMember, type Role } from "../authz";
 import { getDb } from "../db/client";
 import { comments, homes, householdNotes, memberships, user, votes } from "../db/schema";
 import { logEvent } from "../log";
@@ -206,7 +206,7 @@ export async function readHomeCollaboration(input: {
     tally: tallyFrom(voteRows, active),
     votes: voteRows.flatMap((row) => {
       const vote = voteValue(row.vote);
-      const role = row.voterRole === "buyer" || row.voterRole === "partner" || row.voterRole === "realtor" ? row.voterRole : null;
+      const role = isRole(row.voterRole) ? row.voterRole : null;
       if (!vote || !role) return [];
       return [
         {
@@ -222,8 +222,7 @@ export async function readHomeCollaboration(input: {
     }),
     myVote: mine && myVoteValue ? { vote: myVoteValue, note: mine.note } : null,
     comments: commentRows.flatMap((row) => {
-      const authorRole =
-        row.authorRole === "buyer" || row.authorRole === "partner" || row.authorRole === "realtor" ? row.authorRole : null;
+      const authorRole = isRole(row.authorRole) ? row.authorRole : null;
       if (!authorRole) return [];
       return [
         {
@@ -238,7 +237,7 @@ export async function readHomeCollaboration(input: {
       ];
     }),
   };
-  if (input.role === "realtor") return collaboration;
+  if (input.role === "realtor" || input.role === "family") return collaboration;
   const noteRows = await getDb()
     .select({
       id: householdNotes.id,
@@ -323,8 +322,8 @@ export async function clearVote(actorUserId: string | null, searchId: string, ho
 async function householdActor(actorUserId: string | null, searchId: string, homeId: string) {
   const access = await requireMember(actorUserId, searchId);
   if (!access.ok) return access;
-  // requireMember would answer forbidden for a realtor allowlist. This boundary is not_found.
-  if (access.role === "realtor") return deny(access, homeId, "not_found");
+  // requireMember would answer forbidden for an allowlist. This boundary is not_found.
+  if (access.role === "realtor" || access.role === "family") return deny(access, homeId, "not_found");
   const home = await loadHome(searchId, homeId);
   if (!home) return { ok: false as const, code: "not_found" as const };
   return { ok: true as const, access, homeId: home.id };

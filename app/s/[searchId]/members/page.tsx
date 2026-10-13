@@ -46,9 +46,9 @@ export default async function MembersPage({
 
   return (
     <main className="flex flex-col gap-6">
-      <h1>Members</h1>
+      <h1 data-guide="members">Members</h1>
       {access.role === "buyer" ? (
-        <form action={renameSearchAction} className="flex flex-col gap-3">
+        <form action={renameSearchAction} className="sheet">
           <input type="hidden" name="searchId" value={searchId} />
           <div className="field">
             <label htmlFor="rename-search">Search name</label>
@@ -62,11 +62,11 @@ export default async function MembersPage({
       ) : (
         <p className="font-display text-2xl">{search.name}</p>
       )}
-      <ul>
+      <ul className="people">
         {members.map((member) => {
           const label = shownName(member.name, member.email);
           return (
-            <li key={member.userId} className="border-b border-line py-3">
+            <li key={member.userId} className="person">
               {label}
               {label === member.email ? "" : ` ${member.email}`} {roleLabel(member.role)}
               {access.role === "buyer" && member.role !== "buyer" ? (
@@ -82,9 +82,9 @@ export default async function MembersPage({
           );
         })}
       </ul>
-      <ul>
+      <ul className="people">
         {pending.map((invite) => (
-          <li key={invite.id} className="border-b border-line py-3">
+          <li key={invite.id} className="person">
             {invite.email} {roleLabel(invite.role)}
             {access.role === "buyer" ? (
               <form action={revokeInviteAction}>
@@ -99,7 +99,7 @@ export default async function MembersPage({
         ))}
       </ul>
       {access.role === "buyer" ? (
-        <form action={inviteMemberAction} className="flex flex-col gap-3">
+        <form action={inviteMemberAction} className="sheet">
           <input type="hidden" name="searchId" value={searchId} />
           <div className="field">
             <label htmlFor="invite-email">Email</label>
@@ -109,6 +109,7 @@ export default async function MembersPage({
             <label htmlFor="invite-role">Role</label>
             <select id="invite-role" name="role" defaultValue="partner">
               <option value="partner">Partner</option>
+              <option value="family">Family/friend</option>
               <option value="realtor">Realtor</option>
             </select>
           </div>

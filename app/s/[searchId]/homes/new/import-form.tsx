@@ -18,6 +18,7 @@ const fieldNames = [
   "beds",
   "baths",
   "sqft",
+  "stories",
   "lotSqft",
   "yearBuilt",
   "daysOnMarket",
@@ -62,12 +63,16 @@ function extractedDefaults(facts: ExtractedFacts, traits: TraitFacts): FactDefau
     zip: facts.zip ?? "",
     price: dollars(facts.priceCents),
     hoa: dollars(facts.hoaMonthlyCents),
+    tax: dollars(facts.taxAnnualCents),
     beds: textOf(facts.beds),
     baths: textOf(facts.baths),
     sqft: textOf(facts.sqft),
+    stories: textOf(traits.stories),
     lotSqft: textOf(facts.lotSqft),
     yearBuilt: textOf(facts.yearBuilt),
+    daysOnMarket: textOf(facts.daysOnMarket),
     propertyType: facts.propertyType ?? "",
+    status: facts.status ?? "",
     garage: facts.garage == null ? "" : String(facts.garage),
     hvac: traits.hvac ?? "",
     foundation: traits.foundation ?? "",
@@ -138,9 +143,10 @@ export function ImportForm({
           setDefaults(mergeDefaults(readCurrent(form), extractedDefaults(result.facts, result.traits)));
           setRevision((value) => value + 1);
           const lines: string[] = [];
+          if (result.notice) lines.push(result.notice.replace(/\.$/, ""));
           if (result.uncertain.length > 0) lines.push(`Check: ${result.uncertain.join(", ")}`);
           if (result.missing.length > 0) lines.push(`Missing: ${result.missing.join(", ")}`);
-          setNotice(lines.join(". ") || "Filled from the listing. Save home when the facts look right.");
+          setNotice(lines.join(". ") || "Filled from the listing. Add home when the facts look right.");
         }}
       >
         Read this listing

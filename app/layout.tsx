@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Atkinson_Hyperlegible, Fraunces } from "next/font/google";
 import "./globals.css";
 
@@ -18,6 +18,10 @@ const fraunces = Fraunces({
 export const metadata: Metadata = {
   title: "Realti",
   robots: { index: false, follow: false },
+};
+
+export const viewport: Viewport = {
+  colorScheme: "light",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

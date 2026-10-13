@@ -50,6 +50,13 @@
       "when": 1791708000000,
       "tag": "0006_buyer_brief",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1791712000000,
+      "tag": "0007_family_role",
+      "breakpoints": true
     }
   ]
 }

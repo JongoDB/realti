@@ -1,0 +1,206 @@
+import { requireMember } from "../authz";
+import type { TraitFacts } from "../brief/model";
+import { fetchListingPage, listingSite } from "../listings/fetch-listing";
+import { addressFromListingUrl, postalFromListingUrl } from "../listings/address-match";
+import type { ExtractedFacts } from "../listings/extract";
+import { parseListingUrl } from "../listings/parse-url";
+import { readListing, type ReadListingResult } from "../listings/read-listing";
+import { saveHome, type HomeFactsInput } from "./commands";
+
+const linkCap = 40;
+const readCap = 3;
+
+export type ListImportCounts = {
+  added: number;
+  already: number;
+  fromLink: number;
+  unread: boolean;
+  skipped: number;
+};
+
+export type ListImportResult =
+  | { ok: false; code: "unauthenticated" | "not_found" | "forbidden" | "validation" | "home_cap" }
+  | ({ ok: true; copy: string } & ListImportCounts);
+
+export function listAddedCopy(counts: ListImportCounts) {
+  const parts = [
+    `${counts.added} added`,
+    `${counts.already} already saved`,
+    `${counts.fromLink} from the link`,
+  ];
+  if (counts.unread) parts.push("The listing site did not return the page.");
+  parts.push(`${counts.skipped} skipped`);
+  return `${parts.map((part) => part.replace(/\.$/, "")).join(". ")}.`;
+}
+
+function emptyCounts(skipped = 0, unread = false): ListImportCounts {
+  return { added: 0, already: 0, fromLink: 0, unread, skipped };
+}
+
+export function pastedListingUrls(text: string) {
+  const found = text.match(/https:\/\/[^\s<>"']+/gi) ?? [];
+  const seen = new Set<string>();
+  const urls: string[] = [];
+  let skipped = 0;
+  for (const raw of found) {
+    const trimmed = raw.replace(/[),.;]+$/g, "");
+    const parsed = parseListingUrl(trimmed);
+    if (!parsed.ok) {
+      skipped += 1;
+      continue;
+    }
+    if (seen.has(parsed.canonicalUrl)) continue;
+    seen.add(parsed.canonicalUrl);
+    urls.push(trimmed);
+  }
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || /https:\/\//i.test(trimmed)) continue;
+    skipped += 1;
+  }
+  return { urls, skipped };
+}
+
+function isContainerUrl(url: string) {
+  const parsed = parseListingUrl(url);
+  if (!parsed.ok || parsed.source === "other" || parsed.sourceListingId) return false;
+  return addressFromListingUrl(url) == null;
+}
+
+export function listingLinksFromHtml(html: string, pageUrl: string) {
+  let page: URL;
+  try {
+    page = new URL(pageUrl);
+  } catch {
+    return [];
+  }
+  const site = listingSite(page.hostname);
+  if (!site) return [];
+  const tags = html.match(/href\s*=\s*["'][^"']+["']/gi) ?? [];
+  const seen = new Set<string>();
+  const urls: string[] = [];
+  for (const tag of tags) {
+    const raw = tag.match(/href\s*=\s*["']([^"']+)["']/i)?.[1];
+    if (!raw) continue;
+    let absolute: URL;
+    try {
+      absolute = new URL(raw, pageUrl);
+    } catch {
+      continue;
+    }
+    if (absolute.protocol !== "https:" || listingSite(absolute.hostname) !== site) continue;
+    const href = absolute.toString();
+    const parsed = parseListingUrl(href);
+    if (!parsed.ok) continue;
+    if (!parsed.sourceListingId && !addressFromListingUrl(href)) continue;
+    if (seen.has(parsed.canonicalUrl)) continue;
+    seen.add(parsed.canonicalUrl);
+    urls.push(parsed.canonicalUrl);
+    if (urls.length >= linkCap) break;
+  }
+  return urls;
+}
+
+function assignFact(facts: HomeFactsInput, key: keyof ExtractedFacts, value: ExtractedFacts[keyof ExtractedFacts]) {
+  if (value == null || value === "") return;
+  (facts as Record<string, unknown>)[key] = value;
+}
+
+function factsFromExtract(extracted: ExtractedFacts, traits: TraitFacts): HomeFactsInput {
+  const facts: HomeFactsInput = {};
+  for (const [key, value] of Object.entries(extracted) as [keyof ExtractedFacts, ExtractedFacts[keyof ExtractedFacts]][]) {
+    assignFact(facts, key, value);
+  }
+  if (Object.keys(traits).length > 0) facts.traits = traits;
+  return facts;
+}
+
+function factsFromPostal(url: string): HomeFactsInput | undefined {
+  const postal = postalFromListingUrl(url);
+  if (!postal) return undefined;
+  const facts: HomeFactsInput = { addressLine: postal.addressLine, city: postal.city };
+  if (postal.state) facts.state = postal.state;
+  if (postal.zip) facts.zip = postal.zip;
+  return facts;
+}
+
+function fromRead(read: ReadListingResult) {
+  if (!read.ok) return { facts: undefined, fromLink: false, unread: true, skip: true };
+  if (!read.fetched) return { facts: undefined, fromLink: false, unread: true, skip: false };
+  const unread = typeof read.notice === "string" && read.notice.includes("did not return the page");
+  return {
+    facts: factsFromExtract(read.facts, read.traits),
+    fromLink: unread,
+    unread,
+    skip: false,
+  };
+}
+
+export async function importHomes(
+  actorUserId: string | null,
+  searchId: string,
+  text: string,
+  fetchImpl?: typeof fetch,
+): Promise<ListImportResult> {
+  const access = await requireMember(actorUserId, searchId);
+  if (!access.ok) return access;
+  const pasted = pastedListingUrls(text);
+  if (pasted.urls.length === 0 || pasted.urls.length > linkCap) {
+    return { ok: false, code: "validation" };
+  }
+  let urls = pasted.urls;
+  const counts = emptyCounts(pasted.skipped);
+  if (pasted.urls.length === 1 && isContainerUrl(pasted.urls[0] ?? "")) {
+    const page = await fetchListingPage(pasted.urls[0] ?? "", fetchImpl);
+    if (!page.ok) {
+      const blocked = emptyCounts(pasted.skipped, true);
+      return { ok: true, ...blocked, copy: listAddedCopy(blocked) };
+    }
+    urls = listingLinksFromHtml(page.html, page.finalUrl);
+    if (urls.length === 0) return { ok: true, ...counts, copy: listAddedCopy(counts) };
+  }
+  let reads = 0;
+  for (const url of urls) {
+    const parsed = parseListingUrl(url);
+    if (!parsed.ok) {
+      counts.skipped += 1;
+      continue;
+    }
+    let facts: HomeFactsInput | undefined;
+    let fromLink = false;
+    if (parsed.source === "other") {
+      facts = undefined;
+    } else if (reads < readCap) {
+      reads += 1;
+      const read = await readListing(url, fetchImpl);
+      const taken = fromRead(read);
+      if (taken.skip) {
+        counts.skipped += 1;
+        counts.unread = true;
+        continue;
+      }
+      facts = taken.facts;
+      fromLink = taken.fromLink;
+      if (taken.unread) counts.unread = true;
+    } else {
+      facts = factsFromPostal(url);
+      fromLink = Boolean(facts);
+    }
+    const saved = await saveHome(actorUserId, searchId, { url, facts });
+    if (!saved.ok && saved.code === "duplicate_home") {
+      counts.already += 1;
+      continue;
+    }
+    if (!saved.ok && saved.code === "home_cap") {
+      if (counts.added === 0 && counts.already === 0) return { ok: false, code: "home_cap" };
+      break;
+    }
+    if (!saved.ok) {
+      counts.skipped += 1;
+      continue;
+    }
+    counts.added += 1;
+    if (fromLink) counts.fromLink += 1;
+  }
+  return { ok: true, ...counts, copy: listAddedCopy(counts) };
+}

@@ -9,6 +9,7 @@ const searchName = z.string().min(1).max(80);
 
 export function roleLabel(role: string) {
   if (role === "partner") return "Partner";
+  if (role === "family") return "Family/friend";
   if (role === "realtor") return "Realtor";
   return "Buyer";
 }

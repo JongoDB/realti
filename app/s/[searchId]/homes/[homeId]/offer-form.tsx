@@ -91,7 +91,7 @@ export function OfferPanel({
 
   if (can.createOffer || can.editOffer) {
     return (
-      <section className="flex flex-col gap-2">
+      <section className="sheet">
         <form action={can.editOffer ? updateOfferAction : createOfferAction} className="flex flex-col gap-2">
           <input type="hidden" name="searchId" value={searchId} />
           <input type="hidden" name="homeId" value={homeId} />
@@ -167,8 +167,8 @@ export function OfferPanel({
   if (!offer) return null;
 
   return (
-    <section className="flex flex-col gap-2">
-      <p>{notAnOfferDisclaimer}</p>
+    <section className="sheet">
+      <p className="hint">{notAnOfferDisclaimer}</p>
       <p className="price">{formatMoney(offer.offerPriceCents)}</p>
       {contingencies.map(([name, label]) => (offer[name] ? <p key={name}>{label}</p> : null))}
       {offer.contingencyOther ? <p>{offer.contingencyOther}</p> : null}

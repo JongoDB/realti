@@ -178,14 +178,16 @@ describe("docs/specs/shared-search.md", () => {
 
   it("counts every vote, formats unvoted text, and keeps a removed member's vote", async () => {
     await signIn("buyer@example.com", mailer);
-    expect(await renderDetail()).toContain("Yes 0 · Maybe 0 · No 0 3 haven't voted");
-    expect(await renderDetail()).not.toContain("0 haven't voted");
+    expect(await renderDetail()).toContain("Yes 0 · Maybe 0 · No 0");
+    expect(await renderDetail()).toContain("You haven't voted");
+    expect(await renderDetail()).not.toContain("3 haven't voted");
 
     expect(await setVote(buyerId, searchId, homeId, { vote: "yes", note: null })).toMatchObject({ ok: true });
     expect(await setVote(partnerId, searchId, homeId, { vote: "maybe", note: "near the park" })).toMatchObject({
       ok: true,
     });
-    expect(await renderDetail()).toContain("Yes 1 · Maybe 1 · No 0 1 hasn't voted");
+    expect(await renderDetail()).toContain("Yes 1 · Maybe 1 · No 0");
+    expect(await renderDetail()).not.toContain("hasn't voted");
 
     expect(await setVote(realtorId, searchId, homeId, { vote: "no", note: null })).toMatchObject({ ok: true });
     const allVoted = await renderDetail();

@@ -338,7 +338,7 @@ describe("docs/specs/shared-search.md", () => {
       ],
       [
         { polarity: "must_not", field: "property_type", operator: "eq", value: { value: "manufactured" } },
-        "Must not: property type is manufactured",
+        "Must not: property type is Manufactured",
       ],
       [
         {
@@ -347,7 +347,7 @@ describe("docs/specs/shared-search.md", () => {
           operator: "not_in",
           value: { values: ["manufactured", "land"] },
         },
-        "Must have: property type is not manufactured or land",
+        "Must have: property type is not Manufactured or Land",
       ],
       [
         { polarity: "must_have", field: "city", operator: "eq", value: { value: "Oakland" } },
@@ -371,7 +371,7 @@ describe("docs/specs/shared-search.md", () => {
           operator: "in",
           value: { values: ["active", "pending"] },
         },
-        "Must have: status is active or pending",
+        "Must have: status is For sale or Pending",
       ],
       [
         { polarity: "must_have", field: "parking_spaces", operator: "gte", value: { value: 2 } },
@@ -459,7 +459,7 @@ describe("docs/specs/shared-search.md", () => {
       ],
       [
         { polarity: "must_have", field: "property_type", operator: "eq", value: { value: "condo" } },
-        "Must have: property type is condo",
+        "Must have: property type is Condo",
       ],
       [
         {
@@ -468,11 +468,11 @@ describe("docs/specs/shared-search.md", () => {
           operator: "in",
           value: { values: ["condo", "townhouse"] },
         },
-        "Must have: property type is condo or townhouse",
+        "Must have: property type is Condo or Townhouse",
       ],
       [
         { polarity: "must_have", field: "status", operator: "eq", value: { value: "active" } },
-        "Must have: status is active",
+        "Must have: status is For sale",
       ],
       [
         { polarity: "must_have", field: "state", operator: "in", value: { values: ["CA", "NY"] } },
@@ -503,20 +503,20 @@ describe("docs/specs/shared-search.md", () => {
           value: { values: ["condo", "townhouse", "multi_family"] },
         }),
       ),
-    ).toBe("Must have: property type is condo, townhouse, or multi-family");
+    ).toBe("Must have: property type is Condo, Townhouse, or Multi-family");
     expect(
       formatCriterion(
         rule({ polarity: "must_have", field: "property_type", operator: "eq", value: { value: "single_family" } }),
       ),
-    ).toBe("Must have: property type is single family");
+    ).toBe("Must have: property type is Single family");
     expect(
       formatCriterion(
         rule({ polarity: "must_have", field: "status", operator: "eq", value: { value: "off_market" } }),
       ),
-    ).toBe("Must have: status is off market");
+    ).toBe("Must have: status is Off market");
     expect(
       formatCriterion(rule({ polarity: "must_have", field: "status", operator: "eq", value: { value: "unsure" } })),
-    ).toBe("Must have: status is not sure");
+    ).toBe("Must have: status is Not sure");
     expect(criteriaEmpty).toBe("No must-haves or must-nots yet.");
   });
 

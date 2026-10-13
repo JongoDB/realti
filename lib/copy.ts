@@ -1,15 +1,32 @@
 export const emptyHomesList =
   "Paste a listing link. Realti reads that one page and fills what it can. You confirm before it is saved.";
 
+export const noHomesMatch = "No homes match.";
+
+export const pasteLinksLabel = "Paste listing links";
+
+export const pasteLinksHelper =
+  "One listing link on each line. A page of links from Zillow, Redfin, or Realtor.com is read once. Homes already saved are skipped.";
+
+export const pasteLinksPlaceholder = "Paste a listing link on each line.";
+
+export const addTheseHomesLabel = "Add these homes";
+
 export const listingUrlHelper =
-  "Paste a Zillow, Redfin, or Realtor.com link. Realti reads that page once. You confirm the facts before they are saved.";
+  "Paste a Zillow, Redfin, or Realtor.com link. Realti reads that page and fills what it can. You confirm the facts before they are saved.";
 
 export const openListingLabel = "Open listing";
 
 export const photoHelper =
   "Upload photos you took or have rights to use. Don't upload the listing site's photos.";
 
+export const addHomeLabel = "Add home";
+
 export const saveHomeLabel = "Save home";
+
+export const removeHomeLabel = "Remove home";
+
+export const homeStaysCopy = "This home stays. A request was already sent.";
 
 export const duplicateHomeCopy =
   "This link is already saved. The facts on this form were not written.";
@@ -31,11 +48,15 @@ export const pastedLinkLabel = "Pasted link";
 export const voteNoteHelper =
   "Vote note · visible to everyone in this search, including your realtor";
 
-export function formatVoteLine(tally: { yes: number; maybe: number; no: number; unvoted: number }) {
-  const line = `Yes ${tally.yes} · Maybe ${tally.maybe} · No ${tally.no}`;
-  if (tally.unvoted === 1) return `${line} 1 hasn't voted`;
-  if (tally.unvoted > 1) return `${line} ${tally.unvoted} haven't voted`;
-  return line;
+export function formatVoteLine(tally: { yes: number; maybe: number; no: number; unvoted?: number }) {
+  return `Yes ${tally.yes} · Maybe ${tally.maybe} · No ${tally.no}`;
+}
+
+export function yourVoteLine(vote: "yes" | "maybe" | "no" | null) {
+  if (vote === "yes") return "You: Yes";
+  if (vote === "maybe") return "Maybe";
+  if (vote === "no") return "No";
+  return "You haven't voted";
 }
 
 export const householdNoteHelper = "Household note · hidden from your realtor";

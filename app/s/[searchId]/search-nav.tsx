@@ -1,28 +1,15 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { searchNavItems } from "@/lib/search-nav";
 
-export function SearchNav({ searchId }: { searchId: string }) {
+export function SearchNav({ searchId, offers = true }: { searchId: string; offers?: boolean }) {
   const path = usePathname();
-  const items = [
-    {
-      label: "Homes",
-      href: `/s/${searchId}`,
-      current: path === `/s/${searchId}` || path.startsWith(`/s/${searchId}/homes`),
-    },
-    { label: "Offers", href: `/s/${searchId}/offers`, current: path.startsWith(`/s/${searchId}/offers`) },
-    { label: "Brief", href: `/s/${searchId}/criteria`, current: path.startsWith(`/s/${searchId}/criteria`) },
-    { label: "Members", href: `/s/${searchId}/members`, current: path.startsWith(`/s/${searchId}/members`) },
-  ];
+  const items = searchNavItems(searchId, path, offers);
   return (
-    <nav className="-mx-4 sticky bottom-0 z-20 grid h-14 grid-cols-4 border-t border-line bg-floor">
+    <nav className="dock" aria-label="Search">
       {items.map((item) => (
-        <a
-          key={item.label}
-          className="inline-flex h-14 items-center justify-center"
-          href={item.href}
-          aria-current={item.current ? "page" : undefined}
-        >
+        <a key={item.label} href={item.href} aria-current={item.current ? "page" : undefined}>
           {item.label}
         </a>
       ))}

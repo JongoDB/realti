@@ -95,14 +95,23 @@ describe("docs/specs/buyer-brief.md", () => {
     expect(html).toContain("215 Valley St");
     expect(html).toContain("Oakland");
     expect(html).toContain("2 of 2");
+    expect(html).toContain('class="meter"');
+    expect(html).toContain('aria-hidden="true"');
     expect(html).toContain("1 of 1 extras");
     expect(html).toContain("Acres 2");
     expect(html).toContain("View on Zillow");
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer"');
-    expect(html).toContain("<details>");
+    expect(html).toContain("<h2>Ruled out</h2>");
     expect(html).not.toContain("<details open");
     expect(html).toContain("Beds at least 3");
+    expect(html).toContain('class="miss"');
+    expect(html).toContain('class="listing"');
+    expect(html).toContain('class="home ruled"');
+    expect(html).toContain("Open home");
+    expect(html).toContain("Copy address");
+    expect(html).toContain('popover="auto"');
+    expect(html).not.toContain('role="menu"');
     expect(html).toContain("12 Ridge Rd");
     expect(html).toContain("9 Highway Ln");
 
@@ -114,6 +123,8 @@ describe("docs/specs/buyer-brief.md", () => {
       }),
     );
     expect(detail).toContain("Rules it out");
+    expect(detail).toContain('class="miss"');
+    expect(detail).toContain('class="listing"');
     expect(detail).toContain("Still unknown");
     expect(detail.indexOf("<h1>")).toBeLessThan(detail.indexOf("Facts you entered"));
 
@@ -128,7 +139,7 @@ describe("docs/specs/buyer-brief.md", () => {
     expect(passing).not.toContain("Rules it out");
   });
 
-  it("shows the unsaved brief to the buyer and a read-only empty brief to the partner", async () => {
+  it("shows the unsaved brief to the buyer and the same starter rules to the partner", async () => {
     await signIn("buyer@example.com", mailer);
     const buyerHtml = renderToStaticMarkup(
       await CriteriaPage({
@@ -136,9 +147,55 @@ describe("docs/specs/buyer-brief.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(buyerHtml).toContain("<h1>Brief</h1>");
-    expect(buyerHtml).toContain("The brief is not saved yet.");
+    const sentence = "These rules score every home. Save brief after you change them.";
+    expect(buyerHtml).toContain('<h1 data-guide="brief">Brief</h1>');
+    expect(buyerHtml).toContain(sentence);
+    expect(buyerHtml).not.toContain("The brief is not saved yet.");
+    expect(buyerHtml.indexOf("<form")).toBeLessThan(buyerHtml.indexOf(sentence));
+    expect(buyerHtml.indexOf(sentence)).toBeLessThan(buyerHtml.indexOf(">Save brief</button>"));
     expect(buyerHtml).toContain(">Save brief</button>");
+    expect(buyerHtml).toContain('class="stepper"');
+    expect(buyerHtml).toContain('placeholder="Any"');
+    expect(buyerHtml).toContain(">Size and price<");
+    expect(buyerHtml).toContain(">Home type<");
+    expect(buyerHtml).toContain(">Listing status<");
+    expect(buyerHtml).toContain(">Place<");
+    expect(buyerHtml).toContain(">From the listing<");
+    expect(buyerHtml).toContain('name="cities"');
+    expect(buyerHtml).toContain('name="states"');
+    expect(buyerHtml).toContain('name="zips"');
+    expect(buyerHtml).toContain("Separate cities with commas.");
+    expect(buyerHtml).toContain('name="minYear"');
+    expect(buyerHtml).toContain('name="maxHoa"');
+    expect(buyerHtml).toContain('name="maxTax"');
+    expect(buyerHtml).not.toContain(">More rules<");
+    expect(buyerHtml).not.toContain(">Has to be<");
+    expect(buyerHtml).not.toContain("Neighbors none or minimal");
+    expect(buyerHtml).toContain('name="minAcres"');
+    expect(buyerHtml).toContain('name="maxAcres"');
+    expect(buyerHtml).toContain('name="maxBeds"');
+    expect(buyerHtml).toContain('name="maxSqft"');
+    expect(buyerHtml).toContain('name="minPricePerSqft"');
+    expect(buyerHtml).toContain('name="maxPricePerSqft"');
+    expect(buyerHtml).toContain('name="minParking"');
+    expect(buyerHtml).toContain('name="maxParking"');
+    expect(buyerHtml).toContain('name="maxGarageStalls"');
+    expect(buyerHtml).toContain("0 on a garage or parking maximum means none.");
+    expect(buyerHtml).toContain('name="minStories"');
+    expect(buyerHtml).toContain('name="maxStories"');
+    expect(buyerHtml).toContain("Stories is how many floors the home has.");
+    expect(buyerHtml).toContain("Price per sqft is the price divided by living area.");
+    expect(buyerHtml).toContain('name="maxPrice"');
+    expect(buyerHtml).toContain('name="minPrice"');
+    expect(buyerHtml).toContain('name="allowType"');
+    expect(buyerHtml).toContain('value="manufactured"');
+    expect(buyerHtml).toContain('value="single_family"');
+    expect(buyerHtml).not.toContain("Not a manufactured home");
+    expect(buyerHtml).toContain('type="checkbox"');
+    const manufactured = buyerHtml.match(/<input\b[^>]*value="manufactured"[^>]*>/)?.[0] ?? "";
+    const singleFamily = buyerHtml.match(/<input\b[^>]*value="single_family"[^>]*>/)?.[0] ?? "";
+    expect(manufactured).not.toMatch(/\bchecked\b/);
+    expect(singleFamily).toMatch(/\bchecked\b/);
 
     await signIn("partner@example.com", mailer);
     const partnerHtml = renderToStaticMarkup(
@@ -147,8 +204,82 @@ describe("docs/specs/buyer-brief.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(partnerHtml).toContain("No brief saved yet.");
+    expect(partnerHtml).toContain("These rules score every home.");
+    expect(partnerHtml).not.toContain("Save brief after");
     expect(partnerHtml).not.toContain(">Save brief</button>");
+    expect(partnerHtml).toContain(">Size and price<");
+    expect(partnerHtml).toContain(">Home type<");
+    expect(partnerHtml).toContain(">Place<");
+    expect(partnerHtml).toContain("Stories at least");
+    expect(partnerHtml).toContain("Parking spaces at most");
+    expect(partnerHtml).toContain("Price per sqft at least");
+    expect(partnerHtml).toContain('class="stepper"');
+    expect(partnerHtml).toMatch(/<fieldset\b[^>]*disabled/);
+    const partnerManufactured = partnerHtml.match(/<input\b[^>]*value="manufactured"[^>]*>/)?.[0] ?? "";
+    const partnerSingle = partnerHtml.match(/<input\b[^>]*value="single_family"[^>]*>/)?.[0] ?? "";
+    expect(partnerManufactured).not.toMatch(/\bchecked\b/);
+    expect(partnerSingle).toMatch(/\bchecked\b/);
+    const acres = partnerHtml.match(/<input\b[^>]*id="minAcres"[^>]*>/)?.[0] ?? "";
+    expect(acres).toContain('value="1"');
+    expect(partnerHtml).not.toContain("Not a manufactured home");
+    expect(partnerHtml).not.toContain("Neighbors none or minimal");
+    expect(partnerHtml).not.toContain(">Has to be<");
+    expect(partnerHtml).not.toContain("No brief saved yet.");
+  });
+
+  it("docs/specs/decision-room.md scores the starter brief and highlights a miss before Save brief", async () => {
+    const saved = await saveHome(buyerId, searchId, {
+      url: "https://www.zillow.com/homedetails/227-S-Hague-Ave-Columbus-OH-43204/33848330_zpid/",
+      facts: {
+        addressLine: "227 S Hague Ave",
+        city: "Columbus",
+        beds: 3,
+        baths: 1,
+        sqft: 1219,
+        lotSqft: 4356,
+        priceCents: 16_490_000,
+        propertyType: "single_family",
+      },
+    });
+    expect(saved.ok).toBe(true);
+    const [row] = await getDb().select({ brief: searches.brief }).from(searches).where(eq(searches.id, searchId));
+    expect(row?.brief).toBeNull();
+
+    await signIn("buyer@example.com", mailer);
+    const html = renderToStaticMarkup(
+      await SearchPage({
+        params: Promise.resolve({ searchId }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(html).toContain("Ruled out");
+    expect(html).toContain("227 S Hague Ave");
+    expect(html).toContain("Lot at least 1 acre");
+    expect(html).toContain("Living area at least 1,700 sqft");
+    expect(html).toContain("Baths at least 2");
+    expect(html).toContain('class="miss"');
+    expect(html).toContain('class="rules"');
+    expect(html).toContain('class="home ruled"');
+    expect(html).toContain('class="listing"');
+    expect(html).toContain("View on Zillow");
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener noreferrer"');
+    expect(html).toContain("<h2>Ruled out</h2>");
+
+    if (!saved.ok) return;
+    const detail = renderToStaticMarkup(
+      await HomeDetailPage({
+        params: Promise.resolve({ searchId, homeId: saved.homeId }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(detail).toContain('class="miss"');
+    expect(detail).toContain("Lot at least 1 acre");
+    expect(detail).not.toContain(">Stories ");
+    expect(detail).toContain("Rules it out");
+    expect(detail).toContain("Still unknown");
+    expect(detail).toContain('class="listing"');
+    expect(detail.indexOf("View on Zillow")).toBeLessThan(detail.indexOf("You haven't voted"));
   });
 
   it("asks to read one listing on the add form, and refuses a preview without access", async () => {
@@ -171,9 +302,10 @@ describe("docs/specs/buyer-brief.md", () => {
     });
 
     await signIn("realtor@example.com", mailer);
-    expect(await previewListingAction(searchId, "https://www.zillow.com/homedetails/1")).toMatchObject({
-      ok: false,
-      code: "forbidden",
+    expect(await previewListingAction(searchId, "https://example.com/listing/1")).toEqual({
+      ok: true,
+      fetched: false,
+      message: "This link stays a link. Realti only reads Zillow, Redfin, and Realtor.com.",
     });
 
     await signIn("stranger@example.com", mailer);
@@ -198,6 +330,7 @@ describe("docs/specs/buyer-brief.md", () => {
     if (!loaded.ok) return;
     expect(loaded.home.traits).toMatchObject({ road: "quiet", garageStalls: 2 });
     expect(loaded.home.facts.city).toBe("Oakland");
-    expect(loaded.home.brief).toBeNull();
+    expect(loaded.home.brief?.pile).toBe("check");
+    expect(loaded.home.brief?.rules.some((rule) => rule.result === "fail")).toBe(false);
   });
 });

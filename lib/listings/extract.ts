@@ -1,4 +1,5 @@
 import { acreSqft, type TraitFacts } from "../brief/model";
+import { addressFromListingUrl, addressMatches, normalizeCity, parseStreetLine, type ListingSubject } from "./address-match";
 
 export type ExtractedFacts = {
   addressLine?: string;
@@ -13,6 +14,9 @@ export type ExtractedFacts = {
   yearBuilt?: number;
   propertyType?: string;
   hoaMonthlyCents?: number;
+  taxAnnualCents?: number;
+  daysOnMarket?: number;
+  status?: string;
   garage?: boolean;
 };
 
@@ -21,6 +25,7 @@ export type ListingExtract = {
   traits: TraitFacts;
   uncertain: string[];
   missing: string[];
+  matched: boolean;
 };
 
 const states = new Set([
@@ -343,6 +348,409 @@ function infer(text: string, draft: Draft, uncertain: Set<string>) {
   }
 }
 
+function blankExtract(): ListingExtract {
+  return {
+    facts: {},
+    traits: {},
+    uncertain: [],
+    missing: ["Address", "Price", "Beds", "Baths", "Living area", "Lot"],
+    matched: false,
+  };
+}
+
+function finishDraft(draft: Draft, matched: boolean): ListingExtract {
+  const before = JSON.stringify({ facts: draft.facts, traits: draft.traits });
+  const uncertain = new Set<string>();
+  const description = draft.descriptions.join("\n");
+  if (description) infer(description, draft, uncertain);
+  const after = JSON.stringify({ facts: draft.facts, traits: draft.traits });
+  if (before === after) uncertain.clear();
+  const missing: string[] = [];
+  if (!draft.facts.addressLine) missing.push("Address");
+  if (draft.facts.priceCents == null) missing.push("Price");
+  if (draft.facts.beds == null) missing.push("Beds");
+  if (draft.facts.baths == null) missing.push("Baths");
+  if (draft.facts.sqft == null) missing.push("Living area");
+  if (draft.facts.lotSqft == null) missing.push("Lot");
+  return { facts: draft.facts, traits: draft.traits, uncertain: [...uncertain], missing, matched };
+}
+
+function textField(record: Record<string, unknown> | null, key: string) {
+  if (!record) return "";
+  const value = record[key];
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function addressParts(node: Record<string, unknown>) {
+  const address = asRecord(node.address);
+  if (address && typeof address.streetAddress === "string") {
+    return { line: address.streetAddress, city: textField(address, "addressLocality") || textField(address, "city") };
+  }
+  if (address && typeof address.line === "string") {
+    return { line: address.line, city: textField(address, "city") || textField(address, "addressLocality") };
+  }
+  const assembled = asRecord(node.streetAddress);
+  if (assembled && typeof assembled.assembledAddress === "string") {
+    return { line: assembled.assembledAddress, city: textField(node, "city") };
+  }
+  if (typeof node.streetAddress === "string") {
+    const city = textField(node, "addressLocality") || textField(node, "city");
+    if (city) return { line: node.streetAddress, city };
+  }
+  const location = asRecord(node.location);
+  const located = asRecord(location?.address);
+  if (located && typeof located.line === "string") {
+    return { line: located.line, city: textField(located, "city") };
+  }
+  return null;
+}
+
+function sameStreet(line: string, subject: ListingSubject) {
+  const parsed = parseStreetLine(line);
+  return parsed != null && parsed.number === subject.number && parsed.street === subject.street;
+}
+
+function otherHome(value: unknown, subject: ListingSubject, seen: Set<unknown>): boolean {
+  if (!value || typeof value !== "object" || seen.has(value)) return false;
+  seen.add(value);
+  if (Array.isArray(value)) return value.some((item) => otherHome(item, subject, seen));
+  const record = value as Record<string, unknown>;
+  const parts = addressParts(record);
+  if (parts && parseStreetLine(parts.line)) {
+    if (!sameStreet(parts.line, subject)) return true;
+    if (parts.city && normalizeCity(parts.city) !== subject.city) return true;
+  }
+  return Object.values(record).some((child) => otherHome(child, subject, seen));
+}
+
+function streetIdentity(line: string) {
+  const parsed = parseStreetLine(line);
+  if (!parsed) return null;
+  return `${parsed.number} ${parsed.street}`;
+}
+
+function differentHome(node: Record<string, unknown>, draft: Draft) {
+  const parts = addressParts(node);
+  if (!parts || !draft.facts.addressLine) return false;
+  const child = streetIdentity(parts.line);
+  const own = streetIdentity(draft.facts.addressLine);
+  return child != null && own != null && child !== own;
+}
+
+function absorbTree(node: Record<string, unknown>, draft: Draft, seen: Set<unknown>) {
+  if (seen.has(node)) return;
+  seen.add(node);
+  absorb(draft, node);
+  for (const value of Object.values(node)) {
+    if (!value || typeof value !== "object") continue;
+    const list = Array.isArray(value) ? value : [value];
+    for (const item of list) {
+      const record = asRecord(item);
+      if (!record || differentHome(record, draft)) continue;
+      absorbTree(record, draft, seen);
+    }
+  }
+}
+
+function richness(draft: Draft) {
+  const facts = draft.facts;
+  return [facts.priceCents, facts.beds, facts.baths, facts.sqft, facts.lotSqft, facts.yearBuilt].filter(
+    (value) => value != null,
+  ).length;
+}
+
+type Frame = { value: unknown; parent: Frame | null };
+
+function walkFrames(value: unknown, parent: Frame | null, visit: (frame: Frame) => void) {
+  const frame: Frame = { value, parent };
+  visit(frame);
+  if (!value || typeof value !== "object") return;
+  const children = Array.isArray(value) ? value : Object.values(value);
+  for (const child of children) {
+    if (child && typeof child === "object") walkFrames(child, frame, visit);
+  }
+}
+
+function absorbRoot(root: unknown, draft: Draft) {
+  const records = Array.isArray(root) ? root : [root];
+  const seen = new Set<unknown>();
+  for (const item of records) {
+    const record = asRecord(item);
+    if (record) absorbTree(record, draft, seen);
+  }
+}
+
+function enclosingListing(frame: Frame, subject: ListingSubject) {
+  let current = frame;
+  while (current.parent && !otherHome(current.parent.value, subject, new Set())) {
+    current = current.parent;
+  }
+  return current.value;
+}
+
+function finiteNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    const numeric = Number(value.replace(/,/g, ""));
+    if (Number.isFinite(numeric)) return numeric;
+  }
+  return null;
+}
+
+function propertyTypeFrom(value: unknown) {
+  if (typeof value === "number") return null;
+  const text = String(value ?? "").toLowerCase().replace(/[^a-z]+/g, " ").trim();
+  if (!text) return null;
+  if (/single family/.test(text)) return "single_family";
+  if (/townhouse|town house/.test(text)) return "townhouse";
+  if (/condo/.test(text)) return "condo";
+  if (/multi family|duplex|triplex|quadplex/.test(text)) return "multi_family";
+  if (/manufactured|mobile/.test(text)) return "manufactured";
+  if (/\bland\b|\blot\b/.test(text)) return "land";
+  return null;
+}
+
+function statusFrom(value: unknown) {
+  if (typeof value !== "string") return null;
+  const text = value.toLowerCase().replace(/[_-]+/g, " ");
+  if (/pending/.test(text)) return "pending";
+  if (/contingent/.test(text)) return "contingent";
+  if (/sold/.test(text)) return "sold";
+  if (/off market/.test(text)) return "off_market";
+  if (/for sale|\bactive\b/.test(text)) return "active";
+  return null;
+}
+
+function areaFromUnknown(value: unknown, lot: boolean) {
+  if (typeof value === "string") {
+    const acres = value.match(/(\d+(?:\.\d+)?)\s*acres?\b/i)?.[1];
+    if (acres) return Math.round(Number(acres) * acreSqft);
+  }
+  return areaSqft(value, lot);
+}
+
+function setNumber<K extends "beds" | "baths" | "sqft" | "lotSqft" | "yearBuilt" | "priceCents" | "hoaMonthlyCents" | "taxAnnualCents" | "daysOnMarket">(
+  draft: Draft,
+  key: K,
+  value: number | null,
+) {
+  if (value == null || draft.facts[key] != null) return;
+  draft.facts[key] = value;
+}
+
+function regionAndZip(node: Record<string, unknown>) {
+  const address = asRecord(node.address) ?? asRecord(asRecord(node.location)?.address);
+  const state = (
+    textField(address, "addressRegion") ||
+    textField(address, "state") ||
+    textField(address, "state_code") ||
+    textField(node, "state") ||
+    textField(node, "state_code")
+  ).toUpperCase();
+  const zip =
+    textField(address, "postalCode") ||
+    textField(address, "postal_code") ||
+    textField(address, "zipcode") ||
+    textField(address, "zip") ||
+    textField(node, "zipcode") ||
+    textField(node, "zip") ||
+    textField(node, "postalCode");
+  return { state, zip };
+}
+
+function absorbEmbedded(node: Record<string, unknown>, draft: Draft) {
+  const parts = addressParts(node);
+  const region = regionAndZip(node);
+  if (parts) {
+    fillAddress(draft, {
+      streetAddress: parts.line,
+      addressLocality: parts.city,
+      addressRegion: region.state,
+      postalCode: region.zip,
+    });
+  }
+  const description = asRecord(node.description);
+  const reso = asRecord(node.resoFacts);
+  const priceInfo = asRecord(node.priceInfo) ?? asRecord(node.latestPriceInfo);
+  const sqFt = asRecord(node.sqFt);
+  setNumber(draft, "priceCents", moneyToCents(node.price ?? node.list_price ?? node.listPrice ?? priceInfo?.amount));
+  const beds = finiteNumber(node.bedrooms ?? node.beds ?? description?.beds ?? reso?.bedrooms);
+  if (beds != null && beds > 0) setNumber(draft, "beds", beds);
+  const baths = finiteNumber(
+    node.bathrooms ?? node.baths ?? description?.baths ?? description?.baths_consolidated ?? reso?.bathrooms,
+  );
+  if (baths != null && baths > 0) setNumber(draft, "baths", baths);
+  setNumber(
+    draft,
+    "sqft",
+    areaFromUnknown(node.livingArea ?? node.sqft ?? node.livingAreaValue ?? sqFt?.value ?? description?.sqft ?? reso?.livingArea, false),
+  );
+  setNumber(
+    draft,
+    "lotSqft",
+    areaFromUnknown(node.lotSize ?? node.lot_sqft ?? node.lotAreaValue ?? description?.lot_sqft ?? reso?.lotSize, true),
+  );
+  const year = finiteNumber(node.yearBuilt ?? description?.year_built ?? reso?.yearBuilt);
+  if (year != null && Number.isInteger(year) && year >= 1700 && year <= 2100) setNumber(draft, "yearBuilt", year);
+  if (!draft.facts.propertyType) {
+    const propertyType = propertyTypeFrom(node.homeType ?? (typeof node.propertyType === "string" ? node.propertyType : null) ?? description?.type ?? reso?.homeType);
+    if (propertyType) draft.facts.propertyType = propertyType;
+  }
+  if (!draft.facts.status) {
+    const statusRecord = asRecord(node.status);
+    const status = statusFrom(
+      typeof node.homeStatus === "string"
+        ? node.homeStatus
+        : typeof statusRecord?.longerDefinitionToken === "string"
+          ? statusRecord.longerDefinitionToken
+          : typeof statusRecord?.displayValue === "string"
+            ? statusRecord.displayValue
+            : typeof node.status === "string"
+              ? node.status
+              : null,
+    );
+    if (status) draft.facts.status = status;
+  }
+  setNumber(draft, "hoaMonthlyCents", moneyToCents(node.monthlyHoaFee ?? node.hoaFee ?? description?.hoa_fee));
+  setNumber(draft, "taxAnnualCents", moneyToCents(reso?.taxAnnualAmount ?? node.taxAnnualAmount));
+  const days = finiteNumber(node.cumulativeDaysOnMarket ?? node.daysOnMarket);
+  if (days != null && days >= 0 && days <= 20000 && Number.isInteger(days)) setNumber(draft, "daysOnMarket", days);
+  if (typeof node.description === "string" && node.description.trim()) draft.descriptions.push(node.description.trim());
+  else if (typeof description?.text === "string" && description.text.trim()) draft.descriptions.push(description.text.trim());
+  const hasGarage = node.hasGarage ?? reso?.hasGarage;
+  if (hasGarage === false && draft.facts.garage == null) draft.facts.garage = false;
+  if (hasGarage === true && draft.facts.garage == null) draft.facts.garage = true;
+  const stalls = finiteNumber(reso?.garageParkingCapacity ?? node.garageParkingCapacity);
+  if (stalls != null && stalls >= 0 && stalls <= 20 && Number.isInteger(stalls) && draft.traits.garageStalls == null) {
+    draft.traits.garageStalls = stalls;
+    if (draft.facts.garage == null) draft.facts.garage = stalls > 0;
+  }
+}
+
+function parseLoose(value: string): unknown | null {
+  const trimmed = value.trim();
+  const body = trimmed.startsWith("{}&&") ? trimmed.slice(4) : trimmed;
+  if (body.length < 2 || body.length > 1_500_000) return null;
+  if (!body.startsWith("{") && !body.startsWith("[")) return null;
+  try {
+    return JSON.parse(body) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+function parseObjectAt(source: string, start: number): unknown | null {
+  if (source[start] !== "{") return null;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let index = start; index < source.length; index += 1) {
+    const char = source[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') {
+      inString = true;
+      continue;
+    }
+    if (char === "{") depth += 1;
+    else if (char === "}") {
+      depth -= 1;
+      if (depth === 0) return parseLoose(source.slice(start, index + 1));
+    }
+  }
+  return null;
+}
+
+function embeddedRoots(html: string) {
+  const roots: unknown[] = [];
+  const scripts = html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi);
+  for (const script of scripts) {
+    const attrs = script[1] ?? "";
+    const body = script[2] ?? "";
+    if (/type=["']application\/ld\+json["']/i.test(attrs)) continue;
+    if (/type=["']application\/json["']/i.test(attrs) || /id=["']__NEXT_DATA__["']/i.test(attrs)) {
+      const parsed = parseLoose(body);
+      if (parsed) roots.push(parsed);
+    }
+    for (const marker of ["InitialContext = ", "__INITIAL_STATE__ = ", "__PRELOADED_STATE__ = "]) {
+      const at = body.indexOf(marker);
+      if (at < 0) continue;
+      const parsed = parseObjectAt(body, body.indexOf("{", at));
+      if (parsed) roots.push(parsed);
+    }
+  }
+  return roots;
+}
+
+function visitEmbedded(value: unknown, subject: ListingSubject, draft: Draft, seen: Set<unknown>) {
+  if (typeof value === "string") {
+    const parsed = parseLoose(value);
+    if (parsed) visitEmbedded(parsed, subject, draft, seen);
+    return;
+  }
+  if (!value || typeof value !== "object" || seen.has(value)) return;
+  seen.add(value);
+  if (Array.isArray(value)) {
+    for (const item of value) visitEmbedded(item, subject, draft, seen);
+    return;
+  }
+  const record = value as Record<string, unknown>;
+  const parts = addressParts(record);
+  if (parts && addressMatches(subject, parts.line, parts.city)) absorbEmbedded(record, draft);
+  for (const child of Object.values(record)) visitEmbedded(child, subject, draft, seen);
+}
+
+function fillEmbedded(html: string, subject: ListingSubject, draft: Draft) {
+  const seen = new Set<unknown>();
+  for (const root of embeddedRoots(html)) visitEmbedded(root, subject, draft, seen);
+}
+
+function draftHasHome(draft: Draft) {
+  return Boolean(draft.facts.addressLine || draft.facts.priceCents != null || draft.facts.sqft != null);
+}
+
+function extractMatched(html: string, subject: ListingSubject): ListingExtract {
+  let best: Draft | null = null;
+  let bestScore = -1;
+  const scripts = html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
+  for (const script of scripts) {
+    let data: unknown;
+    try {
+      data = JSON.parse(script[1] ?? "");
+    } catch {
+      continue;
+    }
+    const matches: Frame[] = [];
+    walkFrames(data, null, (frame) => {
+      const record = asRecord(frame.value);
+      if (!record) return;
+      const parts = addressParts(record);
+      if (parts && addressMatches(subject, parts.line, parts.city)) matches.push(frame);
+    });
+    for (const frame of matches) {
+      const draft: Draft = { facts: {}, traits: {}, descriptions: [] };
+      absorbRoot(enclosingListing(frame, subject), draft);
+      const score = richness(draft);
+      if (!best || score > bestScore) {
+        best = draft;
+        bestScore = score;
+      }
+    }
+  }
+  if (!best) {
+    const draft: Draft = { facts: {}, traits: {}, descriptions: [] };
+    fillEmbedded(html, subject, draft);
+    if (!draftHasHome(draft)) return blankExtract();
+    return finishDraft(draft, true);
+  }
+  fillEmbedded(html, subject, best);
+  return finishDraft(best, true);
+}
+
 function addressFromTitle(title: string, draft: Draft) {
   const head = title.split("|")[0]?.trim() ?? "";
   const match = head.match(/^(.+?),\s*([^,]+),\s*([A-Za-z]{2})(?:\s+(\d{5}(?:-\d{4})?))?$/);
@@ -355,7 +763,12 @@ function addressFromTitle(title: string, draft: Draft) {
   });
 }
 
-export function extractListing(html: string): ListingExtract {
+export function extractListing(html: string, pageUrl?: string): ListingExtract {
+  if (pageUrl) {
+    const subject = addressFromListingUrl(pageUrl);
+    if (!subject) return blankExtract();
+    return extractMatched(html, subject);
+  }
   const draft: Draft = { facts: {}, traits: {}, descriptions: [] };
   const seen = new Set<unknown>();
   const scripts = html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
@@ -390,5 +803,6 @@ export function extractListing(html: string): ListingExtract {
     traits: draft.traits,
     uncertain: [...uncertain],
     missing,
+    matched: true,
   };
 }

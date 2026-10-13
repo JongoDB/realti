@@ -13,7 +13,8 @@ describe("docs/specs/buyer-brief.md", () => {
     const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const headers = new Headers(init?.headers);
       expect(headers.has("cookie")).toBe(false);
-      expect(headers.get("user-agent")).toContain("Chrome");
+      expect(headers.get("user-agent")).toContain("Realti/1.0");
+      expect(headers.get("user-agent")).not.toContain("Chrome");
       expect(init?.redirect).toBe("manual");
       return htmlResponse("<p>3 bed home</p>");
     });
@@ -62,6 +63,39 @@ describe("docs/specs/buyer-brief.md", () => {
     expect(crossed).toHaveBeenCalledTimes(1);
   });
 
+  it("retries a 403, a 202, or a block page once, and does not retry a 429", async () => {
+    const agents: string[] = [];
+    const refused = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      agents.push(new Headers(init?.headers).get("user-agent") ?? "");
+      return htmlResponse("nope", 403);
+    });
+    expect(await fetchListingPage(zillow, refused)).toEqual({ ok: false, reason: "unavailable" });
+    expect(refused).toHaveBeenCalledTimes(2);
+    expect(agents[0]).toContain("Realti/1.0");
+    expect(agents[1]).toContain("Chrome");
+
+    const recovered = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const agent = new Headers(init?.headers).get("user-agent") ?? "";
+      if (agent.includes("Realti/1.0")) return htmlResponse("challenge", 202);
+      return htmlResponse("<p>220 Ketner Farm Rd</p>");
+    });
+    const page = await fetchListingPage(zillow, recovered);
+    expect(recovered).toHaveBeenCalledTimes(2);
+    expect(page.ok).toBe(true);
+
+    const blocked = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const agent = new Headers(init?.headers).get("user-agent") ?? "";
+      if (agent.includes("Realti/1.0")) return htmlResponse("Pardon our interruption. Verify you are a human.");
+      return htmlResponse("<p>listing</p>");
+    });
+    expect((await fetchListingPage(zillow, blocked)).ok).toBe(true);
+    expect(blocked).toHaveBeenCalledTimes(2);
+
+    const limited = vi.fn(async () => htmlResponse("slow down", 429));
+    expect(await fetchListingPage(zillow, limited)).toEqual({ ok: false, reason: "unavailable" });
+    expect(limited).toHaveBeenCalledTimes(1);
+  });
+
   it("stops on a block page, a non-200, an oversized body, and a network error", async () => {
     expect(
       await fetchListingPage(zillow, async () => htmlResponse("Pardon our interruption. Verify you are a human.")),
@@ -86,11 +120,12 @@ describe("docs/specs/buyer-brief.md", () => {
       return htmlResponse(`<meta name="description" content="Listed at $599,000. 3 beds.">`);
     });
     const read = await readListing(zillow, fetchImpl);
-    expect(read.ok).toBe(true);
-    if (!read.ok || !read.fetched) throw new Error("expected a fetched listing");
-    expect(read.facts.priceCents).toBe(59_900_000);
-    expect(read.facts.beds).toBe(3);
-    expect(read.uncertain).toEqual(expect.arrayContaining(["Price", "Beds"]));
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(read).toEqual({
+      ok: true,
+      fetched: false,
+      message: "The listing site did not return the page.",
+    });
 
     const other = vi.fn();
     expect(await readListing("https://example.com/house", other)).toEqual({

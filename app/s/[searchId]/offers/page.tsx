@@ -2,7 +2,8 @@ import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
-import { notAnOfferDisclaimer } from "@/lib/copy";
+import { HoldMenu } from "@/app/hold-menu";
+import { acknowledgeDisclaimer, notAnOfferDisclaimer } from "@/lib/copy";
 import { formatMoney } from "@/lib/money";
 import { listSearchOffers } from "@/lib/offers/read";
 
@@ -23,25 +24,49 @@ export default async function OffersPage({
   }
   const access = await requireMember(session.user.id, searchId);
   if (!access.ok) notFound();
+  if (access.role === "family") notFound();
   const listed = await listSearchOffers(session.user.id, searchId);
   if (!listed.ok) notFound();
 
   return (
     <main className="mx-auto flex w-full max-w-[40rem] flex-col gap-3">
-      <h1>Offers</h1>
+      <h1 data-guide="offers">Offers</h1>
       {listed.offers.length === 0 ? (
-        <p>Ask from a home when you want your realtor to write an offer.</p>
+        <section className="sheet offer-help">
+          {access.role === "realtor" ? (
+            <>
+              <p>A sent request from the buyer shows up here.</p>
+              <p>{acknowledgeDisclaimer}</p>
+            </>
+          ) : (
+            <>
+              <p>Ask from a home when you want your realtor to write an offer.</p>
+              <ol>
+                <li>Open the home.</li>
+                <li>Press Save offer.</li>
+                <li>Press Send to realtor.</li>
+              </ol>
+              <p>{notAnOfferDisclaimer}</p>
+            </>
+          )}
+        </section>
       ) : null}
       <ul className="flex flex-col gap-3">
         {listed.offers.map((offer) => (
-          <li key={offer.id} className="home flex flex-col gap-1">
+          <HoldMenu
+            key={offer.id}
+            as="li"
+            className="home flex flex-col gap-1"
+            label="Offer actions"
+            actions={[{ label: "Open home", href: `/s/${searchId}/homes/${offer.homeId}` }]}
+          >
             <a href={`/s/${searchId}/homes/${offer.homeId}`}>{offer.homeLabel}</a>
-            <p>{offer.status}</p>
+            <p className="status-pill">{offer.status}</p>
             <p className="price">{formatMoney(offer.offerPriceCents)}</p>
             {offer.note ? <p>{offer.note}</p> : null}
             {offer.ackNote ? <p>{offer.ackNote}</p> : null}
-            <p>{notAnOfferDisclaimer}</p>
-          </li>
+            <p className="hint">{notAnOfferDisclaimer}</p>
+          </HoldMenu>
         ))}
       </ul>
     </main>

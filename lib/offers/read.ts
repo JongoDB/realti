@@ -112,6 +112,7 @@ function mapOffer(row: OfferRow): OfferIntentView | null {
 }
 
 function visibleTo(role: Role, status: OfferStatus) {
+  if (role === "family") return false;
   return !(status === "draft" && role === "realtor");
 }
 

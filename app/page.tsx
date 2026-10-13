@@ -14,11 +14,11 @@ function MembershipRow({
   row: { searchId: string; name: string; role: string; homeCount: number; sentIntentCount: number };
 }) {
   return (
-    <li className="border-b border-line py-3">
+    <li className="person">
       <a className="font-display text-2xl" href={`/s/${row.searchId}`}>
         {row.name}
       </a>{" "}
-      {roleLabel(row.role)} {row.homeCount} {waitingOnRealtorLabel} {row.sentIntentCount}
+      {`${roleLabel(row.role)} ${row.homeCount}${row.role === "family" ? "" : ` ${waitingOnRealtorLabel} ${row.sentIntentCount}`}`}
     </li>
   );
 }
@@ -50,7 +50,7 @@ export default async function HomePage({
         <>
           <p className="mark">Realti</p>
           <h1>Create a search</h1>
-          <form action={createSearchAction} className="flex flex-col gap-3">
+          <form action={createSearchAction} className="sheet flex flex-col gap-3">
             <div className="field">
               <label htmlFor="search-name">Search name</label>
               <input id="search-name" name="name" required />
@@ -63,7 +63,7 @@ export default async function HomePage({
         </>
       )}
       {rows.length > 0 ? (
-        <ul>
+        <ul className="people">
           {rows.map((row) => (
             <MembershipRow key={row.searchId} row={row} />
           ))}

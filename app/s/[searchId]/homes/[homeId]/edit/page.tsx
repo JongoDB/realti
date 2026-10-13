@@ -53,6 +53,7 @@ export default async function EditHomePage({
     beds: numberText(facts.beds),
     baths: numberText(facts.baths),
     sqft: numberText(facts.sqft),
+    stories: numberText(traits.stories ?? null),
     lotSqft: numberText(facts.lotSqft),
     yearBuilt: numberText(facts.yearBuilt),
     daysOnMarket: numberText(facts.daysOnMarket),
