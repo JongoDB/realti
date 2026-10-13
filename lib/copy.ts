@@ -1,3 +1,5 @@
+import type { HomeSort } from "./homes/sort-list";
+
 export const emptyHomesList =
   "Paste a listing link. Realti reads that one page and fills what it can. You confirm before it is saved.";
 
@@ -81,6 +83,14 @@ export const offerEmailFailed = "The in-app request is saved and the email did n
 export const buyerWithdrewRequest = "The buyer withdrew the request.";
 
 export const offerAcknowledgedEmail = "Your realtor acknowledged the request.";
+
+// The homes list sort button and its options (docs/specs/ui-overhaul.md § Homes list).
+export const homeSortLabels = {
+  fit: "Best fit first",
+  new: "Newest",
+  "price-asc": "Price low to high",
+  "price-desc": "Price high to low",
+} as const satisfies Record<HomeSort, string>;
 
 // The app frame (docs/specs/ui-overhaul.md § App frame and navigation) and the pages it falls
 // back to while a page loads, fails, or is missing (§ Errors, loading, not found).
