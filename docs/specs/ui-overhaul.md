@@ -172,7 +172,7 @@ Offer request cards sorted by activity, as today. Each card has the home thumbna
 
 ### Errors, loading, not found
 
-Add `app/error.tsx`, `app/global-error.tsx`, `app/not-found.tsx` (restyled), and `loading.tsx` skeletons for the list and the home page. Error pages say what happened and offer Try again or Back to homes.
+Add `app/error.tsx`, `app/global-error.tsx`, `app/not-found.tsx` (restyled), and `loading.tsx` skeletons for the list and the home page. Error pages say what happened and offer Try again or Back to homes. An empty state inside a page (no homes, no matches, no offer requests) is a dashed card (`EmptyState variant="card"`); a page that is only an empty state (not found, errors) stands unboxed.
 
 ## Listing image
 

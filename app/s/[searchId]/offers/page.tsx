@@ -1,4 +1,3 @@
-import { FileText } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { EmptyState } from "@/components/realti/empty-state";
@@ -107,19 +106,21 @@ export default async function OffersPage({
         <p className="mt-1.5 text-[15px] leading-[1.45] text-muted lg:text-base">{offersCopy.subtitle(waitingOn)}</p>
       </div>
       {cards.length === 0 ? (
-        <EmptyState
-          icon={FileText}
-          title={offersCopy.empty.title}
-          action={
-            viewer === "realtor" ? null : (
-              <Button asChild variant="secondary">
-                <Link href={`/s/${searchId}`}>{offersCopy.empty.toHomes}</Link>
-              </Button>
-            )
-          }
-        >
-          {viewer === "realtor" ? offersCopy.empty.realtor(buyerName) : offersCopy.empty.household(waitingOn)}
-        </EmptyState>
+        <div className="px-4 pt-4 pb-6 lg:px-0 lg:pt-6 lg:pb-0">
+          <EmptyState
+            variant="card"
+            title={offersCopy.empty.title}
+            action={
+              viewer === "realtor" ? null : (
+                <Button asChild variant="secondary">
+                  <Link href={`/s/${searchId}`}>{offersCopy.empty.toHomes}</Link>
+                </Button>
+              )
+            }
+          >
+            {viewer === "realtor" ? offersCopy.empty.realtor(buyerName) : offersCopy.empty.household(waitingOn)}
+          </EmptyState>
+        </div>
       ) : (
         <ul className="flex flex-col gap-3 px-4 pt-4 pb-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:px-0 lg:pt-6 lg:pb-0">
           {cards.map((card) => (

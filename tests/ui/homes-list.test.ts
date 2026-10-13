@@ -305,6 +305,7 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(buttons(html).map((button) => button.name)).toContain("Hide Get started");
       expect(body.text).toContain("No homes yet");
       expect(body.text).toContain("Paste a link from Zillow, Redfin, or Realtor.com to add the first one.");
+      expect(body.html).toMatch(/data-slot="empty-state" data-variant="card"/);
       expect(links(body.html)).toContainEqual({ name: "Add home", href: `/s/${searchId}/homes/new` });
       // Nothing to search or sort yet.
       expect(html).not.toContain('placeholder="Address, city, or ZIP"');

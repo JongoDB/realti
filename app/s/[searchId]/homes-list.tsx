@@ -60,7 +60,6 @@ function SearchIcon() {
 const noticeParam = "list";
 
 const gridClass = "grid gap-3.5 sm:grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))] lg:gap-5";
-const emptyClass = "rounded-card border border-dashed border-line-strong bg-surface px-5 py-8";
 
 export type HomesListProps = {
   searchId: string;
@@ -195,13 +194,13 @@ export function HomesList(props: HomesListProps) {
   if (!hasHomes) {
     results =
       viewer.role === "family" ? (
-        <EmptyState title={listCopy.empty.title} className={emptyClass}>
+        <EmptyState title={listCopy.empty.title} variant="card">
           {props.buyerName ? listCopy.empty.family(props.buyerName) : listCopy.empty.familyNoBuyer}
         </EmptyState>
       ) : (
         <EmptyState
           title={listCopy.empty.title}
-          className={emptyClass}
+          variant="card"
           action={
             <Button asChild>
               <Link href={`/s/${searchId}/homes/new`}>{listCopy.empty.add}</Link>
@@ -213,7 +212,7 @@ export function HomesList(props: HomesListProps) {
       );
   } else if (shown.length === 0 && pile === "turn" && !narrowed) {
     results = (
-      <EmptyState title={listCopy.empty.caughtUpTitle} className={emptyClass}>
+      <EmptyState title={listCopy.empty.caughtUpTitle} variant="card">
         {listCopy.empty.caughtUpBody}
       </EmptyState>
     );
@@ -221,7 +220,7 @@ export function HomesList(props: HomesListProps) {
     results = (
       <EmptyState
         title={listCopy.empty.filteredTitle}
-        className={emptyClass}
+        variant="card"
         action={
           <Button variant="secondary" onClick={clearAll}>
             {listCopy.empty.clear}

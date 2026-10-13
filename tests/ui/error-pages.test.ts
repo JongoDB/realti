@@ -30,6 +30,8 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(text).toContain(missingBody);
     expect(links(html)).toEqual([{ name: "Go to your searches", href: "/" }]);
     expect(html).not.toContain("legacy");
+    // A whole-page empty state stands unboxed; only in-page ones are cards.
+    expect(html).toMatch(/data-slot="empty-state" data-variant="page"/);
   });
 
   it("links a not-found inside a search back to that search's homes", () => {

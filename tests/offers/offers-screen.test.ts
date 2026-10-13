@@ -281,7 +281,10 @@ describe("docs/specs/ui-overhaul.md", () => {
   it("gives each role its empty state", async () => {
     await getDb().delete(offerIntents).where(eq(offerIntents.searchId, ids.searchId));
     await signIn("buyer@example.com", mailer);
-    const buyer = textContent(await renderOffers(ids.searchId));
+    const buyerHtml = await renderOffers(ids.searchId);
+    // The homes list's dashed card, as every in-page empty state is (spec § Errors, loading, not found).
+    expect(buyerHtml).toMatch(/data-slot="empty-state" data-variant="card"/);
+    const buyer = textContent(buyerHtml);
     expect(buyer).toContain("No offer requests yet");
     expect(buyer).toContain("Open a home and choose Ask Rae to write an offer.");
     await signIn("partner@example.com", mailer);
