@@ -79,7 +79,7 @@ export const detailCopy = {
   commentPosted: "Comment posted",
   noComments: "No comments yet.",
   noteLabel: (realtor: string) => `Household note, hidden from ${realtor}`,
-  notePlaceholder: "Note, only your household sees this",
+  notePlaceholder: "Note for your household only",
   notesHelper: (realtor: string) => `Only your household sees these. ${sentenceStart(realtor)} doesn't.`,
   postNote: "Post note",
   notePosted: "Note posted",
