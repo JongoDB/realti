@@ -56,6 +56,9 @@ function SearchIcon() {
   );
 }
 
+// The bulk import's counts sentence (app/s/[searchId]/page.tsx reads it as the notice).
+const noticeParam = "list";
+
 const gridClass = "grid gap-3.5 sm:grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))] lg:gap-5";
 const emptyClass = "rounded-card border border-dashed border-line-strong bg-surface px-5 py-8";
 
@@ -105,6 +108,23 @@ export function HomesList(props: HomesListProps) {
     written.current = query;
     replaceQuery(window.location.pathname, query);
   }, [query]);
+
+  // A bulk import lands here as ?list=<counts sentence> (importHomesAction). The sentence shows
+  // until the person leaves the list, and leaves the URL at once, so a reload or a copied link
+  // doesn't repeat it. A later import's sentence replaces it.
+  const [notice, setNotice] = useState(props.notice);
+  const [seenNotice, setSeenNotice] = useState(props.notice);
+  if (props.notice !== seenNotice) {
+    setSeenNotice(props.notice);
+    if (props.notice) setNotice(props.notice);
+  }
+  useEffect(() => {
+    if (!props.notice) return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has(noticeParam)) return;
+    url.searchParams.delete(noticeParam);
+    replaceQuery(url.pathname, url.searchParams.toString());
+  }, [props.notice]);
 
   useEffect(() => {
     const removed = pendingRemoval.current;
@@ -281,9 +301,9 @@ export function HomesList(props: HomesListProps) {
         ) : null}
       </div>
 
-      {props.notice ? (
+      {notice ? (
         <p role="status" className="mx-4 mt-3 rounded-control bg-brand-tint px-3 py-2 text-sm text-brand lg:mx-0 lg:mt-5">
-          {props.notice}
+          {notice}
         </p>
       ) : null}
 

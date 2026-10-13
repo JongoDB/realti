@@ -324,7 +324,9 @@ test.describe("docs/specs/ui-overhaul.md", () => {
 
       await links.fill("https://example.com/listing/one\nhttps://example.com/listing/two");
       await sheet.getByRole("button", { name: "Add these homes" }).click();
-      await expect(page).toHaveURL(new RegExp(`/s/${household.searchId}\\?list=`));
+      // The list shows the counts sentence it was sent as ?list=, then drops it from the URL.
+      await expect(page.getByRole("status").filter({ hasText: /^2 added\. 0 already saved\./ })).toBeVisible();
+      await expect(page).toHaveURL(`${appOrigin}/s/${household.searchId}`);
       expect(await homesIn(household.searchId)).toHaveLength(3);
     });
   }

@@ -230,6 +230,30 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       await expect.poll(() => cardStreets(page)).toEqual(["118 Dogwood Hollow Rd", "2210 Brantley Rd", "42 Saddle Creek Ln", "907 Old Mill Ct"]);
     });
 
+    test("a bulk import's sentence shows on the list, then leaves the URL", async ({ page }) => {
+      // Add home's bulk sheet lands here as ?list=<counts sentence> (importHomesAction).
+      const sentence = "2 added. 1 already saved. 0 from the link. 0 skipped.";
+      await page.setViewportSize(phone);
+      await openList(page, rich, `?list=${encodeURIComponent(sentence)}&sort=price-asc`);
+      const notice = page.getByRole("status").filter({ hasText: sentence });
+      await expect(notice).toBeVisible();
+      // The rest of the query stays, and so does what it shows.
+      await expect(page).toHaveURL(`${appOrigin}/s/${rich.searchId}?sort=price-asc`);
+      expect(await cardStreets(page)).toEqual(["2210 Brantley Rd", "907 Old Mill Ct", "42 Saddle Creek Ln", "118 Dogwood Hollow Rd"]);
+      await expect(notice).toBeVisible();
+      expect(await blocking(page)).toEqual([]);
+
+      // Changing the list keeps the sentence in view and out of the URL.
+      await chip(page, /^Your turn/).click();
+      await expect(page).toHaveURL(/[?&]view=/);
+      expect(page.url()).not.toContain("list=");
+      await expect(notice).toBeVisible();
+
+      await page.reload();
+      await expect(page.getByRole("heading", { level: 1, name: "Homes" })).toBeVisible();
+      await expect(page.getByText(sentence)).toHaveCount(0);
+    });
+
     test("the Filters sheet counts as you choose, applies, and closes on Back", async ({ page }) => {
       await page.setViewportSize(phone);
       await openList(page, rich);
