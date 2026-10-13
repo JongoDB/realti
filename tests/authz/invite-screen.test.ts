@@ -1,8 +1,10 @@
 import { eq } from "drizzle-orm";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import { acceptInviteAction } from "../../app/invite/[token]/actions";
 import InvitePage from "../../app/invite/[token]/page";
+import NotFound from "../../app/not-found";
 import { getDb } from "../../lib/db/client";
 import { invitations, memberships } from "../../lib/db/schema";
 import type { MemoryMailer } from "../../lib/email/memory-mailer";
@@ -124,5 +126,19 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(elements(revoked, "h1")[0]?.text).toBe("This invite isn't active anymore");
     expect(links(revoked).filter((link) => link.name !== "Realti, home")).toEqual([{ name: "Go to your searches", href: "/" }]);
     expectNoCodes(revoked);
+  });
+
+  it("titles its dead ends at the same size as not found and errors", async () => {
+    const pageTitle = elements(renderToStaticMarkup(createElement(NotFound)), "h1")[0]?.attrs.class;
+    expect(pageTitle).toBeDefined();
+    await signIn("other@example.com", mailer);
+    const mismatch = await renderInvite(token);
+    await getDb().update(invitations).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(invitations.id, invitationId));
+    const expired = await renderInvite(token);
+    await getDb().update(invitations).set({ revokedAt: new Date() }).where(eq(invitations.id, invitationId));
+    const revoked = await renderInvite(token);
+    for (const html of [mismatch, expired, revoked]) {
+      expect(elements(html, "h1")[0]?.attrs.class).toBe(pageTitle);
+    }
   });
 });

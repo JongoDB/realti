@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AuthShell } from "@/components/realti/auth-shell";
+import { emptyStateTitle } from "@/components/realti/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,13 +32,14 @@ function Icon({ children }: { children: ReactNode }) {
   );
 }
 
-// A state with one sentence and one next step (canceled, expired).
+// A state with one sentence and one next step (canceled, expired). Its title is the size not found
+// and the error pages use.
 function Dead({ icon, heading, body, next }: { icon: ReactNode; heading: string; body: string; next: { label: string; href: string } }) {
   return (
     <AuthShell>
       <section className={card}>
         <Icon>{icon}</Icon>
-        <h1 className={title}>{heading}</h1>
+        <h1 className={emptyStateTitle}>{heading}</h1>
         <p className="mt-2 text-[15px] leading-[1.45] text-muted lg:text-base">{body}</p>
         <Button asChild variant="secondary" size="lg" className="mt-6 w-full">
           <Link href={next.href}>{next.label}</Link>
@@ -107,7 +109,7 @@ export default async function InvitePage({
           <Icon>
             <UserRoundX className="size-6" />
           </Icon>
-          <h1 className={title}>{inviteCopy.mismatch.title}</h1>
+          <h1 className={emptyStateTitle}>{inviteCopy.mismatch.title}</h1>
           <p className="mt-2 text-[15px] leading-[1.45] text-ink lg:text-base">
             {inviteCopy.mismatch.body(invite.email, session.user.email)}
           </p>

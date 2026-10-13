@@ -57,7 +57,7 @@ export default async function CriteriaPage({
         <h1 className="font-display text-[34px] leading-[1.05] font-bold tracking-[-0.035em] text-ink lg:text-[40px]">
           {briefCopy.title}
         </h1>
-        <p className="mt-1.5 text-[15px] leading-[1.45] text-muted">{briefCopy.subtitle}</p>
+        <p className="mt-1.5 text-[15px] leading-[1.45] text-muted lg:text-base">{briefCopy.subtitle}</p>
         {buyerName ? (
           <p className="mt-3 flex items-center gap-2 text-sm font-medium text-ink">
             <Lock aria-hidden="true" className="size-4 shrink-0 text-muted" />
