@@ -396,7 +396,7 @@ export function AllHomesLink({ searchId }: { searchId: string }) {
   return (
     <Link
       href={`/s/${searchId}`}
-      className="hidden h-9 items-center gap-1.5 text-sm font-semibold text-ink/80 hover:text-ink lg:inline-flex"
+      className="relative hidden h-9 items-center gap-1.5 text-sm font-semibold text-ink/80 after:absolute after:inset-x-0 after:-inset-y-1 hover:text-ink lg:inline-flex"
     >
       <BackArrow size={16} />
       {detailCopy.allHomes}

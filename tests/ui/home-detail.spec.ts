@@ -248,6 +248,33 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await expect(field).toHaveValue("");
     await expect(conversation.getByText("Can we see it Saturday?")).toBeVisible();
     await expect(conversation.getByRole("tab", { name: detailCopy.commentsTab(1) })).toBeVisible();
+
+    // Deleting asks nothing; it offers Undo instead, then deletes.
+    await conversation.getByRole("button", { name: detailCopy.threadActions("Pat") }).click();
+    await page.getByRole("menuitem", { name: detailCopy.deleteComment }).click();
+    await expect(conversation.getByText("Can we see it Saturday?")).toHaveCount(0);
+    await expect(conversation.getByRole("tab", { name: detailCopy.commentsTab(0) })).toBeVisible();
+    await page.getByRole("button", { name: detailCopy.undo }).click();
+    await expect(conversation.getByText("Can we see it Saturday?")).toBeVisible();
+    await conversation.getByRole("button", { name: detailCopy.threadActions("Pat") }).click();
+    await page.getByRole("menuitem", { name: detailCopy.deleteComment }).click();
+    await expect(page.getByText(detailCopy.commentDeleted)).toBeVisible();
+    await expect(page.getByText(detailCopy.commentDeleted)).toHaveCount(0, { timeout: 10_000 });
+    await page.reload();
+    await expect(conversation.getByText("Can we see it Saturday?")).toHaveCount(0);
+    await expect(conversation.getByRole("tab", { name: detailCopy.commentsTab(0) })).toBeVisible();
+  });
+
+  test("fits from 320px to 1920px with no sideways scroll", async ({ page, context }) => {
+    await signInAs(context, rich.cookies.buyer);
+    for (const width of [320, 390, 768, 1024, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const key of ["dogwood", "mill"] as const) {
+        await open(page, home(key));
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        expect(overflow, `${key} at ${width}px`).toBeLessThanOrEqual(0);
+      }
+    }
   });
 
   test("opens the offer sheet, closes it with Back, then saves and sends the request", async ({ page, context }) => {
