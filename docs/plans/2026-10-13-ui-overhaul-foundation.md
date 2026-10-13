@@ -302,7 +302,7 @@ Commit: `feat: map command codes to plain messages`.
 - Rewrite: `app/not-found.tsx`, removing `legacy`
 
 - `EmptyState({ icon?, title, children, action? })`: centered, `py-16`, a 48 px icon in a `bg-chip` circle, a `font-display text-xl font-bold` title, and a muted body.
-- Error page copy: title "This page didn't load", body "Try again. If it keeps happening, go back to your homes.", and the buttons "Try again" (`reset()`) and "Back to homes" (`/`).
+- Error page copy: title "This page didn't load", body "Try again. If it keeps happening, go back to your homes.", and the buttons "Try again" (`retry()`, which refetches the segment; `reset()` only re-renders it and shows the same server error again) and "Back to homes" (`/`).
 - Not-found copy: title "Page not found", body "The link may be old, or you may not have access to this search.", and the button "Go to your searches" (`/`).
 - Loading pages use `Skeleton` blocks shaped like the coming list and detail: a title bar, then 2 cards with a 16:10 image block and 3 lines.
 

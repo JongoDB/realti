@@ -19,6 +19,7 @@
 **Every screen PR must:**
 - Write failing tests first. Each `describe` is `"docs/specs/ui-overhaul.md"`.
 - Pass `npm test`, `npm run typecheck`, `npm run lint`, and `npx playwright test`. When running in parallel, set `E2E_APP_PORT` and `E2E_DB_PORT` to unique values per worktree.
+- `npx next build` succeeds, with the test env vars from `playwright.config.ts` (`DATABASE_URL`, `AUTH_SECRET`, `BETTER_AUTH_URL`). Restore `next-env.d.ts` afterwards.
 - Capture screenshots at 390×844 and 1280×800 of every state in its PARITY section, then go through each PARITY box and report pass or fail with the screenshot that proves it.
 - Run axe on its screens with no serious or critical violations.
 - Never render a raw error code. Use `errorMessage(code)` from `lib/errors.ts`.
@@ -45,7 +46,17 @@ Branch `feature/ui-overhaul-4-list`, stacked on PR 3.
 
 ### 4.2 Shared product components (commit separately; PRs 5–8 depend on it)
 
-All of these go in `components/realti/` and are server-safe unless marked client:
+First, the primitives the spec lists that PR 2 didn't build. They go in `components/ui/`, styled with the tokens, with the same render-to-string tests as the others:
+
+| Primitive | Built on | Notes |
+| --- | --- | --- |
+| `Select` | Radix Select | Token-styled: a 44px trigger with `rounded-control` and `border-line-strong`, and content with `shadow-float`, like `DropdownMenu`. |
+| `ToggleChip` | a `<button type="button" aria-pressed>` | Styled like the Brief's home-type chips in `docs/mockups/Brief.dc.html`: fully round; selected adds the brand border, the tint, and a ✓. |
+| `Switch` | Radix Switch | The Brief's Must have and Nice to have rows. At least a 44px target with its label. |
+| `Tooltip` | Radix Tooltip | `VoteStack`'s "Name voted yes". Never the only place a fact appears. |
+| `AvatarStack` | `Avatar` | Overlapping avatars, each with an optional ring color (`Avatar`'s `ring`). `VoteStack` builds on it with the vote colors. |
+
+Then the product components. All of these go in `components/realti/` and are server-safe unless marked client:
 
 | Component | Props | Notes |
 | --- | --- | --- |
@@ -105,7 +116,7 @@ Branch `feature/ui-overhaul-5-detail`, from PR 4's 4.2 commit. Rebuild `app/s/[s
 - Verdict card, fit rows, facts, and the conversation tabs, with household-note visibility exactly as `lib/homes/collaborate.ts` returns it.
 - The offer card. The offer form moves into a `Sheet`, keeping today's offer actions, states, and disclaimers from the spec copy table.
 - Remove with confirm.
-- The phone vote bar replaces the tab bar on this route. Add `hideTabBar` handling in `components/realti/tab-bar.tsx` for `/homes/[id]`, `/homes/new`, and `/homes/[id]/edit`.
+- The phone vote bar replaces the tab bar on this route. Add your route kind to `rebuiltSubPages`: put `"detail"` in it in `lib/search-nav.ts`, in the commit that ships the rebuilt page and its back control. `SearchChrome` then drops the phone header, the tab bar, and its spacer here. Update the `rebuiltSubPages` test in `tests/ui/frame.test.ts`.
 - Desktop gets the sticky decision panel.
 - The share button uses `navigator.share` when available, otherwise it copies the link.
 - Every form keeps its input on error (`useActionState`; actions return results instead of redirecting with `?error=`).
@@ -120,6 +131,7 @@ Branch `feature/ui-overhaul-6-add`, from 4.2. Per PARITY § Add home and spec §
 - Duplicate and blocked notices as inline alerts.
 - Input is preserved on errors.
 - Rebuild `homes/[homeId]/edit` in the same style, with a "Read this listing again" button. The re-read path already exists from PR 3.
+- Add your route kinds to `rebuiltSubPages`: put `"new"` and `"edit"` in it in `lib/search-nav.ts`, each in the commit that ships its rebuilt page with its close or back control and its bottom bar. Update the `rebuiltSubPages` test in `tests/ui/frame.test.ts`.
 - Playwright and PARITY report.
 
 ## PR 7: brief
