@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { createElement } from "react";
 import LoginPage from "../../app/login/page";
+import { CheckEmail } from "../../app/login/sign-in-form";
 import { formatPostalAddress } from "../../lib/address";
 
 describe("docs/specs/buyer-brief.md", () => {
@@ -9,7 +11,8 @@ describe("docs/specs/buyer-brief.md", () => {
     expect(signIn).toContain("Email me a sign-in link");
     expect(signIn).not.toContain("How to use Realti");
 
-    const sent = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({ sent: "1" }) }));
+    // Check your email is the form's own state after it sends (docs/specs/ui-overhaul.md § Sign in).
+    const sent = renderToStaticMarkup(createElement(CheckEmail, { email: "bea@example.com", onBack: () => {} }));
     expect(sent).toContain("Check your email");
     expect(sent).not.toContain("How to use Realti");
     expect(sent).not.toContain("Guide");

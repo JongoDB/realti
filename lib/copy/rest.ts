@@ -187,3 +187,33 @@ export const settingsCopy = {
   saved: "Search renamed",
   readOnly: (buyer: string) => `Only ${buyer} can rename this search.`,
 } as const;
+
+// Better Auth's ?error= codes for a magic link that is expired, already used, or unknown. It
+// reports all three as INVALID_TOKEN (better-auth/plugins/magic-link, verify); EXPIRED_TOKEN is
+// what older versions sent for an expired one.
+const expiredLinkErrors = new Set(["INVALID_TOKEN", "EXPIRED_TOKEN"]);
+
+const linkErrors = {
+  expired: "That link expired. Send a new one.",
+  failed: "That link didn't work. Send a new one.",
+} as const;
+
+export const signInCopy = {
+  title: "Sign in to Realti",
+  lede: "We'll email you a link. There's no password.",
+  email: "Email",
+  emailPlaceholder: "you@example.com",
+  submit: "Email me a sign-in link",
+  checkTitle: "Check your email",
+  checkBody: (email: string) => `We sent a sign-in link to ${email}.`,
+  checkHint: "The link works for 15 minutes. Open the newest one.",
+  differentEmail: "Use a different email",
+  ...linkErrors,
+  // The sign-in message for Better Auth's ?error=, or null when there is none.
+  linkError: (code: string | null | undefined) =>
+    !code ? null : expiredLinkErrors.has(code) ? linkErrors.expired : linkErrors.failed,
+  art: {
+    title: "Decide on a home together",
+    body: "Save listings from any site, vote as a household, and ask your realtor when you're ready.",
+  },
+} as const;
