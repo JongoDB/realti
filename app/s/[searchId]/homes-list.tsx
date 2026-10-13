@@ -71,7 +71,6 @@ export type HomesListProps = {
   homes: HomeListItem[];
   savers: HomeSaver[];
   viewer: Viewer;
-  canAddPhoto: boolean;
   // Homes still showing the placeholder that Get listing photos can try; 0 hides the notice.
   missingPhotos: number;
   briefActive: boolean;
@@ -190,7 +189,7 @@ export function HomesList(props: HomesListProps) {
   const cards = (list: HomeListItem[]) => (
     <div className={gridClass}>
       {list.map((home) => (
-        <HomeCard key={home.id} home={home} searchId={searchId} canAddPhoto={props.canAddPhoto} onVote={vote} />
+        <HomeCard key={home.id} home={home} searchId={searchId} onVote={vote} />
       ))}
     </div>
   );

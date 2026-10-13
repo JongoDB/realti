@@ -99,6 +99,18 @@ describe("docs/specs/ui-overhaul.md", () => {
     }
   });
 
+  // Old Mill has no image. Its page has Add photos for the household, so its placeholder asks.
+  it("says there's no photo yet, and asks the household for one", async () => {
+    for (const role of ["buyer", "partner"] as const) {
+      expect(textContent(await render(role, "mill")), role).toContain("No photo yet. Add a photo you took.");
+    }
+    for (const role of ["realtor", "family"] as const) {
+      const text = textContent(await render(role, "mill"));
+      expect(text, role).toContain("No photo yet.");
+      expect(text, role).not.toContain("Add a photo you took.");
+    }
+  });
+
   it("counts uploaded photos first, then the listing image", async () => {
     await seedPhotos(rich.homes.dogwood, rich.users.partner, 3);
     const text = textContent(await render("family", "dogwood"));

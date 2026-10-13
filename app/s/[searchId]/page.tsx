@@ -101,7 +101,6 @@ export default async function SearchPage({
         homes={listed.homes}
         savers={listed.savers}
         viewer={{ userId: session.user.id, name: viewerName, role: access.role }}
-        canAddPhoto={household}
         missingPhotos={missingPhotos}
         briefActive={briefActive}
         briefChips={briefActive ? briefChips(shownBrief) : []}

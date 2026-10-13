@@ -76,7 +76,9 @@ function afterColon(sentence: string) {
 // The shared home components (components/realti): image, price, stats, fit, and votes.
 export const homeCopy = {
   imageCredit: (site: string) => `Image via ${site}`,
-  noImage: "No image from this link.",
+  // Realti doesn't record whether a home's link was ever read, so the placeholder says only this.
+  noPhoto: "No photo yet.",
+  // Only where the viewer can add one (the home page's Add photos), for buyer and partner.
   addPhoto: "Add a photo you took.",
   priceNotEntered: "Price not entered",
   statUnits: { beds: "bd", baths: "ba", sqft: "sqft", acres: "ac" },

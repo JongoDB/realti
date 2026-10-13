@@ -25,7 +25,7 @@ Reference: `phone-homes-1.jpg`, `phone-homes-2.jpg`, `desktop-homes-1.jpg`, `des
 - [x] Chips: All, Your turn, Worth a look, Check these, Ruled out, each with a count. Selected = ink fill with white text. Phone scrolls them horizontally. With no brief, only All and Your turn show.
 
 **Card**
-- [x] 16:10 image with a status pill top-left (white, colored dot) and "Image via <site>" bottom-right. Phone also has a ⋯ More button top-right. No image → placeholder: ground panel, house glyph, street in Bricolage, "No image from this link. Add a photo you took."
+- [x] 16:10 image with a status pill top-left (white, colored dot) and "Image via <site>" bottom-right. Phone also has a ⋯ More button top-right. No image → placeholder: ground panel, house glyph, street in Bricolage, "No photo yet." (spec § Listing image: the home page adds "Add a photo you took." for buyer and partner).
 - [x] Price: Bricolage, 26px, tabular figures. Right side: a segmented fit meter (one segment per rule: green pass, gray unknown, red fail) and a label: "7 of 7 fit" (green), "6 of 7 fit" (muted) when any rule is unknown, "Misses 1 of 7" (red) when any rule fails.
 - [x] Stat line: bold number plus small unit. "4 bd  3 ba  3,180 sqft  2.1 ac". Missing values are left out.
 - [x] Address on one line, muted, truncated.

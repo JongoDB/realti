@@ -109,7 +109,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     // The listing site's photo didn't load, so the street and the photo line take its place.
     const broken = images.getByRole("figure").filter({ hasText: "fails to load" });
     await expect(broken.getByText("15 Broken Link Way")).toBeVisible();
-    await expect(broken.getByText("No image from this link. Add a photo you took.")).toBeVisible();
+    await expect(broken.getByText("No photo yet. Add a photo you took.")).toBeVisible();
     await expect(broken.locator("img")).toHaveCount(0);
     await expect(broken).not.toContainText("Image via");
   });
@@ -127,7 +127,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     }
     // The desktop grid is in the page too, hidden at this width, so count what's shown.
     await expect(cards.locator("img").filter({ visible: true })).toHaveCount(0);
-    await expect(cards.getByText("No image from this link. Add a photo you took.").filter({ visible: true })).toHaveCount(4);
+    await expect(cards.getByText("No photo yet.", { exact: true }).filter({ visible: true })).toHaveCount(4);
     await expect(cards.getByText(/^Image via/).filter({ visible: true })).toHaveCount(0);
   });
 

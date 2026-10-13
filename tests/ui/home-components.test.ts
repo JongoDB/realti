@@ -64,7 +64,7 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(img.decoding).toBe("async");
       expect(img.referrerpolicy).toBe("no-referrer");
       expect(textContent(html)).not.toContain("Image via");
-      expect(textContent(html)).not.toContain(homeCopy.noImage);
+      expect(textContent(html)).not.toContain(homeCopy.noPhoto);
     });
 
     it("shows the listing image with an Image via <site> credit, never through next/image", () => {
@@ -91,7 +91,8 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(html).not.toContain("<img");
       const text = textContent(html);
       expect(text).toContain("907 Old Mill Ct");
-      expect(text).toContain("No image from this link.");
+      // There's no record of whether the link was ever read, so it says only that there's no photo.
+      expect(text).toContain("No photo yet.");
       expect(text).not.toContain("Add a photo you took.");
       expect(text).not.toContain("Image via");
       expect(html).toContain("font-display");
@@ -101,7 +102,7 @@ describe("docs/specs/ui-overhaul.md", () => {
       const household = render(
         createElement(HomeImage, { cover: null, imageUrl: null, source: "realtor", street: "907 Old Mill Ct", canAddPhoto: true }),
       );
-      expect(textContent(household)).toContain("No image from this link. Add a photo you took.");
+      expect(textContent(household)).toContain("No photo yet. Add a photo you took.");
     });
 
     it("lays overlays over the image and passes its class through", () => {

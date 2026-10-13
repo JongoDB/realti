@@ -167,7 +167,9 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(mill.text).toContain("Lot is under 1 acre");
       expect(mill.text).toContain("Ruled out: lot is under 1 acre");
       expect(mill.text).toContain("1 maybe, 1 no");
-      expect(mill.text).toContain("No image from this link. Add a photo you took.");
+      // A card has no way to add a photo, so its placeholder doesn't ask for one; the home page does.
+      expect(mill.text).toContain("No photo yet.");
+      expect(mill.text).not.toContain("Add a photo you took.");
       expect(mill.html).not.toContain("<img");
     });
 
@@ -226,7 +228,7 @@ describe("docs/specs/ui-overhaul.md", () => {
       for (const role of ["realtor", "family"] as const) {
         as(rich.cookies[role]);
         const html = await renderList(rich.searchId);
-        expect(main(html).text, role).not.toContain("photo yet");
+        expect(main(html).text, role).not.toContain("have a photo yet");
         expect(buttons(html).map((button) => button.name), role).not.toContain("Get listing photos");
       }
     });
@@ -240,7 +242,7 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(elements(rail?.html ?? "", "h2").map((heading) => heading.text)).toEqual(["The brief", "People"]);
       expect(links(rail?.html ?? "")).toEqual([{ name: "See brief", href: `/s/${rich.searchId}/criteria` }]);
       const mill = card(html, "907 Old Mill Ct");
-      expect(mill.text).toContain("No image from this link.");
+      expect(mill.text).toContain("No photo yet.");
       expect(mill.text).not.toContain("Add a photo you took.");
     });
 

@@ -149,12 +149,10 @@ function MoreMenu({ home, searchId }: { home: CardHome; searchId: string }) {
 export function HomeCard({
   home,
   searchId,
-  canAddPhoto,
   onVote,
 }: {
   home: CardHome;
   searchId: string;
-  canAddPhoto: boolean;
   onVote: (home: CardHome, vote: VoteValue | null) => void;
 }) {
   const street = streetOf(home);
@@ -171,7 +169,6 @@ export function HomeCard({
         imageUrl={home.imageUrl}
         source={home.source}
         street={street}
-        canAddPhoto={canAddPhoto}
         className="aspect-[356/206] lg:aspect-[16/10]"
       >
         <StatusPill status={home.status} className="absolute top-3 left-3" />

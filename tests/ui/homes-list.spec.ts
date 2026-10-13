@@ -105,7 +105,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       await expect(mill.getByText("Misses 1 of 7")).toBeVisible();
       await expect(mill.getByText("Lot is under 1 acre", { exact: true })).toBeVisible();
       await expect(mill.getByText("Ruled out: lot is under 1 acre")).toBeHidden();
-      await expect(mill.getByText("No image from this link. Add a photo you took.")).toBeVisible();
+      await expect(mill.getByText("No photo yet.", { exact: true })).toBeVisible();
       await expect(mill.locator("img")).toHaveCount(0);
 
       // Old UI is gone.
@@ -411,7 +411,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       const rail = page.getByRole("complementary", { name: "Household" });
       await expect(rail.getByRole("link", { name: "See brief" })).toBeVisible();
       await expect(rail.getByRole("link", { name: "Invite someone" })).toHaveCount(0);
-      await expect(card(page, "907 Old Mill Ct").getByText("No image from this link.", { exact: true })).toBeVisible();
+      await expect(card(page, "907 Old Mill Ct").getByText("No photo yet.", { exact: true })).toBeVisible();
       const saddle = card(page, "42 Saddle Creek Ln");
       await saddle.hover();
       await saddle.getByRole("button", { name: "More actions for 42 Saddle Creek Ln" }).click();

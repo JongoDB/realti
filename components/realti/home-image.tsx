@@ -18,7 +18,8 @@ export type HomeImageProps = {
   className?: string;
   // "Image via <site>" on the listing image. Off where the page credits it elsewhere.
   showCredit?: boolean;
-  // Buyer and partner can upload, so the placeholder invites them to.
+  // Where the viewer can add a photo right here (the home page's Add photos for buyer and
+  // partner), the placeholder asks them to. A list card has no such control.
   canAddPhoto?: boolean;
   // Overlays drawn over the image or placeholder: a status pill, a More button.
   children?: ReactNode;
@@ -92,7 +93,7 @@ export function HomeImage({
             </span>
           ) : null}
           <span className="mt-1 text-[13px] @max-3xs:hidden">
-            {canAddPhoto ? `${homeCopy.noImage} ${homeCopy.addPhoto}` : homeCopy.noImage}
+            {canAddPhoto ? `${homeCopy.noPhoto} ${homeCopy.addPhoto}` : homeCopy.noPhoto}
           </span>
         </div>
       )}

@@ -165,7 +165,6 @@ function CardPreview({ home, layout }: { home: PreviewHome; layout: "phone" | "d
         imageUrl={home.imageUrl}
         source={home.source}
         street={home.street}
-        canAddPhoto
         className="aspect-[16/10]"
       >
         <StatusPill status={home.status} className="absolute top-3 left-3" />
