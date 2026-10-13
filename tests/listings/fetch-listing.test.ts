@@ -63,39 +63,6 @@ describe("docs/specs/buyer-brief.md", () => {
     expect(crossed).toHaveBeenCalledTimes(1);
   });
 
-  it("retries a 403, a 202, or a block page once, and does not retry a 429", async () => {
-    const agents: string[] = [];
-    const refused = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      agents.push(new Headers(init?.headers).get("user-agent") ?? "");
-      return htmlResponse("nope", 403);
-    });
-    expect(await fetchListingPage(zillow, refused)).toEqual({ ok: false, reason: "unavailable" });
-    expect(refused).toHaveBeenCalledTimes(2);
-    expect(agents[0]).toContain("Realti/1.0");
-    expect(agents[1]).toContain("Chrome");
-
-    const recovered = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      const agent = new Headers(init?.headers).get("user-agent") ?? "";
-      if (agent.includes("Realti/1.0")) return htmlResponse("challenge", 202);
-      return htmlResponse("<p>220 Ketner Farm Rd</p>");
-    });
-    const page = await fetchListingPage(zillow, recovered);
-    expect(recovered).toHaveBeenCalledTimes(2);
-    expect(page.ok).toBe(true);
-
-    const blocked = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      const agent = new Headers(init?.headers).get("user-agent") ?? "";
-      if (agent.includes("Realti/1.0")) return htmlResponse("Pardon our interruption. Verify you are a human.");
-      return htmlResponse("<p>listing</p>");
-    });
-    expect((await fetchListingPage(zillow, blocked)).ok).toBe(true);
-    expect(blocked).toHaveBeenCalledTimes(2);
-
-    const limited = vi.fn(async () => htmlResponse("slow down", 429));
-    expect(await fetchListingPage(zillow, limited)).toEqual({ ok: false, reason: "unavailable" });
-    expect(limited).toHaveBeenCalledTimes(1);
-  });
-
   it("stops on a block page, a non-200, an oversized body, and a network error", async () => {
     expect(
       await fetchListingPage(zillow, async () => htmlResponse("Pardon our interruption. Verify you are a human.")),
@@ -140,6 +107,66 @@ describe("docs/specs/buyer-brief.md", () => {
       ok: true,
       fetched: false,
       message: "The listing site did not return the page.",
+    });
+  });
+});
+
+describe("docs/specs/ui-overhaul.md", () => {
+  const realtiAgent = "Realti/1.0 (listing read; +https://realti.jondevs.com)";
+
+  function recording(respond: () => Response) {
+    const agents: (string | null)[] = [];
+    const cookies: boolean[] = [];
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      agents.push(headers.get("user-agent"));
+      cookies.push(headers.has("cookie"));
+      return respond();
+    });
+    return { fetchImpl, agents, cookies };
+  }
+
+  it("asks once as Realti and does not retry a 403, a 202, a block page, or a 429", async () => {
+    const cases: [() => Response, "unavailable" | "blocked"][] = [
+      [() => htmlResponse("nope", 403), "unavailable"],
+      [() => htmlResponse("challenge", 202), "unavailable"],
+      [() => htmlResponse("Pardon our interruption. Verify you are a human."), "blocked"],
+      [() => htmlResponse("slow down", 429), "unavailable"],
+    ];
+    for (const [respond, reason] of cases) {
+      const { fetchImpl, agents, cookies } = recording(respond);
+      expect(await fetchListingPage(zillow, fetchImpl)).toEqual({ ok: false, reason });
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      expect(agents).toEqual([realtiAgent]);
+      expect(cookies).toEqual([false]);
+    }
+  });
+
+  it("follows a same-site redirect as Realti and stops at the refused page", async () => {
+    const landed = "https://www.zillow.com/homedetails/215-Valley-St-San-Francisco-CA-94131/15067794_zpid/";
+    const agents: (string | null)[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      agents.push(new Headers(init?.headers).get("user-agent"));
+      const href = input instanceof URL ? input.href : String(input);
+      if (href === zillow) return new Response(null, { status: 301, headers: { location: landed } });
+      return htmlResponse("nope", 403);
+    });
+    expect(await fetchListingPage(zillow, fetchImpl)).toEqual({ ok: false, reason: "unavailable", finalUrl: landed });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(agents).toEqual([realtiAgent, realtiAgent]);
+  });
+
+  it("fills the address from the link after one refused request", async () => {
+    const ketner = "https://www.zillow.com/homedetails/220-Ketner-Farm-Rd-China-Grove-NC-28023/459183079_zpid/";
+    const { fetchImpl, agents } = recording(() => htmlResponse("Access denied"));
+    const read = await readListing(ketner, fetchImpl);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(agents).toEqual([realtiAgent]);
+    expect(read).toMatchObject({
+      ok: true,
+      fetched: true,
+      notice: "The listing site did not return the page. The address is from the link.",
+      facts: { addressLine: "220 Ketner Farm Rd", city: "China Grove", state: "NC", zip: "28023" },
     });
   });
 });

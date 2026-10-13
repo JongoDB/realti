@@ -481,7 +481,7 @@ describe("docs/specs/home-list.md", () => {
       expect(result.copy).toContain("The listing site did not return the page");
       const rows = await getDb().select().from(homes).where(eq(homes.searchId, searchId));
       expect(rows).toHaveLength(0);
-      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
     });
 
     it("rejects an empty paste and a paste over 40 links", async () => {

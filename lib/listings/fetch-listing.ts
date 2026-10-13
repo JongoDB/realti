@@ -2,8 +2,6 @@ const sites = ["zillow.com", "redfin.com", "realtor.com"] as const;
 const maxBytes = 1_500_000;
 const maxRedirects = 3;
 const identifiedUserAgent = "Realti/1.0 (listing read; +https://realti.jondevs.com)";
-const browserUserAgent =
-  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 export type FetchListingResult =
   | { ok: true; html: string; finalUrl: string }
@@ -70,27 +68,22 @@ async function readBody(response: Response) {
   return new TextDecoder().decode(body);
 }
 
-type FetchStep = { retry: true } | { retry: false; result: FetchListingResult };
-
 function refusedStatus(status: number) {
   return status === 403 || status === 202;
 }
 
-async function fetchOnce(
+export async function fetchListingPage(
   input: string,
-  userAgent: string,
-  fetchImpl: typeof fetch,
-  timeoutMs: number,
-  canRetry: boolean,
-): Promise<FetchStep> {
+  fetchImpl: typeof fetch = globalThis.fetch,
+  timeoutMs = 8000,
+): Promise<FetchListingResult> {
   const start = allowedUrl(input);
-  if (!start) return { retry: false, result: { ok: false, reason: "not_allowed" } };
+  if (!start) return { ok: false, reason: "not_allowed" };
   let page = start;
   const site = listingSite(page.hostname);
   let moved = false;
-  const stop = (result: FetchListingResult): FetchStep => ({ retry: false, result });
-  const fail = (reason: "unavailable" | "blocked"): FetchStep =>
-    stop(moved ? { ok: false, reason, finalUrl: page.toString() } : { ok: false, reason });
+  const fail = (reason: "unavailable" | "blocked"): FetchListingResult =>
+    moved ? { ok: false, reason, finalUrl: page.toString() } : { ok: false, reason };
   for (let redirect = 0; redirect <= maxRedirects; redirect += 1) {
     let response: Response;
     try {
@@ -100,7 +93,7 @@ async function fetchOnce(
         signal: AbortSignal.timeout(timeoutMs),
         headers: {
           accept: "text/html,application/xhtml+xml",
-          "user-agent": userAgent,
+          "user-agent": identifiedUserAgent,
         },
       });
     } catch {
@@ -122,31 +115,16 @@ async function fetchOnce(
       moved = true;
       continue;
     }
-    if (response.status === 429) return fail("unavailable");
+    // A refusal or a block page ends the read. Realti does not ask again as a browser.
     if (refusedStatus(response.status)) {
       await response.body?.cancel();
-      if (canRetry) return { retry: true };
       return fail("unavailable");
     }
     if (response.status !== 200) return fail("unavailable");
     const html = await readBody(response);
     if (html == null) return fail("unavailable");
-    if (blockedPage(html)) {
-      if (canRetry) return { retry: true };
-      return fail("blocked");
-    }
-    return stop({ ok: true, html, finalUrl: page.toString() });
+    if (blockedPage(html)) return fail("blocked");
+    return { ok: true, html, finalUrl: page.toString() };
   }
   return fail("unavailable");
-}
-
-export async function fetchListingPage(
-  input: string,
-  fetchImpl: typeof fetch = globalThis.fetch,
-  timeoutMs = 8000,
-): Promise<FetchListingResult> {
-  const first = await fetchOnce(input, identifiedUserAgent, fetchImpl, timeoutMs, true);
-  if (!first.retry) return first.result;
-  const second = await fetchOnce(input, browserUserAgent, fetchImpl, timeoutMs, false);
-  return second.retry ? { ok: false, reason: "unavailable" } : second.result;
 }

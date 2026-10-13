@@ -18,7 +18,7 @@ Realti is the household's decision room. The listing sites keep the photos. The 
 
 Save home still fetches one https URL only when the host is zillow.com, redfin.com, or realtor.com, including subdomains. No credentials, no cookies, no redirect off those hosts. The caps stay 8 seconds and 1.5 MB. Any other host is saved as a link with no fetch. The buyer confirms before save. The initial add-home HTML does not contain Import, Loading, or Fetching.
 
-The first request identifies itself as `Realti/1.0 (listing read; +https://realti.jondevs.com)` and sends no cookie. If that response is 403, 202, or a block page, Realti requests the same URL once more with a browser User-Agent, still with no cookie. A 429 is not requested again. Realti does not solve a challenge page, store a portal cookie, or send the request through a proxy.
+Realti sends one request, which identifies itself as `Realti/1.0 (listing read; +https://realti.jondevs.com)` and sends no cookie. A same-site redirect is followed with that same agent. If the response is 403, 202, 429, or a block page, the read ends there. There is no browser User-Agent retry (superseded by `docs/specs/ui-overhaul.md` on 2026-10-13). Realti does not solve a challenge page, store a portal cookie, or send the request through a proxy.
 
 Fill facts only when the address parsed from the page matches the address in the URL.
 
@@ -69,7 +69,7 @@ Votes, notes, invites, and offer requests stay as they are. The static how-to is
 1. This spec wins over `docs/specs/buyer-brief.md` where they disagree. The disagreements are the brief scoring before Save brief (the starter on screen is authoritative, and known misses are red), Ruled out staying open, legacy criterion rows as the list score (the brief is the list score), first JSON-LD node (only the home whose street and city match the URL, including that home's enclosing Offer and the same-home embedded record), a refused page (the address can still come from the link), and "Open listing" (the link says "View on {site}" and is visibly a link).
 2. Display words for status and property type change in `lib/criteria/format.ts`. Criterion sentences use those same words.
 3. One search stays one search. This spec does not send an invite, send an offer, or press Save brief.
-4. The second request is a different User-Agent on the same URL. It is not a challenge solver, a cookie jar, or a proxy.
+4. There is no second request with a different User-Agent (superseded by `docs/specs/ui-overhaul.md` on 2026-10-13). The read is not a challenge solver, a cookie jar, or a proxy.
 
 ## PR plan
 
