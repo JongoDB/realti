@@ -442,16 +442,29 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     }
   });
 
-  test("without a saved brief only All and Your turn show, and cards have no fit", async ({ page, context }) => {
+  // docs/specs/decision-room.md: the brief on screen scores every home, the starter until Save brief.
+  test("without a saved brief the starter brief scores the list, as it does the home page", async ({ page, context }) => {
     rich = await seedNoBriefList();
     await signInAs(context, rich.cookies.buyer);
     await page.setViewportSize(phone);
     await openList(page, rich, "?view=ruled");
-    await expect(page.getByRole("group", { name: "Show" }).getByRole("button")).toHaveText(["All4", "Your turn2"]);
-    await expect(chip(page, /^All/)).toHaveAttribute("aria-pressed", "true");
-    await expect.poll(() => cardStreets(page)).toHaveLength(4);
-    await expect(page.getByRole("main").getByText(/of 7 fit|Misses/)).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "Show" }).getByRole("button")).toHaveText([
+      "All4",
+      "Your turn2",
+      "Worth a look2",
+      "Check these1",
+      "Ruled out1",
+    ]);
+    await expect(chip(page, /^Ruled out/)).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => cardStreets(page)).toEqual(["907 Old Mill Ct"]);
+    await expect(card(page, "907 Old Mill Ct").getByText("Misses 1 of 7")).toBeVisible();
+    // Set your brief stays open until the buyer saves one.
     await expect(page.getByRole("main").getByRole("region", { name: "Get started" })).toBeVisible();
+
+    await page.setViewportSize(desktop);
+    const rail = page.getByRole("complementary", { name: "Household" });
+    await expect(rail.getByText("Starter brief. Review and save it to make it yours.")).toBeVisible();
+    await expect(rail.getByRole("link", { name: "Review brief" })).toHaveAttribute("href", `/s/${rich.searchId}/criteria`);
   });
 
   test.describe("with no homes", () => {
