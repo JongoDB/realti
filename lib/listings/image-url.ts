@@ -2,23 +2,22 @@ import type { Source } from "./parse-url";
 
 const maxLength = 2000;
 
-// Each listing site and its own image CDN. The image is hotlinked from here, never re-hosted.
-const imageHosts: Record<Exclude<Source, "other">, readonly string[]> = {
-  zillow: ["zillow.com", "zillowstatic.com"],
-  redfin: ["redfin.com", "cdn-redfin.com"],
-  realtor: ["realtor.com", "rdcpix.com"],
+// The one photo host each listing site serves its listing images from. The image is hotlinked
+// from here, never re-hosted. Other subdomains and the listing site itself are refused.
+const imageHosts: Record<Exclude<Source, "other">, string> = {
+  zillow: "photos.zillowstatic.com",
+  redfin: "ssl.cdn-redfin.com",
+  realtor: "ap.rdcpix.com",
 };
 
-function onDomain(host: string, domain: string) {
-  return host === domain || host.endsWith(`.${domain}`);
-}
+// Printable ASCII with no space or backslash, so a lookalike or a parser quirk never reaches the parser.
+const plainUrl = /^[\x21-\x5b\x5d-\x7e]+$/;
 
 export function acceptListingImageUrl(raw: unknown, source: Source): string | null {
-  if (source === "other" || typeof raw !== "string") return null;
-  const domains = imageHosts[source];
-  if (!domains) return null;
+  if (typeof raw !== "string" || !Object.hasOwn(imageHosts, source)) return null;
+  const host = imageHosts[source as keyof typeof imageHosts];
   const text = raw.trim();
-  if (!text || text.length > maxLength) return null;
+  if (!text || text.length > maxLength || !plainUrl.test(text)) return null;
   let url: URL;
   try {
     url = new URL(text);
@@ -26,8 +25,7 @@ export function acceptListingImageUrl(raw: unknown, source: Source): string | nu
     return null;
   }
   if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
-  const host = url.hostname;
-  if (!domains.some((domain) => onDomain(host, domain))) return null;
+  if (url.hostname !== host) return null;
   const normalized = url.href;
   return normalized.length > maxLength ? null : normalized;
 }

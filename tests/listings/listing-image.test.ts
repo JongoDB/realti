@@ -51,22 +51,67 @@ function htmlResponse(body: string, status = 200) {
 
 describe("docs/specs/ui-overhaul.md", () => {
   describe("acceptListingImageUrl", () => {
-    it("keeps an https image on the listing site or that site's image CDN", () => {
+    it("keeps an https image on exactly that site's image host", () => {
       expect(acceptListingImageUrl(zillowPhoto, "zillow")).toBe(zillowPhoto);
-      expect(acceptListingImageUrl("https://zillowstatic.com/a.jpg", "zillow")).toBe("https://zillowstatic.com/a.jpg");
-      expect(acceptListingImageUrl("https://www.zillow.com/img/a.jpg", "zillow")).toBe("https://www.zillow.com/img/a.jpg");
       expect(acceptListingImageUrl(redfinPhoto, "redfin")).toBe(redfinPhoto);
-      expect(acceptListingImageUrl("https://www.redfin.com/a.jpg", "redfin")).toBe("https://www.redfin.com/a.jpg");
       expect(acceptListingImageUrl(realtorPhoto, "realtor")).toBe(realtorPhoto);
-      expect(acceptListingImageUrl("https://static.realtor.com/a.jpg", "realtor")).toBe(
-        "https://static.realtor.com/a.jpg",
-      );
     });
 
-    it("returns the normalized URL", () => {
+    it("refuses the listing site itself and every other subdomain", () => {
+      const refused: [string, "zillow" | "redfin" | "realtor"][] = [
+        ["https://zillowstatic.com/a.jpg", "zillow"],
+        ["https://maps.zillowstatic.com/a.jpg", "zillow"],
+        ["https://a.photos.zillowstatic.com/a.jpg", "zillow"],
+        ["https://www.zillow.com/img/a.jpg", "zillow"],
+        ["https://zillow.com/img/a.jpg", "zillow"],
+        ["https://www.zillow.com/homedetails/227-S-Hague-Ave-Columbus-OH-43204/33848330_zpid/", "zillow"],
+        ["https://cdn-redfin.com/a.jpg", "redfin"],
+        ["https://ssl2.cdn-redfin.com/a.jpg", "redfin"],
+        ["https://www.redfin.com/a.jpg", "redfin"],
+        ["https://rdcpix.com/a.jpg", "realtor"],
+        ["https://ar.rdcpix.com/a.jpg", "realtor"],
+        ["https://static.realtor.com/a.jpg", "realtor"],
+        ["https://www.realtor.com/a.jpg", "realtor"],
+      ];
+      for (const [raw, source] of refused) expect(acceptListingImageUrl(raw, source), raw).toBeNull();
+    });
+
+    it("returns the normalized URL for an uppercase host and the default port", () => {
       expect(acceptListingImageUrl("  HTTPS://Photos.ZillowStatic.com:443/fp/a.jpg  ", "zillow")).toBe(
         "https://photos.zillowstatic.com/fp/a.jpg",
       );
+      expect(acceptListingImageUrl("https://PHOTOS.ZILLOWSTATIC.COM/fp/a.jpg", "zillow")).toBe(
+        "https://photos.zillowstatic.com/fp/a.jpg",
+      );
+      expect(acceptListingImageUrl("https://ssl.cdn-redfin.com:443/photo/a.jpg", "redfin")).toBe(
+        "https://ssl.cdn-redfin.com/photo/a.jpg",
+      );
+    });
+
+    it("refuses the reviewer's lookalike probes", () => {
+      const refused = [
+        "https://photos.zillowstatic.c\u043em/a.jpg",
+        "https://photos.zillowstatic.xn--cm-fmc/a.jpg",
+        "https://xn--photos-zillowstatic-com/a.jpg",
+        "https://photos.zillowstatic\uff0ecom/a.jpg",
+        "https://photos\uff0ezillowstatic.com/a.jpg",
+        "https://evil.com\\@photos.zillowstatic.com/a.jpg",
+        "https://photos.zillowstatic.com\\@evil.com/a.jpg",
+        "https://user@photos.zillowstatic.com/a.jpg",
+        "https://photos.zillowstatic.com@evil.com/a.jpg",
+        "https://evil.com#@photos.zillowstatic.com/a.jpg",
+        "https://evil.com?@photos.zillowstatic.com/a.jpg",
+        "https://photos.zillowstatic.com:444/a.jpg",
+        "https://photos.zillowstatic.com./a.jpg",
+        "https://photos.zillowstatic.com/a b.jpg",
+      ];
+      for (const raw of refused) expect(acceptListingImageUrl(raw, "zillow"), raw).toBeNull();
+    });
+
+    it("refuses a source name that is not a listing site, including object keys", () => {
+      for (const source of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+        expect(acceptListingImageUrl(zillowPhoto, source as "zillow")).toBeNull();
+      }
     });
 
     it("refuses another site's CDN for this listing", () => {
