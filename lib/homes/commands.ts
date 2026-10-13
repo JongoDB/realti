@@ -3,7 +3,8 @@ import { requireMember, type Role } from "../authz";
 import { readBrief } from "../brief/commands";
 import { starterBrief, type TraitFacts } from "../brief/model";
 import { normalizeTraits, storedTraits } from "../brief/parse";
-import { scoreBrief, type BriefScore, type Pile } from "../brief/score";
+import { missSentence } from "../brief/miss";
+import { briefFit, scoreBrief, type BriefScore, type Fit, type Pile } from "../brief/score";
 import { readCriteria, scoreHome } from "../criteria/commands";
 import type { OverallMatch } from "../criteria/evaluate";
 import { getDb } from "../db/client";
@@ -18,10 +19,12 @@ import { matchesHomeFilters } from "./filter-list";
 import { isHomeGroup } from "./group-list";
 import { getBlobStore } from "../photos/blob-store";
 import {
+  readCommentCounts,
   readHomeCollaboration,
   readListVotes,
   type CommentView,
   type HouseholdNoteView,
+  type ListVoter,
   type Tally,
   type VoteView,
 } from "./collaborate";
@@ -186,6 +189,13 @@ export type HomeListItem = {
   briefFailLabels: string[];
   tally: Tally;
   myVote: "yes" | "maybe" | "no" | null;
+  // Active members who voted, in role order (buyer, partner, family, realtor), then by name.
+  voters: ListVoter[];
+  // Null until the buyer saves a brief with at least one required rule.
+  fit: Fit | null;
+  // The first failed rule as a short sentence ("Lot is under 1 acre"), or null.
+  missLabel: string | null;
+  commentCount: number;
   waitingOnRealtor: boolean;
   canRemove: boolean;
   addedByUserId: string;
@@ -884,12 +894,17 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
     });
   }
   const votesByHome = await readListVotes(searchId, ids, access.userId);
+  const commentCounts = await readCommentCounts(ids);
   const list: HomeListItem[] = [];
   for (const row of rows) {
     const facts = mapHomeFacts(row);
     const traits = storedTraits(row.traitFacts);
     const scored = scoreHome(rules, facts);
-    const briefScore = scoreBrief(savedBrief ?? starterBrief, { ...facts, traits });
+    const briefHome = { ...facts, traits };
+    const briefScore = scoreBrief(savedBrief ?? starterBrief, briefHome);
+    // The fit meter and the miss line wait for a saved brief; the starter brief only sorts piles.
+    const fit = savedBrief ? briefFit(briefScore) : null;
+    const firstMiss = fit ? briefScore.rules.find((rule) => rule.kind === "required" && rule.result === "fail") : null;
     const voteInfo = votesByHome.get(row.id);
     const vote = voteInfo?.myVote ?? null;
     const person = people.get(row.savedByUserId);
@@ -922,6 +937,10 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
         .map((rule) => rule.label),
       tally: voteInfo?.tally ?? { yes: 0, maybe: 0, no: 0, unvoted: 0 },
       myVote: vote,
+      voters: voteInfo?.voters ?? [],
+      fit,
+      missLabel: savedBrief && firstMiss ? missSentence(savedBrief, firstMiss, briefHome) : null,
+      commentCount: commentCounts.get(row.id) ?? 0,
       waitingOnRealtor: showWaiting && waiting.has(row.id),
       canRemove: canRemoveHomes && !blocked.has(row.id),
       addedByUserId: row.savedByUserId,

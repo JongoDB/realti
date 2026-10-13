@@ -27,6 +27,16 @@ export type BriefScore = {
   rules: BriefRule[];
 };
 
+// How a home sits against the brief's required rules, for the fit meter. Extras are left out.
+export type Fit = { pass: number; fail: number; unknown: number; total: number };
+
+export function briefFit(score: BriefScore): Fit | null {
+  const required = score.rules.filter((rule) => rule.kind === "required");
+  if (required.length === 0) return null;
+  const count = (result: BriefRule["result"]) => required.filter((rule) => rule.result === result).length;
+  return { pass: count("pass"), fail: count("fail"), unknown: count("unknown"), total: required.length };
+}
+
 export type BriefHome = {
   propertyType: string | null;
   status: string | null;

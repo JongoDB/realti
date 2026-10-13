@@ -20,6 +20,8 @@ export type VoteView = {
   note: string | null;
   updatedAt: string;
 };
+// A vote as the homes list shows it: an active member, their current role, and their vote.
+export type ListVoter = { userId: string; name: string; role: Role; vote: VoteValue };
 export type CommentView = {
   id: string;
   authorDisplayName: string;
@@ -132,8 +134,31 @@ async function membershipSets(searchId: string) {
   return { active, removed };
 }
 
+const roleOrder: Record<Role, number> = { buyer: 0, partner: 1, family: 2, realtor: 3 };
+
+function byRoleThenName(a: ListVoter, b: ListVoter) {
+  return roleOrder[a.role] - roleOrder[b.role] || a.name.localeCompare(b.name) || a.userId.localeCompare(b.userId);
+}
+
 export async function readListVotes(searchId: string, homeIds: string[], actorUserId: string) {
-  const { active } = await membershipSets(searchId);
+  const memberRows = await getDb()
+    .select({
+      userId: memberships.userId,
+      role: memberships.role,
+      removedAt: memberships.removedAt,
+      name: user.name,
+      email: user.email,
+    })
+    .from(memberships)
+    .innerJoin(user, eq(user.id, memberships.userId))
+    .where(eq(memberships.searchId, searchId));
+  const active = new Set<string>();
+  const people = new Map<string, { name: string; role: Role }>();
+  for (const row of memberRows) {
+    if (row.removedAt) continue;
+    active.add(row.userId);
+    if (isRole(row.role)) people.set(row.userId, { name: shownName(row.name, row.email), role: row.role });
+  }
   const rows =
     homeIds.length === 0
       ? []
@@ -147,16 +172,35 @@ export async function readListVotes(searchId: string, homeIds: string[], actorUs
     list.push(row);
     grouped.set(row.homeId, list);
   }
-  const byHome = new Map<string, { tally: Tally; myVote: VoteValue | null }>();
+  const byHome = new Map<string, { tally: Tally; myVote: VoteValue | null; voters: ListVoter[] }>();
   for (const homeId of homeIds) {
     const homeVotes = grouped.get(homeId) ?? [];
     const mine = homeVotes.find((row) => row.userId === actorUserId);
+    const voters = homeVotes.flatMap((row) => {
+      const person = people.get(row.userId);
+      const vote = voteValue(row.vote);
+      return person && vote ? [{ userId: row.userId, name: person.name, role: person.role, vote }] : [];
+    });
     byHome.set(homeId, {
       tally: tallyFrom(homeVotes, active),
       myVote: mine ? voteValue(mine.vote) : null,
+      voters: voters.sort(byRoleThenName),
     });
   }
   return byHome;
+}
+
+// Comments everyone in the search can see, per home. Deleted comments and household notes don't count.
+export async function readCommentCounts(homeIds: string[]) {
+  const counts = new Map<string, number>();
+  if (homeIds.length === 0) return counts;
+  const rows = await getDb()
+    .select({ homeId: comments.homeId, n: count() })
+    .from(comments)
+    .where(and(inArray(comments.homeId, homeIds), isNull(comments.deletedAt)))
+    .groupBy(comments.homeId);
+  for (const row of rows) counts.set(row.homeId, Number(row.n));
+  return counts;
 }
 
 export async function readHomeCollaboration(input: {

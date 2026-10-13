@@ -15,7 +15,7 @@ export function formatAcres(lotSqft: number) {
   return `Acres ${acresText(acresNumber(lotSqft))}`;
 }
 
-function acrePhrase(acres: number) {
+export function acrePhrase(acres: number) {
   const text = acresText(acres);
   return text === "1" ? "1 acre" : `${text} acres`;
 }
