@@ -1,6 +1,6 @@
 "use client";
 
-import { Lock, MoreHorizontal, SendHorizontal } from "lucide-react";
+import { Lock, MoreHorizontal, Send } from "lucide-react";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,8 @@ import { useDetail } from "./detail-state";
 export type ThreadItem = {
   id: string;
   author: string;
+  // Picks the avatar's color: the member's id where known.
+  avatarKey: string;
   formerMember: boolean;
   // "2h ago", worked out on the server so the markup matches after hydration.
   when: string;
@@ -87,7 +89,7 @@ function Composer({ kind }: { kind: Kind }) {
           aria-label={submit}
           className="size-11 shrink-0 p-0 text-sm font-[650] lg:w-auto lg:px-4"
         >
-          {pending ? null : <SendHorizontal aria-hidden="true" className="size-[18px] lg:hidden" />}
+          {pending ? null : <Send aria-hidden="true" strokeWidth={2.2} className="size-[18px] lg:hidden" />}
           <span className="hidden lg:inline">{detailCopy.post}</span>
         </Button>
       </div>
@@ -165,8 +167,8 @@ function Thread({
   return (
     <ol className="flex flex-col gap-3.5 pt-3.5">
       {items.map((item) => (
-        <li key={item.id} className="flex gap-2.5">
-          <Avatar name={item.author} id={item.author} className="size-[30px] text-xs font-[650]" />
+        <li key={item.id} className="group flex gap-2.5">
+          <Avatar name={item.author} id={item.avatarKey} className="size-[30px] text-xs font-[650]" />
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-2">
               <p className="text-[13px]">
@@ -180,7 +182,7 @@ function Thread({
                     <button
                       type="button"
                       aria-label={detailCopy.threadActions(item.author)}
-                      className="relative -mt-1 flex size-7 shrink-0 items-center justify-center rounded-full text-muted after:absolute after:-inset-2 hover:bg-chip"
+                      className="relative -my-1 flex size-7 shrink-0 items-center justify-center rounded-full text-muted after:absolute after:-inset-2 hover:bg-chip focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100"
                     >
                       <MoreHorizontal aria-hidden="true" className="size-4" />
                     </button>

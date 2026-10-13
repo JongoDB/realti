@@ -31,7 +31,8 @@ import { Conversation, type ThreadItem } from "./conversation";
 import { FactsCard, FitCard, Notice } from "./detail-cards";
 import { DetailProvider } from "./detail-state";
 import { CopyAddressButton, RemoveHomeButton } from "./home-actions";
-import { OfferAskButton, OfferAskCard, OfferStatusBadge, OfferStatusCard, offerDraftFrom } from "./offer-form";
+import { offerDraftFrom } from "./offer-draft";
+import { OfferAskButton, OfferAskCard, OfferStatusBadge, OfferStatusCard } from "./offer-form";
 import { AllHomesLink, HomeGallery, type Slide } from "./photo-gallery";
 import { VerdictCard } from "./verdict-card";
 import { PanelVote, VoteBar } from "./vote-controls";
@@ -130,10 +131,18 @@ export default async function HomeDetailPage({
   const rows = home.brief ? fitRows(brief, home.brief, { ...facts, traits: home.traits }) : [];
   const extras = home.brief ? extrasHits(home.brief) : null;
 
+  // Comments carry the author's name, not their id. Key their avatar by the member's id when the
+  // name is unambiguous, so a person has the same color here as in the verdict and on the list.
+  const named = new Map<string, string | null>();
+  for (const person of [...members, ...home.votes.map((vote) => ({ userId: vote.userId, name: vote.displayName }))]) {
+    const known = named.get(person.name);
+    named.set(person.name, known === undefined || known === person.userId ? person.userId : null);
+  }
   const thread = (items: readonly ThreadSource[]): ThreadItem[] =>
     items.map((item) => ({
       id: item.id,
       author: item.authorDisplayName,
+      avatarKey: named.get(item.authorDisplayName) ?? item.authorDisplayName,
       formerMember: item.formerMember,
       when: relativeTime(item.createdAt, now),
       body: item.body,
@@ -200,8 +209,13 @@ export default async function HomeDetailPage({
                 className="order-3 mt-3.5 lg:order-4 lg:mt-[18px]"
               />
               <div className="order-6 mt-3.5 grid grid-cols-2 gap-2 lg:hidden">
-                <a href={home.canonicalUrl} target="_blank" rel="noopener noreferrer" className={outlineButton}>
-                  {openLabel}
+                <a
+                  href={home.canonicalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cn(outlineButton, "min-w-0 px-1")}
+                >
+                  <span className="truncate">{openLabel}</span>
                   <ExternalIcon size={15} />
                 </a>
                 {address ? (
@@ -269,12 +283,17 @@ export default async function HomeDetailPage({
                 </div>
               ) : null}
               <div className={cn("grid grid-cols-2 gap-2", (can.createOffer || offer) && "mt-2")}>
-                <a href={home.canonicalUrl} target="_blank" rel="noopener noreferrer" className={outlineButton}>
-                  {openLabel}
+                <a
+                  href={home.canonicalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cn(outlineButton, "min-w-0 gap-1.5 px-1")}
+                >
+                  <span className="truncate">{openLabel}</span>
                   <ExternalIcon size={14} />
                 </a>
                 {address ? (
-                  <CopyAddressButton address={address} className={outlineButton}>
+                  <CopyAddressButton address={address} className={cn(outlineButton, "px-1 whitespace-nowrap")}>
                     {detailCopy.copyAddress}
                   </CopyAddressButton>
                 ) : null}

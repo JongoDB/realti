@@ -160,13 +160,17 @@ function Viewer({
             </DialogPrimitive.Close>
           </div>
           {slides.length > 0 ? (
+            // Focusable, so the arrow keys scroll it (it holds nothing else to focus).
             <div
               ref={strip}
+              role="region"
+              aria-label={detailCopy.photosTitle}
+              tabIndex={0}
               onScroll={(event: UIEvent<HTMLDivElement>) => {
                 const element = event.currentTarget;
                 setIndex(Math.round(element.scrollLeft / Math.max(element.clientWidth, 1)));
               }}
-              className="flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] focus-visible:outline-white focus-visible:-outline-offset-4 [&::-webkit-scrollbar]:hidden"
             >
               {slides.map((slide, position) => (
                 <div
@@ -260,8 +264,15 @@ export function HomeGallery(props: GalleryProps) {
   const total = slides.length;
   const current = slides[Math.min(index, total - 1)];
   const credited = (slide: Slide | undefined) => slide?.kind === "listing" && site != null && !failed.includes(slide.id);
+  // With Add photos over it, the placeholder's words sit above the button row.
   const placeholder = (
-    <HomeImage source={source} street={street} canAddPhoto={canManage} showCredit={false} className="absolute inset-0" />
+    <HomeImage
+      source={source}
+      street={street}
+      canAddPhoto={canManage}
+      showCredit={false}
+      className={cn("absolute inset-0", canManage && "[&>div]:pb-[64px] lg:[&>div]:pb-[72px]")}
+    />
   );
   const addPhotos = (
     <button
@@ -319,7 +330,11 @@ export function HomeGallery(props: GalleryProps) {
           />
         </div>
         {total > 0 ? (
-          <span aria-live="polite" className={cn(pill, "absolute bottom-3 left-3 text-xs font-[550] tabular-nums")}>
+          <span
+            data-slot="photo-count"
+            aria-live="polite"
+            className={cn(pill, "absolute bottom-3 left-3 text-xs font-[550] tabular-nums")}
+          >
             {detailCopy.photoCount(Math.min(index, total - 1) + 1, total)}
           </span>
         ) : canManage ? (

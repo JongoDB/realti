@@ -6,18 +6,9 @@ import { detailCopy } from "@/lib/copy/detail";
 import { errorMessage } from "@/lib/errors";
 import type { VoteValue } from "@/lib/homes/collaborate";
 import { castVoteAction } from "./actions";
+import type { OfferDraft } from "./offer-draft";
 
 type MyVote = { vote: VoteValue | null; note: string | null };
-
-export type OfferDraft = {
-  price: string;
-  inspection: boolean;
-  financing: boolean;
-  appraisal: boolean;
-  saleOfCurrentHome: boolean;
-  contingencyOther: string;
-  note: string;
-};
 
 type DetailState = {
   searchId: string;

@@ -56,7 +56,7 @@ function VoteNoteSheet({ trigger }: { trigger: ReactElement }) {
           <input type="hidden" name="searchId" value={searchId} />
           <input type="hidden" name="homeId" value={homeId} />
           <input type="hidden" name="vote" value={vote ?? ""} />
-          <div className="flex flex-col gap-1.5 px-5 md:px-0">
+          <div className="flex flex-col gap-1.5 px-5 pt-2 md:px-0 md:pt-0">
             <Label htmlFor={fieldId}>{detailCopy.voteNoteLabel}</Label>
             <Textarea
               id={fieldId}

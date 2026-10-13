@@ -24,7 +24,8 @@ import { errorMessage } from "@/lib/errors";
 import type { HomeDetail } from "@/lib/homes/commands";
 import { formatMoney } from "@/lib/money";
 import type { OfferIntentView } from "@/lib/offers/read";
-import { useDetail, type OfferDraft } from "./detail-state";
+import { useDetail } from "./detail-state";
+import type { OfferDraft } from "./offer-draft";
 import {
   acknowledgeOfferRequestAction,
   deleteOfferRequestAction,
@@ -41,26 +42,6 @@ const contingencies = [
   ["appraisal", "Appraisal"],
   ["saleOfCurrentHome", "Sale of current home"],
 ] as const;
-
-function dollars(cents: number) {
-  const whole = Math.trunc(cents / 100);
-  const fraction = Math.abs(cents % 100);
-  return fraction === 0 ? String(whole) : `${whole}.${String(fraction).padStart(2, "0")}`;
-}
-
-// The sheet's starting values: the draft's terms, or blank.
-export function offerDraftFrom(offer: OfferIntentView | null): OfferDraft {
-  const draft = offer?.status === "draft" ? offer : null;
-  return {
-    price: draft ? dollars(draft.offerPriceCents) : "",
-    inspection: draft?.inspection ?? false,
-    financing: draft?.financing ?? false,
-    appraisal: draft?.appraisal ?? false,
-    saleOfCurrentHome: draft?.saleOfCurrentHome ?? false,
-    contingencyOther: draft?.contingencyOther ?? "",
-    note: draft?.note ?? "",
-  };
-}
 
 function announce(result: OfferRequestResult, done: string) {
   if (!result.ok) {
@@ -110,7 +91,7 @@ export function OfferSheet({ trigger, editing = false }: { trigger: ReactElement
           {contingencies.map(([name]) =>
             offerDraft[name] ? <input key={name} type="hidden" name={name} value="on" /> : null,
           )}
-          <div className="flex flex-col gap-5 px-5 md:px-0">
+          <div className="flex flex-col gap-5 px-5 pt-2 md:px-0 md:pt-0">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={priceId}>{detailCopy.yourPrice}</Label>
               <div className="relative">
