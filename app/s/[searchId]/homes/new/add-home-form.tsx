@@ -232,7 +232,7 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !ready) return;
     const data = new FormData(event.currentTarget);
     startTransition(() => dispatch(data));
   }
@@ -262,6 +262,9 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
   const barError = submitError && !submitError.field ? submitError : null;
   const bulkError = bulkState && !bulkState.ok && bulkState !== bulkDismissed ? errorMessage(bulkState.code) : null;
   const filled = link.length > 0;
+  // Add home waits for something to add: a link, or an address entered by hand. Until then it stays
+  // focusable (aria-disabled, as a pending Button does) and says what it needs.
+  const ready = link.trim() !== "" || facts.values.addressLine.trim() !== "";
 
   return (
     <Sheet>
@@ -398,10 +401,18 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
             <Button
               type="submit"
               pending={busy}
+              aria-disabled={busy || !ready || undefined}
+              aria-describedby={ready ? undefined : "add-home-needs"}
+              onClick={ready ? undefined : (event) => event.preventDefault()}
               className="h-[52px] w-full rounded-[14px] text-base font-[650]"
             >
               {addCopy.submit}
             </Button>
+            {ready ? null : (
+              <p id="add-home-needs" className="mt-2 text-center text-xs text-muted">
+                {addCopy.needsSomething}
+              </p>
+            )}
             {names.length > 0 ? (
               <p className="mt-2 text-center text-xs text-muted">{addCopy.willSee(names)}</p>
             ) : null}

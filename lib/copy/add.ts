@@ -40,6 +40,8 @@ export const addCopy = {
   bulkPlaceholder: pasteLinksPlaceholder,
   bulkSubmit: addTheseHomesLabel,
   submit: addHomeLabel,
+  // Under Add home while there is nothing to add: no link and no address typed by hand.
+  needsSomething: "Paste a link or enter facts to add a home.",
   willSee: (names: readonly string[]) => `${listNames(names)} will see it on the list.`,
   added: "Home added",
   duplicate: "This home is already saved.",

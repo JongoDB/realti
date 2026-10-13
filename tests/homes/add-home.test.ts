@@ -181,6 +181,13 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(text).toContain("Adding several homes? Paste a list of links");
       // Partner, realtor, then family, as in the mockup.
       expect(text).toContain("Pat, Rae, and Gran will see it on the list.");
+      // Nothing to add yet: the button stays focusable but unavailable, and says what it needs.
+      const add = elements(html, "button").find((button) => button.name === "Add home");
+      expect(add?.attrs["aria-disabled"]).toBe("true");
+      expect(add?.attrs.disabled).toBeUndefined();
+      const needs = add?.attrs["aria-describedby"] ?? "";
+      expect(html).toContain(`id="${needs}"`);
+      expect(text).toContain("Paste a link or enter facts to add a home.");
       expect(text).not.toContain("Check the facts");
       for (const word of ["Import", "Loading", "Fetching"]) expect(html).not.toContain(word);
     });

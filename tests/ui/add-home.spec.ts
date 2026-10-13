@@ -173,6 +173,35 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     });
   }
 
+  test("keeps Add home unavailable until there's a link or an address", async ({ page }) => {
+    await page.setViewportSize(phone);
+    await openAddHome(page, household.searchId);
+    const needs = page.getByText("Paste a link or enter facts to add a home.");
+    await expect(addButton(page)).toHaveAttribute("aria-disabled", "true");
+    await expect(needs).toBeVisible();
+    // It stays focusable, and neither a click nor Enter submits.
+    await addButton(page).click({ force: true });
+    await addButton(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(addButton(page)).toBeFocused();
+    await expect(page).toHaveURL(new RegExp(`/s/${household.searchId}/homes/new$`));
+    await expect(page.getByRole("alert").filter({ hasText: /\w/ })).toHaveCount(0);
+
+    // By hand, an address is enough to try.
+    await page.getByRole("button", { name: "Enter facts by hand" }).click();
+    await row(page, "Address").click();
+    await page.getByLabel("Street address", { exact: true }).fill("12 Elm St");
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(addButton(page)).not.toHaveAttribute("aria-disabled", "true");
+    await expect(needs).toHaveCount(0);
+
+    // So is a link, on its own.
+    await page.reload();
+    await linkField(page).fill("https://example.com/listing/ready");
+    await expect(addButton(page)).not.toHaveAttribute("aria-disabled", "true");
+    await expect(needs).toHaveCount(0);
+  });
+
   test("editing fact rows keeps what was typed, drops the site tag, and saves it", async ({ page }) => {
     await page.setViewportSize(phone);
     await openAddHome(page, household.searchId);

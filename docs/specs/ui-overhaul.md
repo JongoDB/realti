@@ -132,7 +132,7 @@ The **vote bar** is fixed at the bottom on phone: "Your vote", a Yes/Maybe/No se
 - A single link field with a Paste button, using the Clipboard API where allowed. A valid https link is read as soon as it is pasted or typed (with a 400 ms debounce); no Read this listing button is needed. While it reads, a skeleton card shows "Reading Zillow…".
 - On success: a preview card with image, price, stat line, and address, then "Check the facts", a list of rows (Price, Beds, Baths, Living area, Lot, Home type, Status, HOA, Garage, Year built, Stories). Each row shows the value or an "Add" link, and tapping a row edits it inline. Facts read from the page carry a small "from <site>" tag; facts the person typed do not.
 - On a blocked read or a different home, today's notices apply, with the address filled from the link. On a non-listing host: "Saved as a link. Add the facts you want to compare."
-- The fixed bottom bar has an Add home button and the line "<other member first names> will see it on the list."
+- The fixed bottom bar has an Add home button and the line "<other member first names> will see it on the list." Until a link is entered, or an address is typed by hand, Add home is unavailable (`aria-disabled`, still focusable) and "Paste a link or enter facts to add a home." sits under it.
 - "Adding several homes? Paste a list of links" opens the bulk import in a sheet (today's behavior and caps).
 - The manual form is not shown until a link is entered or the person picks "Enter facts by hand".
 - A duplicate shows today's duplicate copy in an inline alert with a link to the existing home.
