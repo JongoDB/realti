@@ -1,3 +1,5 @@
+import { frameCopy } from "./copy";
+
 export type NavKey = "homes" | "offers" | "add" | "brief" | "people";
 
 // Home detail, Add home, and Edit facts bring their own back or close control and bottom bar, so on
@@ -42,20 +44,20 @@ export function searchNavItems(
   const items: NavItem[] = [
     {
       key: "homes",
-      label: "Homes",
+      label: frameCopy.tabs.homes,
       href: base,
       current: path === base || (at(`${base}/homes`) && path !== add),
     },
     {
       key: "offers",
-      label: "Offers",
+      label: frameCopy.tabs.offers,
       href: `${base}/offers`,
       current: at(`${base}/offers`),
       ...(options.offersBadge && options.offersBadge > 0 ? { badge: options.offersBadge } : {}),
     },
-    { key: "add", label: "Add home", href: add, current: path === add },
-    { key: "brief", label: "Brief", href: `${base}/criteria`, current: at(`${base}/criteria`) },
-    { key: "people", label: "People", href: `${base}/members`, current: at(`${base}/members`) },
+    { key: "add", label: frameCopy.tabs.add, href: add, current: path === add },
+    { key: "brief", label: frameCopy.tabs.brief, href: `${base}/criteria`, current: at(`${base}/criteria`) },
+    { key: "people", label: frameCopy.tabs.people, href: `${base}/members`, current: at(`${base}/members`) },
   ];
   return options.offers ? items : items.filter((item) => item.key !== "offers");
 }

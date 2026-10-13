@@ -1,6 +1,7 @@
 "use client";
 
 import ErrorPage, { type ErrorPageProps } from "./error";
+import { frameCopy } from "@/lib/copy";
 import { fontVariables } from "./fonts";
 import "./globals.css";
 
@@ -9,7 +10,7 @@ export default function GlobalError(props: ErrorPageProps) {
   return (
     <html lang="en" className={fontVariables}>
       <body className="font-sans">
-        <title>This page didn&apos;t load · Realti</title>
+        <title>{frameCopy.failed.documentTitle}</title>
         <ErrorPage {...props} />
       </body>
     </html>

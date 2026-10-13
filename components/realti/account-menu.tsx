@@ -13,7 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { signOutLabel } from "@/lib/copy";
+import { frameCopy } from "@/lib/copy";
 import { cn } from "@/lib/utils";
 
 export type AccountUser = { id: string; name?: string | null; email: string };
@@ -34,7 +34,7 @@ function SignOutItem() {
     >
       <button type="submit" aria-busy={pending || undefined}>
         {pending ? <Loader2 aria-hidden="true" className="animate-spin" /> : <LogOut aria-hidden="true" />}
-        {signOutLabel}
+        {frameCopy.signOut}
       </button>
     </DropdownMenuItem>
   );
@@ -59,7 +59,7 @@ export function AccountMenu({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label={`Your account, ${firstName ?? user.email}`}
+          aria-label={frameCopy.account(firstName ?? user.email)}
           className={cn(
             "inline-flex size-11 shrink-0 items-center justify-center rounded-full transition-colors duration-150 hover:bg-chip data-[state=open]:bg-chip",
             className,
@@ -77,7 +77,7 @@ export function AccountMenu({
           <DropdownMenuItem asChild className={row}>
             <Link href="/">
               <LayoutGrid aria-hidden="true" />
-              All searches
+              {frameCopy.allSearches}
             </Link>
           </DropdownMenuItem>
         ) : null}
@@ -85,7 +85,7 @@ export function AccountMenu({
           <DropdownMenuItem asChild className={row}>
             <Link href={`/s/${searchId}/members`}>
               <Settings aria-hidden="true" />
-              Search settings
+              {frameCopy.searchSettings}
             </Link>
           </DropdownMenuItem>
         ) : null}

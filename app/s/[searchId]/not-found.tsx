@@ -5,6 +5,7 @@ import Link from "next/link";
 import { EmptyState } from "@/components/realti/empty-state";
 import { useFramedSearchId } from "@/components/realti/search-frame";
 import { Button } from "@/components/ui/button";
+import { frameCopy } from "@/lib/copy";
 
 // Renders inside the search layout, so members keep the header and tabs. not-found gets no
 // params, so the layout hands over the search id; non-members get the root page's link instead.
@@ -14,15 +15,19 @@ export default function SearchNotFound() {
     <main className="mx-auto w-full max-w-[40rem]">
       <EmptyState
         icon={SearchX}
-        title="Page not found"
+        title={frameCopy.notFound.title}
         titleAs="h1"
         action={
           <Button asChild>
-            {searchId ? <Link href={`/s/${searchId}`}>Back to homes</Link> : <Link href="/">Go to your searches</Link>}
+            {searchId ? (
+              <Link href={`/s/${searchId}`}>{frameCopy.notFound.backToHomes}</Link>
+            ) : (
+              <Link href="/">{frameCopy.notFound.toSearches}</Link>
+            )}
           </Button>
         }
       >
-        <p>The link may be old, or you may not have access to this search.</p>
+        <p>{frameCopy.notFound.body}</p>
       </EmptyState>
     </main>
   );

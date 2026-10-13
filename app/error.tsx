@@ -4,6 +4,7 @@ import { CloudOff } from "lucide-react";
 import Link from "next/link";
 import { EmptyState } from "@/components/realti/empty-state";
 import { Button } from "@/components/ui/button";
+import { frameCopy } from "@/lib/copy";
 
 export type ErrorPageProps = {
   error: Error & { digest?: string };
@@ -18,20 +19,20 @@ export default function ErrorPage({ retry }: ErrorPageProps) {
     <main className="mx-auto w-full max-w-[40rem]">
       <EmptyState
         icon={CloudOff}
-        title="This page didn't load"
+        title={frameCopy.failed.title}
         titleAs="h1"
         action={
           <>
             <Button type="button" onClick={() => retry()}>
-              Try again
+              {frameCopy.failed.retry}
             </Button>
             <Button asChild variant="secondary">
-              <Link href="/">Back to homes</Link>
+              <Link href="/">{frameCopy.failed.backToHomes}</Link>
             </Button>
           </>
         }
       >
-        <p>Try again. If it keeps happening, go back to your homes.</p>
+        <p>{frameCopy.failed.body}</p>
       </EmptyState>
     </main>
   );

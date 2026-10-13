@@ -3,6 +3,7 @@
 import { FileText, Home, ListChecks, Plus, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { frameCopy } from "@/lib/copy";
 import { searchNavItems, type NavKey } from "@/lib/search-nav";
 import { cn } from "@/lib/utils";
 
@@ -39,7 +40,7 @@ export function TabBar({
       />
       {/* data-slot="tab-bar" also turns on the page's scroll padding (globals.css). */}
       <nav
-        aria-label="Search sections"
+        aria-label={frameCopy.sectionsNav}
         data-slot="tab-bar"
         className={cn(
           "fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] backdrop-blur-md",
@@ -94,7 +95,7 @@ export function TabBar({
                     <>
                       {/* One sr-only phrase: a separate ", n waiting" span reads as "Offers , n waiting". */}
                       <span aria-hidden="true">{item.label}</span>
-                      <span className="sr-only">{`${item.label}, ${item.badge} waiting`}</span>
+                      <span className="sr-only">{frameCopy.waiting(item.label, item.badge)}</span>
                     </>
                   ) : (
                     item.label

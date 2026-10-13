@@ -81,3 +81,33 @@ export const offerEmailFailed = "The in-app request is saved and the email did n
 export const buyerWithdrewRequest = "The buyer withdrew the request.";
 
 export const offerAcknowledgedEmail = "Your realtor acknowledged the request.";
+
+// The app frame (docs/specs/ui-overhaul.md § App frame and navigation) and the pages it falls
+// back to while a page loads, fails, or is missing (§ Errors, loading, not found).
+export const frameCopy = {
+  tabs: { homes: "Homes", offers: "Offers", add: addHomeLabel, brief: "Brief", people: "People" },
+  sectionsNav: "Search sections",
+  home: "Realti, home",
+  account: (who: string) => `Your account, ${who}`,
+  allSearches: "All searches",
+  searchSettings: "Search settings",
+  signOut: signOutLabel,
+  switchSearch: (searchName: string) => `Switch search, current: ${searchName}`,
+  // A tab's name when it carries a count badge.
+  waiting: (label: string, count: number) => `${label}, ${count} waiting`,
+  failed: {
+    title: "This page didn't load",
+    body: "Try again. If it keeps happening, go back to your homes.",
+    retry: "Try again",
+    backToHomes: "Back to homes",
+    documentTitle: "This page didn't load · Realti",
+  },
+  notFound: {
+    title: "Page not found",
+    body: "The link may be old, or you may not have access to this search.",
+    toSearches: "Go to your searches",
+    backToHomes: "Back to homes",
+  },
+  loading: "Loading",
+  loadingHome: "Loading home",
+} as const;

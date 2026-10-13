@@ -1,6 +1,23 @@
 // Plain-language messages for the codes server commands return.
 // Screens show errorMessage(code) and never the raw code (docs/specs/ui-overhaul.md).
 
+import type * as auth from "./auth";
+import type * as authz from "./authz";
+import type * as briefCommands from "./brief/commands";
+import type * as criteriaCommands from "./criteria/commands";
+import type * as collaborate from "./homes/collaborate";
+import type * as homeCommands from "./homes/commands";
+import type * as importList from "./homes/import-list";
+import type * as invites from "./invites";
+import { homeCap, maxPhotoBytes } from "./limits";
+import type * as parseUrl from "./listings/parse-url";
+import type * as readListing from "./listings/read-listing";
+import type * as members from "./members";
+import type * as offersRead from "./offers/read";
+import type * as offerTransitions from "./offers/transition";
+import type * as photos from "./photos/complete";
+import type * as createSearch from "./searches/create-search";
+
 export const errorCodes = [
   "validation",
   "not_found",
@@ -46,7 +63,7 @@ const messages: Record<ErrorCode, string> = {
   https_required: "Use the full link, starting with https://.",
   host_not_allowed: "Realti can't use links from that site.",
   photo_type: "Use a JPEG, PNG, or WebP photo.",
-  photo_too_large: "That photo is over 4 MB. Choose a smaller one.",
+  photo_too_large: `That photo is over ${maxPhotoBytes / 1_000_000} MB. Choose a smaller one.`,
   photo_cap: "This home has as many photos as it can hold. Remove one to add another.",
   invite_revoked: "This invite was canceled. Ask the buyer to send a new one.",
   invite_rate: "You've sent a lot of invites in a short time. Try again later.",
@@ -57,7 +74,7 @@ const messages: Record<ErrorCode, string> = {
   criterion_cap: "The brief can't hold more rules. Remove one to add another.",
   comment_rate: "You've posted a lot of comments in a short time. Try again in a few minutes.",
   duplicate_home: "This home is already saved. Open it from your list.",
-  home_cap: "This search holds 200 homes, the most it can. Remove one to add another.",
+  home_cap: `This search holds ${homeCap} homes, the most it can. Remove one to add another.`,
   invite_expired: "This invite has expired. Ask the person who invited you to send a new one.",
   invite_email_mismatch:
     "This invite went to a different email. Sign out, then sign in with the email the invite was sent to.",
@@ -72,3 +89,41 @@ export function errorMessage(code: string | null | undefined): string {
   if (!code || !isErrorCode(code)) return fallbackErrorMessage;
   return messages[code] || fallbackErrorMessage;
 }
+
+// Codes that report success, not a problem. Screens give them their own copy. already_member
+// is both: a success when accepting an invite, and an error when inviting someone.
+export const successCodes = ["check_email", "already_member"] as const;
+
+export type SuccessCode = (typeof successCodes)[number];
+
+// Every `code` the command layer can return. The modules are imported as types only, so this
+// file stays safe for client code. A new lib module that returns codes belongs in this list.
+type ResultOf<F> = F extends (...args: never[]) => infer R ? Awaited<R> : never;
+type CodeOf<T> = T extends { code: infer C } ? C : never;
+type ModuleCodes<M> = { [K in keyof M]: CodeOf<ResultOf<M[K]>> }[keyof M];
+
+export type CommandCode =
+  | ModuleCodes<typeof auth>
+  | ModuleCodes<typeof authz>
+  | ModuleCodes<typeof briefCommands>
+  | ModuleCodes<typeof criteriaCommands>
+  | ModuleCodes<typeof collaborate>
+  | ModuleCodes<typeof homeCommands>
+  | ModuleCodes<typeof importList>
+  | ModuleCodes<typeof invites>
+  | ModuleCodes<typeof parseUrl>
+  | ModuleCodes<typeof readListing>
+  | ModuleCodes<typeof members>
+  | ModuleCodes<typeof offersRead>
+  | ModuleCodes<typeof offerTransitions>
+  | ModuleCodes<typeof photos>
+  | ModuleCodes<typeof createSearch>;
+
+// true when every code in C has a message or is a success code; otherwise names the rest.
+export type CodesCovered<C> = [Exclude<C, ErrorCode | SuccessCode>] extends [never]
+  ? true
+  : { unmapped: Exclude<C, ErrorCode | SuccessCode> };
+
+// Stops `npm run typecheck`, naming the code, when a command returns a code that has neither a
+// message above nor a place in successCodes. A widened `code: string` fails it too.
+export const commandCodesCovered: CodesCovered<CommandCode> = true;

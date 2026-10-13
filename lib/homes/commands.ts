@@ -10,6 +10,7 @@ import { getDb } from "../db/client";
 import { homes, memberships, offerIntents, photoUploads, photos, user } from "../db/schema";
 import { postalIdentity, samePostalHome } from "../listings/address-match";
 import { displayHostFor, parseListingUrl, type Source } from "../listings/parse-url";
+import { homeCap } from "../limits";
 import { logEvent } from "../log";
 import { shownName } from "../members";
 import { matchesHomeFilters } from "./filter-list";
@@ -26,8 +27,9 @@ import {
 import { readHomeOffers, type OfferIntentView } from "../offers/read";
 import { mapHomeFacts, userProvenance } from "./dto";
 
+export { homeCap };
+
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const homeCap = 200;
 const maxMoney = 10_000_000_000;
 const states = new Set([
   "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "DC", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS",

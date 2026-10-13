@@ -6,6 +6,7 @@ import type { ErrorPageProps } from "@/app/error";
 import { EmptyState } from "@/components/realti/empty-state";
 import { useFramedSearchId } from "@/components/realti/search-frame";
 import { Button } from "@/components/ui/button";
+import { frameCopy } from "@/lib/copy";
 
 // Renders inside the search layout, so members keep the header and tabs while a page fails.
 export default function SearchError({ retry }: ErrorPageProps) {
@@ -14,20 +15,20 @@ export default function SearchError({ retry }: ErrorPageProps) {
     <main className="mx-auto w-full max-w-[40rem]">
       <EmptyState
         icon={CloudOff}
-        title="This page didn't load"
+        title={frameCopy.failed.title}
         titleAs="h1"
         action={
           <>
             <Button type="button" onClick={() => retry()}>
-              Try again
+              {frameCopy.failed.retry}
             </Button>
             <Button asChild variant="secondary">
-              <Link href={searchId ? `/s/${searchId}` : "/"}>Back to homes</Link>
+              <Link href={searchId ? `/s/${searchId}` : "/"}>{frameCopy.failed.backToHomes}</Link>
             </Button>
           </>
         }
       >
-        <p>Try again. If it keeps happening, go back to your homes.</p>
+        <p>{frameCopy.failed.body}</p>
       </EmptyState>
     </main>
   );

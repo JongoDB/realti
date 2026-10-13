@@ -4,10 +4,12 @@ import { requireMember, type Role } from "../authz";
 import { getDb } from "../db/client";
 import { homes, photoUploads, photos } from "../db/schema";
 import { logEvent } from "../log";
+import { maxPhotoBytes } from "../limits";
 import { getBlobStore } from "./blob-store";
 
+export { maxPhotoBytes };
+
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const maxBytes = 4_000_000;
 const photoSlots = 8;
 const allowedTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 // A 4MB file can expand far past a phone photo. Raise this only for a real upload that fails it.
@@ -90,7 +92,7 @@ export async function preparePhoto(
   const loaded = await memberHome(actorUserId, searchId, homeId, ["buyer", "partner"]);
   if (!loaded.ok) return loaded;
   if (!allowedTypes.has(input.contentType)) return { ok: false as const, code: "photo_type" as const };
-  if (!Number.isInteger(input.byteSize) || input.byteSize < 1 || input.byteSize > maxBytes) {
+  if (!Number.isInteger(input.byteSize) || input.byteSize < 1 || input.byteSize > maxPhotoBytes) {
     return { ok: false as const, code: "photo_too_large" as const };
   }
   const cutoff = new Date(Date.now() - 60 * 60 * 1000);
@@ -159,7 +161,7 @@ export async function completePhoto(
   }
   const blob = await getBlobStore().read(storageKey);
   if (!blob) return { ok: false as const, code: "validation" as const };
-  if (blob.byteSize > maxBytes || blob.body.byteLength > maxBytes) {
+  if (blob.byteSize > maxPhotoBytes || blob.body.byteLength > maxPhotoBytes) {
     await dropUpload(upload.id, storageKey);
     return { ok: false as const, code: "photo_too_large" as const };
   }
@@ -185,7 +187,7 @@ export async function completePhoto(
     await dropUpload(upload.id, storageKey);
     return { ok: false as const, code: "photo_type" as const };
   }
-  if (webp.byteLength > maxBytes) {
+  if (webp.byteLength > maxPhotoBytes) {
     await dropUpload(upload.id, storageKey);
     return { ok: false as const, code: "photo_too_large" as const };
   }

@@ -1,10 +1,11 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import { frameCopy } from "@/lib/copy";
 
 export default function Loading() {
   return (
     <main aria-busy="true" className="mx-auto w-full max-w-[40rem] pb-6 sm:pt-4 lg:pt-8">
       <p role="status" className="sr-only">
-        Loading home
+        {frameCopy.loadingHome}
       </p>
       <div aria-hidden="true">
         {/* bg-line: chip is too close to the ground color to read as a placeholder. */}

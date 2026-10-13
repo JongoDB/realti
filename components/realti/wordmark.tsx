@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { frameCopy } from "@/lib/copy";
 import { cn } from "@/lib/utils";
 
 export function Wordmark({ searchId, className }: { searchId?: string | null; className?: string }) {
   return (
     <Link
       href={searchId ? `/s/${searchId}` : "/"}
-      aria-label="Realti, home"
+      aria-label={frameCopy.home}
       className={cn("inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control", className)}
     >
       <svg

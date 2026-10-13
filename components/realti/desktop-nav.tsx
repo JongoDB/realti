@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { AccountMenu, type AccountUser } from "@/components/realti/account-menu";
 import { Wordmark } from "@/components/realti/wordmark";
 import { Button } from "@/components/ui/button";
+import { frameCopy } from "@/lib/copy";
 import { searchNavItems } from "@/lib/search-nav";
 import { cn } from "@/lib/utils";
 
@@ -39,7 +40,7 @@ export function DesktopNav({
         {searchName && allSearches ? (
           <Link
             href="/"
-            aria-label={`Switch search, current: ${searchName}`}
+            aria-label={frameCopy.switchSearch(searchName)}
             className="inline-flex h-11 max-w-64 min-w-0 items-center gap-1.5 rounded-control border border-line-strong px-2.5 text-sm font-medium text-ink transition-colors duration-150 hover:bg-ground"
           >
             <span className="truncate">{searchName}</span>
@@ -48,7 +49,7 @@ export function DesktopNav({
         ) : searchName ? (
           <span className="max-w-64 min-w-0 truncate text-sm font-medium text-ink">{searchName}</span>
         ) : null}
-        <nav aria-label="Search sections" className="flex-1">
+        <nav aria-label={frameCopy.sectionsNav} className="flex-1">
           <ul className="flex items-center gap-1">
             {sections.map((item) => (
               <li key={item.key}>
@@ -69,7 +70,7 @@ export function DesktopNav({
                       >
                         {item.badge}
                       </span>
-                      <span className="sr-only">{`${item.label}, ${item.badge} waiting`}</span>
+                      <span className="sr-only">{frameCopy.waiting(item.label, item.badge)}</span>
                     </>
                   ) : (
                     item.label
