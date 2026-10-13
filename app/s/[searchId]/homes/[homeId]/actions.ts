@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import {
@@ -101,4 +102,29 @@ export async function deleteCommentAction(formData: FormData) {
   if (!idPattern.test(commentId)) notFound();
   const userId = await actorId();
   finish(await deleteComment(userId, route.searchId, route.homeId, commentId), route.back);
+}
+
+export type QuickVoteResult =
+  | { ok: true }
+  | { ok: false; code: "unauthenticated" | "not_found" | "forbidden" | "validation" };
+
+// A vote from a home card, or null to clear it (Undo). It returns a result instead of
+// redirecting, so the list can update optimistically and roll back with errorMessage(code).
+// The vote note is left as it was.
+export async function quickVoteAction(
+  searchId: string,
+  homeId: string,
+  vote: "yes" | "maybe" | "no" | null,
+): Promise<QuickVoteResult> {
+  if (vote !== null && vote !== "yes" && vote !== "maybe" && vote !== "no") return { ok: false, code: "validation" };
+  if (!idPattern.test(searchId) || !idPattern.test(homeId)) return { ok: false, code: "not_found" };
+  const session = await getSession();
+  if (!session) return { ok: false, code: "unauthenticated" };
+  const result =
+    vote === null
+      ? await clearVote(session.user.id, searchId, homeId)
+      : await setVote(session.user.id, searchId, homeId, { vote });
+  if (!result.ok) return { ok: false, code: result.code };
+  revalidatePath(`/s/${searchId}`);
+  return { ok: true };
 }

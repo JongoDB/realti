@@ -42,6 +42,7 @@ export type HouseholdNoteView = {
   canDelete: boolean;
 };
 
+// Leaving note out keeps the stored note (a quick vote from the list); null clears it.
 type VoteInput = { vote: string; note?: string | null };
 
 function pgCode(error: unknown): string | null {
@@ -339,7 +340,7 @@ export async function setVote(actorUserId: string | null, searchId: string, home
       target: [votes.homeId, votes.userId],
       set: {
         vote,
-        note: note.note,
+        ...(input.note === undefined ? {} : { note: note.note }),
         voterRole: access.role,
         updatedAt: new Date(),
       },
