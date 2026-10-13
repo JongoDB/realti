@@ -98,7 +98,7 @@ function writeUrl(searchId: string, state: FilterView) {
   window.history.replaceState(null, "", `/s/${searchId}${qs ? `?${qs}` : ""}`);
 }
 
-function HomeCard({ searchId, home, guide }: { searchId: string; home: HomeListItem; guide?: string }) {
+function HomeCard({ searchId, home }: { searchId: string; home: HomeListItem }) {
   const pile = pileName(home.pile);
   const ratio = home.fitLabel ? fitRatio(home.fitLabel) : null;
   const homeHref = `/s/${searchId}/homes/${home.id}`;
@@ -116,7 +116,6 @@ function HomeCard({ searchId, home, guide }: { searchId: string; home: HomeListI
       as="li"
       className={home.pile === "ruled" ? "home ruled" : "home"}
       label="Home actions"
-      guide={guide}
       actions={[
         { label: "Open home", href: homeHref },
         { label: `View on ${site}`, href: home.canonicalUrl, external: true },
@@ -205,10 +204,7 @@ function HomeSections({ searchId, homes, group }: { searchId: string; homes: Hom
   const worth = homes.filter((home) => home.pile === "worth");
   const check = homes.filter((home) => home.pile === "check");
   const ruled = homes.filter((home) => home.pile === "ruled");
-  const firstId = (group === "pile" && piled ? (worth[0] ?? check[0] ?? ruled[0]) : homes[0])?.id;
-  const card = (home: HomeListItem) => (
-    <HomeCard key={home.id} searchId={searchId} home={home} guide={home.id === firstId ? "home" : undefined} />
-  );
+  const card = (home: HomeListItem) => <HomeCard key={home.id} searchId={searchId} home={home} />;
   if (group !== "pile") {
     return (
       <>

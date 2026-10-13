@@ -28,7 +28,6 @@ type HoldMenuProps = {
   className: string;
   label: string;
   actions: HoldAction[];
-  guide?: string;
   children: ReactNode;
 };
 
@@ -52,7 +51,7 @@ function useMounted() {
   );
 }
 
-export function HoldMenu({ as: Tag, className, label, actions, guide, children }: HoldMenuProps) {
+export function HoldMenu({ as: Tag, className, label, actions, children }: HoldMenuProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const timer = useRef<number | null>(null);
   const origin = useRef<{ x: number; y: number; id: number } | null>(null);
@@ -247,7 +246,6 @@ export function HoldMenu({ as: Tag, className, label, actions, guide, children }
   return (
     <Tag
       className={className}
-      data-guide={guide}
       onContextMenu={onContextMenu}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

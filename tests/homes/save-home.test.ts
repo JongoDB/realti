@@ -970,7 +970,6 @@ describe("docs/specs/shared-search.md", () => {
     );
     expect(empty).toContain(emptyHomesList);
     expect(empty).toContain(addHomeLabel);
-    expect(empty).toContain('data-guide="add-home"');
     expect(empty).not.toContain("How to use Realti");
     expect(empty).toContain(`/s/${created.searchId}/homes/new`);
     expect(empty).toContain("max-w-[40rem]");

@@ -148,7 +148,7 @@ describe("docs/specs/buyer-brief.md", () => {
       }),
     );
     const sentence = "These rules score every home. Save brief after you change them.";
-    expect(buyerHtml).toContain('<h1 data-guide="brief">Brief</h1>');
+    expect(buyerHtml).toContain("<h1>Brief</h1>");
     expect(buyerHtml).toContain(sentence);
     expect(buyerHtml).not.toContain("The brief is not saved yet.");
     expect(buyerHtml.indexOf("<form")).toBeLessThan(buyerHtml.indexOf(sentence));

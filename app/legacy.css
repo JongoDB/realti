@@ -293,7 +293,6 @@
     .home a:not(.listing),
     .sheet a:not(.action),
     .stage a:not(.listing),
-    .guide a,
     .person a:not(.listing),
     .more-rules a {
       color: inherit;
@@ -302,7 +301,6 @@
     .home,
     .sheet,
     .stage,
-    .guide,
     .fact-sheet,
     .person,
     .more-rules {
@@ -313,7 +311,6 @@
     .home :focus-visible,
     .sheet :focus-visible,
     .stage :focus-visible,
-    .guide :focus-visible,
     .fact-sheet :focus-visible,
     .person :focus-visible {
       outline-color: var(--color-spruce);
@@ -1092,82 +1089,17 @@
       opacity: 1;
     }
 
-    .guide,
-    .guide-bar {
-      flex-shrink: 0;
-      margin: 0 0 0.45rem;
-    }
-
-    .guide {
-      display: flex;
-      max-height: 40vh;
-      flex-direction: column;
-      gap: 0.35rem;
-      overflow: auto;
-      border: 1px solid var(--color-line);
-      border-radius: 1rem;
-      background: var(--color-card);
-      padding: 0.8rem 1rem 0.9rem;
-      box-shadow:
-        0 1px 1px color-mix(in srgb, #121826 5%, transparent),
-        0 12px 28px color-mix(in srgb, #121826 6%, transparent);
-    }
-
-    .guide .kicker {
-      margin: 0;
-      color: var(--color-muted);
-      font-size: 0.85rem;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-    }
-
-    .guide h2 {
-      margin: 0;
-      font-size: 1.35rem;
-    }
-
-    .guide p {
-      margin: 0;
-    }
-
-    .guide-actions,
-    .guide-bar {
-      display: flex;
-      gap: 0.45rem;
-    }
-
-    .guide-actions button,
-    .guide-replay {
-      flex: 1 1 0;
-      justify-content: center;
-    }
-
-    [data-guide-current="true"] {
-      outline: 2px solid var(--color-spruce);
-      outline-offset: 3px;
-    }
-
-    .home[data-guide-current="true"] {
-      outline-offset: -6px;
-    }
-
     @media (forced-colors: active) {
       .home,
       .sheet,
       .dock,
       .stage,
-      .guide,
       .fact-sheet,
       .person,
       .status-pill,
       .hold-sheet,
       &:is(main) > .rules {
         border: 1px solid CanvasText;
-      }
-
-      [data-guide-current="true"] {
-        outline: 2px solid Highlight;
       }
 
       .hold-action {

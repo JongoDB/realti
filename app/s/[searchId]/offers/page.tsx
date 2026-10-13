@@ -30,7 +30,7 @@ export default async function OffersPage({
 
   return (
     <main className="legacy mx-auto flex w-full max-w-[40rem] flex-col gap-3">
-      <h1 data-guide="offers">Offers</h1>
+      <h1>Offers</h1>
       {listed.offers.length === 0 ? (
         <section className="sheet offer-help">
           {access.role === "realtor" ? (

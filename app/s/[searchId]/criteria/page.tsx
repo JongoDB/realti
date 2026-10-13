@@ -192,7 +192,7 @@ export default async function CriteriaPage({
 
   return (
     <main className="legacy mx-auto flex w-full max-w-[40rem] flex-col gap-3">
-      <h1 data-guide="brief">Brief</h1>
+      <h1>Brief</h1>
       <BriefForm searchId={searchId} brief={brief ?? starterBrief} unsaved={!brief} locked={!buyer} />
       {error ? <p className="error">{error}</p> : null}
       {listed.criteria.length === 0 ? (

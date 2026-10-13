@@ -46,7 +46,7 @@ export default async function MembersPage({
 
   return (
     <main className="legacy flex flex-col gap-6">
-      <h1 data-guide="members">Members</h1>
+      <h1>Members</h1>
       {access.role === "buyer" ? (
         <form action={renameSearchAction} className="sheet">
           <input type="hidden" name="searchId" value={searchId} />
