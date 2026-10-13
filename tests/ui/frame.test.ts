@@ -1,5 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import SearchLayout from "../../app/s/[searchId]/layout";
+import { getDb } from "../../lib/db/client";
+import { memberships, offerIntents } from "../../lib/db/schema";
+import { saveHome } from "../../lib/homes/commands";
 import { searchNavItems } from "../../lib/search-nav";
+import { createSearch } from "../../lib/searches/create-search";
+import { resetApp } from "../helpers/db";
+import { setTestRequestHeaders } from "../helpers/request-headers";
+import { signIn } from "../helpers/session";
+
+const pathname = vi.hoisted(() => ({ current: "/" }));
+
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  usePathname: () => pathname.current,
+}));
 
 const all = { offers: true };
 
@@ -58,5 +75,85 @@ describe("docs/specs/ui-overhaul.md", () => {
 
     const unset = searchNavItems("abc", "/s/abc", all);
     expect(unset.every((item) => !("badge" in item))).toBe(true);
+  });
+
+  describe("search layout", () => {
+    async function seedSearch() {
+      const { mailer } = await resetApp();
+      const buyer = await signIn("buyer@example.com", mailer);
+      const created = await createSearch(buyer.userId, "Oak Street");
+      if (!created.ok) throw new Error(created.code);
+      const saved = await saveHome(buyer.userId, created.searchId, { url: "https://example.com/listing/frame" });
+      if (!saved.ok) throw new Error(saved.code);
+      return { mailer, buyer, searchId: created.searchId, homeId: saved.homeId };
+    }
+
+    async function renderLayout(searchId: string) {
+      pathname.current = `/s/${searchId}`;
+      const tree = await SearchLayout({
+        children: createElement("main", null, "page body"),
+        params: Promise.resolve({ searchId }),
+      });
+      return renderToStaticMarkup(tree);
+    }
+
+    function count(html: string, needle: string) {
+      return html.split(needle).length - 1;
+    }
+
+    it("frames the buyer's search with both navs, the switcher, and the account menu", async () => {
+      const { searchId } = await seedSearch();
+      const html = await renderLayout(searchId);
+      expect(html).toContain("page body");
+      expect(count(html, 'aria-label="Search sections"')).toBe(2);
+      expect(html).toContain('aria-label="Realti, home"');
+      expect(html).toContain('aria-label="Switch search, current: Oak Street"');
+      expect(html).toContain('aria-label="Your account, buyer@example.com"');
+      expect(count(html, `href="/s/${searchId}/offers"`)).toBe(2);
+      expect(html).toContain('aria-label="Add home"');
+      expect(html).not.toContain("waiting");
+    });
+
+    it("gives family four tabs and no Offers", async () => {
+      const { mailer, searchId } = await seedSearch();
+      const family = await signIn("family@example.com", mailer);
+      await getDb().insert(memberships).values({ searchId, userId: family.userId, role: "family" });
+      const html = await renderLayout(searchId);
+      expect(count(html, `href="/s/${searchId}/offers"`)).toBe(0);
+      expect(html).toContain("grid-cols-4");
+      expect(html).not.toContain("grid-cols-5");
+    });
+
+    it("badges Offers for the realtor with requests waiting, and for no one else", async () => {
+      const { mailer, buyer, searchId, homeId } = await seedSearch();
+      await getDb().insert(offerIntents).values({
+        homeId,
+        searchId,
+        createdByUserId: buyer.userId,
+        offerPriceCents: 45_000_000,
+        status: "sent",
+        sentAt: new Date(),
+      });
+      expect(await renderLayout(searchId)).not.toContain("waiting");
+
+      const realtor = await signIn("realtor@example.com", mailer);
+      await getDb().insert(memberships).values({ searchId, userId: realtor.userId, role: "realtor" });
+      const html = await renderLayout(searchId);
+      expect(count(html, ">Offers, 1 waiting<")).toBe(2);
+    });
+
+    it("renders the page bare without a membership or a session", async () => {
+      const { mailer, searchId } = await seedSearch();
+      await signIn("stranger@example.com", mailer);
+      const stranger = await renderLayout(searchId);
+      expect(stranger).toContain("page body");
+      expect(stranger).not.toContain("Search sections");
+      expect(stranger).not.toContain("Your account");
+
+      setTestRequestHeaders(new Headers());
+      const signedOut = await renderLayout(searchId);
+      expect(signedOut).toContain("page body");
+      expect(signedOut).not.toContain("Search sections");
+    });
   });
 });

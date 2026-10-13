@@ -1,0 +1,99 @@
+"use client";
+
+import { FileText, Home, ListChecks, Plus, Users, type LucideIcon } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { searchNavItems, type NavKey } from "@/lib/search-nav";
+import { cn } from "@/lib/utils";
+
+const icons: Record<Exclude<NavKey, "add">, LucideIcon> = {
+  homes: Home,
+  offers: FileText,
+  brief: ListChecks,
+  people: Users,
+};
+
+const columns: Record<number, string> = { 4: "grid-cols-4", 5: "grid-cols-5" };
+
+export function TabBar({
+  searchId,
+  offers,
+  offersBadge,
+  className,
+}: {
+  searchId: string;
+  offers: boolean;
+  offersBadge?: number;
+  className?: string;
+}) {
+  const path = usePathname() ?? "";
+  const items = searchNavItems(searchId, path, { offers, offersBadge });
+  return (
+    <nav
+      aria-label="Search sections"
+      className={cn(
+        "fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md",
+        className,
+      )}
+    >
+      <ul className={cn("mx-auto grid max-w-xl", columns[items.length])}>
+        {items.map((item) => {
+          const current = item.current ? ("page" as const) : undefined;
+          if (item.key === "add") {
+            return (
+              <li key={item.key} className="flex min-h-15 items-center justify-center">
+                <Link
+                  href={item.href}
+                  aria-label={item.label}
+                  aria-current={current}
+                  className="-mt-5 flex size-13 items-center justify-center rounded-card bg-brand text-white shadow-[0_6px_18px_rgb(31_78_90/0.3)] transition-colors duration-150 hover:bg-brand-strong"
+                >
+                  <Plus aria-hidden="true" className="size-6" strokeWidth={2.4} />
+                </Link>
+              </li>
+            );
+          }
+          const Icon = icons[item.key];
+          return (
+            <li key={item.key} className="flex">
+              <Link
+                href={item.href}
+                aria-current={current}
+                className={cn(
+                  "flex min-h-15 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] leading-tight",
+                  item.current ? "font-semibold text-brand" : "text-muted",
+                )}
+              >
+                <span
+                  className={cn(
+                    "relative flex h-8 w-13 items-center justify-center rounded-full",
+                    item.current && "bg-brand-tint",
+                  )}
+                >
+                  <Icon aria-hidden="true" className="size-5" />
+                  {item.badge ? (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-0 right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-no px-1 text-[10px] leading-none font-bold text-white tabular-nums"
+                    >
+                      {item.badge}
+                    </span>
+                  ) : null}
+                </span>
+                {item.badge ? (
+                  <>
+                    {/* One sr-only phrase: a separate ", n waiting" span reads as "Offers , n waiting". */}
+                    <span aria-hidden="true">{item.label}</span>
+                    <span className="sr-only">{`${item.label}, ${item.badge} waiting`}</span>
+                  </>
+                ) : (
+                  item.label
+                )}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

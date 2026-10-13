@@ -1,0 +1,94 @@
+"use client";
+
+import { LayoutGrid, Loader2, LogOut, Settings } from "lucide-react";
+import Link from "next/link";
+import { useFormStatus } from "react-dom";
+import { signOutAction } from "@/app/actions/session";
+import { Avatar } from "@/components/ui/avatar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { signOutLabel } from "@/lib/copy";
+import { cn } from "@/lib/utils";
+
+export type AccountUser = { id: string; name?: string | null; email: string };
+
+// Menu rows are 44px tall so every one is a full touch target on phone.
+const row = "h-11";
+
+function SignOutItem() {
+  const { pending } = useFormStatus();
+  return (
+    <DropdownMenuItem
+      asChild
+      disabled={pending}
+      className={cn(row, "w-full text-left")}
+      // Keep the menu, and so this form, mounted until the native submit runs. Radix turns
+      // Enter and Space into a click on this button, so keyboard and pointer both submit once.
+      onSelect={(event) => event.preventDefault()}
+    >
+      <button type="submit" aria-busy={pending || undefined}>
+        {pending ? <Loader2 aria-hidden="true" className="animate-spin" /> : <LogOut aria-hidden="true" />}
+        {signOutLabel}
+      </button>
+    </DropdownMenuItem>
+  );
+}
+
+export function AccountMenu({
+  user,
+  searchId,
+  className,
+}: {
+  user: AccountUser;
+  searchId?: string | null;
+  className?: string;
+}) {
+  const name = user.name?.trim() || null;
+  const firstName = name?.split(/\s+/)[0];
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Your account, ${firstName ?? user.email}`}
+          className={cn(
+            "inline-flex size-11 shrink-0 items-center justify-center rounded-full transition-colors duration-150 hover:bg-chip data-[state=open]:bg-chip",
+            className,
+          )}
+        >
+          <Avatar name={name ?? user.email} id={user.id} size="md" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" collisionPadding={8} className="w-64">
+        <DropdownMenuLabel className="flex flex-col gap-0.5 px-3 pt-2.5 pb-2">
+          {name ? <span className="truncate text-[15px] font-semibold text-ink">{name}</span> : null}
+          <span className="truncate text-sm text-muted">{user.email}</span>
+        </DropdownMenuLabel>
+        <DropdownMenuItem asChild className={row}>
+          <Link href="/">
+            <LayoutGrid aria-hidden="true" />
+            All searches
+          </Link>
+        </DropdownMenuItem>
+        {searchId ? (
+          <DropdownMenuItem asChild className={row}>
+            <Link href={`/s/${searchId}/members`}>
+              <Settings aria-hidden="true" />
+              Search settings
+            </Link>
+          </DropdownMenuItem>
+        ) : null}
+        <DropdownMenuSeparator />
+        <form action={signOutAction}>
+          <SignOutItem />
+        </form>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

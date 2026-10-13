@@ -1,7 +1,10 @@
-import { Guide } from "@/app/guide";
+import { AppHeader } from "@/components/realti/app-header";
+import { DesktopNav } from "@/components/realti/desktop-nav";
+import { TabBar } from "@/components/realti/tab-bar";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
-import { SearchNav } from "./search-nav";
+import { getSearchName } from "@/lib/members";
+import { countSentIntents } from "@/lib/searches/counts";
 
 export default async function SearchLayout({
   children,
@@ -13,12 +16,30 @@ export default async function SearchLayout({
   const { searchId } = await params;
   const session = await getSession();
   const access = session ? await requireMember(session.user.id, searchId) : null;
-  const role = access?.ok ? access.role : null;
+  // Without a session or a membership the page itself redirects or 404s; render it bare.
+  if (!session || !access?.ok) return <div className="min-h-dvh">{children}</div>;
+
+  const role = access.role;
+  const offers = role !== "family";
+  const [searchName, offersBadge] = await Promise.all([
+    getSearchName(searchId),
+    role === "realtor" ? countSentIntents(searchId) : undefined,
+  ]);
+  const user = { id: session.user.id, name: session.user.name, email: session.user.email };
+
   return (
-    <div className="flex h-dvh flex-col overflow-hidden">
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-4">{children}</div>
-      {role ? <Guide searchId={searchId} role={role} /> : null}
-      <SearchNav searchId={searchId} offers={role !== "family"} />
+    <div className="min-h-dvh">
+      <DesktopNav
+        searchId={searchId}
+        searchName={searchName}
+        offers={offers}
+        offersBadge={offersBadge}
+        user={user}
+        className="hidden lg:block"
+      />
+      <AppHeader user={user} searchId={searchId} className="lg:hidden" />
+      <div className="pb-[calc(84px+env(safe-area-inset-bottom))] lg:pb-0">{children}</div>
+      <TabBar searchId={searchId} offers={offers} offersBadge={offersBadge} className="lg:hidden" />
     </div>
   );
 }

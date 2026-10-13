@@ -1,7 +1,7 @@
 "use server";
 
 import { notFound, redirect } from "next/navigation";
-import { endSession, getSession } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
 import { inviteMember, revokeInvite } from "@/lib/invites";
 import { removeMember, renameSearch, setDisplayName } from "@/lib/members";
 
@@ -75,9 +75,4 @@ export async function setDisplayNameAction(formData: FormData) {
   if (!result.ok && result.code === "unauthenticated") redirect("/login");
   if (!result.ok) redirect(`${path}?error=${result.code}&field=display`);
   redirect(path);
-}
-
-export async function signOutAction() {
-  await endSession();
-  redirect("/login");
 }

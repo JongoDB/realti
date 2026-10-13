@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
+import { signOutAction } from "@/app/actions/session";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
@@ -13,7 +14,6 @@ import {
   renameSearchAction,
   revokeInviteAction,
   setDisplayNameAction,
-  signOutAction,
 } from "./actions";
 
 export const dynamic = "force-dynamic";

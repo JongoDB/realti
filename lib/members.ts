@@ -19,6 +19,15 @@ export function shownName(name: string | null | undefined, email: string) {
   return trimmed ? trimmed : email;
 }
 
+// Callers check membership first; requireMember rejects an id that is not a UUID.
+export async function getSearchName(searchId: string): Promise<string | null> {
+  const [row] = await getDb()
+    .select({ name: searches.name })
+    .from(searches)
+    .where(eq(searches.id, searchId));
+  return row?.name ?? null;
+}
+
 export async function listActiveMemberships(userId: string) {
   return getDb()
     .select({
