@@ -16,7 +16,7 @@ Realti is the household's decision room. The listing sites keep the photos. The 
 
 ### Read this listing
 
-Save home still fetches one https URL only when the host is zillow.com, redfin.com, or realtor.com, including subdomains. No credentials, no cookies, no redirect off those hosts. The caps stay 8 seconds and 1.5 MB. Any other host is saved as a link with no fetch. The buyer confirms before save. The initial add-home HTML does not contain Import, Loading, or Fetching.
+Save home still fetches one https URL only when the host is zillow.com, redfin.com, or realtor.com, including subdomains. No credentials, no cookies, no redirect off those hosts. The caps stay 8 seconds for the whole read, redirects included, and 1.5 MB. Any other host is saved as a link with no fetch. The buyer confirms before save. The initial add-home HTML does not contain Import, Loading, or Fetching.
 
 Realti sends one request, which identifies itself as `Realti/1.0 (listing read; +https://realti.jondevs.com)` and sends no cookie. A same-site redirect is followed with that same agent. If the response is 403, 202, 429, or a block page, the read ends there. There is no browser User-Agent retry (superseded by `docs/specs/ui-overhaul.md` on 2026-10-13). Realti does not solve a challenge page, store a portal cookie, or send the request through a proxy.
 
@@ -33,7 +33,7 @@ Fill facts only when the address parsed from the page matches the address in the
 - The page may also embed one property record for that same home (the Zillow property cache, the Redfin address section, or a Realtor.com property record). Realti fills only facts still empty, and only from an object whose own street and city match. A nearby home, a recommended home, or a Zestimate is not the price.
 - Those facts are address, city, state, ZIP, price, beds, baths, living area, lot, year, property type, status, monthly HOA, annual tax, days on market, and garage. Stories stay what the buyer types. Days on Zillow is not days on market.
 - A match can still mark a fact Check when that fact comes from the matching record's description.
-- When the site does not return the page (a block, a non-200 after the one extra request, or a network error) and the path has a street and a city, the address, city, state, and ZIP from the path fill the form. The notice is "The listing site did not return the page. The address is from the link." Price and the other facts stay empty.
+- When the site does not return the page (a block page, a 403, 202, 429, or other non-200, a timeout, or a network error, with no second request) and the path has a street and a city, the address, city, state, and ZIP from the path fill the form. The notice is "The listing site did not return the page. The address is from the link." Price and the other facts stay empty.
 - A page that returns a different home fills nothing and shows "The listing site did not return the page."
 
 Zillow paths look like `/homedetails/227-S-Hague-Ave-Columbus-OH-43204/33848330_zpid`, `/homedetails/2064094539_zpid/` (the share link that redirects to the address path), and `/homes/220-Ketner-Farm-Rd-China-Grove-NC-28023_rb`. Redfin paths look like `/OH/Columbus/3548-Hines-Rd-43230/home/79705266` (the city is its own segment; the street slug ends with the ZIP). Realtor.com paths look like `/realestateandhomes-detail/984-Sunbury-Rd_Columbus_OH_43219_M30821-45699`, including a rentals detail path with that same last segment.
