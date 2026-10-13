@@ -6,6 +6,8 @@ export default defineConfig({
     environment: "node",
     setupFiles: ["./tests/setup.ts"],
     include: ["tests/**/*.test.ts"],
+    // Page renders against PGlite can pass 5s when the machine is busy.
+    testTimeout: 20000,
   },
   resolve: {
     alias: {

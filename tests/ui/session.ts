@@ -11,7 +11,7 @@ import { createSearch } from "../../lib/searches/create-search";
 import { sessionCookieName } from "../../lib/session-cookie";
 import { authSecret, databaseUrl } from "./env.mjs";
 
-process.env.DATABASE_URL ??= databaseUrl;
+process.env.DATABASE_URL = databaseUrl;
 process.env.AUTH_SECRET ??= authSecret;
 
 export type SessionCookie = { name: string; value: string };
