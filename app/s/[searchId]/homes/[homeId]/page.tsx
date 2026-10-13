@@ -10,7 +10,7 @@ import { readBrief } from "@/lib/brief/commands";
 import { starterBrief } from "@/lib/brief/model";
 import { briefFit } from "@/lib/brief/score";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
-import { duplicateHomeCopy, homeStaysCopy, listingSiteName, offerEmailFailed } from "@/lib/copy";
+import { homeStaysCopy, listingSiteName, offerEmailFailed } from "@/lib/copy";
 import { detailCopy } from "@/lib/copy/detail";
 import { firstName, offersCopy } from "@/lib/copy/rest";
 import { errorMessage } from "@/lib/errors";
@@ -85,7 +85,7 @@ export default async function HomeDetailPage({
   searchParams,
 }: {
   params: Promise<{ searchId: string; homeId: string }>;
-  searchParams: Promise<{ duplicate?: string; error?: string; offerEmail?: string }>;
+  searchParams: Promise<{ error?: string; offerEmail?: string }>;
 }) {
   const { searchId, homeId } = await params;
   const session = await getSession();
@@ -216,7 +216,6 @@ export default async function HomeDetailPage({
 
         <div className="mx-auto flex max-w-2xl flex-col gap-4 px-4 pt-4 lg:mx-0 lg:mt-7 lg:max-w-none lg:flex-row lg:flex-wrap lg:items-start lg:gap-8 lg:px-0 lg:pt-0">
           <div className="flex min-w-0 flex-col gap-4 lg:flex-[999_1_560px] lg:gap-5">
-            {query.duplicate === "1" ? <Notice tone="info">{duplicateHomeCopy}</Notice> : null}
             {query.offerEmail === "failed" ? <Notice tone="info">{offerEmailFailed}</Notice> : null}
             {query.error ? <Notice tone="error">{errorMessage(query.error)}</Notice> : null}
 

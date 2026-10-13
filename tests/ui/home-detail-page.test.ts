@@ -2,7 +2,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import HomeDetailPage from "../../app/s/[searchId]/homes/[homeId]/page";
 import {
-  duplicateHomeCopy,
   homeStaysCopy,
   offerEmailFailed,
   offerVisibilityDisclaimer,
@@ -298,7 +297,6 @@ describe("docs/specs/ui-overhaul.md", () => {
   });
 
   it("says why it came back here, in words and not codes", async () => {
-    expect(textContent(await render("buyer", "dogwood", { duplicate: "1" }))).toContain(duplicateHomeCopy);
     expect(textContent(await render("buyer", "dogwood", { offerEmail: "failed" }))).toContain(offerEmailFailed);
     const failed = await render("buyer", "dogwood", { error: "offer_history_exists" });
     expect(textContent(failed)).toContain(errorMessage("offer_history_exists"));

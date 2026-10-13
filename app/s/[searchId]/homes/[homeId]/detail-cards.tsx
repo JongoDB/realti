@@ -138,8 +138,8 @@ export function FactsCard({
   );
 }
 
-// Why the page was opened this way: a duplicate link, an email that didn't send, or a code from
-// an older form, always in words (lib/errors.ts).
+// Why the page was opened this way: an email that didn't send, or a code from an action that
+// still redirects, always in words (lib/errors.ts). Add home shows a duplicate inline instead.
 export function Notice({ tone, children }: { tone: "info" | "error"; children: ReactNode }) {
   return (
     <p

@@ -131,7 +131,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     for (const name of ["Homes", "Offers", "Brief", "People"]) {
       await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
     }
-    // The legacy homes page has its own Add home link in <main>; this one is the nav's.
+    // The nav's Add home, in the banner: an empty homes list has its own Add home link in <main>.
     await expect(banner.getByRole("link", { name: "Add home", exact: true })).toBeVisible();
     // Bea owns this search and is in no other, so "/" would send her straight back here: the
     // name is plain text, with no switcher link.
