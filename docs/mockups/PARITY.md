@@ -20,29 +20,29 @@ Known mockup defects (do not copy them):
 Reference: `phone-homes-1.jpg`, `phone-homes-2.jpg`, `desktop-homes-1.jpg`, `desktop-homes-2.jpg`.
 
 **Header**
-- [ ] Phone: a "<search name> ⌄" switcher button above the title. Title "Homes" (Bricolage, 34px phone / 40px desktop). "N saved" on the right (phone). Desktop subtitle: "N saved. M are waiting on your vote."
-- [ ] Search field ("Address, city, or ZIP", search icon) and a Filters button with a count badge. Desktop adds a sort button ("Best fit first ⌄") next to Filters. Phone shows the sort as a text button on the result-count row ("N homes … Best fit first ⌄").
-- [ ] Chips: All, Your turn, Worth a look, Check these, Ruled out, each with a count. Selected = ink fill with white text. Phone scrolls them horizontally. With no brief, only All and Your turn show.
+- [x] Phone: a "<search name> ⌄" switcher button above the title. Title "Homes" (Bricolage, 34px phone / 40px desktop). "N saved" on the right (phone). Desktop subtitle: "N saved. M are waiting on your vote."
+- [x] Search field ("Address, city, or ZIP", search icon) and a Filters button with a count badge. Desktop adds a sort button ("Best fit first ⌄") next to Filters. Phone shows the sort as a text button on the result-count row ("N homes … Best fit first ⌄").
+- [x] Chips: All, Your turn, Worth a look, Check these, Ruled out, each with a count. Selected = ink fill with white text. Phone scrolls them horizontally. With no brief, only All and Your turn show.
 
 **Card**
-- [ ] 16:10 image with a status pill top-left (white, colored dot) and "Image via <site>" bottom-right. Phone also has a ⋯ More button top-right. No image → placeholder: ground panel, house glyph, street in Bricolage, "No image from this link. Add a photo you took."
-- [ ] Price: Bricolage, 26px, tabular figures. Right side: a segmented fit meter (one segment per rule: green pass, gray unknown, red fail) and a label: "7 of 7 fit" (green), "6 of 7 fit" (muted) when any rule is unknown, "Misses 1 of 7" (red) when any rule fails.
-- [ ] Stat line: bold number plus small unit. "4 bd  3 ba  3,180 sqft  2.1 ac". Missing values are left out.
-- [ ] Address on one line, muted, truncated.
-- [ ] Ruled-out cards show a red reason line, for example "Ruled out: lot is under 1 acre" (desktop) or "Lot is under 1 acre" with an ✕ (phone).
-- [ ] A divider, then the verdict row: overlapping avatars, each ringed in its vote color, then "2 yes, 1 maybe" or "No votes yet". Phone shows a comment count on the right. Desktop shows a "Your turn" pill when the viewer hasn't voted.
-- [ ] Phone, when the viewer hasn't voted: "• Your turn to vote" plus the tally, then three 44px buttons: ✓ Yes (green tint), ? Maybe (amber tint), ✕ No (red tint). Voting updates the card at once and shows a toast with Undo.
-- [ ] The whole card opens the home. Inner buttons don't trigger navigation.
+- [x] 16:10 image with a status pill top-left (white, colored dot) and "Image via <site>" bottom-right. Phone also has a ⋯ More button top-right. No image → placeholder: ground panel, house glyph, street in Bricolage, "No image from this link. Add a photo you took."
+- [x] Price: Bricolage, 26px, tabular figures. Right side: a segmented fit meter (one segment per rule: green pass, gray unknown, red fail) and a label: "7 of 7 fit" (green), "6 of 7 fit" (muted) when any rule is unknown, "Misses 1 of 7" (red) when any rule fails.
+- [x] Stat line: bold number plus small unit. "4 bd  3 ba  3,180 sqft  2.1 ac". Missing values are left out.
+- [x] Address on one line, muted, truncated.
+- [x] Ruled-out cards show a red reason line, for example "Ruled out: lot is under 1 acre" (desktop) or "Lot is under 1 acre" with an ✕ (phone).
+- [x] A divider, then the verdict row: overlapping avatars, each ringed in its vote color, then "2 yes, 1 maybe" or "No votes yet". Phone shows a comment count on the right. Desktop shows a "Your turn" pill when the viewer hasn't voted.
+- [x] Phone, when the viewer hasn't voted: "• Your turn to vote" plus the tally, then three 44px buttons: ✓ Yes (green tint), ? Maybe (amber tint), ✕ No (red tint). Voting updates the card at once and shows a toast with Undo.
+- [x] The whole card opens the home. Inner buttons don't trigger navigation.
 
 **Desktop layout**
-- [ ] A two-column card grid next to a 300px rail.
-- [ ] Rail, "Your brief": the brief as chips plus "Edit brief".
-- [ ] Rail, "People": avatar, name, role, "N to vote", plus "Invite someone" (buyer only).
+- [x] A two-column card grid next to a 300px rail.
+- [x] Rail, "Your brief": the brief as chips plus "Edit brief".
+- [x] Rail, "People": avatar, name, role, "N to vote", plus "Invite someone" (buyer only).
 
 **Other**
-- [ ] Old UI gone: no disclosure triangles, no Expand/Collapse homes, no green full-width Add home button, no "Match Not scored", no "Added by <email>" on cards.
-- [ ] Empty states per role (spec § Homes list).
-- [ ] The buyer sees the Get started card when the search is new.
+- [x] Old UI gone: no disclosure triangles, no Expand/Collapse homes, no green full-width Add home button, no "Match Not scored", no "Added by <email>" on cards.
+- [x] Empty states per role (spec § Homes list).
+- [x] The buyer sees the Get started card when the search is new.
 
 ## Home detail (PR 5): `Detail.dc.html`, `DesktopDetail.dc.html`
 
