@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
@@ -15,6 +16,7 @@ import {
 } from "@/lib/brief/model";
 import { deleteHome, saveHome, updateHome, type HomeFactsInput } from "@/lib/homes/commands";
 import { importHomes } from "@/lib/homes/import-list";
+import { homesWithoutPhotos, listingPhotosPerRun, refreshListingImage } from "@/lib/homes/listing-photos";
 import { readListing } from "@/lib/listings/read-listing";
 import { completePhoto, deletePhoto } from "@/lib/photos/complete";
 import type { HomeFormState, ImportFormState } from "./form-state";
@@ -218,6 +220,30 @@ export async function previewListingAction(searchId: string, url: string) {
   const access = await requireMember(session.user.id, searchId);
   if (!access.ok) return access;
   return readListing(url, await listingFetch());
+}
+
+export type ListingPhotosResult =
+  | { ok: true; found: number; tried: number }
+  | { ok: false; code: "unauthenticated" | "not_found" | "forbidden" };
+
+// The list's Get listing photos (docs/specs/ui-overhaul.md § Listing image): reads up to 12 homes
+// whose card shows the placeholder, one at a time, and stores only the photos it finds.
+export async function fetchListingPhotosAction(searchId: string): Promise<ListingPhotosResult> {
+  if (!searchIdPattern.test(searchId)) return { ok: false, code: "not_found" };
+  const session = await getSession();
+  if (!session) return { ok: false, code: "unauthenticated" };
+  const access = await requireMember(session.user.id, searchId, ["buyer", "partner"]);
+  if (!access.ok) return access;
+  const ids = await homesWithoutPhotos(searchId, listingPhotosPerRun);
+  const fetchImpl = await listingFetch();
+  let found = 0;
+  for (const homeId of ids) {
+    const result = await refreshListingImage(session.user.id, searchId, homeId, fetchImpl);
+    if (!result.ok) return result;
+    if (result.found) found += 1;
+  }
+  revalidatePath(`/s/${searchId}`);
+  return { ok: true, found, tried: ids.length };
 }
 
 // Results go back to the bulk sheet (useActionState), so a bad paste keeps its text. Success

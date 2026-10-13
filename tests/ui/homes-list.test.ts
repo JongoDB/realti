@@ -212,6 +212,25 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(html).not.toContain("@example.com");
     });
 
+    // Old Mill was saved before Realti kept listing photos, so its card shows the placeholder.
+    it("offers the household Get listing photos for homes still showing the placeholder", async () => {
+      // useCookie reads as a React hook to the linter, so a loop sets the headers directly.
+      const as = (cookie: SessionCookie) =>
+        setTestRequestHeaders(new Headers({ cookie: `${cookie.name}=${cookie.value}` }));
+      for (const role of ["buyer", "partner"] as const) {
+        as(rich.cookies[role]);
+        const html = await renderList(rich.searchId);
+        expect(main(html).text, role).toContain("1 home doesn't have a photo yet.");
+        expect(buttons(html).map((button) => button.name), role).toContain("Get listing photos");
+      }
+      for (const role of ["realtor", "family"] as const) {
+        as(rich.cookies[role]);
+        const html = await renderList(rich.searchId);
+        expect(main(html).text, role).not.toContain("photo yet");
+        expect(buttons(html).map((button) => button.name), role).not.toContain("Get listing photos");
+      }
+    });
+
     it("gives the realtor the same list without the buyer's tools", async () => {
       useCookie(rich.cookies.realtor);
       const html = await renderList(rich.searchId);

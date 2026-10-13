@@ -154,6 +154,12 @@ export const listCopy = {
     caughtUpBody: "Every home has your vote. New homes the household adds show up here.",
     clear: "Clear filters",
   },
+  // Homes saved before Realti kept listing photos (docs/specs/ui-overhaul.md § Listing image).
+  photos: {
+    missing: (count: number) => (count === 1 ? "1 home doesn't have a photo yet." : `${count} homes don't have photos yet.`),
+    get: "Get listing photos",
+    found: (found: number, tried: number) => `Found photos for ${found} of ${tried} ${tried === 1 ? "home" : "homes"}`,
+  },
   getStarted: {
     title: "Get started",
     body: "Three steps to a search the whole household can use.",

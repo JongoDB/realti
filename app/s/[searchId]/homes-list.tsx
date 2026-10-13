@@ -17,6 +17,7 @@ import { quickVoteAction } from "./homes/[homeId]/actions";
 import { FiltersSheet, type FilterDraft } from "./filters-sheet";
 import { GetStarted, type GetStartedSteps } from "./get-started";
 import { HouseholdRail, type RailMember } from "./household-rail";
+import { ListingPhotosNotice } from "./listing-photos-notice";
 import {
   emptyFilters,
   listCounts,
@@ -71,6 +72,8 @@ export type HomesListProps = {
   savers: HomeSaver[];
   viewer: Viewer;
   canAddPhoto: boolean;
+  // Homes still showing the placeholder that Get listing photos can try; 0 hides the notice.
+  missingPhotos: number;
   briefActive: boolean;
   briefChips: string[];
   // False while the starter brief stands in for one the buyer hasn't saved.
@@ -302,6 +305,12 @@ export function HomesList(props: HomesListProps) {
         <p role="status" className="mx-4 mt-3 rounded-control bg-brand-tint px-3 py-2 text-sm text-brand lg:mx-0 lg:mt-5">
           {notice}
         </p>
+      ) : null}
+
+      {props.missingPhotos > 0 ? (
+        <div className="mx-4 mt-3 lg:mx-0 lg:mt-5">
+          <ListingPhotosNotice searchId={searchId} count={props.missingPhotos} />
+        </div>
       ) : null}
 
       {props.getStarted ? (
