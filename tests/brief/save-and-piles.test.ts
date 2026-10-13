@@ -257,16 +257,16 @@ describe("docs/specs/buyer-brief.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    // The starter brief still scores the home page, but the list waits for a saved brief: no
-    // pile chips, no fit, and no ruled-out line (docs/specs/ui-overhaul.md § Homes list).
+    // The starter brief scores the list as it scores the home page: the pile chips, the fit, and
+    // the ruled-out line all show before Save brief.
     const pileChips = elements(html, "button")
       .filter((button) => button.attrs["data-slot"] === "pile-chip")
       .map((button) => button.name);
-    expect(pileChips).toEqual(["All 1", "Your turn 1"]);
+    expect(pileChips).toEqual(["All 1", "Your turn 1", "Worth a look 0", "Check these 0", "Ruled out 1"]);
     const hague = elements(html, "article")[0];
     expect(hague?.attrs["aria-label"]).toBe("227 S Hague Ave");
-    expect(hague?.text).not.toContain("Lot is under");
-    expect(hague?.text).not.toMatch(/of \d+ fit|Misses/);
+    expect(hague?.text).toContain("Misses 3 of 7");
+    expect(hague?.text).toContain("Ruled out: fewer than 2 baths");
     expect(hague?.text).toContain("$164,900");
 
     if (!saved.ok) return;

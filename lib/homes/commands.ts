@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { requireMember, type Role } from "../authz";
 import { readBrief } from "../brief/commands";
-import { starterBrief, type TraitFacts } from "../brief/model";
+import { effectiveBrief, type TraitFacts } from "../brief/model";
 import { normalizeTraits, storedTraits } from "../brief/parse";
 import { missSentence } from "../brief/miss";
 import { briefFit, scoreBrief, type BriefScore, type Fit, type Pile } from "../brief/score";
@@ -805,7 +805,7 @@ export async function getHome(actorUserId: string | null, searchId: string, home
       canDelete: canDeletePhoto(access.role, access.userId, photo.uploadedByUserId),
     })),
     match: scoreHome(await readCriteria(searchId), facts),
-    brief: scoreBrief(savedBrief ?? starterBrief, { ...facts, traits }),
+    brief: scoreBrief(effectiveBrief(savedBrief), { ...facts, traits }),
     ...collaboration,
     offerIntent: offers.offerIntent,
     offerHistory: offers.offerHistory,
@@ -861,7 +861,7 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
     for (const item of history) blocked.add(item.homeId);
   }
   const rules = await readCriteria(searchId);
-  const savedBrief = await readBrief(searchId);
+  const brief = effectiveBrief(await readBrief(searchId));
   const chosen = normalized.filters;
   const saverIds = [...new Set(rows.map((row) => row.savedByUserId))];
   const peopleRows =
@@ -901,9 +901,10 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
     const traits = storedTraits(row.traitFacts);
     const scored = scoreHome(rules, facts);
     const briefHome = { ...facts, traits };
-    const briefScore = scoreBrief(savedBrief ?? starterBrief, briefHome);
-    // The fit meter and the miss line wait for a saved brief; the starter brief only sorts piles.
-    const fit = savedBrief ? briefFit(briefScore) : null;
+    // The fit meter, the miss line, and the piles score the brief on screen, the starter until Save
+    // brief (docs/specs/decision-room.md), as the home page does.
+    const briefScore = scoreBrief(brief, briefHome);
+    const fit = briefFit(briefScore);
     const firstMiss = fit ? briefScore.rules.find((rule) => rule.kind === "required" && rule.result === "fail") : null;
     const voteInfo = votesByHome.get(row.id);
     const vote = voteInfo?.myVote ?? null;
@@ -939,7 +940,7 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
       myVote: vote,
       voters: voteInfo?.voters ?? [],
       fit,
-      missLabel: savedBrief && firstMiss ? missSentence(savedBrief, firstMiss, briefHome) : null,
+      missLabel: firstMiss ? missSentence(brief, firstMiss, briefHome) : null,
       commentCount: commentCounts.get(row.id) ?? 0,
       waitingOnRealtor: showWaiting && waiting.has(row.id),
       canRemove: canRemoveHomes && !blocked.has(row.id),

@@ -7,7 +7,7 @@ import { formatPostalAddress } from "@/lib/address";
 import { getSession } from "@/lib/auth";
 import { isRole, requireMember } from "@/lib/authz";
 import { readBrief } from "@/lib/brief/commands";
-import { starterBrief } from "@/lib/brief/model";
+import { effectiveBrief } from "@/lib/brief/model";
 import { briefFit } from "@/lib/brief/score";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
 import { homeStaysCopy, listingSiteName } from "@/lib/copy";
@@ -150,8 +150,8 @@ export default async function HomeDetailPage({
     ...(home.imageUrl ? [{ id: "listing", kind: "listing" as const, url: home.imageUrl, canDelete: false }] : []),
   ];
 
-  // getHome scores the starter brief until the buyer saves one, as the list's piles do.
-  const brief = savedBrief ?? starterBrief;
+  // getHome scores the starter brief until the buyer saves one, as the list does.
+  const brief = effectiveBrief(savedBrief);
   const fit = home.brief ? briefFit(home.brief) : null;
   const rows = home.brief ? fitRows(brief, home.brief, { ...facts, traits: home.traits }) : [];
   const extras = home.brief ? extrasHits(home.brief) : null;

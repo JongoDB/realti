@@ -190,3 +190,9 @@ export const starterBrief: BuyerBrief = {
   bonusFinishedBasement: false,
   bonusAppliances: false,
 };
+
+// The brief that scores every home (docs/specs/decision-room.md): the saved brief, or until Save
+// brief the starter. The homes list, the home page, and the Brief page all score with this one.
+export function effectiveBrief(saved: BuyerBrief | null): BuyerBrief {
+  return saved ?? starterBrief;
+}

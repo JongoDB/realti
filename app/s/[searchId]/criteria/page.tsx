@@ -5,7 +5,7 @@ import { BriefReadOnly } from "@/components/realti/brief/brief-read-only";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
 import { readBrief } from "@/lib/brief/commands";
-import { starterBrief } from "@/lib/brief/model";
+import { effectiveBrief } from "@/lib/brief/model";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
 import { briefCopy } from "@/lib/copy/brief";
 import { listCriteria } from "@/lib/criteria/commands";
@@ -48,7 +48,7 @@ export default async function CriteriaPage({
     query.field === "criterion" && query.error && criterionErrors.has(query.error) ? query.error : null;
   const buyer = access.role === "buyer";
   const stored = await readBrief(searchId);
-  const brief = stored ?? starterBrief;
+  const brief = effectiveBrief(stored);
   const buyerName = buyer ? null : await buyerFirstName(searchId);
 
   return (

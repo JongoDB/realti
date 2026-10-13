@@ -188,11 +188,13 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect((await rows()).get(homeId)?.voters.map((voter) => voter.name)).toEqual(["Ann", "Gran"]);
     });
 
-    it("has no fit or miss label until the buyer saves a brief", async () => {
+    // docs/specs/decision-room.md: the brief on screen scores every home, and until Save brief that
+    // is the starter, on the list as on the home page.
+    it("scores against the starter brief until the buyer saves one", async () => {
       const homeId = await save("https://example.com/no-brief", { ...fullFit, lotSqft: 100 });
       const before = (await rows()).get(homeId);
-      expect(before?.fit).toBeNull();
-      expect(before?.missLabel).toBeNull();
+      expect(before?.fit).toEqual({ pass: 6, fail: 1, unknown: 0, total: 7 });
+      expect(before?.missLabel).toBe("Lot is under 1 acre");
 
       expect(await saveBrief(buyerId, searchId, starterBrief)).toEqual({ ok: true });
       const after = (await rows()).get(homeId);

@@ -13,11 +13,13 @@ const titleClass = "font-display text-[19px] leading-tight font-bold tracking-[-
 const linkClass = "mt-2 inline-flex h-9 items-center text-sm font-semibold text-brand hover:text-brand-strong";
 
 // The desktop household rail (docs/mockups/DesktopHomes.dc.html): the brief as chips, then each
-// person with how many homes they have left to vote on.
+// person with how many homes they have left to vote on. Until the buyer saves a brief, the chips are
+// the starter's, which scores every home, and a line says so.
 export function HouseholdRail({
   searchId,
   viewerRole,
   briefChips,
+  briefSaved,
   buyerName,
   members,
   toVote,
@@ -27,6 +29,7 @@ export function HouseholdRail({
   searchId: string;
   viewerRole: Role;
   briefChips: readonly string[];
+  briefSaved: boolean;
   buyerName: string | null;
   members: readonly RailMember[];
   toVote: ReadonlyMap<string, number>;
@@ -47,8 +50,13 @@ export function HouseholdRail({
                 </li>
               ))}
             </ul>
+            {briefSaved ? null : (
+              <p className="mt-3 text-sm text-muted">
+                {buyer ? copy.starter : copy.starterOther(buyerName ?? copy.theBuyer)}
+              </p>
+            )}
             <Link href={`/s/${searchId}/criteria`} className={linkClass}>
-              {buyer ? copy.editBrief : copy.seeBrief}
+              {buyer ? (briefSaved ? copy.editBrief : copy.reviewBrief) : copy.seeBrief}
             </Link>
           </>
         ) : (

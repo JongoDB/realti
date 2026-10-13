@@ -1,13 +1,14 @@
 import { eq } from "drizzle-orm";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
+import HomeDetailPage from "../../app/s/[searchId]/homes/[homeId]/page";
 import SearchPage from "../../app/s/[searchId]/page";
 import { getDb } from "../../lib/db/client";
 import { memberships, user } from "../../lib/db/schema";
 import { saveHome } from "../../lib/homes/commands";
 import { createSearch } from "../../lib/searches/create-search";
 import { resetApp, insertUser } from "../helpers/db";
-import { elements, links, type Element } from "../helpers/html";
+import { elements, links, textContent, type Element } from "../helpers/html";
 import { setTestRequestHeaders } from "../helpers/request-headers";
 import { signIn } from "../helpers/session";
 import { seedRichHousehold, type SessionCookie } from "./session";
@@ -328,7 +329,9 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(links(body.html)).toContainEqual({ name: "Add home", href: `/s/${searchId}/homes/new` });
     });
 
-    it("hides the pile chips and the fit until the buyer saves a brief, and checks off the steps done", async () => {
+    // docs/specs/decision-room.md: the brief on screen scores every home. Until Save brief it is the
+    // starter, on the list as on the home page and the Brief page.
+    it("scores an unsaved search against the starter brief, as the home page does", async () => {
       const { searchId, buyerId } = await newSearch();
       const saved = await saveHome(buyerId, searchId, {
         url: "https://www.zillow.com/homedetails/227-S-Hague-Ave-Columbus-OH-43204/33848330_zpid/",
@@ -336,19 +339,31 @@ describe("docs/specs/ui-overhaul.md", () => {
       });
       if (!saved.ok) throw new Error(saved.code);
       const html = await renderList(searchId);
-      expect(chips(html)).toEqual(["All 1 (pressed)", "Your turn 1"]);
+      expect(chips(html)).toEqual(["All 1 (pressed)", "Your turn 1", "Worth a look 0", "Check these 0", "Ruled out 1"]);
       const hague = card(html, "227 S Hague Ave");
       expect(hague.text).toContain("$164,900");
-      expect(hague.text).not.toMatch(/of \d+ fit|Misses/);
-      // The starter brief still sorts piles, but a ruled-out line waits for a saved brief.
-      expect(hague.text).not.toContain("Lot is under");
+      expect(hague.text).toContain("Misses 2 of 7");
+      expect(hague.text).toContain("Ruled out: fewer than 2 baths");
+
+      // The home page reads the same fit.
+      const detail = renderToStaticMarkup(
+        await HomeDetailPage({
+          params: Promise.resolve({ searchId, homeId: saved.homeId }),
+          searchParams: Promise.resolve({}),
+        }),
+      );
+      expect(textContent(detail)).toContain("Fits your brief 2 of 7");
+
+      // Set your brief stays open until the buyer saves one.
       expect(steps(html).slice(0, 2)).toEqual([
         "Add a home (done) Paste a link from Zillow, Redfin, or Realtor.com.",
         "Set your brief Every home is scored against it.",
       ]);
       const rail = elements(html, "aside").find((item) => item.attrs["aria-label"] === "Household");
-      expect(rail?.text).toContain("No brief yet.");
-      expect(links(rail?.html ?? "")).toContainEqual({ name: "Set your brief", href: `/s/${searchId}/criteria` });
+      expect(rail?.text).toContain("Up to $600k");
+      expect(rail?.text).toContain("Starter brief. Review and save it to make it yours.");
+      expect(rail?.text).not.toContain("No brief yet.");
+      expect(links(rail?.html ?? "")).toContainEqual({ name: "Review brief", href: `/s/${searchId}/criteria` });
     });
   });
 });

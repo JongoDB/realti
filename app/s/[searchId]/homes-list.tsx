@@ -73,6 +73,8 @@ export type HomesListProps = {
   canAddPhoto: boolean;
   briefActive: boolean;
   briefChips: string[];
+  // False while the starter brief stands in for one the buyer hasn't saved.
+  briefSaved: boolean;
   buyerName: string | null;
   members: RailMember[];
   getStarted: GetStartedSteps | null;
@@ -354,6 +356,7 @@ export function HomesList(props: HomesListProps) {
           searchId={searchId}
           viewerRole={viewer.role}
           briefChips={props.briefChips}
+          briefSaved={props.briefSaved}
           buyerName={props.buyerName}
           members={props.members}
           toVote={toVoteCounts(homes, props.members.map((member) => member.userId))}

@@ -97,7 +97,7 @@ Only in answer to an action: sheets slide, toasts enter, a vote button fills, an
 
 - **Header.** Search switcher button ("<search name>" plus a chevron), "Homes" title, and "<N> saved". Desktop adds a subtitle: "<N> saved. <M> are waiting on your vote."
 - **Find.** A search field ("Address, city, or ZIP"; same `q` as today) and a Filters button with a count badge. Filters open in a sheet (phone) or dialog (desktop) holding today's narrowing controls: match, my vote, status, minimum beds, maximum price. The sheet's button reads "Show <N> homes".
-- **Piles.** One row of chips: All, Your turn, Worth a look, Check these, Ruled out, each with a count. Each chip is a toggle with `aria-pressed`. Your turn is homes the viewer has not voted on (today's `myVote` filter). The pile chips use the brief piles from `buyer-brief.md`. With no brief they are hidden and only All and Your turn show.
+- **Piles.** One row of chips: All, Your turn, Worth a look, Check these, Ruled out, each with a count. Each chip is a toggle with `aria-pressed`. Your turn is homes the viewer has not voted on (today's `myVote` filter). The pile chips use the brief piles from `buyer-brief.md`, scored with the brief on screen: the saved brief, or the starter until Save brief, as on the home page (`decision-room.md`). With no rule in that brief they are hidden and only All and Your turn show.
 - **Sort.** A sort button: Best fit (default; failed rules ascending, then passed rules descending, then newest), Newest, Price low to high, Price high to low. This is a new control and is kept in the URL as `?sort=`.
 - **Group by.** Today's `group` options (city, status, type, site, added by) move into the Filters sheet. Groups render as section headings over the same cards.
 - **Card.** The whole card links to the home. From top to bottom:
@@ -109,7 +109,7 @@ Only in answer to an action: sheets slide, toasts enter, a vote button fills, an
   - The verdict row: a vote avatar stack (a ring in the vote color, the vote word in a tooltip and in the summary), then "2 yes, 1 maybe" or "No votes yet", and a comment count on the right.
   - When the viewer has not voted: "Your turn to vote" plus Yes, Maybe, and No buttons on the card. Voting from the card is optimistic and shows a toast with Undo.
 - **Removed.** The disclosure triangle, Expand homes and Collapse homes, "Added by <email> · <timestamp>" on the card (it moves to the home page), the duplicated price, the City/State/ZIP rows, and "Match Not scored".
-- **Desktop.** Cards sit in a grid (`minmax(340px, 1fr)`) beside a 300 px household rail: the brief as chips plus Edit brief, then each person with "<N> to vote", plus Invite someone for the buyer.
+- **Desktop.** Cards sit in a grid (`minmax(340px, 1fr)`) beside a 300 px household rail: the brief as chips plus Edit brief, then each person with "<N> to vote", plus Invite someone for the buyer. Until the buyer saves a brief, the chips are the starter's and a muted line says "Starter brief. Review and save it to make it yours." with Review brief (others read "Starter brief. <buyer> hasn't saved one yet."). The Get started brief step stays open until Save brief.
 - **Empty.** Everyone sees "No homes yet", then "Paste a link from Zillow, Redfin, or Realtor.com to add the first one.", then an Add home button. That includes family, who can add a home and have Add home in their tab bar (`docs/specs/family-role.md`). An empty filter result says "No homes match these filters" with a Clear filters button.
 
 ### Home detail (`/s/[searchId]/homes/[homeId]`)

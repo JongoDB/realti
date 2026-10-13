@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth";
 import { requireMember, type Role } from "@/lib/authz";
 import { readBrief } from "@/lib/brief/commands";
 import { describeBrief } from "@/lib/brief/format";
+import { effectiveBrief } from "@/lib/brief/model";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
 import { briefChips } from "@/lib/copy/list";
 import { listHomes } from "@/lib/homes/commands";
@@ -69,8 +70,10 @@ export default async function SearchPage({
     .sort((a, b) => roleOrder[a.role] - roleOrder[b.role] || a.name.localeCompare(b.name));
   const buyer = members.find((member) => member.role === "buyer");
   const viewerName = members.find((member) => member.userId === session.user.id)?.name ?? personName(session.user);
-  // The piles and the fit meter show once the buyer saves a brief with at least one rule.
-  const briefActive = brief != null && describeBrief(brief).required.length > 0;
+  // The brief on screen scores every home: the saved brief, or until Save brief the starter
+  // (docs/specs/decision-room.md). The piles and the fit meter show whenever it has a rule.
+  const shownBrief = effectiveBrief(brief);
+  const briefActive = describeBrief(shownBrief).required.length > 0;
 
   let getStarted = null;
   if (access.role === "buyer") {
@@ -91,7 +94,8 @@ export default async function SearchPage({
         viewer={{ userId: session.user.id, name: viewerName, role: access.role }}
         canAddPhoto={access.role === "buyer" || access.role === "partner"}
         briefActive={briefActive}
-        briefChips={briefActive && brief ? briefChips(brief) : []}
+        briefChips={briefActive ? briefChips(shownBrief) : []}
+        briefSaved={brief != null}
         buyerName={buyer?.name ?? null}
         members={members}
         getStarted={getStarted}
