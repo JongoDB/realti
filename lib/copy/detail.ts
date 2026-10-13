@@ -141,11 +141,9 @@ export const detailCopy = {
   withdrawBody: (realtor: string) =>
     `${sentenceStart(realtor)} gets an email that you withdrew it. To change the terms, start a new request.`,
   withdrawn: "Request withdrawn",
-  acknowledged: "Request acknowledged",
-  ackNoteLabel: "Note for the buyer",
-  statusDraft: "Draft",
-  statusSent: (realtor: string) => `Waiting on ${realtor}`,
-  statusAcknowledged: (realtor: string) => `Acknowledged by ${realtor}`,
+  // The realtor's Confirm. Its button, note, and toast, and the status pill and progress line,
+  // are the Offers screen's (offersCopy in lib/copy/rest.ts, lib/offers/status-view.ts).
+  confirmNoteLabel: (buyer: string) => `Note for ${buyer}`,
   noContingencies: "No contingencies",
   realtorNote: (name: string) => `${name}:`,
 

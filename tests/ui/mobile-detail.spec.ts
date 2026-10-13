@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { detailCopy } from "../../lib/copy/detail";
+import { offersCopy } from "../../lib/copy/rest";
 import { appOrigin } from "./env.mjs";
 import { seedBuyerSession } from "./session";
 
@@ -73,7 +74,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await expect(sheet).toHaveCount(0);
     const card = page.getByRole("region", { name: detailCopy.requestTitle });
     await expect(card.getByText(detailCopy.offerDisclaimer("Rae"))).toBeVisible();
-    await expect(card.getByText(detailCopy.statusDraft, { exact: true })).toBeVisible();
+    await expect(card.getByText(offersCopy.status.draft, { exact: true })).toBeVisible();
     const send = card.getByRole("button", { name: detailCopy.sendTo("Rae") });
     await expect(send).toBeVisible();
     const box = await send.boundingBox();

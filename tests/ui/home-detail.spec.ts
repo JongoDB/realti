@@ -5,6 +5,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import sharp from "sharp";
 import { homeStaysCopy, photoHelper } from "../../lib/copy";
 import { detailCopy } from "../../lib/copy/detail";
+import { offersCopy } from "../../lib/copy/rest";
 import { errorMessage } from "../../lib/errors";
 import { appOrigin } from "./env.mjs";
 import { clearOffers, fillCommentAllowance, seedPhotos } from "./seed-detail";
@@ -140,7 +141,16 @@ test.describe("docs/specs/ui-overhaul.md", () => {
         const request = card(page, detailCopy.requestTitle);
         await expect(request).toHaveCount(role === "family" ? 0 : 1);
         await expect(request.getByRole("button", { name: detailCopy.withdraw })).toHaveCount(role === "buyer" ? 1 : 0);
-        await expect(request.getByRole("button", { name: "Acknowledge" })).toHaveCount(role === "realtor" ? 1 : 0);
+        // The realtor's Confirm, worded as on Offers (docs/specs/ui-overhaul.md § Offers).
+        await expect(request.getByRole("button", { name: offersCopy.confirm })).toHaveCount(role === "realtor" ? 1 : 0);
+        if (role !== "family") {
+          await expect(request.getByText(role === "realtor" ? "Waiting on you" : "Waiting on Rae")).toBeVisible();
+          await expect(request.getByRole("list", { name: offersCopy.progress }).getByRole("listitem")).toHaveText([
+            /^Saved\s*[A-Z][a-z]{2} \d{1,2}$/,
+            role === "realtor" ? /^Sent to you\s*[A-Z][a-z]{2} \d{1,2}$/ : /^Sent to Rae\s*[A-Z][a-z]{2} \d{1,2}$/,
+            role === "realtor" ? /^You confirm\s*Not yet$/ : /^Rae confirms\s*Not yet$/,
+          ]);
+        }
         // The phone and desktop layouts each hold the sentence; one shows at a time.
         await expect(page.getByText(homeStaysCopy).filter({ visible: true })).toHaveCount(household ? 1 : 0);
 
@@ -341,16 +351,61 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await expect(sheet).toHaveCount(0);
     await expect(page.getByText(detailCopy.draftSaved)).toBeVisible();
     const request = card(page, detailCopy.requestTitle);
-    await expect(request).toContainText(detailCopy.statusDraft);
+    await expect(request).toContainText(offersCopy.status.draft);
     await expect(request).toContainText("$430,000");
     await expect(request).toContainText("Inspection");
     await request.getByRole("button", { name: detailCopy.sendTo("Rae") }).click();
-    await expect(page.getByText(detailCopy.sentTo("Rae"))).toBeVisible();
-    await expect(request).toContainText(detailCopy.statusSent("Rae"));
+    // The toast; the progress line's "Sent to Rae" step reads the same.
+    await expect(page.getByRole("region", { name: /^Notifications/ }).getByText(detailCopy.sentTo("Rae"))).toBeVisible();
+    await expect(request).toContainText(offersCopy.status.sent({ name: "Rae", you: false }));
+    await expect(request.getByRole("list", { name: offersCopy.progress }).getByRole("listitem").nth(1)).toHaveText(
+      /^Sent to Rae\s*[A-Z][a-z]{2} \d{1,2}$/,
+    );
     // A sent request keeps the home.
     await expect(page.getByText(homeStaysCopy).filter({ visible: true })).toHaveCount(1);
     await expect(page.getByRole("button", { name: detailCopy.removeThisHome })).toHaveCount(0);
   });
+
+  for (const [size, viewport] of [
+    ["phone", phone],
+    ["desktop", desktop],
+  ] as const) {
+    test(`the realtor confirms from the home page in the Offers screen's words on ${size}`, async ({ page, context }) => {
+      await page.setViewportSize(viewport);
+      await signInAs(context, rich.cookies.realtor);
+      await open(page, home("dogwood"));
+      const request = card(page, detailCopy.requestTitle);
+      await expect(request.getByText("Waiting on you")).toBeVisible();
+      await expect(request.getByText(offersCopy.confirmNote("Bea"))).toBeVisible();
+      await expect(request.getByRole("button", { name: "Acknowledge" })).toHaveCount(0);
+      await request.getByLabel(detailCopy.confirmNoteLabel("Bea")).fill("Pulling comps tonight.");
+      await request.getByRole("button", { name: offersCopy.confirm }).click();
+      await expect(page.getByText(offersCopy.toast.confirmed, { exact: true })).toBeVisible();
+      await expect(request.getByText("Confirmed by you")).toBeVisible();
+      await expect(request.getByRole("list", { name: offersCopy.progress }).getByRole("listitem").nth(2)).toHaveText(
+        /^You confirm\s*[A-Z][a-z]{2} \d{1,2}$/,
+      );
+      await expect(request.getByRole("button", { name: offersCopy.confirm })).toHaveCount(0);
+      await expect(request).toContainText("Pulling comps tonight.");
+      if (size === "desktop") {
+        await expect(page.getByRole("complementary", { name: detailCopy.decide }).getByText("Confirmed by you")).toBeVisible();
+      }
+      expect(await blockingViolations(page)).toEqual([]);
+
+      // The buyer reads the same status on the home page and on Offers.
+      await signInAs(context, rich.cookies.buyer);
+      await open(page, home("dogwood"));
+      const buyerRequest = card(page, detailCopy.requestTitle);
+      await expect(buyerRequest.getByText("Confirmed by Rae")).toBeVisible();
+      await expect(buyerRequest.getByRole("list", { name: offersCopy.progress }).getByRole("listitem").nth(2)).toHaveText(
+        /^Rae confirms\s*[A-Z][a-z]{2} \d{1,2}$/,
+      );
+      await open(page, `/s/${rich.searchId}/offers`);
+      await expect(
+        page.getByRole("article").filter({ has: page.getByRole("link", { name: "118 Dogwood Hollow Rd", exact: true }) }),
+      ).toContainText("Confirmed by Rae");
+    });
+  }
 
   test("removes a home only after the confirm dialog", async ({ page, context }) => {
     await page.setViewportSize(phone);

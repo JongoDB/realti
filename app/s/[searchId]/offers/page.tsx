@@ -10,6 +10,7 @@ import { firstName, offersCopy, realtorRef, shortDate } from "@/lib/copy/rest";
 import { listMembers, shownName } from "@/lib/members";
 import { formatMoney } from "@/lib/money";
 import { listSearchOffers, type SearchOfferView } from "@/lib/offers/read";
+import { confirmedByName, offerPill, offerSteps } from "@/lib/offers/status-view";
 import { OfferCard, type OfferCardView } from "./offer-card";
 
 export const dynamic = "force-dynamic";
@@ -62,9 +63,7 @@ export default async function OffersPage({
 
   const cards = listed.offers.map((offer): OfferCardView => {
     const open = offer.status === "sent" || offer.status === "acknowledged";
-    const acknowledger = offer.acknowledgedByDisplayName;
-    const confirmedBy =
-      viewer === "realtor" && acknowledger === me ? "you" : acknowledger ? firstName(acknowledger, acknowledger) : waitingOn.name;
+    const confirmedBy = confirmedByName(offer, waitingOn, { realtor: viewer === "realtor", name: me });
     const homeHref = `/s/${searchId}/homes/${offer.homeId}`;
     return {
       id: offer.id,
@@ -76,35 +75,12 @@ export default async function OffersPage({
       cover: offer.coverPhotoUrl,
       imageUrl: offer.imageUrl,
       source: offer.source,
-      pill:
-        offer.status === "draft"
-          ? { tone: "draft", label: offersCopy.status.draft }
-          : offer.status === "sent"
-            ? { tone: "waiting", label: offersCopy.status.sent(waitingOn) }
-            : offer.status === "acknowledged"
-              ? { tone: "confirmed", label: offersCopy.status.acknowledged(confirmedBy) }
-              : { tone: "withdrawn", label: offersCopy.status.withdrawn },
+      pill: offerPill(offer, waitingOn, confirmedBy),
       price: formatMoney(offer.offerPriceCents),
       chips: contingencyChips(offer),
       note: offer.note,
       draftNote: offer.status === "draft" ? offersCopy.draftNote(draftReaders) : null,
-      // Drafts have no progress line in docs/mockups/Offers.dc.html: nothing has happened yet.
-      steps:
-        offer.status === "draft"
-          ? null
-          : [
-              { label: offersCopy.steps.saved, date: day(offer.createdAt) },
-              { label: offersCopy.steps.sent(waitingOn), date: day(offer.sentAt) },
-              offer.status === "withdrawn" && !offer.acknowledgedAt
-                ? { label: offersCopy.steps.withdrawn, date: day(offer.withdrawnAt) }
-                : {
-                    // Once confirmed, the step names who confirmed (a search can have two realtors).
-                    label: offersCopy.steps.confirms(
-                      offer.acknowledgedAt ? { name: confirmedBy, you: confirmedBy === "you" } : waitingOn,
-                    ),
-                    date: day(offer.acknowledgedAt),
-                  },
-            ],
+      steps: offerSteps(offer, waitingOn, confirmedBy, day),
       ended: offer.status === "withdrawn",
       // The home's thread is where the household and the realtor talk (spec § Offers).
       message: open

@@ -2,8 +2,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import HomeDetailPage from "../../app/s/[searchId]/homes/[homeId]/page";
 import {
-  acknowledgeDisclaimer,
-  acknowledgeLabel,
   duplicateHomeCopy,
   homeStaysCopy,
   offerEmailFailed,
@@ -11,6 +9,7 @@ import {
   photoHelper,
 } from "../../lib/copy";
 import { detailCopy } from "../../lib/copy/detail";
+import { offersCopy } from "../../lib/copy/rest";
 import { errorMessage } from "../../lib/errors";
 import { getHome } from "../../lib/homes/commands";
 import { shortDate } from "../../lib/homes/detail-view";
@@ -25,6 +24,9 @@ type Rich = Awaited<ReturnType<typeof seedRichHousehold>>;
 type Role = "buyer" | "partner" | "family" | "realtor";
 
 const disclaimer = detailCopy.offerDisclaimer("Rae");
+// A request reads as it does on Offers (docs/specs/ui-overhaul.md § Offers): the realtor is "you".
+const rae = { name: "Rae", you: false };
+const you = { name: "you", you: true };
 
 describe("docs/specs/ui-overhaul.md", () => {
   let rich: Rich;
@@ -206,28 +208,37 @@ describe("docs/specs/ui-overhaul.md", () => {
 
     // Dogwood's request was sent to Rae.
     const buyerSent = textContent(await render("buyer", "dogwood"));
-    expect(buyerSent).toContain(detailCopy.statusSent("Rae"));
+    expect(buyerSent).toContain(offersCopy.status.sent(rae));
+    expect(buyerSent).toMatch(/Saved [A-Z][a-z]{2} \d{1,2} Sent to Rae [A-Z][a-z]{2} \d{1,2} Rae confirms Not yet/);
+    expect(buyerSent).not.toContain("Acknowledge");
     expect(buyerSent).toContain("$505,000");
     expect(buyerSent).toContain(disclaimer);
     expect(buyerSent).toContain(detailCopy.withdraw);
     expect(buyerSent).not.toContain(ask);
     expect(buyerSent).not.toContain(offerVisibilityDisclaimer);
     const partnerSent = textContent(await render("partner", "dogwood"));
-    expect(partnerSent).toContain(detailCopy.statusSent("Rae"));
+    expect(partnerSent).toContain(offersCopy.status.sent(rae));
     expect(partnerSent).not.toContain(detailCopy.withdraw);
     const realtorSent = textContent(await render("realtor", "dogwood"));
     expect(realtorSent).toContain("Ask about the well before we go higher.");
-    expect(realtorSent).toContain(acknowledgeLabel);
-    expect(realtorSent).toContain(acknowledgeDisclaimer);
+    expect(realtorSent).toContain(offersCopy.status.sent(you));
+    expect(realtorSent).toMatch(/Sent to you [A-Z][a-z]{2} \d{1,2} You confirm Not yet/);
+    expect(realtorSent).toContain(detailCopy.offerDisclaimer("you"));
+    expect(realtorSent).toContain(offersCopy.confirmNote("Bea"));
+    expect(realtorSent).toContain(detailCopy.confirmNoteLabel("Bea"));
+    expect(buttonNames(await render("realtor", "dogwood"))).toContain(offersCopy.confirm);
+    expect(realtorSent).not.toContain("Acknowledg");
     const familySent = textContent(await render("family", "dogwood"));
     expect(familySent).not.toContain("$505,000");
     expect(familySent).not.toContain(disclaimer);
-    expect(familySent).not.toContain(detailCopy.statusSent("Rae"));
+    expect(familySent).not.toContain(offersCopy.status.sent(rae));
 
     // Saddle Creek has a draft: the buyer can edit or send it, the partner reads it, and the
     // realtor doesn't learn it exists.
     const buyerDraft = await render("buyer", "saddle");
-    expect(textContent(buyerDraft)).toContain(detailCopy.statusDraft);
+    expect(textContent(buyerDraft)).toContain(offersCopy.status.draft);
+    expect(textContent(buyerDraft)).toContain(offersCopy.draftNote(["Bea", "Pat"]));
+    expect(textContent(buyerDraft)).not.toContain(offersCopy.progress);
     expect(textContent(buyerDraft)).toContain(offerVisibilityDisclaimer);
     expect(buttonNames(buyerDraft)).toEqual(
       expect.arrayContaining([detailCopy.editRequest, detailCopy.sendTo("Rae"), detailCopy.deleteDraft]),
@@ -238,7 +249,7 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(buttonNames(partnerDraft)).not.toContain(detailCopy.editRequest);
     const realtorDraft = textContent(await render("realtor", "saddle"));
     expect(realtorDraft).not.toContain("$475,000");
-    expect(realtorDraft).not.toContain(detailCopy.statusDraft);
+    expect(realtorDraft).not.toContain(offersCopy.status.draft);
     expect(realtorDraft).not.toContain(disclaimer);
   });
 

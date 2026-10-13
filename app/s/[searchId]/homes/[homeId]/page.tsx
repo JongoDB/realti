@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { OfferStatusPill } from "@/components/realti/offer-status";
 import { PriceText } from "@/components/realti/price-text";
 import { StatGrid } from "@/components/realti/stat-grid";
 import { StatusPill } from "@/components/realti/status-pill";
@@ -11,6 +12,7 @@ import { briefFit } from "@/lib/brief/score";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
 import { duplicateHomeCopy, homeStaysCopy, listingSiteName, offerEmailFailed } from "@/lib/copy";
 import { detailCopy } from "@/lib/copy/detail";
+import { firstName, offersCopy } from "@/lib/copy/rest";
 import { errorMessage } from "@/lib/errors";
 import { getHome } from "@/lib/homes/commands";
 import {
@@ -26,13 +28,14 @@ import {
 } from "@/lib/homes/detail-view";
 import { listMembers, shownName } from "@/lib/members";
 import { formatMoney } from "@/lib/money";
+import { confirmedByName, offerPill, offerSteps } from "@/lib/offers/status-view";
 import { cn } from "@/lib/utils";
 import { Conversation, type ThreadItem } from "./conversation";
 import { FactsCard, FitCard, Notice } from "./detail-cards";
 import { DetailProvider } from "./detail-state";
 import { CopyAddressButton, RemoveHomeButton } from "./home-actions";
 import { offerDraftFrom } from "./offer-draft";
-import { OfferAskButton, OfferAskCard, OfferStatusBadge, OfferStatusCard } from "./offer-form";
+import { OfferAskButton, OfferAskCard, OfferStatusCard, type OfferStatusView } from "./offer-form";
 import { AllHomesLink, HomeGallery, type Slide } from "./photo-gallery";
 import { VerdictCard } from "./verdict-card";
 import { PanelVote, VoteBar } from "./vote-controls";
@@ -60,6 +63,9 @@ function CopyIcon() {
 
 const outlineButton =
   "flex h-11 items-center justify-center gap-[7px] rounded-control border border-line-strong bg-surface px-2 text-sm font-semibold text-ink transition-colors duration-150 hover:bg-ground";
+
+const roleOrder: Record<string, number> = { buyer: 0, partner: 1, family: 2, realtor: 3 };
+const roleRank = (role: string) => roleOrder[role] ?? 9;
 
 type ThreadSource = {
   id: string;
@@ -119,6 +125,34 @@ export default async function HomeDetailPage({
   const offer = home.offerIntent;
   // The one-line disclaimer goes wherever an offer request can be asked for or seen.
   const showDisclaimer = can.createOffer || offer != null;
+  // A request reads as it does on Offers: the realtor reads their own as "you"
+  // (docs/specs/ui-overhaul.md § Offers; lib/offers/status-view.ts).
+  const viewerIsRealtor = access.role === "realtor";
+  const waitingOn = viewerIsRealtor ? { name: "you", you: true } : { name: realtor, you: false };
+  const offerView: OfferStatusView | null = offer
+    ? (() => {
+        const people = [...memberRows].sort((a, b) => roleRank(a.role) - roleRank(b.role));
+        const buyerRow = people.find((member) => member.role === "buyer");
+        const confirmedBy = confirmedByName(offer, waitingOn, {
+          realtor: viewerIsRealtor,
+          name: shownName(session.user.name, session.user.email),
+        });
+        return {
+          pill: offerPill(offer, waitingOn, confirmedBy),
+          steps: offerSteps(offer, waitingOn, confirmedBy, (iso) => (iso ? shortDate(iso, now) : null)),
+          draftNote:
+            offer.status === "draft"
+              ? offersCopy.draftNote(
+                  people
+                    .filter((member) => member.role === "buyer" || member.role === "partner")
+                    .map((member) => firstName(member.name, member.email)),
+                )
+              : null,
+          addressee: waitingOn.name,
+          buyer: buyerRow ? firstName(buyerRow.name, buyerRow.email) : "the buyer",
+        };
+      })()
+    : null;
 
   const slides: Slide[] = [
     ...home.photos.map((photo) => ({ id: photo.id, kind: "photo" as const, url: photo.url, canDelete: photo.canDelete })),
@@ -256,7 +290,7 @@ export default async function HomeDetailPage({
               notes={home.householdNotes ? thread(home.householdNotes) : undefined}
             />
 
-            {offer ? <OfferStatusCard offer={offer} can={can} household={household} /> : null}
+            {offer && offerView ? <OfferStatusCard offer={offer} view={offerView} can={can} household={household} /> : null}
             {can.createOffer ? <OfferAskCard /> : null}
             {removeRow ? <div className="flex justify-center pt-1 pb-2 lg:hidden">{removeRow}</div> : null}
           </div>
@@ -276,9 +310,9 @@ export default async function HomeDetailPage({
               </div>
               <div className="mt-3.5 mb-[18px] h-px bg-line/70" />
               {can.createOffer ? <OfferAskButton /> : null}
-              {!can.createOffer && offer ? (
+              {!can.createOffer && offer && offerView ? (
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <OfferStatusBadge status={offer.status} />
+                  <OfferStatusPill pill={offerView.pill} className="max-w-full" />
                   <span className="text-[15px] font-semibold tabular-nums">{formatMoney(offer.offerPriceCents)}</span>
                 </div>
               ) : null}
@@ -299,7 +333,7 @@ export default async function HomeDetailPage({
                 ) : null}
               </div>
               {showDisclaimer ? (
-                <p className="mt-3.5 text-xs leading-normal text-muted">{detailCopy.offerDisclaimer(realtor)}</p>
+                <p className="mt-3.5 text-xs leading-normal text-muted">{detailCopy.offerDisclaimer(waitingOn.name)}</p>
               ) : null}
             </section>
             {removeRow ? <div className="flex justify-center">{removeRow}</div> : null}

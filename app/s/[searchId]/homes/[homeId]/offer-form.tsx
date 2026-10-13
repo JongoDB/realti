@@ -2,7 +2,7 @@
 
 import { useActionState, useId, useState, useTransition, type ReactElement } from "react";
 import { ConfirmDialog } from "@/components/realti/confirm-dialog";
-import { Badge } from "@/components/ui/badge";
+import { OfferProgress, OfferStatusPill } from "@/components/realti/offer-status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,12 +18,14 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toaster";
 import { ToggleChip } from "@/components/ui/toggle-chip";
-import { acknowledgeDisclaimer, acknowledgeLabel, offerEmailFailed, offerVisibilityDisclaimer } from "@/lib/copy";
+import { offerEmailFailed, offerVisibilityDisclaimer } from "@/lib/copy";
 import { detailCopy } from "@/lib/copy/detail";
+import { offersCopy } from "@/lib/copy/rest";
 import { errorMessage } from "@/lib/errors";
 import type { HomeDetail } from "@/lib/homes/commands";
 import { formatMoney } from "@/lib/money";
 import type { OfferIntentView } from "@/lib/offers/read";
+import type { OfferPill, OfferStep } from "@/lib/offers/status-view";
 import { useDetail } from "./detail-state";
 import type { OfferDraft } from "./offer-draft";
 import {
@@ -219,34 +221,29 @@ export function OfferAskButton() {
   );
 }
 
-export function OfferStatusBadge({ status }: { status: OfferIntentView["status"] }) {
-  const { realtor } = useDetail();
-  if (status === "draft") return <Badge className="h-[26px] font-[650]">{detailCopy.statusDraft}</Badge>;
-  if (status === "sent") {
-    return (
-      <Badge variant="maybe" dot className="h-[26px] font-[650]">
-        {detailCopy.statusSent(realtor)}
-      </Badge>
-    );
-  }
-  if (status === "acknowledged") {
-    return (
-      <Badge variant="yes" dot className="h-[26px] font-[650]">
-        {detailCopy.statusAcknowledged(realtor)}
-      </Badge>
-    );
-  }
-  return null;
-}
+// Where a request stands, worded as the Offers screen words it (lib/offers/status-view.ts): the
+// status pill, the progress line, and the realtor's "you".
+export type OfferStatusView = {
+  pill: OfferPill;
+  steps: OfferStep[] | null;
+  // "Only Bea and Pat can see a draft." on a draft.
+  draftNote: string | null;
+  // Who the request goes to, as the disclaimer names them: <realtor>, or "you" for the realtor.
+  addressee: string;
+  // The buyer's first name, for the realtor's Confirm.
+  buyer: string;
+};
 
-function AcknowledgeForm() {
+// The realtor's Confirm (docs/specs/ui-overhaul.md § Offers): an optional note for the buyer, then
+// Confirm. It is the state machine's acknowledge.
+function ConfirmForm({ buyer }: { buyer: string }) {
   const { searchId, homeId } = useDetail();
   const [ackNote, setAckNote] = useState("");
   const noteId = useId();
   const errorId = useId();
   const [state, formAction, pending] = useActionState(async (previous: OfferRequestState, formData: FormData) => {
     const result = await acknowledgeOfferRequestAction(previous, formData);
-    if (result?.ok) announce(result, detailCopy.acknowledged);
+    if (result?.ok) announce(result, offersCopy.toast.confirmed);
     return result;
   }, null);
   const error = state && !state.ok ? errorMessage(state.code) : null;
@@ -254,7 +251,7 @@ function AcknowledgeForm() {
     <form action={formAction} className="mt-4 flex flex-col gap-2">
       <input type="hidden" name="searchId" value={searchId} />
       <input type="hidden" name="homeId" value={homeId} />
-      <Label htmlFor={noteId}>{detailCopy.ackNoteLabel}</Label>
+      <Label htmlFor={noteId}>{detailCopy.confirmNoteLabel(buyer)}</Label>
       <Textarea
         id={noteId}
         name="ackNote"
@@ -271,9 +268,9 @@ function AcknowledgeForm() {
           {error}
         </p>
       ) : null}
-      <p className="text-[13px] text-muted">{acknowledgeDisclaimer}</p>
+      <p className="text-[13px] text-muted">{offersCopy.confirmNote(buyer)}</p>
       <Button type="submit" pending={pending} className="self-start">
-        {acknowledgeLabel}
+        {offersCopy.confirm}
       </Button>
     </form>
   );
@@ -284,10 +281,12 @@ function AcknowledgeForm() {
 // viewer may not see, and can carries what they may do.
 export function OfferStatusCard({
   offer,
+  view,
   can,
   household,
 }: {
   offer: OfferIntentView;
+  view: OfferStatusView;
   can: HomeDetail["can"];
   household: boolean;
 }) {
@@ -303,7 +302,7 @@ export function OfferStatusCard({
         <h2 id={titleId} className="font-display text-[19px] font-bold tracking-[-0.02em]">
           {detailCopy.requestTitle}
         </h2>
-        <OfferStatusBadge status={offer.status} />
+        <OfferStatusPill pill={view.pill} className="max-w-full" />
       </div>
       <div className="mt-3 text-xs text-muted">{household ? detailCopy.yourPrice : detailCopy.requestedPrice}</div>
       <div className="font-display text-[26px] leading-tight font-bold tracking-[-0.025em] tabular-nums">
@@ -323,8 +322,10 @@ export function OfferStatusCard({
           {offer.ackNote}
         </p>
       ) : null}
+      {view.draftNote ? <p className="mt-3 text-[13px] text-muted">{view.draftNote}</p> : null}
+      {view.steps ? <OfferProgress steps={view.steps} ended={offer.status === "withdrawn"} className="mt-3.5" /> : null}
       {can.editOffer ? <p className="mt-3 text-[13px] text-muted">{offerVisibilityDisclaimer}</p> : null}
-      <p className="mt-3 text-xs leading-normal text-muted">{detailCopy.offerDisclaimer(realtor)}</p>
+      <p className="mt-3 text-xs leading-normal text-muted">{detailCopy.offerDisclaimer(view.addressee)}</p>
       {can.editOffer || can.sendOffer || can.deleteOffer || can.withdrawOffer ? (
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {can.sendOffer ? (
@@ -372,7 +373,7 @@ export function OfferStatusCard({
           ) : null}
         </div>
       ) : null}
-      {can.acknowledgeOffer ? <AcknowledgeForm /> : null}
+      {can.acknowledgeOffer ? <ConfirmForm buyer={view.buyer} /> : null}
     </section>
   );
 }
