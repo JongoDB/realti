@@ -6,6 +6,12 @@ import { Drawer as DrawerPrimitive } from "vaul";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+// vaul injects unlayered CSS that slides the drawer and fades the overlay over 0.5s, and sets
+// a 0.5s transform transition inline after a drag. The spec allows 150 to 220ms, so these
+// important utilities beat both. Under reduced motion the base layer's important rule (globals.css)
+// still wins, since an earlier layer outranks a later one for important declarations.
+const motion = "[animation-duration:200ms]! [transition-duration:200ms]!";
+
 function Drawer(props: ComponentProps<typeof DrawerPrimitive.Root>) {
   return <DrawerPrimitive.Root data-slot="drawer" {...props} />;
 }
@@ -26,7 +32,7 @@ function DrawerOverlay({ className, ...props }: ComponentProps<typeof DrawerPrim
   return (
     <DrawerPrimitive.Overlay
       data-slot="drawer-overlay"
-      className={cn("fixed inset-0 z-50 bg-ink/40", className)}
+      className={cn("fixed inset-0 z-50 bg-ink/40", motion, className)}
       {...props}
     />
   );
@@ -40,6 +46,7 @@ function DrawerContent({ className, children, ...props }: ComponentProps<typeof 
         data-slot="drawer-content"
         className={cn(
           "fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] flex-col rounded-t-card bg-surface pb-[env(safe-area-inset-bottom)] shadow-float",
+          motion,
           className,
         )}
         {...props}
