@@ -56,12 +56,12 @@
     background: var(--color-ground);
     color: var(--color-ink);
     font-family: var(--font-sans);
-    font-size: 15px;
+    font-size: 0.9375rem;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
-  }
-  @media (min-width: 1024px) {
-    body { font-size: 16px; }
+    @variant lg {
+      font-size: 1rem;
+    }
   }
   :focus-visible {
     outline: 2px solid var(--color-brand);
@@ -69,6 +69,11 @@
   }
   ::selection { background: var(--color-brand-tint); }
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
