@@ -186,7 +186,7 @@ describe("docs/specs/family-role.md", () => {
     expect(detailHtml).toContain(voteNote);
     expect(detailHtml).toContain(commentBody);
     // The verdict lists the family member as "(you)", with no vote yet.
-    expect(textContent(detailHtml)).toContain(`kin@example.com ${detailCopy.you} ${detailCopy.notVoted}`);
+    expect(textContent(detailHtml)).toContain(`kin ${detailCopy.you} ${detailCopy.notVoted}`);
     expect(detailHtml).not.toContain(householdBody);
     expect(detailHtml).not.toContain(offerNote);
     expect(detailHtml).not.toContain(String(offerPriceCents));

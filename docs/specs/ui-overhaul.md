@@ -208,7 +208,7 @@ Plain, sentence case, active voice. `lib/copy.ts` stays the single source. These
 | Duplicate | "This home is already saved." + "Open it" link |
 | Brief, read-only | "Only <buyer> can change the brief." |
 
-`<realtor>` is the realtor's first name, or "your realtor" when the search has none. `<buyer>` is the buyer's first name.
+`<realtor>` is the realtor's first name, or "your realtor" when the search has none. `<buyer>` is the buyer's first name. Every screen, sentence, and toast names a person the same way: the first word of their display name, or their email's local part when they have none (`personName` and `realtorName` in `lib/names.ts`). The People roster and the account menu also show the full display name and the email.
 
 ## Accessibility and responsive floor
 

@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import HomeDetailPage from "../../app/s/[searchId]/homes/[homeId]/page";
@@ -9,6 +10,8 @@ import {
 } from "../../lib/copy";
 import { detailCopy } from "../../lib/copy/detail";
 import { offersCopy } from "../../lib/copy/rest";
+import { getDb } from "../../lib/db/client";
+import { user } from "../../lib/db/schema";
 import { errorMessage } from "../../lib/errors";
 import { getHome } from "../../lib/homes/commands";
 import { shortDate } from "../../lib/homes/detail-view";
@@ -112,6 +115,19 @@ describe("docs/specs/ui-overhaul.md", () => {
     const partner = section(await render("partner", "dogwood"), detailCopy.verdictTitle);
     expect(partner.text).toContain("Bea buyer Yes");
     expect(partner.text).toContain("Pat (you) Yes");
+  });
+
+  it("names people by first name, or by the email's local part when they have no display name", async () => {
+    await getDb().update(user).set({ name: null, email: "pat.kim@example.com" }).where(eq(user.id, rich.users.partner));
+    await getDb().update(user).set({ name: "Rae Ortiz" }).where(eq(user.id, rich.users.realtor));
+    const html = await render("buyer", "dogwood");
+    const text = textContent(html);
+    expect(text).toMatch(/Added by pat\.kim on [A-Z][a-z]{2} \d{1,2}/);
+    expect(section(html, detailCopy.verdictTitle).text).toContain("pat.kim partner Yes");
+    expect(text).toMatch(/pat\.kim (2h ago|yesterday) Saturday works\./);
+    expect(text).toContain(offersCopy.status.sent(rae));
+    expect(text).not.toContain("@example.com");
+    expect(text).not.toContain("Ortiz");
   });
 
   it("reads the brief's rules with failed ones first, and links an unknown one to Edit facts", async () => {

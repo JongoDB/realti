@@ -1,8 +1,8 @@
 // The home detail page (docs/specs/ui-overhaul.md § Home detail, § Copy). Kept apart from
 // lib/copy.ts so the screen PRs that run in parallel don't edit the same file.
 //
-// <realtor> is the realtor's first name, or "your realtor" when the search has none
-// (detailRealtorName). Copy that starts a sentence with it capitalizes it first.
+// <realtor> is the realtor's name, or "your realtor" when the search has none (realtorName in
+// lib/names.ts). Copy that starts a sentence with it capitalizes it first.
 
 import type { VoteValue } from "../homes/collaborate";
 

@@ -57,22 +57,6 @@ export function cityLine(parts: { city: string | null; state: string | null; zip
   return line || null;
 }
 
-function firstName(name: string | null | undefined) {
-  const first = name?.trim().split(/\s+/)[0];
-  return first ? first : null;
-}
-
-// <realtor> in the copy: the realtor's first name, or "your realtor" when the search has none.
-// With two realtors, the first by name.
-export function detailRealtorName(members: readonly { name: string | null; role: Role }[]) {
-  const names = members
-    .filter((member) => member.role === "realtor")
-    .map((member) => firstName(member.name))
-    .filter((name): name is string => name != null)
-    .sort((a, b) => a.localeCompare(b));
-  return names[0] ?? "your realtor";
-}
-
 // Whole dollars per square foot, in cents ("$162").
 export function pricePerSqftCents(priceCents: number | null, sqft: number | null) {
   if (priceCents == null || sqft == null || sqft <= 0) return null;

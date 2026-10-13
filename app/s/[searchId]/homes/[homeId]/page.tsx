@@ -12,12 +12,11 @@ import { briefFit } from "@/lib/brief/score";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
 import { homeStaysCopy, listingSiteName, offerEmailFailed } from "@/lib/copy";
 import { detailCopy } from "@/lib/copy/detail";
-import { firstName, offersCopy } from "@/lib/copy/rest";
+import { offersCopy } from "@/lib/copy/rest";
 import { errorMessage } from "@/lib/errors";
 import { getHome } from "@/lib/homes/commands";
 import {
   cityLine,
-  detailRealtorName,
   extrasHits,
   factRows,
   fitRows,
@@ -26,8 +25,9 @@ import {
   shortDate,
   verdictRows,
 } from "@/lib/homes/detail-view";
-import { listMembers, shownName } from "@/lib/members";
+import { listMembers } from "@/lib/members";
 import { formatMoney } from "@/lib/money";
+import { personName, realtorName } from "@/lib/names";
 import { confirmedByName, offerPill, offerSteps } from "@/lib/offers/status-view";
 import { cn } from "@/lib/utils";
 import { Conversation, type ThreadItem } from "./conversation";
@@ -105,11 +105,9 @@ export default async function HomeDetailPage({
   const now = new Date();
 
   const members = memberRows.flatMap((member) =>
-    isRole(member.role)
-      ? [{ userId: member.userId, name: shownName(member.name, member.email), rawName: member.name, role: member.role }]
-      : [],
+    isRole(member.role) ? [{ userId: member.userId, name: personName(member), role: member.role }] : [],
   );
-  const realtor = detailRealtorName(members.map((member) => ({ name: member.rawName, role: member.role })));
+  const realtor = realtorName(memberRows);
   const household = access.role === "buyer" || access.role === "partner";
   const site = listingSiteName(home.source);
   const openLabel = detailCopy.openOn(site ?? home.displayHost);
@@ -133,10 +131,7 @@ export default async function HomeDetailPage({
     ? (() => {
         const people = [...memberRows].sort((a, b) => roleRank(a.role) - roleRank(b.role));
         const buyerRow = people.find((member) => member.role === "buyer");
-        const confirmedBy = confirmedByName(offer, waitingOn, {
-          realtor: viewerIsRealtor,
-          name: shownName(session.user.name, session.user.email),
-        });
+        const confirmedBy = confirmedByName(offer, waitingOn, session.user.id);
         return {
           pill: offerPill(offer, waitingOn, confirmedBy),
           steps: offerSteps(offer, waitingOn, confirmedBy, (iso) => (iso ? shortDate(iso, now) : null)),
@@ -145,11 +140,11 @@ export default async function HomeDetailPage({
               ? offersCopy.draftNote(
                   people
                     .filter((member) => member.role === "buyer" || member.role === "partner")
-                    .map((member) => firstName(member.name, member.email)),
+                    .map(personName),
                 )
               : null,
           addressee: waitingOn.name,
-          buyer: buyerRow ? firstName(buyerRow.name, buyerRow.email) : "the buyer",
+          buyer: buyerRow ? personName(buyerRow) : "the buyer",
         };
       })()
     : null;
@@ -263,7 +258,7 @@ export default async function HomeDetailPage({
             <div className="contents lg:grid lg:grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] lg:items-start lg:gap-5">
               <VerdictCard
                 rows={verdictRows({
-                  members: members.map(({ userId, name, role }) => ({ userId, name, role })),
+                  members,
                   votes: home.votes,
                   viewerId: session.user.id,
                 })}

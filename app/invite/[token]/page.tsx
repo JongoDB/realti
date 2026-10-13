@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getSession } from "@/lib/auth";
-import { firstName, inviteCopy, roleNames, shortDate, signInCopy } from "@/lib/copy/rest";
+import { inviteCopy, roleNames, shortDate, signInCopy } from "@/lib/copy/rest";
 import { loadInvite, normalizeInviteToken } from "@/lib/invites";
 import { AcceptForm, SendLinkForm, SignOutForm } from "./invite-forms";
 
@@ -74,7 +74,7 @@ export default async function InvitePage({
 
   const normalized = normalizeInviteToken(token) ?? "";
   const sessionEmail = session?.user.email?.toLowerCase() ?? null;
-  const inviter = firstName(invite.invitedBy, invite.invitedBy);
+  const inviter = invite.invitedBy;
   const role = (
     <div className="mt-4 rounded-control bg-ground p-3.5">
       <Badge variant="brand">{roleNames[invite.role]}</Badge>

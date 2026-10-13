@@ -159,7 +159,7 @@ describe("docs/specs/ui-overhaul.md", () => {
         { userId: buyerId, name: "Bea", role: "buyer", vote: "yes" },
         { userId: partnerId, name: "Pat", role: "partner", vote: "yes" },
         { userId: familyId, name: "Gran", role: "family", vote: "no" },
-        { userId: realtorId, name: "rae-rows@example.com", role: "realtor", vote: "maybe" },
+        { userId: realtorId, name: "rae-rows", role: "realtor", vote: "maybe" },
       ];
       for (const actor of [buyerId, partnerId, familyId, realtorId]) {
         const listed = await rows(actor);

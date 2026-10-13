@@ -2,8 +2,9 @@ import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
-import { firstName, settingsCopy } from "@/lib/copy/rest";
+import { settingsCopy } from "@/lib/copy/rest";
 import { getSearchName, listMembers } from "@/lib/members";
+import { personName } from "@/lib/names";
 import { RenameForm } from "./rename-form";
 
 export const dynamic = "force-dynamic";
@@ -44,7 +45,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ searc
             <>
               <p className="mt-3 text-[17px] font-semibold break-words text-ink">{name}</p>
               <p className="mt-1 text-sm text-muted">
-                {settingsCopy.readOnly(buyer ? firstName(buyer.name, buyer.email) : "the buyer")}
+                {settingsCopy.readOnly(buyer ? personName(buyer) : "the buyer")}
               </p>
             </>
           )}

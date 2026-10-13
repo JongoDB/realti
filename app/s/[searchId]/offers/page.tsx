@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
-import { firstName, offersCopy, realtorRef, shortDate } from "@/lib/copy/rest";
-import { listMembers, shownName } from "@/lib/members";
+import { offersCopy, realtorRef, shortDate } from "@/lib/copy/rest";
+import { listMembers } from "@/lib/members";
+import { personName, realtorName } from "@/lib/names";
 import { formatMoney } from "@/lib/money";
 import { listSearchOffers, type SearchOfferView } from "@/lib/offers/read";
 import { confirmedByName, offerPill, offerSteps } from "@/lib/offers/status-view";
@@ -50,20 +51,17 @@ export default async function OffersPage({
   if (!listed.ok) notFound();
 
   const people = [...members].sort((a, b) => (roleOrder[a.role] ?? 9) - (roleOrder[b.role] ?? 9));
-  const named = (member: (typeof people)[number]) => firstName(member.name, member.email);
   const buyer = people.find((member) => member.role === "buyer");
-  const realtor = people.find((member) => member.role === "realtor");
-  const buyerName = buyer ? named(buyer) : "the buyer";
-  const waitingOn = realtorRef(realtor ? named(realtor) : null, viewer === "realtor");
+  const buyerName = buyer ? personName(buyer) : "the buyer";
+  const waitingOn = realtorRef(realtorName(people), viewer === "realtor");
   // A draft is for the buyer and the partners (docs/specs/shared-search.md § Roles).
-  const draftReaders = people.filter((member) => member.role === "buyer" || member.role === "partner").map(named);
-  const me = shownName(session.user.name, session.user.email);
+  const draftReaders = people.filter((member) => member.role === "buyer" || member.role === "partner").map(personName);
   const now = new Date();
   const day = (iso: string | null) => (iso ? shortDate(iso, now) : null);
 
   const cards = listed.offers.map((offer): OfferCardView => {
     const open = offer.status === "sent" || offer.status === "acknowledged";
-    const confirmedBy = confirmedByName(offer, waitingOn, { realtor: viewer === "realtor", name: me });
+    const confirmedBy = confirmedByName(offer, waitingOn, session.user.id);
     const homeHref = `/s/${searchId}/homes/${offer.homeId}`;
     return {
       id: offer.id,

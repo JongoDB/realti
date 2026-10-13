@@ -4,8 +4,9 @@ import { Badge } from "@/components/ui/badge";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
-import { firstName, peopleCopy, roleNames, shortDate } from "@/lib/copy/rest";
+import { peopleCopy, roleNames, shortDate } from "@/lib/copy/rest";
 import { getSearchName, listMembers, listPendingInvites, shownName } from "@/lib/members";
+import { personName } from "@/lib/names";
 import { InviteSheet } from "./invite-sheet";
 import { MemberMenu, PendingInviteRow } from "./people-rows";
 import { PeopleProvider } from "./people-state";
@@ -51,7 +52,7 @@ export default async function MembersPage({
         (roleOrder[a.role] ?? 9) - (roleOrder[b.role] ?? 9) || a.shown.localeCompare(b.shown, "en", { sensitivity: "base" }),
     );
   const buyer = people.find((member) => member.role === "buyer");
-  const buyerName = buyer ? firstName(buyer.name, buyer.email) : "the buyer";
+  const buyerName = buyer ? personName(buyer) : "the buyer";
   const isBuyer = access.role === "buyer";
   const me = people.find((member) => member.userId === session.user.id);
   const now = new Date();
@@ -97,7 +98,7 @@ export default async function MembersPage({
                         {roleName(member.role)}
                       </Badge>
                       {isBuyer && member.role !== "buyer" ? (
-                        <MemberMenu searchId={searchId} userId={member.userId} name={member.shown} searchName={searchName} />
+                        <MemberMenu searchId={searchId} userId={member.userId} name={personName(member)} searchName={searchName} />
                       ) : isBuyer ? (
                         // Keeps the buyer's badge in line with the badges beside a More button.
                         <span aria-hidden="true" className="w-9 shrink-0" />

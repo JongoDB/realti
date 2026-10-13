@@ -1,8 +1,9 @@
+import { eq } from "drizzle-orm";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import SearchPage from "../../app/s/[searchId]/page";
 import { getDb } from "../../lib/db/client";
-import { memberships } from "../../lib/db/schema";
+import { memberships, user } from "../../lib/db/schema";
 import { saveHome } from "../../lib/homes/commands";
 import { createSearch } from "../../lib/searches/create-search";
 import { resetApp, insertUser } from "../helpers/db";
@@ -194,6 +195,20 @@ describe("docs/specs/ui-overhaul.md", () => {
       ]);
       // Every step is done, so there is no Get started card.
       expect(html).not.toContain("Get started");
+    });
+
+    it("names people by first name, or by the email's local part when they have no display name", async () => {
+      await getDb().update(user).set({ name: null, email: "pat.kim@example.com" }).where(eq(user.id, rich.users.partner));
+      await getDb().update(user).set({ name: "Rae Ortiz" }).where(eq(user.id, rich.users.realtor));
+      useCookie(rich.cookies.buyer);
+      const html = await renderList(rich.searchId);
+      const rail = elements(html, "aside").find((item) => item.attrs["aria-label"] === "Household");
+      if (!rail) throw new Error("no rail");
+      expect(elements(rail.html, "li").map((item) => item.name)).toEqual(
+        expect.arrayContaining(["pat.kim partner 1 to vote", "Rae realtor 2 to vote"]),
+      );
+      expect(card(html, "118 Dogwood Hollow Rd").text).toContain("pat.kim voted yes");
+      expect(html).not.toContain("@example.com");
     });
 
     it("gives the realtor the same list without the buyer's tools", async () => {

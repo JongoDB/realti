@@ -1,4 +1,4 @@
-import { firstName, offersCopy, type RealtorRef } from "../copy/rest";
+import { offersCopy, type RealtorRef } from "../copy/rest";
 import type { OfferIntentView } from "./read";
 
 // How a request's status reads wherever it shows: the Offers card and the home page's request
@@ -14,16 +14,15 @@ type StatusFields = Pick<
   "status" | "createdAt" | "sentAt" | "acknowledgedAt" | "acknowledgedByDisplayName" | "withdrawnAt"
 >;
 
-// Who confirmed: "you" for the realtor reading their own confirm, else that realtor's first name,
-// else whoever the request waits on. A search can have two realtors, so the confirm names one.
+// Who confirmed: "you" for the realtor reading their own confirm, else that realtor's name, else
+// whoever the request waits on. A search can have two realtors, so the confirm names one.
 export function confirmedByName(
-  offer: Pick<OfferIntentView, "acknowledgedByDisplayName">,
+  offer: Pick<OfferIntentView, "acknowledgedByUserId" | "acknowledgedByDisplayName">,
   waitingOn: RealtorRef,
-  viewer: { realtor: boolean; name: string },
+  viewerId: string,
 ): string {
-  const by = offer.acknowledgedByDisplayName;
-  if (viewer.realtor && by === viewer.name) return "you";
-  return by ? firstName(by, by) : waitingOn.name;
+  if (offer.acknowledgedByUserId != null && offer.acknowledgedByUserId === viewerId) return "you";
+  return offer.acknowledgedByDisplayName ?? waitingOn.name;
 }
 
 export function offerPill(offer: Pick<OfferIntentView, "status">, waitingOn: RealtorRef, confirmedBy: string): OfferPill {

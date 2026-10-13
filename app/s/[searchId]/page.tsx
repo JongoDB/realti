@@ -6,7 +6,8 @@ import { describeBrief } from "@/lib/brief/format";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
 import { briefChips } from "@/lib/copy/list";
 import { listHomes } from "@/lib/homes/commands";
-import { getSearchName, listActiveMemberships, listMembers, listPendingInvites, shownName } from "@/lib/members";
+import { getSearchName, listActiveMemberships, listMembers, listPendingInvites } from "@/lib/members";
+import { personName } from "@/lib/names";
 import { findOwnedSearch } from "@/lib/searches/create-search";
 import { HomesList } from "./homes-list";
 import type { RailMember } from "./household-rail";
@@ -21,10 +22,6 @@ const roleOrder: Record<Role, number> = { buyer: 0, partner: 1, family: 2, realt
 function one(value: string | string[] | undefined) {
   if (Array.isArray(value)) return value[0] ?? "";
   return value ?? "";
-}
-
-function firstName(name: string) {
-  return name.trim().split(/\s+/)[0] ?? name;
 }
 
 function isRole(role: string): role is Role {
@@ -68,11 +65,10 @@ export default async function SearchPage({
   if (searchName == null || !listed.ok) notFound();
 
   const members: RailMember[] = memberRows
-    .flatMap((row) => (isRole(row.role) ? [{ userId: row.userId, name: shownName(row.name, row.email), role: row.role }] : []))
+    .flatMap((row) => (isRole(row.role) ? [{ userId: row.userId, name: personName(row), role: row.role }] : []))
     .sort((a, b) => roleOrder[a.role] - roleOrder[b.role] || a.name.localeCompare(b.name));
   const buyer = members.find((member) => member.role === "buyer");
-  const viewerName =
-    members.find((member) => member.userId === session.user.id)?.name ?? shownName(session.user.name, session.user.email);
+  const viewerName = members.find((member) => member.userId === session.user.id)?.name ?? personName(session.user);
   // The piles and the fit meter show once the buyer saves a brief with at least one rule.
   const briefActive = brief != null && describeBrief(brief).required.length > 0;
 
@@ -96,7 +92,7 @@ export default async function SearchPage({
         canAddPhoto={access.role === "buyer" || access.role === "partner"}
         briefActive={briefActive}
         briefChips={briefActive && brief ? briefChips(brief) : []}
-        buyerName={buyer ? firstName(buyer.name) : null}
+        buyerName={buyer?.name ?? null}
         members={members}
         getStarted={getStarted}
         initial={parseListState(query)}

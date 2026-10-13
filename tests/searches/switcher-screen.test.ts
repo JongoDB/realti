@@ -116,7 +116,7 @@ describe("docs/specs/ui-overhaul.md", () => {
     await signIn("newcomer@example.com", mailer);
     const html = await renderHome();
     expect(elements(html, "h1")[0]?.text).toBe("Start a search");
-    expect(buttonNames(html)).toEqual(["Your account, newcomer@example.com", "Create search"]);
+    expect(buttonNames(html)).toEqual(["Your account, newcomer", "Create search"]);
     expect(elements(html, "li")).toHaveLength(0);
   });
 

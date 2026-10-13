@@ -2,7 +2,8 @@ import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
-import { listMembers, shownName } from "@/lib/members";
+import { listMembers } from "@/lib/members";
+import { personName } from "@/lib/names";
 import { AddHomeForm } from "./add-home-form";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +23,7 @@ export default async function AddHomePage({ params }: { params: Promise<{ search
   if (!access.ok) notFound();
   const others = (await listMembers(searchId))
     .filter((member) => member.userId !== session.user.id)
-    .map((member) => ({ role: member.role, name: shownName(member.name, member.email).split(/\s+/)[0] }))
+    .map((member) => ({ role: member.role, name: personName(member) }))
     .sort((a, b) => (roleOrder[a.role] ?? 9) - (roleOrder[b.role] ?? 9) || a.name.localeCompare(b.name));
   return <AddHomeForm searchId={searchId} names={others.map((member) => member.name)} />;
 }

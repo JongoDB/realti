@@ -3,7 +3,7 @@ import { isRole, requireMember, type Role } from "../authz";
 import { getDb } from "../db/client";
 import { comments, homes, householdNotes, memberships, user, votes } from "../db/schema";
 import { logEvent } from "../log";
-import { shownName } from "../members";
+import { personName } from "../names";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const hourMs = 60 * 60 * 1000;
@@ -158,7 +158,7 @@ export async function readListVotes(searchId: string, homeIds: string[], actorUs
   for (const row of memberRows) {
     if (row.removedAt) continue;
     active.add(row.userId);
-    if (isRole(row.role)) people.set(row.userId, { name: shownName(row.name, row.email), role: row.role });
+    if (isRole(row.role)) people.set(row.userId, { name: personName({ name: row.name, email: row.email }), role: row.role });
   }
   const rows =
     homeIds.length === 0
@@ -256,7 +256,7 @@ export async function readHomeCollaboration(input: {
       return [
         {
           userId: row.userId,
-          displayName: shownName(row.name, row.email),
+          displayName: personName({ name: row.name, email: row.email }),
           role,
           formerMember: removed.has(row.userId),
           vote,
@@ -272,7 +272,7 @@ export async function readHomeCollaboration(input: {
       return [
         {
           id: row.id,
-          authorDisplayName: shownName(row.name, row.email),
+          authorDisplayName: personName({ name: row.name, email: row.email }),
           authorRole,
           formerMember: removed.has(row.authorUserId),
           body: row.body,
@@ -304,7 +304,7 @@ export async function readHomeCollaboration(input: {
     return [
       {
         id: row.id,
-        authorDisplayName: shownName(row.name, row.email),
+        authorDisplayName: personName({ name: row.name, email: row.email }),
         authorRole,
         formerMember: removed.has(row.authorUserId),
         body: row.body,

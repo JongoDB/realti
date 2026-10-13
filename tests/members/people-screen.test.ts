@@ -94,8 +94,8 @@ describe("docs/specs/ui-overhaul.md", () => {
     // The buyer manages everyone but themself, and each pending invite.
     expect(buttons.filter((name) => name.startsWith("More for "))).toEqual([
       "More for Pat",
-      "More for gran@example.com",
-      "More for Rae Ortiz",
+      "More for gran",
+      "More for Rae",
       "More for sam@example.com",
     ]);
     expect(html).not.toContain('id="rename-search"');

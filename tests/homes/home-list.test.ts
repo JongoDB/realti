@@ -211,7 +211,8 @@ describe("docs/specs/home-list.md", () => {
       expect(listed.ok).toBe(true);
       if (!listed.ok) return;
       expect(listed.homes.map((item) => item.id)).toEqual([early]);
-      expect(listed.savers.map((saver) => saver.name)).toEqual(["Bea Partner", "Ada Buyer"]);
+      // People are named by first name (lib/names.ts personName).
+      expect(listed.savers.map((saver) => saver.name)).toEqual(["Bea", "Ada"]);
 
       const byPartner = await listHomes(buyerId, searchId, { addedBy: partnerId });
       expect(byPartner.ok && byPartner.homes.map((item) => item.id)).toEqual([later]);
@@ -240,7 +241,7 @@ describe("docs/specs/home-list.md", () => {
       if (!removed.ok) return;
       const partnerHome = removed.homes.find((item) => item.id === later);
       expect(partnerHome?.formerMember).toBe(true);
-      expect(partnerHome?.addedByName).toBe("Bea Partner");
+      expect(partnerHome?.addedByName).toBe("Bea");
     });
 
     it("moves who added a home to the home page, and says when nothing matches", async () => {
@@ -274,7 +275,7 @@ describe("docs/specs/home-list.md", () => {
       const loaded = await listHomes(session.userId, created.searchId);
       expect(loaded.ok).toBe(true);
       if (!loaded.ok) return;
-      const line = addedLine("Ada Buyer", false, loaded.homes[0]?.createdAt ?? "");
+      const line = addedLine("Ada", false, loaded.homes[0]?.createdAt ?? "");
       const list = renderToStaticMarkup(
         await SearchPage({
           params: Promise.resolve({ searchId: created.searchId }),
@@ -293,8 +294,8 @@ describe("docs/specs/home-list.md", () => {
         }),
       );
       // The home page says it in the header: "Added by <name> on <date>", in New York time.
-      const added = detailCopy.addedBy("Ada Buyer", shortDate(loaded.homes[0]?.createdAt ?? ""), false);
-      expect(added).toMatch(/^Added by Ada Buyer on Feb 28(, 2026)?$/);
+      const added = detailCopy.addedBy("Ada", shortDate(loaded.homes[0]?.createdAt ?? ""), false);
+      expect(added).toMatch(/^Added by Ada on Feb 28(, 2026)?$/);
       expect(textContent(detail)).toContain(added);
 
       const missed = renderToStaticMarkup(

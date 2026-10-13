@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { frameCopy } from "@/lib/copy";
+import { personName } from "@/lib/names";
 import { cn } from "@/lib/utils";
 
 export type AccountUser = { id: string; name?: string | null; email: string };
@@ -53,13 +54,12 @@ export function AccountMenu({
   className?: string;
 }) {
   const name = user.name?.trim() || null;
-  const firstName = name?.split(/\s+/)[0];
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label={frameCopy.account(firstName ?? user.email)}
+          aria-label={frameCopy.account(personName(user))}
           className={cn(
             "inline-flex size-11 shrink-0 items-center justify-center rounded-full transition-colors duration-150 hover:bg-chip data-[state=open]:bg-chip",
             className,

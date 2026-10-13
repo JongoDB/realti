@@ -4,7 +4,6 @@ import { scoreBrief, type BriefHome } from "../../lib/brief/score";
 import { detailCopy } from "../../lib/copy/detail";
 import {
   cityLine,
-  detailRealtorName,
   factRows,
   fitRows,
   extrasHits,
@@ -247,16 +246,8 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(relativeTime("2026-10-09T14:00:00Z", now)).toBe("Oct 9");
     });
 
-    it("names the realtor by first name, or 'your realtor'", () => {
-      expect(detailRealtorName([{ name: "Rae Lin", role: "realtor" }])).toBe("Rae");
-      expect(detailRealtorName([{ name: "Bea", role: "buyer" }])).toBe("your realtor");
-      expect(detailRealtorName([{ name: "  ", role: "realtor" }])).toBe("your realtor");
-      expect(
-        detailRealtorName([
-          { name: "Zed", role: "realtor" },
-          { name: "Amy Fox", role: "realtor" },
-        ]),
-      ).toBe("Amy");
+    // Which realtor <realtor> names is lib/names.ts realtorName (tests/ui/names.test.ts).
+    it("capitalizes 'your realtor' where it starts a sentence", () => {
       expect(detailCopy.notesHelper("your realtor")).toBe("Only your household sees these. Your realtor doesn't.");
     });
   });

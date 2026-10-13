@@ -232,7 +232,7 @@ describe("docs/specs/ui-overhaul.md", () => {
       // the name is plain text, not a switcher.
       expect(elements(html, "header").some((header) => header.text.includes("Oak Street"))).toBe(true);
       expect(links(html).filter((link) => link.name.includes("Oak Street"))).toEqual([]);
-      expect(html).toContain('aria-label="Your account, buyer@example.com"');
+      expect(html).toContain('aria-label="Your account, buyer"');
       // No badge for the buyer: the Offers tab's name is just "Offers".
       expect(sectionNavs(html)).toEqual({
         phone: { items: 5, names: ["Homes", "Offers", "Add home", "Brief", "People"] },
@@ -311,7 +311,7 @@ describe("docs/specs/ui-overhaul.md", () => {
       const { searchId, homeId } = await seedSearch();
       const html = await renderLayout(searchId, undefined, `/s/${searchId}/homes/${homeId}`);
       expect(count(html, 'aria-label="Search sections"')).toBe(1);
-      expect(count(html, 'aria-label="Your account, buyer@example.com"')).toBe(1);
+      expect(count(html, 'aria-label="Your account, buyer"')).toBe(1);
       expect(html).not.toContain('data-slot="tab-bar"');
     });
 
@@ -320,7 +320,7 @@ describe("docs/specs/ui-overhaul.md", () => {
       for (const path of [`/s/${searchId}/homes/new`, `/s/${searchId}/homes/${homeId}/edit`]) {
         const html = await renderLayout(searchId, undefined, path);
         expect(count(html, 'aria-label="Search sections"'), path).toBe(1);
-        expect(count(html, 'aria-label="Your account, buyer@example.com"'), path).toBe(1);
+        expect(count(html, 'aria-label="Your account, buyer"'), path).toBe(1);
         expect(count(html, 'data-slot="tab-bar-spacer"'), path).toBe(0);
       }
     });

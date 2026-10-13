@@ -14,7 +14,8 @@ export type SearchCard = {
   sentIntentCount: number;
   // The newest home with a picture, else the newest home; null when the search has none.
   home: { street: string; source: Source; imageUrl: string | null; cover: string | null } | null;
-  realtor: { name: string | null; email: string } | null;
+  // The search's realtors, for realtorName (lib/names.ts).
+  realtors: { name: string | null; email: string; role: string }[];
 };
 
 // What each card on "/" shows (docs/specs/ui-overhaul.md § Switcher). The caller has already
@@ -38,7 +39,7 @@ export async function loadSearchCards(rows: readonly { searchId: string; name: s
           .orderBy(desc(homes.createdAt))
           .limit(24),
         getDb()
-          .select({ name: user.name, email: user.email })
+          .select({ name: user.name, email: user.email, role: memberships.role })
           .from(memberships)
           .innerJoin(user, eq(user.id, memberships.userId))
           .where(
@@ -73,7 +74,7 @@ export async function loadSearchCards(rows: readonly { searchId: string; name: s
         homeCount,
         sentIntentCount,
         home: shown.find((home) => home.cover || home.imageUrl) ?? shown[0] ?? null,
-        realtor: realtors[0] ?? null,
+        realtors,
       };
     }),
   );

@@ -4,8 +4,9 @@ import { AccountMenu } from "@/components/realti/account-menu";
 import { HomeImage } from "@/components/realti/home-image";
 import { Wordmark } from "@/components/realti/wordmark";
 import { getSession } from "@/lib/auth";
-import { firstName, realtorRef, roleNames, switcherCopy } from "@/lib/copy/rest";
+import { realtorRef, roleNames, switcherCopy } from "@/lib/copy/rest";
 import { listActiveMemberships } from "@/lib/members";
+import { realtorName } from "@/lib/names";
 import { findOwnedSearch } from "@/lib/searches/create-search";
 import { loadSearchCards, type SearchCard } from "./searches/cards";
 import { CreateSearchForm } from "./searches/create-search-form";
@@ -35,7 +36,7 @@ function SearchCardLink({ card }: { card: SearchCard }) {
     card.role !== "family" && card.sentIntentCount > 0
       ? switcherCopy.waiting(
           card.sentIntentCount,
-          realtorRef(card.realtor ? firstName(card.realtor.name, card.realtor.email) : null, card.role === "realtor"),
+          realtorRef(realtorName(card.realtors), card.role === "realtor"),
         )
       : null;
   return (

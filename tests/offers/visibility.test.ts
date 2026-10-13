@@ -29,11 +29,11 @@ import { signIn } from "../helpers/session";
 
 const householdBody = "HOUSEHOLD-SECRET-NOTE-9f3a";
 // The home page's offer disclaimer and send label (docs/specs/ui-overhaul.md § Copy). This search's
-// realtor has no name, so the copy says "your realtor".
-const detailDisclaimer = detailCopy.offerDisclaimer("your realtor");
+// realtor has no display name, so the copy names them by their email's local part (lib/names.ts).
+const detailDisclaimer = detailCopy.offerDisclaimer("realtor");
 // The realtor reads the request as theirs, as on Offers (docs/specs/ui-overhaul.md § Offers).
 const realtorDisclaimer = detailCopy.offerDisclaimer("you");
-const sendLabel = detailCopy.sendTo("your realtor");
+const sendLabel = detailCopy.sendTo("realtor");
 const offerNote = "OFFER-NOTE-FOR-REALTOR-9f3a";
 const offersPageDisclaimer = "Realti never sends anything to a seller.";
 
@@ -225,7 +225,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(textContent(ackHtml)).toContain(realtorDisclaimer);
     expect(textContent(ackHtml)).toContain(offersCopy.status.sent({ name: "you", you: true }));
     expect(buttonNames(ackHtml)).toContain(offersCopy.confirm);
-    expect(textContent(ackHtml)).toContain(offersCopy.confirmNote("buyer@example.com"));
+    expect(textContent(ackHtml)).toContain(offersCopy.confirmNote("buyer"));
     expect(ackHtml).toContain(offerNote);
 
     assertOk(await applyOfferAction(realtorId, searchId, homeId, "acknowledge", { ackNote: "seen" }));
@@ -236,10 +236,10 @@ describe("docs/specs/shared-search.md", () => {
     expect(textContent(acknowledgedHtml)).toContain(realtorDisclaimer);
     expect(textContent(acknowledgedHtml)).toContain(offersCopy.status.acknowledged("you"));
     expect(buttonNames(acknowledgedHtml)).not.toContain(offersCopy.confirm);
-    expect(textContent(acknowledgedHtml)).not.toContain(offersCopy.confirmNote("buyer@example.com"));
+    expect(textContent(acknowledgedHtml)).not.toContain(offersCopy.confirmNote("buyer"));
     expect(acknowledgedHtml).toContain("seen");
     await signIn("buyer@example.com", mailer);
-    expect(textContent(await renderDetail())).toContain(offersCopy.status.acknowledged("realtor@example.com"));
+    expect(textContent(await renderDetail())).toContain(offersCopy.status.acknowledged("realtor"));
 
     assertOk(await applyOfferAction(buyerId, searchId, homeId, "withdraw"));
     const withdrawn = await detail(buyerId);
@@ -315,7 +315,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(await countSentIntents(searchId)).toBe(1);
     const sentPage = renderToStaticMarkup(await HomePage({ searchParams: Promise.resolve({}) }));
     expect(sentPage).toContain("Partner · 1 home");
-    expect(sentPage).toContain("1 waiting on realtor@example.com");
+    expect(sentPage).toContain("1 waiting on realtor<");
     const sentList = renderToStaticMarkup(
       await SearchPage({
         params: Promise.resolve({ searchId }),
@@ -354,7 +354,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(await countSentIntents(searchId)).toBe(1);
     const mixed = renderToStaticMarkup(await HomePage({ searchParams: Promise.resolve({}) }));
     expect(mixed).toContain("Partner · 2 homes");
-    expect(mixed).toContain("1 waiting on realtor@example.com");
+    expect(mixed).toContain("1 waiting on realtor<");
   });
 
   it("sorts visible offers by activity time and omits drafts for the realtor", async () => {

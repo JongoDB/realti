@@ -54,8 +54,8 @@ describe("docs/specs/ui-overhaul.md", () => {
     setTestRequestHeaders(new Headers());
   });
 
-  it("names who invited them", async () => {
-    expect(await loadInvite(token)).toMatchObject({ state: "open", invitedBy: "Bea Lane", role: "family" });
+  it("names who invited them by first name", async () => {
+    expect(await loadInvite(token)).toMatchObject({ state: "open", invitedBy: "Bea", role: "family" });
   });
 
   it("shows a signed-out guest the search, who invited them, the role, and a sign-in link", async () => {

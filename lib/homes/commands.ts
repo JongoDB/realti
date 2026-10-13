@@ -14,7 +14,7 @@ import { acceptListingImageUrl } from "../listings/image-url";
 import { displayHostFor, parseListingUrl, type Source } from "../listings/parse-url";
 import { homeCap } from "../limits";
 import { logEvent } from "../log";
-import { shownName } from "../members";
+import { personName } from "../names";
 import { matchesHomeFilters } from "./filter-list";
 import { isHomeGroup } from "./group-list";
 import { getBlobStore } from "../photos/blob-store";
@@ -758,7 +758,7 @@ async function loadAdded(searchId: string, userId: string, createdAt: Date): Pro
     .where(and(eq(memberships.searchId, searchId), eq(memberships.userId, userId)));
   return {
     userId,
-    name: person ? shownName(person.name, person.email) : "Former member",
+    name: person ? personName(person) : "Former member",
     formerMember: !membership || membership.removedAt != null,
     createdAt: createdAt.toISOString(),
   };
@@ -889,7 +889,7 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
     const membership = memberByUser.get(row.savedByUserId);
     savers.push({
       userId: row.savedByUserId,
-      name: person ? shownName(person.name, person.email) : "Former member",
+      name: person ? personName(person) : "Former member",
       formerMember: !membership || membership.removedAt != null,
     });
   }
@@ -944,7 +944,7 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
       waitingOnRealtor: showWaiting && waiting.has(row.id),
       canRemove: canRemoveHomes && !blocked.has(row.id),
       addedByUserId: row.savedByUserId,
-      addedByName: person ? shownName(person.name, person.email) : "Former member",
+      addedByName: person ? personName(person) : "Former member",
       formerMember: !membership || membership.removedAt != null,
       createdAt: row.createdAt.toISOString(),
       propertyType: row.propertyType,

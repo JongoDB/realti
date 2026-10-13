@@ -10,6 +10,7 @@ import { acceptedCallbackUrl } from "@/lib/callback-url";
 import { briefCopy } from "@/lib/copy/brief";
 import { listCriteria } from "@/lib/criteria/commands";
 import { listMembers } from "@/lib/members";
+import { personName } from "@/lib/names";
 import { OlderRules } from "./older-rules";
 
 export const dynamic = "force-dynamic";
@@ -18,9 +19,8 @@ export const dynamic = "force-dynamic";
 const criterionErrors = new Set(["validation", "criterion_cap", "forbidden"]);
 
 async function buyerFirstName(searchId: string) {
-  const members = await listMembers(searchId);
-  const name = members.find((member) => member.role === "buyer")?.name?.trim();
-  return name ? name.split(/\s+/)[0] : briefCopy.theBuyer;
+  const buyer = (await listMembers(searchId)).find((member) => member.role === "buyer");
+  return buyer ? personName(buyer) : briefCopy.theBuyer;
 }
 
 // The brief (docs/specs/ui-overhaul.md § Brief, docs/mockups/Brief.dc.html). The buyer edits it;

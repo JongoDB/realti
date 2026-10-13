@@ -4,7 +4,7 @@ import { getDb } from "../db/client";
 import { homes, offerIntents, photos, user } from "../db/schema";
 import { listingImageUrl, mapInt8 } from "../homes/dto";
 import type { Source } from "../listings/parse-url";
-import { shownName } from "../members";
+import { personName } from "../names";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -24,6 +24,8 @@ export type OfferIntentView = {
   ackNote: string | null;
   sentAt: string | null;
   acknowledgedAt: string | null;
+  // Who confirmed: their id, to tell the realtor their own confirm, and their personName.
+  acknowledgedByUserId: string | null;
   acknowledgedByDisplayName: string | null;
   withdrawnAt: string | null;
   createdAt: string;
@@ -56,6 +58,7 @@ type OfferRow = {
   acknowledgedAt: Date | null;
   withdrawnAt: Date | null;
   createdAt: Date;
+  ackUserId: string | null;
   ackName: string | null;
   ackEmail: string | null;
   addressLine?: string | null;
@@ -117,7 +120,8 @@ function mapOffer(row: OfferRow): OfferIntentView | null {
     ackNote: row.ackNote,
     sentAt: row.sentAt?.toISOString() ?? null,
     acknowledgedAt: row.acknowledgedAt?.toISOString() ?? null,
-    acknowledgedByDisplayName: row.ackEmail ? shownName(row.ackName, row.ackEmail) : null,
+    acknowledgedByUserId: row.ackEmail ? row.ackUserId : null,
+    acknowledgedByDisplayName: row.ackEmail ? personName({ name: row.ackName, email: row.ackEmail }) : null,
     withdrawnAt: row.withdrawnAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   };
@@ -145,6 +149,7 @@ const offerColumns = {
   acknowledgedAt: offerIntents.acknowledgedAt,
   withdrawnAt: offerIntents.withdrawnAt,
   createdAt: offerIntents.createdAt,
+  ackUserId: offerIntents.acknowledgedByUserId,
   ackName: user.name,
   ackEmail: user.email,
 };

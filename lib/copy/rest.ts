@@ -1,12 +1,6 @@
 // Copy for the PR 8 screens (docs/specs/ui-overhaul.md § Offers, § People, § Sign in, check
 // email, invite, switcher): Offers, People, Search settings, Sign in, the invite page, and "/".
-
-// A person's first name for a sentence ("Waiting on Rae"). With no display name, the spec shows
-// the email address (docs/specs/shared-search.md § Auth and invites, rule 15).
-export function firstName(name: string | null | undefined, email: string): string {
-  const trimmed = name?.trim();
-  return trimmed ? trimmed.split(/\s+/)[0] : email;
-}
+import { sentenceStart } from "./detail";
 
 // "Bea", "Bea and Pat", "Bea, Pat, and Sam".
 export function listNames(names: readonly string[]): string {
@@ -31,14 +25,12 @@ export function shortDate(value: string | Date, now: Date = new Date()): string 
   }).format(date);
 }
 
-// Who a request waits on. The realtor reads their own requests as "you".
+// Who a request waits on: the realtor's name (realtorName in lib/names.ts), or "your realtor"
+// when the search has none. The realtor reads their own requests as "you".
 export type RealtorRef = { name: string; you: boolean };
 
-const yourRealtor = "your realtor";
-
-export function realtorRef(realtorFirstName: string | null, viewerIsRealtor: boolean): RealtorRef {
-  if (viewerIsRealtor) return { name: "you", you: true };
-  return { name: realtorFirstName ?? yourRealtor, you: false };
+export function realtorRef(realtor: string, viewerIsRealtor: boolean): RealtorRef {
+  return viewerIsRealtor ? { name: "you", you: true } : { name: realtor, you: false };
 }
 
 export const offersCopy = {
@@ -79,7 +71,7 @@ export const offersCopy = {
   withdrawDialog: {
     title: "Withdraw this request?",
     body: (realtor: RealtorRef) =>
-      `${realtor.name === yourRealtor ? "Your realtor" : realtor.name} sees that you withdrew it. To change the terms, start a new request from the home.`,
+      `${sentenceStart(realtor.name)} sees that you withdrew it. To change the terms, start a new request from the home.`,
     confirm: "Withdraw",
   },
   toast: {

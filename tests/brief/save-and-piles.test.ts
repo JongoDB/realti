@@ -208,7 +208,8 @@ describe("docs/specs/buyer-brief.md", () => {
       }),
     );
     const partnerText = textContent(partnerHtml);
-    expect(partnerText).toContain("Only the buyer can change the brief.");
+    // The buyer has no display name, so the brief names them by their email's local part.
+    expect(partnerText).toContain("Only buyer can change the brief.");
     expect(partnerText).not.toContain("isn't saved yet");
     // The same starter rules, as sentences, with no controls at all (not disabled ones).
     expect(buttons(partnerHtml)).toEqual([]);

@@ -6,7 +6,8 @@ import { getDb } from "./db/client";
 import { invitations, memberships, searches, user } from "./db/schema";
 import { getMailer } from "./email/mailer";
 import { logEvent } from "./log";
-import { roleLabel, shownName } from "./members";
+import { roleLabel } from "./members";
+import { personName } from "./names";
 
 const inviteTtlMs = 14 * 24 * 60 * 60 * 1000;
 const inviteWindowMs = 24 * 60 * 60 * 1000;
@@ -259,7 +260,7 @@ export async function loadInvite(rawToken: string): Promise<InviteView> {
     searchName: row.searchName,
     searchId: row.searchId,
     expiresAt: row.expiresAt,
-    invitedBy: shownName(row.inviterName, row.inviterEmail),
+    invitedBy: personName({ name: row.inviterName, email: row.inviterEmail }),
   };
 }
 
