@@ -55,18 +55,22 @@ describe("docs/specs/ui-facelift.md", () => {
     expect(realtor).toContain("Add home");
     expect(realtor).not.toContain("Remove home");
 
-    expect(searchNavItems("abc", "/s/abc", true).map((item) => item.label)).toEqual([
+    expect(searchNavItems("abc", "/s/abc", { offers: true }).map((item) => item.label)).toEqual([
       "Homes",
       "Offers",
+      "Add home",
       "Brief",
-      "Members",
+      "People",
     ]);
-    expect(searchNavItems("abc", "/s/abc/offers", false).map((item) => item.label)).toEqual([
+    expect(searchNavItems("abc", "/s/abc/offers", { offers: false }).map((item) => item.label)).toEqual([
       "Homes",
+      "Add home",
       "Brief",
-      "Members",
+      "People",
     ]);
-    expect(searchNavItems("abc", "/s/abc/offers", true).find((item) => item.label === "Offers")?.current).toBe(true);
+    expect(
+      searchNavItems("abc", "/s/abc/offers", { offers: true }).find((item) => item.label === "Offers")?.current,
+    ).toBe(true);
   });
 
   it("copies the street, city, state, and ZIP", () => {

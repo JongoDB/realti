@@ -1,25 +1,38 @@
-export function searchNavItems(searchId: string, path: string, offers: boolean) {
-  const items = [
+export type NavKey = "homes" | "offers" | "add" | "brief" | "people";
+
+export type NavItem = {
+  key: NavKey;
+  label: string;
+  href: string;
+  current: boolean;
+  badge?: number;
+};
+
+export function searchNavItems(
+  searchId: string,
+  path: string,
+  options: { offers: boolean; offersBadge?: number },
+): NavItem[] {
+  const base = `/s/${searchId}`;
+  const add = `${base}/homes/new`;
+  const at = (href: string) => path === href || path.startsWith(`${href}/`);
+  const items: NavItem[] = [
     {
+      key: "homes",
       label: "Homes",
-      href: `/s/${searchId}`,
-      current: path === `/s/${searchId}` || path.startsWith(`/s/${searchId}/homes`),
+      href: base,
+      current: path === base || (at(`${base}/homes`) && path !== add),
     },
     {
+      key: "offers",
       label: "Offers",
-      href: `/s/${searchId}/offers`,
-      current: path.startsWith(`/s/${searchId}/offers`),
+      href: `${base}/offers`,
+      current: at(`${base}/offers`),
+      ...(options.offersBadge && options.offersBadge > 0 ? { badge: options.offersBadge } : {}),
     },
-    {
-      label: "Brief",
-      href: `/s/${searchId}/criteria`,
-      current: path.startsWith(`/s/${searchId}/criteria`),
-    },
-    {
-      label: "Members",
-      href: `/s/${searchId}/members`,
-      current: path.startsWith(`/s/${searchId}/members`),
-    },
+    { key: "add", label: "Add home", href: add, current: path === add },
+    { key: "brief", label: "Brief", href: `${base}/criteria`, current: at(`${base}/criteria`) },
+    { key: "people", label: "People", href: `${base}/members`, current: at(`${base}/members`) },
   ];
-  return offers ? items : items.filter((item) => item.label !== "Offers");
+  return options.offers ? items : items.filter((item) => item.key !== "offers");
 }
