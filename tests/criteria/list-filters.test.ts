@@ -8,14 +8,15 @@ import SearchPage from "../../app/s/[searchId]/page";
 import { clearVoteLabel, criteriaEmpty } from "../../lib/copy";
 import { detailCopy } from "../../lib/copy/detail";
 import { createCriterion } from "../../lib/criteria/commands";
+import { errorMessage } from "../../lib/errors";
 import { getDb } from "../../lib/db/client";
 import { homes, memberships } from "../../lib/db/schema";
 import { listHomes, saveHome, type HomeFactsInput } from "../../lib/homes/commands";
 import type { MemoryMailer } from "../../lib/email/memory-mailer";
 import { createSearch } from "../../lib/searches/create-search";
 import { insertUser, resetApp } from "../helpers/db";
+import { buttonNames, elements, links, textContent } from "../helpers/html";
 import { redirectPath } from "../helpers/redirect";
-import { elements, links, textContent } from "../helpers/html";
 import { signIn } from "../helpers/session";
 
 describe("docs/specs/shared-search.md", () => {
@@ -402,14 +403,15 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
+    // With no legacy rows the brief page shows no Older rules card (docs/specs/ui-overhaul.md § Brief).
     expect(criteriaEmpty).toBe("No must-haves or must-nots yet.");
-    expect(empty).toContain(criteriaEmpty);
-    expect(empty).not.toMatch(/\bpass \d/);
-    expect(empty).not.toMatch(/\bfail \d/);
-    expect(empty).not.toMatch(/\bunknown \d/);
+    expect(textContent(empty)).not.toContain("Older rules");
+    expect(empty).not.toMatch(/\d pass/);
+    expect(empty).not.toMatch(/\d fail/);
+    expect(empty).not.toMatch(/\d unknown/);
     expect(empty).not.toContain("unevaluated");
-    expect(empty).toContain(">Save brief</button>");
-    expect(empty).toContain("max-w-[40rem]");
+    expect(buttonNames(empty)).toContain("Save brief");
+    expect(empty).toContain("max-w-[1280px]");
 
     const cap = renderToStaticMarkup(
       await CriteriaPage({
@@ -417,7 +419,9 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({ error: "criterion_cap", field: "criterion" }),
       }),
     );
-    expect(cap).toContain("criterion_cap");
+    // The code is read but never shown; its sentence is (docs/specs/ui-overhaul.md § Forms).
+    expect(textContent(cap)).toContain(errorMessage("criterion_cap"));
+    expect(textContent(cap)).not.toContain("criterion_cap");
 
     await add("pass", { priceCents: 90000000 });
     await add("fail", { priceCents: 90000001 });
@@ -436,13 +440,12 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(html).toContain("Must have: price ≤ $900,000");
-    expect(html).toContain("pass 1");
-    expect(html).toContain("fail 1");
-    expect(html).toContain("unknown 1");
+    expect(textContent(html)).toContain("Older rules");
+    expect(textContent(html)).toContain("Must have: price ≤ $900,000");
+    expect(textContent(html)).toContain("1 pass, 1 fail, 1 unknown");
     expect(html).not.toContain("unevaluated");
     expect(html).not.toContain(criteriaEmpty);
-    expect(html).toContain(">Delete</button>");
+    expect(buttonNames(html)).toContain("Delete Must have: price ≤ $900,000");
 
     const invalid = new FormData();
     invalid.set("searchId", searchId);
@@ -485,10 +488,10 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(partnerHtml).toContain("Must have: price ≤ $900,000");
-    expect(partnerHtml).toContain("pass 1");
-    expect(partnerHtml).not.toContain(">Save brief</button>");
-    expect(partnerHtml).not.toContain(">Delete</button>");
+    expect(textContent(partnerHtml)).toContain("Must have: price ≤ $900,000");
+    expect(textContent(partnerHtml)).toContain("1 pass, 1 fail, 1 unknown");
+    expect(buttonNames(partnerHtml)).not.toContain("Save brief");
+    expect(buttonNames(partnerHtml).filter((name) => name.startsWith("Delete"))).toEqual([]);
     expect(partnerHtml).not.toContain("unevaluated");
   });
 });

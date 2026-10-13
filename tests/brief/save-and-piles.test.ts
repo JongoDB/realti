@@ -14,8 +14,8 @@ import { getHome, saveHome, updateHome } from "../../lib/homes/commands";
 import type { MemoryMailer } from "../../lib/email/memory-mailer";
 import { createSearch } from "../../lib/searches/create-search";
 import { insertUser, resetApp } from "../helpers/db";
-import { setTestRequestHeaders } from "../helpers/request-headers";
 import { buttonNames as buttons, elements, textContent } from "../helpers/html";
+import { setTestRequestHeaders } from "../helpers/request-headers";
 import { signIn } from "../helpers/session";
 
 // The home page's Fits your brief card, as text.
@@ -152,7 +152,7 @@ describe("docs/specs/buyer-brief.md", () => {
     expect(fitText(passing)).not.toContain("Doesn't fit");
   });
 
-  it("shows the unsaved brief to the buyer and the same starter rules to the partner", async () => {
+  it("shows the unsaved starter brief to the buyer as controls and to the partner as sentences", async () => {
     await signIn("buyer@example.com", mailer);
     const buyerHtml = renderToStaticMarkup(
       await CriteriaPage({
@@ -160,55 +160,45 @@ describe("docs/specs/buyer-brief.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    const sentence = "These rules score every home. Save brief after you change them.";
-    expect(buyerHtml).toContain("<h1>Brief</h1>");
-    expect(buyerHtml).toContain(sentence);
-    expect(buyerHtml).not.toContain("The brief is not saved yet.");
-    expect(buyerHtml.indexOf("<form")).toBeLessThan(buyerHtml.indexOf(sentence));
-    expect(buyerHtml.indexOf(sentence)).toBeLessThan(buyerHtml.indexOf(">Save brief</button>"));
-    expect(buyerHtml).toContain(">Save brief</button>");
-    expect(buyerHtml).toContain('class="stepper"');
-    expect(buyerHtml).toContain('placeholder="Any"');
-    expect(buyerHtml).toContain(">Size and price<");
-    expect(buyerHtml).toContain(">Home type<");
-    expect(buyerHtml).toContain(">Listing status<");
-    expect(buyerHtml).toContain(">Place<");
-    expect(buyerHtml).toContain(">From the listing<");
-    expect(buyerHtml).toContain('name="cities"');
-    expect(buyerHtml).toContain('name="states"');
-    expect(buyerHtml).toContain('name="zips"');
-    expect(buyerHtml).toContain("Separate cities with commas.");
-    expect(buyerHtml).toContain('name="minYear"');
-    expect(buyerHtml).toContain('name="maxHoa"');
-    expect(buyerHtml).toContain('name="maxTax"');
-    expect(buyerHtml).not.toContain(">More rules<");
-    expect(buyerHtml).not.toContain(">Has to be<");
-    expect(buyerHtml).not.toContain("Neighbors none or minimal");
-    expect(buyerHtml).toContain('name="minAcres"');
-    expect(buyerHtml).toContain('name="maxAcres"');
-    expect(buyerHtml).toContain('name="maxBeds"');
-    expect(buyerHtml).toContain('name="maxSqft"');
-    expect(buyerHtml).toContain('name="minPricePerSqft"');
-    expect(buyerHtml).toContain('name="maxPricePerSqft"');
-    expect(buyerHtml).toContain('name="minParking"');
-    expect(buyerHtml).toContain('name="maxParking"');
-    expect(buyerHtml).toContain('name="maxGarageStalls"');
-    expect(buyerHtml).toContain("0 on a garage or parking maximum means none.");
-    expect(buyerHtml).toContain('name="minStories"');
-    expect(buyerHtml).toContain('name="maxStories"');
-    expect(buyerHtml).toContain("Stories is how many floors the home has.");
-    expect(buyerHtml).toContain("Price per sqft is the price divided by living area.");
-    expect(buyerHtml).toContain('name="maxPrice"');
-    expect(buyerHtml).toContain('name="minPrice"');
-    expect(buyerHtml).toContain('name="allowType"');
-    expect(buyerHtml).toContain('value="manufactured"');
-    expect(buyerHtml).toContain('value="single_family"');
-    expect(buyerHtml).not.toContain("Not a manufactured home");
-    expect(buyerHtml).toContain('type="checkbox"');
-    const manufactured = buyerHtml.match(/<input\b[^>]*value="manufactured"[^>]*>/)?.[0] ?? "";
-    const singleFamily = buyerHtml.match(/<input\b[^>]*value="single_family"[^>]*>/)?.[0] ?? "";
-    expect(manufactured).not.toMatch(/\bchecked\b/);
-    expect(singleFamily).toMatch(/\bchecked\b/);
+    // docs/specs/ui-overhaul.md § Brief replaces the stepper form; the rules and who can save stay.
+    expect(elements(buyerHtml, "main")[0]?.attrs.class).not.toContain("legacy");
+    expect(elements(buyerHtml, "h1").map((heading) => heading.text)).toEqual(["Brief"]);
+    expect(textContent(buyerHtml)).toContain("What the household needs. Every home is scored against these rules.");
+    // The starter scores every home before it is saved, so Save brief stays on offer until it is.
+    expect(textContent(buyerHtml)).toContain("This brief isn't saved yet");
+    const names = buttons(buyerHtml);
+    expect(names).toContain("Save brief");
+    expect(names).not.toContain("Discard");
+    expect(names).toContain("Minimum No min");
+    expect(names).toContain("Maximum $600,000");
+    expect(names).toContain("Living area 1,700 sqft min");
+    expect(names).toContain("Living area No max max");
+    expect(names).toContain("Lot 1 acre min");
+    const all = elements(buyerHtml, "button");
+    const checked = all.filter((item) => item.attrs.role === "radio" && item.attrs["aria-checked"] === "true");
+    expect(checked.map((item) => item.name)).toEqual(["3+", "2+", "2+"]);
+    const pressed = (name: string) => all.find((item) => item.name === name)?.attrs["aria-pressed"];
+    for (const name of ["Single family", "Condo", "Townhouse", "Multi-family", "Land", "Other"]) {
+      expect(pressed(name), name).toBe("true");
+    }
+    expect(pressed("Manufactured")).toBe("false");
+    for (const name of ["For sale", "Pending", "Contingent", "Sold", "Off market", "Not sure"]) {
+      expect(pressed(name), name).toBe("false");
+    }
+    expect(buyerHtml).toMatch(/<input\b[^>]*placeholder="Add a city"/);
+    expect(buyerHtml).toMatch(/<input\b[^>]*placeholder="Add a state"/);
+    expect(buyerHtml).toMatch(/<input\b[^>]*placeholder="Add a ZIP code"/);
+    const switches = all.filter((item) => item.attrs.role === "switch");
+    expect(switches).toHaveLength(12);
+    expect(switches.every((item) => item.attrs["aria-checked"] === "false")).toBe(true);
+    expect(textContent(buyerHtml)).toContain("Must have");
+    expect(textContent(buyerHtml)).toContain("Quiet road");
+    expect(textContent(buyerHtml)).toContain("Nice to have");
+    expect(names.find((name) => name.startsWith("More rules"))).toBe(
+      "More rules Year built, HOA, taxes, stories, parking, and more",
+    );
+    expect(buyerHtml).not.toContain('class="stepper"');
+    expect(buyerHtml).not.toMatch(/<fieldset\b[^>]*disabled/);
 
     await signIn("partner@example.com", mailer);
     const partnerHtml = renderToStaticMarkup(
@@ -217,27 +207,28 @@ describe("docs/specs/buyer-brief.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(partnerHtml).toContain("These rules score every home.");
-    expect(partnerHtml).not.toContain("Save brief after");
-    expect(partnerHtml).not.toContain(">Save brief</button>");
-    expect(partnerHtml).toContain(">Size and price<");
-    expect(partnerHtml).toContain(">Home type<");
-    expect(partnerHtml).toContain(">Place<");
-    expect(partnerHtml).toContain("Stories at least");
-    expect(partnerHtml).toContain("Parking spaces at most");
-    expect(partnerHtml).toContain("Price per sqft at least");
-    expect(partnerHtml).toContain('class="stepper"');
-    expect(partnerHtml).toMatch(/<fieldset\b[^>]*disabled/);
-    const partnerManufactured = partnerHtml.match(/<input\b[^>]*value="manufactured"[^>]*>/)?.[0] ?? "";
-    const partnerSingle = partnerHtml.match(/<input\b[^>]*value="single_family"[^>]*>/)?.[0] ?? "";
-    expect(partnerManufactured).not.toMatch(/\bchecked\b/);
-    expect(partnerSingle).toMatch(/\bchecked\b/);
-    const acres = partnerHtml.match(/<input\b[^>]*id="minAcres"[^>]*>/)?.[0] ?? "";
-    expect(acres).toContain('value="1"');
-    expect(partnerHtml).not.toContain("Not a manufactured home");
-    expect(partnerHtml).not.toContain("Neighbors none or minimal");
-    expect(partnerHtml).not.toContain(">Has to be<");
-    expect(partnerHtml).not.toContain("No brief saved yet.");
+    const partnerText = textContent(partnerHtml);
+    expect(partnerText).toContain("Only the buyer can change the brief.");
+    expect(partnerText).not.toContain("isn't saved yet");
+    // The same starter rules, as sentences, with no controls at all (not disabled ones).
+    expect(buttons(partnerHtml)).toEqual([]);
+    expect(partnerHtml).not.toContain("<input");
+    expect(partnerHtml).not.toContain("disabled");
+    for (const sentence of [
+      "Price at most $600,000",
+      "Beds at least 3",
+      "Baths at least 2",
+      "Garage at least 2 stalls",
+      "Living area at least 1,700 sqft",
+      "Lot at least 1 acre",
+      "Home type is Single family, Condo, Townhouse, Multi-family, Land, or Other",
+      "Any status",
+      "Anywhere",
+    ]) {
+      expect(partnerText, sentence).toContain(sentence);
+    }
+    expect(partnerText).not.toContain("Manufactured");
+    expect(partnerText).not.toContain("Neighbors none or minimal");
   });
 
   it("docs/specs/decision-room.md scores the starter brief and highlights a miss before Save brief", async () => {
