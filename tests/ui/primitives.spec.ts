@@ -154,4 +154,21 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       expect(Number.parseFloat(duration)).toBeLessThan(0.001);
     }
   });
+
+  test("a pending button keeps focus and can't submit again", async ({ page }) => {
+    await page.goto(harness);
+    const save = page.getByRole("button", { name: "Save name" });
+    await save.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Submitted 1 time", { exact: true })).toBeVisible();
+
+    await expect(save).toHaveAttribute("aria-busy", "true");
+    await expect(save).toHaveAttribute("aria-disabled", "true");
+    await expect(save).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
+    // Enter in the field submits through the default button, which is pending.
+    await page.getByLabel("Search name").press("Enter");
+    await expect(page.getByText("Submitted 1 time", { exact: true })).toBeVisible();
+  });
 });

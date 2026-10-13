@@ -18,6 +18,29 @@ import {
 
 const rooms = ["Any", "1+", "2+", "3+"];
 
+// Goes pending on submit and stays that way, like a slow server action.
+function PendingForm() {
+  const [pending, setPending] = useState(false);
+  const [submits, setSubmits] = useState(0);
+  return (
+    <form
+      className="flex flex-col items-start gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setSubmits((count) => count + 1);
+        setPending(true);
+      }}
+    >
+      <Label htmlFor="harness-name">Search name</Label>
+      <Input id="harness-name" name="name" defaultValue="Lake Norman" />
+      <Button type="submit" pending={pending}>
+        Save name
+      </Button>
+      <p aria-live="polite">{`Submitted ${submits} ${submits === 1 ? "time" : "times"}`}</p>
+    </form>
+  );
+}
+
 // Primitives in the states Playwright needs and the screens can't yet reach. Not linked anywhere.
 export function PrimitivesHarness() {
   const [picked, setPicked] = useState<string | null>(null);
@@ -89,6 +112,13 @@ export function PrimitivesHarness() {
             </SheetFooter>
           </SheetContent>
         </Sheet>
+      </section>
+
+      <section aria-labelledby="pending" className="flex flex-col gap-3">
+        <h2 id="pending" className="text-lg font-semibold">
+          Pending button
+        </h2>
+        <PendingForm />
       </section>
     </main>
   );

@@ -1,6 +1,6 @@
-import { createElement } from "react";
+import { createElement, type ComponentProps, type MouseEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Avatar, avatarTone } from "../../components/ui/avatar";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
@@ -39,12 +39,39 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(avatarTone("member-a")).not.toEqual(avatarTone("member-b"));
   });
 
-  it("shows a pending button as busy and disabled with the same label", () => {
+  it("shows a pending button as busy with the same label, and keeps it focusable", () => {
     const html = renderToStaticMarkup(createElement(Button, { pending: true }, "Save"));
     expect(html).toContain('aria-busy="true"');
-    expect(html).toMatch(/<button[^>]*\sdisabled=""/);
+    expect(html).toContain('aria-disabled="true"');
+    // Native disabled would drop focus to the page while the action runs.
+    expect(html).not.toMatch(/<button[^>]*\sdisabled=""/);
     expect(html).toContain("animate-spin");
     expect(html).toContain("Save");
+  });
+
+  it("ignores clicks on a pending button and stops it submitting its form", () => {
+    const onClick = vi.fn();
+    const click = () => ({ preventDefault: vi.fn(), stopPropagation: vi.fn() });
+
+    const pending = Button({ pending: true, type: "submit", onClick }).props as ComponentProps<"button">;
+    const blocked = click();
+    pending.onClick?.(blocked as unknown as MouseEvent<HTMLButtonElement>);
+    // preventDefault on a submit button's click cancels the submit, Enter in a field included.
+    expect(blocked.preventDefault).toHaveBeenCalled();
+    expect(blocked.stopPropagation).toHaveBeenCalled();
+    expect(onClick).not.toHaveBeenCalled();
+
+    const idle = Button({ type: "submit", onClick }).props as ComponentProps<"button">;
+    const passed = click();
+    idle.onClick?.(passed as unknown as MouseEvent<HTMLButtonElement>);
+    expect(onClick).toHaveBeenCalledWith(passed);
+    expect(passed.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it("still disables a button natively when asked to", () => {
+    const html = renderToStaticMarkup(createElement(Button, { disabled: true }, "Save"));
+    expect(html).toMatch(/<button[^>]*\sdisabled=""/);
+    expect(html).not.toContain("aria-busy=");
   });
 
   it("treats a segmented control as controlled whenever value is passed, even as nothing", () => {
