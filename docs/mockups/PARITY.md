@@ -73,13 +73,13 @@ Reference: `phone-detail-1.png`, `phone-detail-2.png`, `desktop-detail-1.jpg`, `
 
 Reference: `phone-addhome.jpg`.
 
-- [ ] An ✕ close button plus the "Add home" title. The "Listing link" label, then a 52px field with a link icon and a Paste or Clear button.
-- [ ] Reading shows a skeleton card. Success shows "✓ Read from <site>. Check the facts below." in green.
-- [ ] A preview card: thumbnail left, then price, stat line, and address.
-- [ ] "Check the facts": rows of label then value plus a chevron. Missing values show "Add" in brand color. Tap to edit.
-- [ ] A fixed bottom bar: a 52px "Add home" button, plus "<names> will see it on the list."
-- [ ] "Adding several homes? Paste a list of links" opens the bulk sheet.
-- [ ] The manual form is hidden until a link is entered or "Enter facts by hand" is chosen.
+- [x] An ✕ close button plus the "Add home" title. The "Listing link" label, then a 52px field with a link icon and a Paste or Clear button.
+- [x] Reading shows a skeleton card. Success shows "✓ Read from <site>. Check the facts below." in green.
+- [x] A preview card: thumbnail left, then price, stat line, and address.
+- [x] "Check the facts": rows of label then value plus a chevron. Missing values show "Add" in brand color. Tap to edit.
+- [x] A fixed bottom bar: a 52px "Add home" button, plus "<names> will see it on the list."
+- [x] "Adding several homes? Paste a list of links" opens the bulk sheet.
+- [x] The manual form is hidden until a link is entered or "Enter facts by hand" is chosen.
 
 ## Brief (PR 7): `Brief.dc.html`
 
