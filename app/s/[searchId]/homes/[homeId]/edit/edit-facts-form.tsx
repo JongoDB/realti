@@ -51,6 +51,7 @@ export function EditFactsForm({
   initial,
   imageUrl,
   cover,
+  focus = null,
 }: {
   searchId: string;
   homeId: string;
@@ -59,6 +60,8 @@ export function EditFactsForm({
   initial: FactValues;
   imageUrl: string | null;
   cover: string | null;
+  // The fact to open and put the cursor in, from the home page's "Add" link on a fit row.
+  focus?: FactName | null;
 }) {
   const router = useRouter();
   const [state, dispatch, saving] = useActionState(updateHomeAction, null);
@@ -173,6 +176,7 @@ export function EditFactsForm({
                   : undefined
               }
               error={factError}
+              focus={focus}
             />
           </div>
         </div>

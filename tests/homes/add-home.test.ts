@@ -311,6 +311,48 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(text).toContain("Beds 3");
     });
 
+    // The home page's unknown fit rows link here as ?focus=<field>#<field> (docs/specs/ui-overhaul.md
+    // § Home detail: "An unknown row links to Edit facts with that field focused").
+    it("opens the fact named by ?focus=, with More facts for one of those", async () => {
+      const { userId, searchId } = await buyerSearch();
+      const saved = await saveHome(userId, searchId, {
+        url: brantley,
+        facts: { addressLine: "2210 Brantley Rd", city: "China Grove", priceCents: 43_990_000 },
+      });
+      if (!saved.ok) throw new Error(saved.code);
+      const render = async (focus?: string) =>
+        renderToStaticMarkup(
+          await EditHomePage({
+            params: Promise.resolve({ searchId, homeId: saved.homeId }),
+            searchParams: Promise.resolve(focus === undefined ? {} : { focus }),
+          }),
+        );
+      const editors = (html: string) => [...html.matchAll(/data-fact-editor="([^"]+)"/g)].map((match) => match[1]);
+      const moreExpanded = (html: string) => {
+        const more = html.match(/<button\b[^>]*data-fact-row="more"[^>]*>/)?.[0] ?? "";
+        return more.includes('aria-expanded="true"');
+      };
+
+      const lot = await render("lotSqft");
+      expect(editors(lot)).toEqual(["lotSqft"]);
+      expect(lot).not.toContain('data-fact-row="lotSqft"');
+      expect(elements(lot, "label").map((label) => label.text)).toContain("Lot");
+      expect(moreExpanded(lot)).toBe(false);
+
+      const stalls = await render("garageStalls");
+      expect(editors(stalls)).toEqual(["garageStalls"]);
+      expect(moreExpanded(stalls)).toBe(true);
+
+      // City lives in the address row.
+      expect(editors(await render("city"))).toEqual(["address"]);
+
+      for (const ignored of [undefined, "", "not-a-fact", "url"]) {
+        const html = await render(ignored);
+        expect(editors(html), String(ignored)).toEqual([]);
+        expect(moreExpanded(html), String(ignored)).toBe(false);
+      }
+    });
+
     it("offers no re-read for a plain link", async () => {
       const { userId, searchId } = await buyerSearch();
       const saved = await saveHome(userId, searchId, { url: "https://example.com/listing/plain" });

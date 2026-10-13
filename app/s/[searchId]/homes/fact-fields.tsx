@@ -345,6 +345,7 @@ function RowEditor({
   error,
   errorId,
   focusKey,
+  focusField,
   onClose,
 }: {
   row: Row;
@@ -354,6 +355,8 @@ function RowEditor({
   error: FactError | null;
   errorId: string;
   focusKey: number;
+  // The field to put the cursor in when the row has several (the address); else its first.
+  focusField: FactName | null;
   onClose: () => void;
 }) {
   const id = useId();
@@ -439,6 +442,7 @@ function RowEditor({
       </div>
     );
   } else if (editor.kind === "address") {
+    const target = focusField && row.fields.includes(focusField) ? focusField : "addressLine";
     const field = (
       name: "addressLine" | "city" | "state" | "zip",
       autoComplete: string,
@@ -451,7 +455,7 @@ function RowEditor({
         </label>
         <Input
           id={`${id}-${name}`}
-          ref={name === "addressLine" ? keep : undefined}
+          ref={name === target ? keep : undefined}
           value={values[name]}
           autoComplete={autoComplete}
           maxLength={maxLength}
@@ -528,6 +532,7 @@ export function FactRows({
   readFrom,
   error,
   firstRowRef,
+  focus = null,
 }: {
   values: FactValues;
   onChange: (name: FactName, value: string) => void;
@@ -535,11 +540,16 @@ export function FactRows({
   error?: FactError | null;
   // The Price row, so "Enter facts by hand" can move focus to it.
   firstRowRef?: (element: HTMLButtonElement | null) => void;
+  // A fact to start on: its row opens (with More facts, for one of those) and takes the cursor.
+  // Edit facts gets it from the home page's "Add" link on an unknown fit row.
+  focus?: FactName | null;
 }) {
   const id = useId();
-  const [open, setOpen] = useState<string | null>(null);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const focusRow = focus ? rowForField(focus) : null;
+  const [open, setOpen] = useState<string | null>(focusRow?.key ?? null);
+  const [moreOpen, setMoreOpen] = useState(focusRow !== null && moreRows.includes(focusRow));
   const [focusKey, setFocusKey] = useState(0);
+  const [focusField, setFocusField] = useState<FactName | null>(focusRow ? focus : null);
   const rowButtons = useRef(new Map<string, HTMLButtonElement>());
   const [returnFocusTo, setReturnFocusTo] = useState<string | null>(null);
 
@@ -556,6 +566,7 @@ export function FactRows({
       const target = rowForField(error.field);
       if (target) {
         setOpen(target.key);
+        setFocusField(target.fields.includes(error.field as FactName) ? (error.field as FactName) : null);
         setFocusKey((key) => key + 1);
       }
     }
@@ -587,6 +598,7 @@ export function FactRows({
           error={rowError}
           errorId={errorId}
           focusKey={focusKey}
+          focusField={focusField}
           onClose={() => {
             setReturnFocusTo(row.key);
             setOpen(null);
@@ -606,6 +618,7 @@ export function FactRows({
           onOpen={() => {
             setReturnFocusTo(null);
             setOpen(row.key);
+            setFocusField(null);
             setFocusKey((key) => key + 1);
           }}
         />

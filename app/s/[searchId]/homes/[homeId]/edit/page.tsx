@@ -3,13 +3,26 @@ import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
 import { getHome } from "@/lib/homes/commands";
-import { factsFromHome } from "../../fact-values";
+import { factNames, factsFromHome, type FactName } from "../../fact-values";
 import { EditFactsForm } from "./edit-facts-form";
 
 export const dynamic = "force-dynamic";
 
-export default async function EditHomePage({ params }: { params: Promise<{ searchId: string; homeId: string }> }) {
+// The home page's unknown fit rows link here as ?focus=<field>#<field> (detail-cards.tsx FitCard).
+function focusField(value: string | string[] | undefined): FactName | null {
+  const field = Array.isArray(value) ? value[0] : value;
+  return field && (factNames as readonly string[]).includes(field) ? (field as FactName) : null;
+}
+
+export default async function EditHomePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ searchId: string; homeId: string }>;
+  searchParams?: Promise<{ focus?: string | string[] }>;
+}) {
   const { searchId, homeId } = await params;
+  const focus = focusField((await searchParams)?.focus);
   const session = await getSession();
   if (!session) {
     const origin = process.env.BETTER_AUTH_URL || "http://localhost:3000";
@@ -30,6 +43,7 @@ export default async function EditHomePage({ params }: { params: Promise<{ searc
       initial={factsFromHome(home.facts, home.traits)}
       imageUrl={home.imageUrl}
       cover={home.photos[0]?.url ?? null}
+      focus={focus}
     />
   );
 }

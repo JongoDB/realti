@@ -370,6 +370,33 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     ["phone", phone],
     ["desktop", desktop],
   ] as const) {
+    test(`an unknown fit row opens Edit facts on that fact, ready to type, on ${size}`, async ({ page, context }) => {
+      await page.setViewportSize(viewport);
+      await signInAs(context, rich.cookies.buyer);
+      await open(page, home("mill"));
+      const rule = "2-car garage or more";
+      await card(page, detailCopy.fitTitle).getByRole("link", { name: detailCopy.addFactLabel(rule) }).click();
+      await expect(page).toHaveURL(`${appOrigin}${home("mill")}/edit?focus=garageStalls#garageStalls`);
+
+      // Garage stalls is under More facts: that opens, and the field has the cursor.
+      await expect(page.locator('[data-fact-row="more"]')).toHaveAttribute("aria-expanded", "true");
+      const stalls = page.getByLabel("Garage stalls", { exact: true });
+      await expect(stalls).toBeFocused();
+      await expect(stalls).toBeInViewport();
+      await page.keyboard.type("2");
+      await page.keyboard.press("Enter");
+      await page.getByRole("button", { name: "Save home" }).click();
+      await expect(page).toHaveURL(`${appOrigin}${home("mill")}`);
+      const fit = card(page, detailCopy.fitTitle);
+      await expect(fit.getByRole("link", { name: detailCopy.addFactLabel(rule) })).toHaveCount(0);
+      await expect(fit.getByRole("listitem").filter({ hasText: rule })).toContainText("2");
+    });
+  }
+
+  for (const [size, viewport] of [
+    ["phone", phone],
+    ["desktop", desktop],
+  ] as const) {
     test(`the realtor confirms from the home page in the Offers screen's words on ${size}`, async ({ page, context }) => {
       await page.setViewportSize(viewport);
       await signInAs(context, rich.cookies.realtor);
