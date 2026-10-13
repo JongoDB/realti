@@ -65,7 +65,7 @@ export function HomeImage({
   const fail = (url: string) => setFailed((list) => (list.includes(url) ? list : [...list, url]));
 
   return (
-    <div data-slot="home-image" className={cn("@container relative overflow-hidden bg-chip", className)}>
+    <div data-slot="home-image" className={cn("@container relative overflow-hidden bg-line", className)}>
       {src ? (
         // A plain <img> on purpose: next/image would re-host the listing site's photo.
         // eslint-disable-next-line @next/next/no-img-element
