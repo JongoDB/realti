@@ -254,6 +254,9 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(html).not.toContain("$480,000");
     const sent = byStreet.get("118 Dogwood Hollow Rd");
     expect(sent?.text).toContain("Waiting on you");
+    // The price is the buyer's, so the realtor doesn't read it as theirs.
+    expect(sent?.text).toContain("$505,000 requested price");
+    expect(sent?.text).not.toContain("your price");
     expect(buttons(sent?.html ?? "")).toEqual(["Confirm"]);
     expect(links(sent?.html ?? "").map((link) => link.name)).toContain("Message Bea");
     expect(sent?.text).toContain("Confirming tells Bea you saw it. Nothing is sent to the seller.");

@@ -66,6 +66,7 @@ export default async function OffersPage({
       source: offer.source,
       pill: offerPill(offer, waitingOn, confirmedBy),
       price: formatMoney(offer.offerPriceCents),
+      priceLabel: viewer === "realtor" ? offersCopy.requestedPrice : offersCopy.yourPrice,
       chips: offerChips(offer),
       note: offer.note,
       draftNote: offer.status === "draft" ? offersCopy.draftNote(draftReaders) : null,

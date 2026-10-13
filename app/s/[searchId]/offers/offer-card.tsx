@@ -2,7 +2,7 @@ import Link from "next/link";
 import { HomeImage } from "@/components/realti/home-image";
 import { OfferActions, type DraftTerms, type OfferActionsKind } from "@/components/realti/offer-actions";
 import { OfferChips, OfferProgress, OfferStatusPill } from "@/components/realti/offer-status";
-import { offersCopy, type RealtorRef } from "@/lib/copy/rest";
+import type { RealtorRef } from "@/lib/copy/rest";
 import type { Source } from "@/lib/listings/parse-url";
 import type { OfferPill, OfferStep } from "@/lib/offers/status-view";
 
@@ -17,6 +17,8 @@ export type OfferCardView = {
   source: Source;
   pill: OfferPill;
   price: string;
+  // "your price" for the household, "requested price" for the realtor.
+  priceLabel: string;
   chips: string[];
   note: string | null;
   draftNote: string | null;
@@ -68,7 +70,7 @@ export function OfferCard({
         <span className="font-display text-[28px] leading-[1.2] font-bold tracking-[-0.025em] text-ink tabular-nums">
           {card.price}
         </span>
-        <span className="text-[13px] text-muted">{offersCopy.yourPrice}</span>
+        <span className="text-[13px] text-muted">{card.priceLabel}</span>
       </p>
 
       <OfferChips chips={card.chips} className="mt-2" />

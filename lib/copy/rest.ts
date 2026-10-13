@@ -40,6 +40,8 @@ export const offersCopy = {
   listedAt: (price: string) => `Listed at ${price}`,
   noListPrice: "No list price",
   yourPrice: "your price",
+  // The realtor reads the buyer's price as requested, as the home page does.
+  requestedPrice: "requested price",
   contingencies: {
     inspection: "Inspection",
     financing: "Financing",
