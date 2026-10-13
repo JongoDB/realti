@@ -4,7 +4,7 @@ import { magicLink } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { z } from "zod";
-import { acceptedCallbackUrl, isSafeCallbackUrl } from "./callback-url";
+import { acceptedCallbackUrl, isSafeCallbackUrl, loginErrorCallback } from "./callback-url";
 import { getDb, type AppDatabase } from "./db/client";
 import { authSchema, session as sessionTable } from "./db/schema";
 import { deliverMagicLink } from "./email/send-magic-link";
@@ -94,6 +94,10 @@ export async function requestMagicLink(input: {
   callbackUrl?: string | null;
   origin: string;
   headers?: Headers;
+  // Sign in's own links: an expired or used link returns to /login with Better Auth's ?error=
+  // (docs/specs/ui-overhaul.md § Sign in). Without it the error lands on the callback, as the
+  // invite page's links do, so the raw invite token never goes into a query string.
+  errorToLogin?: boolean;
 }): Promise<{ ok: true; code: "check_email" } | { ok: false; code: "validation" }> {
   const email = input.email.trim().toLowerCase();
   if (!z.email().safeParse(email).success) return { ok: false, code: "validation" };
@@ -103,7 +107,9 @@ export async function requestMagicLink(input: {
     requestHeaders.set("origin", new URL(input.origin).origin);
   }
   await getAuth().api.signInMagicLink({
-    body: { email, callbackURL },
+    body: input.errorToLogin
+      ? { email, callbackURL, errorCallbackURL: loginErrorCallback(callbackURL) }
+      : { email, callbackURL },
     headers: requestHeaders,
   });
   return { ok: true, code: "check_email" };

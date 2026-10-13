@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { acceptInviteAction, sendInviteMagicLinkAction, signOutOfInviteAction } from "../../app/invite/[token]/actions";
 import InvitePage from "../../app/invite/[token]/page";
 import MembersPage from "../../app/s/[searchId]/members/page";
+import { renameSearchAction } from "../../app/s/[searchId]/settings/actions";
+import SettingsPage from "../../app/s/[searchId]/settings/page";
 import { getSession, requestMagicLink } from "../../lib/auth";
 import { signOutLabel } from "../../lib/copy";
 import { getDb } from "../../lib/db/client";
@@ -161,7 +163,7 @@ describe("docs/specs/shared-search.md", () => {
     const partner = await signIn("partner@example.com", mailer);
     const acceptForm = new FormData();
     acceptForm.set("token", raw);
-    const path = await redirectPath(() => acceptInviteAction(acceptForm));
+    const path = await redirectPath(() => acceptInviteAction(null, acceptForm));
     expect(path).toBe(`/s/${created.searchId}`);
     const [membership] = await getDb()
       .select()
@@ -175,7 +177,7 @@ describe("docs/specs/shared-search.md", () => {
 
     const again = await acceptInvite(partner.userId, raw);
     expect(again).toEqual({ ok: true, code: "already_member", searchId: created.searchId });
-    const secondPath = await redirectPath(() => acceptInviteAction(acceptForm));
+    const secondPath = await redirectPath(() => acceptInviteAction(null, acceptForm));
     expect(secondPath).toBe(`/s/${created.searchId}`);
   });
 
@@ -199,7 +201,9 @@ describe("docs/specs/shared-search.md", () => {
       searchParams: Promise.resolve({}),
     });
     const expiredHtml = renderToStaticMarkup(expiredPage);
-    expect(expiredHtml).toContain("invite_expired");
+    // docs/specs/ui-overhaul.md: a plain sentence, never the code.
+    expect(expiredHtml).toContain("This invite expired");
+    expect(expiredHtml).not.toContain("invite_expired");
     expect(expiredHtml).not.toContain("partner@example.com");
     expect(await acceptInvite(buyer.id, raw)).toEqual({ ok: false, code: "invite_expired" });
 
@@ -211,7 +215,8 @@ describe("docs/specs/shared-search.md", () => {
       params: Promise.resolve({ token: raw }),
       searchParams: Promise.resolve({}),
     });
-    expect(renderToStaticMarkup(revokedPage)).toContain("invite_revoked");
+    expect(renderToStaticMarkup(revokedPage)).toContain("This invite isn&#x27;t active anymore");
+    expect(renderToStaticMarkup(revokedPage)).not.toContain("invite_revoked");
     expect(renderToStaticMarkup(revokedPage)).not.toContain("partner@example.com");
     expect(await acceptInvite(buyer.id, raw)).toEqual({ ok: false, code: "invite_revoked" });
 
@@ -221,7 +226,8 @@ describe("docs/specs/shared-search.md", () => {
       searchParams: Promise.resolve({}),
     });
     const unknownHtml = renderToStaticMarkup(unknownPage);
-    expect(unknownHtml).toContain("invite_revoked");
+    expect(unknownHtml).toContain("This invite isn&#x27;t active anymore");
+    expect(unknownHtml).not.toContain("invite_revoked");
     expect(unknownHtml).not.toContain("@");
     expect(await acceptInvite(buyer.id, unknown)).toEqual({ ok: false, code: "invite_revoked" });
     expect(await revokeInvite(buyer.id, created.searchId, invited.invitationId)).toEqual({
@@ -650,18 +656,32 @@ describe("docs/specs/shared-search.md", () => {
     expect(html).toContain("Pine Street");
     expect(html).not.toContain('id="rename-search"');
     expect(html).not.toContain('id="invite-email"');
-    expect(html).toContain(signOutLabel);
     expect(html).toContain("partner@example.com");
+    // docs/specs/ui-overhaul.md § People: the rename moves to Search settings, sign out to the
+    // account menu. Partners still see the name as text and no rename input.
+    const partnerSettings = renderToStaticMarkup(
+      await SettingsPage({ params: Promise.resolve({ searchId: created.searchId }) }),
+    );
+    expect(partnerSettings).toContain("Pine Street");
+    expect(partnerSettings).not.toContain('id="rename-search"');
 
     setTestRequestHeaders(new Headers());
     await signIn("buyer@example.com", mailer);
-    const buyerPage = await MembersPage({
-      params: Promise.resolve({ searchId: created.searchId }),
-      searchParams: Promise.resolve({ error: "validation", field: "rename" }),
-    });
-    const buyerHtml = renderToStaticMarkup(buyerPage);
-    expect(buyerHtml).toContain('id="rename-search"');
-    expect(buyerHtml).toContain("validation");
-    expect(buyerHtml).toContain("partner@example.com");
+    const buyerSettings = renderToStaticMarkup(
+      await SettingsPage({ params: Promise.resolve({ searchId: created.searchId }) }),
+    );
+    expect(buyerSettings).toContain('id="rename-search"');
+    const blank = new FormData();
+    blank.set("searchId", created.searchId);
+    blank.set("name", " ");
+    expect(await renameSearchAction(null, blank)).toMatchObject({ ok: false, code: "validation", field: "name" });
+    const buyerPage = renderToStaticMarkup(
+      await MembersPage({
+        params: Promise.resolve({ searchId: created.searchId }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(buyerPage).toContain("partner@example.com");
+    expect(buyerPage).not.toContain('id="rename-search"');
   });
 });

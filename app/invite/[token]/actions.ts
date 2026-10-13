@@ -33,12 +33,16 @@ export async function sendInviteMagicLinkAction(formData: FormData) {
   redirect(`${path}?sent=1`);
 }
 
-export async function acceptInviteAction(formData: FormData) {
+export type AcceptResult = { ok: false; code: Exclude<Awaited<ReturnType<typeof acceptInvite>>, { ok: true }>["code"] };
+
+// Accept. Success (or already being in the search) goes into the search; anything else comes back
+// to the page as a code the page says in words.
+export async function acceptInviteAction(_previous: AcceptResult | null, formData: FormData): Promise<AcceptResult> {
   const token = String(formData.get("token") ?? "");
   const path = invitePath(token);
-  if (!path) redirect("/login");
+  if (!path) return { ok: false, code: "invite_revoked" };
   const session = await getSession();
   const result = await acceptInvite(session?.user.id ?? null, token);
   if (result.ok) redirect(`/s/${result.searchId}`);
-  redirect(`${path}?error=${result.code}`);
+  return { ok: false, code: result.code };
 }

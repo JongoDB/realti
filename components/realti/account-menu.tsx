@@ -83,7 +83,7 @@ export function AccountMenu({
         ) : null}
         {searchId ? (
           <DropdownMenuItem asChild className={row}>
-            <Link href={`/s/${searchId}/members`}>
+            <Link href={`/s/${searchId}/settings`}>
               <Settings aria-hidden="true" />
               {frameCopy.searchSettings}
             </Link>

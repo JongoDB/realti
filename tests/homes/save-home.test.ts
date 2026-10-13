@@ -18,7 +18,6 @@ import {
   removeHomeLabel,
   saveHomeLabel,
   summaryHelper,
-  waitingOnRealtorLabel,
 } from "../../lib/copy";
 import { addCopy } from "../../lib/copy/add";
 import { detailCopy } from "../../lib/copy/detail";
@@ -884,8 +883,9 @@ describe("docs/specs/shared-search.md", () => {
     expect(await countHomes(created.searchId)).toBe(1);
     const page = await HomePage({ searchParams: Promise.resolve({}) });
     const html = renderToStaticMarkup(page);
-    expect(html).toContain(`Partner 1 ${waitingOnRealtorLabel} 0`);
-    expect(html).not.toContain(`Partner 0 ${waitingOnRealtorLabel}`);
+    expect(html).toContain("Partner · 1 home");
+    expect(html).not.toContain("Partner · No homes yet");
+    expect(html).not.toContain("waiting on");
   });
 
   it("converts form dollars to cents and does not round extra decimal places", async () => {

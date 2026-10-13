@@ -6,7 +6,7 @@ import { getDb } from "./db/client";
 import { invitations, memberships, searches, user } from "./db/schema";
 import { getMailer } from "./email/mailer";
 import { logEvent } from "./log";
-import { roleLabel } from "./members";
+import { roleLabel, shownName } from "./members";
 
 const inviteTtlMs = 14 * 24 * 60 * 60 * 1000;
 const inviteWindowMs = 24 * 60 * 60 * 1000;
@@ -211,6 +211,8 @@ export type InviteView =
       searchName: string;
       searchId: string;
       expiresAt: Date;
+      // Who sent it, as the search shows them (docs/specs/ui-overhaul.md § Invite).
+      invitedBy: string;
     };
 
 async function membershipForEmail(searchId: string, email: string) {
@@ -234,9 +236,12 @@ export async function loadInvite(rawToken: string): Promise<InviteView> {
       expiresAt: invitations.expiresAt,
       acceptedAt: invitations.acceptedAt,
       revokedAt: invitations.revokedAt,
+      inviterName: user.name,
+      inviterEmail: user.email,
     })
     .from(invitations)
     .innerJoin(searches, eq(searches.id, invitations.searchId))
+    .innerJoin(user, eq(user.id, invitations.invitedByUserId))
     .where(eq(invitations.tokenHash, hashToken(token)));
   if (!row || row.revokedAt || !isInviteRole(row.role)) {
     return { state: "invite_revoked" };
@@ -254,6 +259,7 @@ export async function loadInvite(rawToken: string): Promise<InviteView> {
     searchName: row.searchName,
     searchId: row.searchId,
     expiresAt: row.expiresAt,
+    invitedBy: shownName(row.inviterName, row.inviterEmail),
   };
 }
 

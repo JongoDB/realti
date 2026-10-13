@@ -1,0 +1,276 @@
+// Copy for the PR 8 screens (docs/specs/ui-overhaul.md § Offers, § People, § Sign in, check
+// email, invite, switcher): Offers, People, Search settings, Sign in, the invite page, and "/".
+
+// A person's first name for a sentence ("Waiting on Rae"). With no display name, the spec shows
+// the email address (docs/specs/shared-search.md § Auth and invites, rule 15).
+export function firstName(name: string | null | undefined, email: string): string {
+  const trimmed = name?.trim();
+  return trimmed ? trimmed.split(/\s+/)[0] : email;
+}
+
+// "Bea", "Bea and Pat", "Bea, Pat, and Sam".
+export function listNames(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
+}
+
+const zone = "America/New_York";
+
+// "Oct 11", or "Oct 11, 2025" outside the current year. Dates read in the household's time zone,
+// as the homes list's group dates do (lib/homes/group-list.ts).
+export function shortDate(value: string | Date, now: Date = new Date()): string {
+  const date = typeof value === "string" ? new Date(value) : value;
+  const year = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric" }).format(d);
+  const sameYear = year(date) === year(now);
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    month: "short",
+    day: "numeric",
+    ...(sameYear ? {} : { year: "numeric" }),
+  }).format(date);
+}
+
+// Who a request waits on. The realtor reads their own requests as "you".
+export type RealtorRef = { name: string; you: boolean };
+
+const yourRealtor = "your realtor";
+
+export function realtorRef(realtorFirstName: string | null, viewerIsRealtor: boolean): RealtorRef {
+  if (viewerIsRealtor) return { name: "you", you: true };
+  return { name: realtorFirstName ?? yourRealtor, you: false };
+}
+
+export const offersCopy = {
+  title: "Offers",
+  subtitle: (realtor: RealtorRef) =>
+    `Requests for ${realtor.name} to write an offer. Realti never sends anything to a seller.`,
+  status: {
+    draft: "Draft",
+    sent: (realtor: RealtorRef) => `Waiting on ${realtor.name}`,
+    acknowledged: (who: string) => `Confirmed by ${who}`,
+    withdrawn: "Withdrawn",
+  },
+  listedAt: (price: string) => `Listed at ${price}`,
+  noListPrice: "No list price",
+  yourPrice: "your price",
+  contingencies: {
+    inspection: "Inspection",
+    financing: "Financing",
+    appraisal: "Appraisal",
+    saleOfCurrentHome: "Sale of current home",
+  },
+  noContingencies: "No contingencies",
+  progress: "Request progress",
+  steps: {
+    saved: "Saved",
+    sent: (realtor: RealtorRef) => `Sent to ${realtor.name}`,
+    confirms: (realtor: RealtorRef) => (realtor.you ? "You confirm" : `${realtor.name} confirms`),
+    withdrawn: "Withdrawn",
+  },
+  notYet: "Not yet",
+  draftNote: (names: readonly string[]) => `Only ${listNames(names)} can see a draft.`,
+  message: (name: string) => `Message ${name}`,
+  send: (realtor: RealtorRef) => `Send to ${realtor.name}`,
+  edit: "Edit",
+  withdraw: "Withdraw",
+  confirm: "Confirm",
+  confirmNote: (buyer: string) => `Confirming tells ${buyer} you saw it. Nothing is sent to the seller.`,
+  withdrawDialog: {
+    title: "Withdraw this request?",
+    body: (realtor: RealtorRef) =>
+      `${realtor.name === yourRealtor ? "Your realtor" : realtor.name} sees that you withdrew it. To change the terms, start a new request from the home.`,
+    confirm: "Withdraw",
+  },
+  toast: {
+    sent: (realtor: RealtorRef) => `Sent to ${realtor.name}`,
+    withdrawn: "Request withdrawn",
+    confirmed: "Confirmed",
+    saved: "Draft saved",
+    deleted: "Draft deleted",
+    emailFailed: "The in-app request is saved and the email did not send.",
+  },
+  draftSheet: {
+    title: "Edit draft",
+    // The offer disclaimer from the spec's copy table.
+    disclaimer: (realtor: RealtorRef) =>
+      `An offer request goes to ${realtor.name} only. It is not an offer, and nothing is sent to the seller.`,
+    price: "Your price",
+    contingencies: "Contingencies",
+    other: "Other contingency",
+    otherPlaceholder: "Optional",
+    note: (realtor: RealtorRef) => `Note for ${realtor.name}`,
+    save: "Save draft",
+    delete: "Delete draft",
+    deleteTitle: "Delete this draft?",
+    deleteBody: "The price, contingencies, and note are deleted. The home stays.",
+    keep: "Keep it",
+  },
+  empty: {
+    title: "No offer requests yet",
+    household: (realtor: RealtorRef) => `Open a home and choose Ask ${realtor.name} to write an offer.`,
+    realtor: (buyer: string) => `When ${buyer} asks you to write an offer, it shows up here.`,
+    toHomes: "Go to homes",
+  },
+} as const;
+
+export type InviteRole = "partner" | "family" | "realtor";
+
+// A role's label, as lib/members.ts roleLabel has it, for client components (that module reads the
+// database, so it stays on the server).
+export const roleNames = {
+  buyer: "Buyer",
+  partner: "Partner",
+  family: "Family/friend",
+  realtor: "Realtor",
+} as const;
+
+// The invite roles in the menu's order (docs/specs/family-role.md: Partner, Family/friend, Realtor).
+export const inviteRoles: readonly InviteRole[] = ["partner", "family", "realtor"];
+
+export const peopleCopy = {
+  title: "People",
+  subtitle: (count: number, searchName: string) =>
+    `${count === 1 ? "1 person" : `${count} people`} in ${searchName}.`,
+  invite: "Invite",
+  members: "In this search",
+  you: "(you)",
+  more: (name: string) => `More for ${name}`,
+  adminOnly: (buyer: string) => `Only ${buyer} can invite or remove people.`,
+  remove: "Remove from search",
+  removeTitle: (name: string) => `Remove ${name}?`,
+  removeBody: (name: string, searchName: string) =>
+    `${name} loses access to ${searchName} right away. Their votes and comments stay.`,
+  removeConfirm: "Remove",
+  removed: (name: string) => `${name} removed`,
+  pending: "Invited",
+  pendingLine: (role: string, expires: string) => `${role} · Expires ${expires}`,
+  notDelivered: "Invite email didn't send",
+  resend: "Resend",
+  resendInvite: "Resend invite",
+  cancelInvite: "Cancel invite",
+  cancelTitle: (email: string) => `Cancel the invite to ${email}?`,
+  cancelBody: "The link in their email stops working.",
+  keep: "Keep it",
+  canceled: "Invite canceled",
+  sent: (email: string) => `Invite sent to ${email}`,
+  sendFailed: (email: string) => `The invite is saved, but the email to ${email} didn't send.`,
+  sheet: {
+    title: "Invite someone",
+    description: (searchName: string) => `They get an email with a link to join ${searchName}.`,
+    email: "Email",
+    emailPlaceholder: "name@example.com",
+    role: "Role",
+    send: "Send invite",
+  },
+  // What each role can see, for the buyer choosing one (docs/specs/shared-search.md § Roles and
+  // docs/specs/family-role.md).
+  roleDescriptions: {
+    partner: "Sees everything you see, including household notes and offer drafts.",
+    family: "Sees homes, votes, and comments. Not household notes or offers.",
+    realtor: "Sees homes, votes, comments, and the requests you send. Not household notes.",
+  } satisfies Record<InviteRole, string>,
+  profile: {
+    title: "Your profile",
+    label: "Display name",
+    helper: "Everyone in this search sees this name. Leave it blank to show your email.",
+    save: "Save name",
+    saved: "Name saved",
+  },
+} as const;
+
+export const settingsCopy = {
+  title: "Search settings",
+  nameTitle: "Search name",
+  helper: "Everyone in the search sees this name.",
+  save: "Rename search",
+  saved: "Search renamed",
+  readOnly: (buyer: string) => `Only ${buyer} can rename this search.`,
+} as const;
+
+// Better Auth's ?error= codes for a magic link that is expired, already used, or unknown. It
+// reports all three as INVALID_TOKEN (better-auth/plugins/magic-link, verify); EXPIRED_TOKEN is
+// what older versions sent for an expired one.
+const expiredLinkErrors = new Set(["INVALID_TOKEN", "EXPIRED_TOKEN"]);
+
+const linkErrors = {
+  expired: "That link expired. Send a new one.",
+  failed: "That link didn't work. Send a new one.",
+} as const;
+
+export const signInCopy = {
+  title: "Sign in to Realti",
+  lede: "We'll email you a link. There's no password.",
+  email: "Email",
+  emailPlaceholder: "you@example.com",
+  submit: "Email me a sign-in link",
+  checkTitle: "Check your email",
+  checkBody: (email: string) => `We sent a sign-in link to ${email}.`,
+  checkHint: "The link works for 15 minutes. Open the newest one.",
+  differentEmail: "Use a different email",
+  ...linkErrors,
+  // The sign-in message for Better Auth's ?error=, or null when there is none.
+  linkError: (code: string | null | undefined) =>
+    !code ? null : expiredLinkErrors.has(code) ? linkErrors.expired : linkErrors.failed,
+  art: {
+    title: "Decide on a home together",
+    body: "Save listings from any site, vote as a household, and ask your realtor when you're ready.",
+  },
+} as const;
+
+// "a partner", "a family/friend", "a realtor": the role inside a sentence.
+function roleInSentence(role: InviteRole) {
+  return `a ${roleNames[role].toLowerCase()}`;
+}
+
+export const inviteCopy = {
+  invitedBy: (name: string, role: InviteRole) => `${name} invited you to join as ${roleInSentence(role)}.`,
+  // What the role will see, told to the person invited. The inviter is the buyer.
+  roleDescriptions: {
+    partner: (buyer: string) => `You'll see everything ${buyer} sees, including household notes and offer drafts.`,
+    family: () => "You'll see the homes, votes, and comments. Household notes and offer requests stay with the household.",
+    realtor: (buyer: string) => `You'll see the homes, votes, comments, and the offer requests ${buyer} sends you.`,
+  } satisfies Record<InviteRole, (buyer: string) => string>,
+  invitedEmail: "Invited email",
+  sendLink: "Email me a sign-in link",
+  signInHint: "Sign in with this email to accept.",
+  expires: (date: string) => `This invite expires ${date}.`,
+  accept: "Accept",
+  signedInAs: (email: string) => `Signed in as ${email}`,
+  sentBody: (email: string) => `We sent a sign-in link to ${email}.`,
+  sentHint: "Open it on any device to accept the invite.",
+  sendAgain: "Send another link",
+  mismatch: {
+    title: "This invite is for a different email",
+    body: (invited: string, current: string) => `It was sent to ${invited}. You're signed in as ${current}.`,
+    hint: "Sign out, then sign in with the invited email to accept.",
+    signOut: "Sign out",
+  },
+  revoked: {
+    title: "This invite isn't active anymore",
+    body: "It was canceled, or a newer invite replaced it. Ask the person who invited you to send a new one.",
+  },
+  expired: {
+    title: "This invite expired",
+    body: "Invites last 14 days. Ask the person who invited you to send a new one.",
+  },
+  toSearches: "Go to your searches",
+  signIn: "Sign in",
+} as const;
+
+export const switcherCopy = {
+  title: "Your searches",
+  titleNew: "Start a search",
+  subtitle: "Open a search to see its homes.",
+  subtitleNew: "Name it for where you're looking. You can invite your household and realtor next.",
+  homes: (count: number) => (count === 0 ? "No homes yet" : count === 1 ? "1 home" : `${count} homes`),
+  meta: (role: string, homes: string) => `${role} · ${homes}`,
+  waiting: (count: number, realtor: RealtorRef) => `${count} waiting on ${realtor.name}`,
+  create: {
+    title: "Start your own search",
+    helper: "Name it for where you're looking.",
+    label: "Search name",
+    placeholder: "Lake Norman",
+    submit: "Create search",
+  },
+} as const;

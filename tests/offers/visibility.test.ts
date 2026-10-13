@@ -9,7 +9,6 @@ import SearchPage from "../../app/s/[searchId]/page";
 import {
   acknowledgeDisclaimer,
   acknowledgeLabel,
-  notAnOfferDisclaimer,
   offerEmailFailed,
   offerVisibilityDisclaimer,
   waitingOnRealtorLabel,
@@ -25,7 +24,7 @@ import { applyOfferAction, type OfferActionResult } from "../../lib/offers/trans
 import { countSentIntents } from "../../lib/searches/counts";
 import { createSearch } from "../../lib/searches/create-search";
 import { insertUser, resetApp } from "../helpers/db";
-import { buttonNames, textContent } from "../helpers/html";
+import { buttonNames, elements, textContent } from "../helpers/html";
 import { redirectPath } from "../helpers/redirect";
 import { signIn } from "../helpers/session";
 
@@ -35,6 +34,7 @@ const householdBody = "HOUSEHOLD-SECRET-NOTE-9f3a";
 const detailDisclaimer = detailCopy.offerDisclaimer("your realtor");
 const sendLabel = detailCopy.sendTo("your realtor");
 const offerNote = "OFFER-NOTE-FOR-REALTOR-9f3a";
+const offersPageDisclaimer = "Realti never sends anything to a seller.";
 
 function flags(home: HomeDetail) {
   return {
@@ -246,8 +246,9 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(offersHtml).toContain(notAnOfferDisclaimer);
-    expect(offersHtml).toContain("withdrawn");
+    // docs/specs/ui-overhaul.md § Offers: the page subtitle carries the disclaimer.
+    expect(textContent(offersHtml)).toContain(offersPageDisclaimer);
+    expect(textContent(offersHtml)).toContain("Withdrawn");
   });
 
   it("emails city and state, the price, and not a household note", async () => {
@@ -291,7 +292,9 @@ describe("docs/specs/shared-search.md", () => {
     expect(await countSentIntents(searchId)).toBe(0);
     await signIn("partner@example.com", mailer);
     const draftPage = renderToStaticMarkup(await HomePage({ searchParams: Promise.resolve({}) }));
-    expect(draftPage).toContain(`Partner 1 ${waitingOnRealtorLabel} 0`);
+    // The switcher card (docs/specs/ui-overhaul.md § Switcher) shows the count only when there is one.
+    expect(draftPage).toContain("Partner · 1 home");
+    expect(draftPage).not.toContain("waiting on");
     const draftList = renderToStaticMarkup(
       await SearchPage({
         params: Promise.resolve({ searchId }),
@@ -304,7 +307,8 @@ describe("docs/specs/shared-search.md", () => {
     assertOk(await applyOfferAction(buyerId, searchId, homeId, "send"));
     expect(await countSentIntents(searchId)).toBe(1);
     const sentPage = renderToStaticMarkup(await HomePage({ searchParams: Promise.resolve({}) }));
-    expect(sentPage).toContain(`Partner 1 ${waitingOnRealtorLabel} 1`);
+    expect(sentPage).toContain("Partner · 1 home");
+    expect(sentPage).toContain("1 waiting on realtor@example.com");
     const sentList = renderToStaticMarkup(
       await SearchPage({
         params: Promise.resolve({ searchId }),
@@ -317,7 +321,8 @@ describe("docs/specs/shared-search.md", () => {
     assertOk(await applyOfferAction(realtorId, searchId, homeId, "acknowledge", {}));
     expect(await countSentIntents(searchId)).toBe(0);
     const acknowledgedPage = renderToStaticMarkup(await HomePage({ searchParams: Promise.resolve({}) }));
-    expect(acknowledgedPage).toContain(`Partner 1 ${waitingOnRealtorLabel} 0`);
+    expect(acknowledgedPage).toContain("Partner · 1 home");
+    expect(acknowledgedPage).not.toContain("waiting on");
     const acknowledgedList = renderToStaticMarkup(
       await SearchPage({
         params: Promise.resolve({ searchId }),
@@ -341,7 +346,8 @@ describe("docs/specs/shared-search.md", () => {
     assertOk(await applyOfferAction(buyerId, searchId, second.homeId, "send"));
     expect(await countSentIntents(searchId)).toBe(1);
     const mixed = renderToStaticMarkup(await HomePage({ searchParams: Promise.resolve({}) }));
-    expect(mixed).toContain(`Partner 2 ${waitingOnRealtorLabel} 1`);
+    expect(mixed).toContain("Partner · 2 homes");
+    expect(mixed).toContain("1 waiting on realtor@example.com");
   });
 
   it("sorts visible offers by activity time and omits drafts for the realtor", async () => {
@@ -377,7 +383,8 @@ describe("docs/specs/shared-search.md", () => {
     );
     expect(html.indexOf("older-draft")).toBeGreaterThan(-1);
     expect(html.indexOf("older-draft")).toBeLessThan(html.indexOf("newer-draft"));
-    expect(html.split(notAnOfferDisclaimer).length - 1).toBe(2);
+    expect(elements(html, "article")).toHaveLength(2);
+    expect(textContent(html).split(offersPageDisclaimer).length - 1).toBe(1);
 
     await getDb().execute(sql`
       update offer_intents
@@ -399,7 +406,7 @@ describe("docs/specs/shared-search.md", () => {
     );
     expect(realtorHtml).toContain("newer-draft");
     expect(realtorHtml).not.toContain("older-draft");
-    expect(realtorHtml).toContain(notAnOfferDisclaimer);
+    expect(textContent(realtorHtml)).toContain(offersPageDisclaimer);
   });
 
   it("rejects an extra decimal place and keeps a comma price in cents", async () => {

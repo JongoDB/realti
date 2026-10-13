@@ -1,0 +1,55 @@
+import { notFound, redirect } from "next/navigation";
+import { getSession } from "@/lib/auth";
+import { requireMember } from "@/lib/authz";
+import { acceptedCallbackUrl } from "@/lib/callback-url";
+import { firstName, settingsCopy } from "@/lib/copy/rest";
+import { getSearchName, listMembers } from "@/lib/members";
+import { RenameForm } from "./rename-form";
+
+export const dynamic = "force-dynamic";
+
+const sectionTitle = "font-display text-[19px] leading-tight font-bold tracking-[-0.02em] text-ink";
+
+// Search settings (docs/specs/ui-overhaul.md § People): the search name. The buyer renames it;
+// everyone else reads it.
+export default async function SettingsPage({ params }: { params: Promise<{ searchId: string }> }) {
+  const { searchId } = await params;
+  const session = await getSession();
+  if (!session) {
+    const origin = process.env.BETTER_AUTH_URL || "http://localhost:3000";
+    const callback = acceptedCallbackUrl(`/s/${searchId}/settings`, origin);
+    redirect(callback === "/" ? "/login" : `/login?callbackUrl=${encodeURIComponent(callback)}`);
+  }
+  const access = await requireMember(session.user.id, searchId);
+  if (!access.ok) notFound();
+  const [name, members] = await Promise.all([getSearchName(searchId), listMembers(searchId)]);
+  if (name == null) notFound();
+  const buyer = members.find((member) => member.role === "buyer");
+
+  return (
+    <main className="mx-auto w-full max-w-[1280px] lg:px-8 lg:pt-8 lg:pb-16">
+      <div className="px-4 pt-2 lg:px-0 lg:pt-0">
+        <h1 className="font-display text-[34px] leading-[1.05] font-bold tracking-[-0.035em] text-ink lg:text-[40px]">
+          {settingsCopy.title}
+        </h1>
+      </div>
+      <div className="mt-5 px-4 pb-6 lg:mt-6 lg:max-w-[560px] lg:px-0 lg:pb-0">
+        <section aria-labelledby="settings-name" className="rounded-card border border-line bg-surface p-[18px]">
+          <h2 id="settings-name" className={sectionTitle}>
+            {settingsCopy.nameTitle}
+          </h2>
+          {access.role === "buyer" ? (
+            <RenameForm searchId={searchId} name={name} labelledBy="settings-name" />
+          ) : (
+            <>
+              <p className="mt-3 text-[17px] font-semibold break-words text-ink">{name}</p>
+              <p className="mt-1 text-sm text-muted">
+                {settingsCopy.readOnly(buyer ? firstName(buyer.name, buyer.email) : "the buyer")}
+              </p>
+            </>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}
