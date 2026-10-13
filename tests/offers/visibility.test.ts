@@ -1,13 +1,13 @@
 import { eq, sql } from "drizzle-orm";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import HomePage from "../../app/page";
 import HomeDetailPage from "../../app/s/[searchId]/homes/[homeId]/page";
-import { createOfferAction, sendOfferAction } from "../../app/s/[searchId]/homes/[homeId]/offer-actions";
+import { saveOfferRequestAction } from "../../app/s/[searchId]/homes/[homeId]/offer-actions";
+import { sendOfferAction } from "../../app/s/[searchId]/offers/actions";
 import OffersPage from "../../app/s/[searchId]/offers/page";
 import SearchPage from "../../app/s/[searchId]/page";
 import {
-  offerEmailFailed,
   offerVisibilityDisclaimer,
   waitingOnRealtorLabel,
 } from "../../lib/copy";
@@ -24,8 +24,9 @@ import { countSentIntents } from "../../lib/searches/counts";
 import { createSearch } from "../../lib/searches/create-search";
 import { insertUser, resetApp } from "../helpers/db";
 import { buttonNames, elements, textContent } from "../helpers/html";
-import { redirectPath } from "../helpers/redirect";
 import { signIn } from "../helpers/session";
+
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const householdBody = "HOUSEHOLD-SECRET-NOTE-9f3a";
 // The home page's offer disclaimer and send label (docs/specs/ui-overhaul.md § Copy). This search's
@@ -97,7 +98,7 @@ describe("docs/specs/shared-search.md", () => {
     return loaded.home;
   }
 
-  async function renderDetail(query: { error?: string; offerEmail?: string } = {}) {
+  async function renderDetail(query: { error?: string } = {}) {
     return renderToStaticMarkup(
       await HomeDetailPage({
         params: Promise.resolve({ searchId, homeId }),
@@ -416,38 +417,40 @@ describe("docs/specs/shared-search.md", () => {
     expect(textContent(realtorHtml)).toContain(offersPageDisclaimer);
   });
 
+  // The offer sheet on the home page, then Send on its request card (OfferActions).
   it("rejects an extra decimal place and keeps a comma price in cents", async () => {
     await signIn("buyer@example.com", mailer);
-    const bad = new FormData();
-    bad.set("searchId", searchId);
-    bad.set("homeId", homeId);
-    bad.set("offerPrice", "10.999");
-    const badPath = await redirectPath(() => createOfferAction(bad));
-    expect(badPath).toContain("error=validation");
+    const terms = (price: string) => {
+      const form = new FormData();
+      form.set("searchId", searchId);
+      form.set("homeId", homeId);
+      form.set("offerPrice", price);
+      form.set("inspection", "on");
+      form.set("note", "comma price");
+      form.set("intent", "save");
+      return form;
+    };
+    expect(await saveOfferRequestAction(null, terms("10.999"))).toEqual({
+      ok: false,
+      code: "validation",
+      field: "offerPrice",
+    });
     expect(await getDb().select().from(offerIntents)).toHaveLength(0);
 
-    const form = new FormData();
-    form.set("searchId", searchId);
-    form.set("homeId", homeId);
-    form.set("offerPrice", "1,234.50");
-    form.set("inspection", "on");
-    form.set("note", "comma price");
-    const path = await redirectPath(() => createOfferAction(form));
-    expect(path).toBe(`/s/${searchId}/homes/${homeId}`);
+    expect(await saveOfferRequestAction(null, terms("1,234.50"))).toEqual({
+      ok: true,
+      status: "draft",
+      emailDelivered: true,
+    });
     const loaded = await detail(buyerId);
     expect(loaded.offerIntent?.offerPriceCents).toBe(123450);
     expect(loaded.offerIntent?.inspection).toBe(true);
     expect(loaded.offerIntent?.financing).toBe(false);
 
+    // A failed email still sends the request, and says so in the result rather than the URL.
     mailer.failNext = true;
-    const send = new FormData();
-    send.set("searchId", searchId);
-    send.set("homeId", homeId);
-    const sendPath = await redirectPath(() => sendOfferAction(send));
-    expect(sendPath).toBe(`/s/${searchId}/homes/${homeId}?offerEmail=failed`);
+    expect(await sendOfferAction(searchId, homeId)).toEqual({ ok: true, emailDelivered: false });
     expect((await detail(buyerId)).offerIntent?.status).toBe("sent");
-    const failedHtml = await renderDetail({ offerEmail: "failed" });
-    expect(failedHtml).toContain(offerEmailFailed);
-    expect(textContent(failedHtml)).toContain(detailDisclaimer);
+    expect(textContent(await renderDetail())).toContain(detailDisclaimer);
   });
 });

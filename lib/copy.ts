@@ -42,8 +42,6 @@ export const sendToRealtorLabel = "Send to realtor";
 
 export const waitingOnRealtorLabel = "Waiting on realtor";
 
-export const offerEmailFailed = "The in-app request is saved and the email did not send.";
-
 export const buyerWithdrewRequest = "The buyer withdrew the request.";
 
 export const offerAcknowledgedEmail = "Your realtor acknowledged the request.";

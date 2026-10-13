@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { getHome } from "@/lib/homes/commands";
 import { applyOfferAction, type OfferActionResult } from "@/lib/offers/transition";
@@ -24,7 +23,7 @@ function routeOf(formData: FormData) {
   const searchId = String(formData.get("searchId") ?? "");
   const homeId = String(formData.get("homeId") ?? "");
   if (!idPattern.test(searchId) || !idPattern.test(homeId)) return null;
-  return { searchId, homeId, back: `/s/${searchId}/homes/${homeId}` };
+  return { searchId, homeId };
 }
 
 function textField(formData: FormData, name: string) {
@@ -36,96 +35,11 @@ function checked(formData: FormData, name: string) {
   return formData.get(name) === "on";
 }
 
-async function actorId() {
-  const session = await getSession();
-  if (!session) redirect("/login");
-  return session.user.id;
-}
-
-function finish(result: OfferActionResult, back: string): never {
-  if (result.ok && !result.emailDelivered) redirect(`${back}?offerEmail=failed`);
-  if (!result.ok && result.code === "unauthenticated") redirect("/login");
-  if (!result.ok && result.code === "not_found") notFound();
-  if (!result.ok) redirect(`${back}?error=${result.code}`);
-  redirect(back);
-}
-
-export async function createOfferAction(formData: FormData) {
-  const route = routeOf(formData);
-  if (!route) notFound();
-  const userId = await actorId();
-  const price = dollarsToCents(String(formData.get("offerPrice") ?? ""));
-  if (price == null) redirect(`${route.back}?error=validation`);
-  finish(
-    await applyOfferAction(userId, route.searchId, route.homeId, "create", {
-      offerPriceCents: price,
-      inspection: checked(formData, "inspection"),
-      financing: checked(formData, "financing"),
-      appraisal: checked(formData, "appraisal"),
-      saleOfCurrentHome: checked(formData, "saleOfCurrentHome"),
-      contingencyOther: textField(formData, "contingencyOther"),
-      note: textField(formData, "note"),
-    }),
-    route.back,
-  );
-}
-
-export async function updateOfferAction(formData: FormData) {
-  const route = routeOf(formData);
-  if (!route) notFound();
-  const userId = await actorId();
-  const price = dollarsToCents(String(formData.get("offerPrice") ?? ""));
-  if (price == null) redirect(`${route.back}?error=validation`);
-  finish(
-    await applyOfferAction(userId, route.searchId, route.homeId, "update", {
-      offerPriceCents: price,
-      inspection: checked(formData, "inspection"),
-      financing: checked(formData, "financing"),
-      appraisal: checked(formData, "appraisal"),
-      saleOfCurrentHome: checked(formData, "saleOfCurrentHome"),
-      contingencyOther: textField(formData, "contingencyOther"),
-      note: textField(formData, "note"),
-    }),
-    route.back,
-  );
-}
-
-export async function deleteOfferAction(formData: FormData) {
-  const route = routeOf(formData);
-  if (!route) notFound();
-  const userId = await actorId();
-  finish(await applyOfferAction(userId, route.searchId, route.homeId, "delete"), route.back);
-}
-
-export async function sendOfferAction(formData: FormData) {
-  const route = routeOf(formData);
-  if (!route) notFound();
-  const userId = await actorId();
-  finish(await applyOfferAction(userId, route.searchId, route.homeId, "send"), route.back);
-}
-
-export async function withdrawOfferAction(formData: FormData) {
-  const route = routeOf(formData);
-  if (!route) notFound();
-  const userId = await actorId();
-  finish(await applyOfferAction(userId, route.searchId, route.homeId, "withdraw"), route.back);
-}
-
-export async function acknowledgeOfferAction(formData: FormData) {
-  const route = routeOf(formData);
-  if (!route) notFound();
-  const userId = await actorId();
-  finish(
-    await applyOfferAction(userId, route.searchId, route.homeId, "acknowledge", {
-      ackNote: textField(formData, "ackNote"),
-    }),
-    route.back,
-  );
-}
-
-// The home page's offer request actions (docs/specs/ui-overhaul.md § Forms, feedback, and errors).
-// They return a result instead of redirecting, so the sheet keeps what was typed and shows
-// errorMessage(code) under the price. The redirecting actions above stay for other callers.
+// The home page's offer request actions (docs/specs/ui-overhaul.md § Forms, feedback, and errors):
+// the offer sheet's Save draft and Send, and the realtor's Confirm with a note. They return a
+// result instead of redirecting, so the sheet keeps what was typed and shows errorMessage(code)
+// under the price. A request's Send, Edit, Delete draft, and Withdraw are the Offers screen's
+// (app/s/[searchId]/offers/actions.ts).
 
 export type OfferRequestResult =
   | { ok: true; status: "draft" | "sent" | "acknowledged" | "withdrawn" | null; emailDelivered: boolean }

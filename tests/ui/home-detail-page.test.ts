@@ -5,7 +5,6 @@ import HomeDetailPage from "../../app/s/[searchId]/homes/[homeId]/page";
 import OffersPage from "../../app/s/[searchId]/offers/page";
 import {
   homeStaysCopy,
-  offerEmailFailed,
   offerVisibilityDisclaimer,
   photoHelper,
 } from "../../lib/copy";
@@ -380,8 +379,12 @@ describe("docs/specs/ui-overhaul.md", () => {
     }
   });
 
+  // Remove home on the list lands here with ?error= when the home can't go (deleteHomeAction). Offer
+  // steps report in toasts, so nothing sends ?offerEmail= any more and the page ignores it.
   it("says why it came back here, in words and not codes", async () => {
-    expect(textContent(await render("buyer", "dogwood", { offerEmail: "failed" }))).toContain(offerEmailFailed);
+    expect(textContent(await render("buyer", "dogwood", { offerEmail: "failed" }))).not.toContain(
+      offersCopy.toast.emailFailed,
+    );
     const failed = await render("buyer", "dogwood", { error: "offer_history_exists" });
     expect(textContent(failed)).toContain(errorMessage("offer_history_exists"));
     expect(failed).not.toContain("offer_history_exists");
