@@ -97,7 +97,13 @@ export default async function OffersPage({
               { label: offersCopy.steps.sent(waitingOn), date: day(offer.sentAt) },
               offer.status === "withdrawn" && !offer.acknowledgedAt
                 ? { label: offersCopy.steps.withdrawn, date: day(offer.withdrawnAt) }
-                : { label: offersCopy.steps.confirms(waitingOn), date: day(offer.acknowledgedAt) },
+                : {
+                    // Once confirmed, the step names who confirmed (a search can have two realtors).
+                    label: offersCopy.steps.confirms(
+                      offer.acknowledgedAt ? { name: confirmedBy, you: confirmedBy === "you" } : waitingOn,
+                    ),
+                    date: day(offer.acknowledgedAt),
+                  },
             ],
       ended: offer.status === "withdrawn",
       // The home's thread is where the household and the realtor talk (spec § Offers).

@@ -155,6 +155,8 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       expect(await blockingViolations(page, '[role="alertdialog"]')).toEqual([]);
       await dialog.getByRole("button", { name: "Cancel" }).click();
       await expect(dialog).toBeHidden();
+      // The dialog opened from a menu, so focus goes back to the More button, not to the page.
+      await expect(page.getByRole("button", { name: "More for Rae" })).toBeFocused();
       expect(await countRows("memberships_active", seeded.searchId)).toBe(4);
 
       await page.getByRole("button", { name: "More for Rae" }).click();
@@ -176,6 +178,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     const dialog = page.getByRole("alertdialog", { name: "Cancel the invite to sam@example.com?" });
     await dialog.getByRole("button", { name: "Keep it" }).click();
     await expect(dialog).toBeHidden();
+    await expect(page.getByRole("button", { name: "More for sam@example.com" })).toBeFocused();
     await expect(region(page, "Invited").getByText("sam@example.com")).toBeVisible();
     await page.getByRole("button", { name: "More for sam@example.com" }).click();
     await page.getByRole("menuitem", { name: "Cancel invite" }).click();

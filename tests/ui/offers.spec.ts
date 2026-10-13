@@ -172,6 +172,20 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await expect(draft.getByRole("button", { name: "Withdraw" })).toBeVisible();
   });
 
+  test("the draft sheet drops unsaved edits when it closes", async ({ page, context }) => {
+    await page.setViewportSize(phone);
+    await signInAs(context, rich.cookies.buyer);
+    await page.goto(`/s/${rich.searchId}/offers`);
+    const edit = card(page, saddle).getByRole("button", { name: "Edit" });
+    await edit.click();
+    const sheet = page.getByRole("dialog", { name: "Edit draft" });
+    await sheet.getByLabel("Your price").fill("1");
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await edit.click();
+    await expect(sheet.getByLabel("Your price")).toHaveValue("480,000");
+  });
+
   test("Back closes the draft sheet", async ({ page, context }) => {
     await page.setViewportSize(phone);
     await signInAs(context, rich.cookies.buyer);

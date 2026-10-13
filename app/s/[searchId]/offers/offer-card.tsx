@@ -81,9 +81,10 @@ export function OfferCard({ searchId, card, waitingOn }: { searchId: string; car
 
       <ul className="mt-2 flex flex-wrap gap-1.5">
         {card.chips.length > 0 ? (
-          card.chips.map((chip) => (
+          card.chips.map((chip, index) => (
             <li
-              key={chip}
+              // Other contingency is free text and can repeat a named one.
+              key={`${index}-${chip}`}
               className="inline-flex min-h-[26px] max-w-full items-center rounded-[8px] bg-chip px-2.5 py-0.5 text-[13px] leading-tight font-[550] break-words text-ink"
             >
               {chip}

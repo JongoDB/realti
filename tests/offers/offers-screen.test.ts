@@ -260,6 +260,18 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(html).not.toContain("Withdraw<");
   });
 
+  it("names the realtor who confirmed when the search has two", async () => {
+    const other = await insertUser("second-realtor@example.com");
+    await setDisplayName(other.id, "Max Ruiz");
+    await getDb().insert(memberships).values({ searchId: ids.searchId, userId: other.id, role: "realtor" });
+    await must(applyOfferAction(other.id, ids.searchId, ids.sent, "acknowledge", {}));
+    await signIn("buyer@example.com", mailer);
+    const sent = cards(await renderOffers(ids.searchId)).get("118 Dogwood Hollow Rd");
+    expect(sent?.text).toContain("Confirmed by Max");
+    const steps = elements(elements(sent?.html ?? "", "ol")[0]?.html ?? "", "li").map((step) => step.text);
+    expect(steps[2]).toMatch(/^Max confirms [A-Z][a-z]{2} \d{1,2}$/);
+  });
+
   it("keeps Offers not found for family", async () => {
     await signIn("family@example.com", mailer);
     await expect(renderOffers(ids.searchId)).rejects.toThrow("NEXT_NOT_FOUND");

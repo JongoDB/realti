@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertCircle, Mail, MoreHorizontal, Send, UserMinus, X } from "lucide-react";
-import { useState, useTransition, type ComponentProps } from "react";
+import { useRef, useState, useTransition, type ComponentProps, type RefObject } from "react";
 import { ConfirmDialog } from "@/components/realti/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,6 +28,18 @@ function MoreButton({ label, ...props }: { label: string } & ComponentProps<type
   );
 }
 
+// A confirm opened from a menu item has no trigger to hand focus back to, so it would fall to the
+// page. Send it back to the row's More button instead, once the dialog has let go of it.
+function useConfirmFromMenu(): [boolean, (open: boolean) => void, RefObject<HTMLButtonElement | null>] {
+  const [open, setOpen] = useState(false);
+  const more = useRef<HTMLButtonElement>(null);
+  const change = (next: boolean) => {
+    setOpen(next);
+    if (!next) window.setTimeout(() => more.current?.focus(), 0);
+  };
+  return [open, change, more];
+}
+
 // The buyer's More menu on a member row: Remove, after a confirm.
 export function MemberMenu({
   searchId,
@@ -40,12 +52,12 @@ export function MemberMenu({
   name: string;
   searchName: string;
 }) {
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming, more] = useConfirmFromMenu();
   return (
     <>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <MoreButton label={peopleCopy.more(name)} />
+          <MoreButton ref={more} label={peopleCopy.more(name)} />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" collisionPadding={8}>
           <DropdownMenuItem className={dangerRow} onSelect={() => setConfirming(true)}>
@@ -89,7 +101,7 @@ export function PendingInviteRow({
   canManage: boolean;
 }) {
   const { undelivered, reportInvite } = usePeople();
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming, more] = useConfirmFromMenu();
   const [resending, startResend] = useTransition();
   const failed = undelivered.has(invitationId);
 
@@ -126,7 +138,7 @@ export function PendingInviteRow({
         <>
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
-              <MoreButton label={peopleCopy.more(email)} />
+              <MoreButton ref={more} label={peopleCopy.more(email)} />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" collisionPadding={8}>
               <DropdownMenuItem className={menuRow} onSelect={resend}>

@@ -81,8 +81,24 @@ export function DraftSheet({
   const priceError = state && !state.ok && state.field === "offerPrice" ? errorMessage(state.code) : null;
   const formError = state && !state.ok && !state.field ? errorMessage(state.code) : null;
 
+  // Each opening starts from the saved draft: edits from a sheet closed without saving don't come back.
+  const openSheet = (next: boolean) => {
+    if (next) {
+      setPrice(dollars(draft.priceCents));
+      setPicked({
+        inspection: draft.inspection,
+        financing: draft.financing,
+        appraisal: draft.appraisal,
+        saleOfCurrentHome: draft.saleOfCurrentHome,
+      });
+      setOther(draft.contingencyOther);
+      setNote(draft.note);
+    }
+    setOpen(next);
+  };
+
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
+    <Sheet open={open} onOpenChange={openSheet}>
       <SheetTrigger asChild>
         <Button variant="secondary" className="px-4 text-sm">
           {offersCopy.edit}
