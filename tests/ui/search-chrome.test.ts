@@ -1,6 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import SearchError from "../../app/s/[searchId]/error";
+import SearchNotFound from "../../app/s/[searchId]/not-found";
 import { SearchChrome } from "../../components/realti/search-chrome";
 
 const pathname = vi.hoisted(() => ({ current: "/" }));
@@ -28,9 +30,9 @@ const props = {
   allSearches: true,
 };
 
-function render(path: string) {
+function render(path: string, page: ReturnType<typeof createElement> = createElement("main", null, "page body")) {
   pathname.current = path;
-  return renderToStaticMarkup(createElement(SearchChrome, props, createElement("main", null, "page body")));
+  return renderToStaticMarkup(createElement(SearchChrome, props, page));
 }
 
 function count(html: string, needle: string) {
@@ -61,6 +63,24 @@ describe("docs/specs/ui-overhaul.md", () => {
   it("keeps the phone frame on section pages and on another search's home", () => {
     for (const path of ["/s/abc/homes", "/s/abc/offers", "/s/abc/criteria", "/s/abc/members", "/s/other/homes/123"]) {
       expect(count(render(path), 'aria-label="Search sections"'), path).toBe(2);
+    }
+  });
+
+  it("keeps the phone frame for not found and errors, even where a home would have hidden it", () => {
+    const retry = { error: new Error("boom"), reset: () => {}, retry: () => {} };
+    for (const [label, page] of [
+      ["not found", createElement(SearchNotFound)],
+      ["error", createElement(SearchError, retry)],
+    ] as const) {
+      for (const path of ["/s/abc/homes/123", "/s/abc/homes/123/edit", "/s/abc/offers"]) {
+        const html = render(path, page);
+        const where = `${label} at ${path}`;
+        // The desktop nav plus the phone tab bar, the desktop and phone account buttons, once each.
+        expect(count(html, 'aria-label="Search sections"'), where).toBe(2);
+        expect(count(html, 'aria-label="Your account, Bea"'), where).toBe(2);
+        expect(count(html, 'data-slot="tab-bar-spacer"'), where).toBe(1);
+        expect(html, where).toContain('href="/s/abc"');
+      }
     }
   });
 });

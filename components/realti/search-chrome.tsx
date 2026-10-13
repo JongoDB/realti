@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import type { AccountUser } from "@/components/realti/account-menu";
 import { AppHeader } from "@/components/realti/app-header";
 import { DesktopNav } from "@/components/realti/desktop-nav";
-import { FramedSearch } from "@/components/realti/search-frame";
+import { FramedSearch, useFramedSearchId, useHiddenPhoneChrome } from "@/components/realti/search-frame";
 import { TabBar } from "@/components/realti/tab-bar";
 import { isSubPage } from "@/lib/search-nav";
 
@@ -45,8 +45,26 @@ export function SearchChrome({
       {phoneFrame ? (
         <AppHeader user={user} searchId={searchId} allSearches={allSearches} className="lg:hidden" />
       ) : null}
-      <FramedSearch searchId={searchId}>{children}</FramedSearch>
+      <FramedSearch searchId={searchId} hiddenPhoneChrome={phoneFrame ? null : { user, allSearches, offers, offersBadge }}>
+        {children}
+      </FramedSearch>
       {phoneFrame ? <TabBar searchId={searchId} offers={offers} offersBadge={offersBadge} className="lg:hidden" /> : null}
     </div>
+  );
+}
+
+// Not found and errors inside a search. A missing or failing home has no back control or vote bar
+// of its own, so where the chrome hid the phone header and tab bar for that sub-page, this draws
+// them around the page instead. Everywhere else the chrome already drew them.
+export function SearchPhoneFrame({ children }: { children: ReactNode }) {
+  const searchId = useFramedSearchId();
+  const chrome = useHiddenPhoneChrome();
+  if (!searchId || !chrome) return children;
+  return (
+    <>
+      <AppHeader user={chrome.user} searchId={searchId} allSearches={chrome.allSearches} className="lg:hidden" />
+      {children}
+      <TabBar searchId={searchId} offers={chrome.offers} offersBadge={chrome.offersBadge} className="lg:hidden" />
+    </>
   );
 }

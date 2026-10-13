@@ -84,6 +84,21 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await expect(nav.getByRole("link", { name: "Homes", exact: true })).toHaveAttribute("aria-current", "page");
   });
 
+  test("a missing home keeps the phone header and tab bar", async ({ page, context }) => {
+    await page.setViewportSize(phone);
+    await signInAs(context, household.cookies.buyer);
+    await page.goto(`/s/${household.searchId}/homes/00000000-0000-4000-8000-000000000000`);
+    await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Your account, Bea" })).toBeVisible();
+    const nav = sectionNav(page);
+    await expect(nav).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Homes", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("main").getByRole("link", { name: "Back to homes" })).toHaveAttribute(
+      "href",
+      `/s/${household.searchId}`,
+    );
+  });
+
   test("phone tab bar has no Offers tab for family", async ({ page, context }) => {
     await page.setViewportSize(phone);
     await signInAs(context, household.cookies.family);
