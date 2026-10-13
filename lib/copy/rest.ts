@@ -166,6 +166,8 @@ export const peopleCopy = {
   profile: {
     title: "Your profile",
     label: "Display name",
+    // Above the field while the viewer has no display name.
+    nudge: "Add your name so people see it instead of your email.",
     helper: "Everyone in this search sees this name. Leave it blank to show your email.",
     save: "Save name",
     saved: "Name saved",

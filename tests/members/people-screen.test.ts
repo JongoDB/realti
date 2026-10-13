@@ -105,6 +105,18 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(html).toMatch(/<input[^>]*name="name"[^>]*value="Bea Lane"/);
   });
 
+  it("nudges someone with no display name to add one, and only them", async () => {
+    const nudge = "Add your name so people see it instead of your email.";
+    await signIn("gran@example.com", mailer);
+    const gran = await renderPeople(home.searchId);
+    const profile = elements(gran, "section").find((section) => section.text.startsWith("Your profile"));
+    expect(profile?.text).toContain(nudge);
+    // Above the field.
+    expect(profile?.text.indexOf(nudge)).toBeLessThan(profile?.text.indexOf("Display name") ?? -1);
+    await signIn("buyer@example.com", mailer);
+    expect(textContent(await renderPeople(home.searchId))).not.toContain(nudge);
+  });
+
   it("gives the partner the roster and invites with no admin controls", async () => {
     expect((await inviteMember(home.buyer, home.searchId, "sam@example.com", "partner")).ok).toBe(true);
     await signIn("partner@example.com", mailer);

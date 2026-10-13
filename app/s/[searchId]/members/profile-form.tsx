@@ -9,7 +9,8 @@ import { peopleCopy } from "@/lib/copy/rest";
 import { errorMessage } from "@/lib/errors";
 import { setDisplayNameAction, type DisplayNameResult } from "./actions";
 
-// Your profile's display name. The field keeps what was typed when saving fails.
+// Your profile's display name. The field keeps what was typed when saving fails. Until the viewer
+// has saved one, a line above the field asks for it.
 export function ProfileForm({ searchId, name }: { searchId: string; name: string }) {
   const copy = peopleCopy.profile;
   const [value, setValue] = useState(name);
@@ -23,6 +24,7 @@ export function ProfileForm({ searchId, name }: { searchId: string; name: string
   return (
     <form action={action} noValidate className="mt-3 flex flex-col gap-3">
       <input type="hidden" name="searchId" value={searchId} />
+      {name ? null : <p className="text-sm text-ink">{copy.nudge}</p>}
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="display-name">{copy.label}</Label>
         <Input

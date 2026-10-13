@@ -160,7 +160,7 @@ Offer request cards sorted by activity, as today. Each card has the home thumbna
 - Roster rows: avatar, display name (email under it only when it differs), role badge, and for the buyer a More menu with Remove.
 - Pending invites, with "Invite email didn't send" and Resend when delivery failed.
 - The buyer's Invite button opens a sheet with email, a role segmented control (Partner, Family, Realtor, each with a one-line description of what it can see), and Send invite.
-- Your profile: display name.
+- Your profile: display name. While the viewer has none, a line above the field reads "Add your name so people see it instead of your email."
 - Search settings (rename the search) moves to the account menu and a `/s/[searchId]/settings` page. Sign out moves to the account menu.
 
 ### Sign in, check email, invite, switcher
