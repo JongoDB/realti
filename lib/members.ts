@@ -59,6 +59,7 @@ export async function listPendingInvites(searchId: string) {
       id: invitations.id,
       email: invitations.email,
       role: invitations.role,
+      expiresAt: invitations.expiresAt,
     })
     .from(invitations)
     .where(

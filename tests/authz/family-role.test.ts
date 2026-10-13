@@ -1,8 +1,10 @@
 import { eq } from "drizzle-orm";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import HomePage from "../../app/page";
 import HomeDetailPage from "../../app/s/[searchId]/homes/[homeId]/page";
+import { InviteForm } from "../../app/s/[searchId]/members/invite-sheet";
 import MembersPage from "../../app/s/[searchId]/members/page";
 import OffersPage from "../../app/s/[searchId]/offers/page";
 import SearchPage from "../../app/s/[searchId]/page";
@@ -222,18 +224,25 @@ describe("docs/specs/family-role.md", () => {
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     await signIn("buyer@example.com", mailer);
+    // The invite form lives in a sheet (docs/specs/ui-overhaul.md § People), so render it directly.
     const html = renderToStaticMarkup(
+      createElement(InviteForm, { searchId: created.searchId, searchName: "Oak Street", onSent: () => {} }),
+    );
+    const partner = html.indexOf('data-value="partner"');
+    const family = html.indexOf('data-value="family"');
+    const realtor = html.indexOf('data-value="realtor"');
+    expect(partner).toBeGreaterThan(-1);
+    expect(partner).toBeLessThan(family);
+    expect(family).toBeLessThan(realtor);
+    expect(html).toContain("Family/friend");
+    // Partner is still the default.
+    expect(html).toContain('<input type="hidden" name="role" value="partner"/>');
+    const page = renderToStaticMarkup(
       await MembersPage({
         params: Promise.resolve({ searchId: created.searchId }),
         searchParams: Promise.resolve({}),
       }),
     );
-    const partner = html.indexOf('value="partner"');
-    const family = html.indexOf('value="family"');
-    const realtor = html.indexOf('value="realtor"');
-    expect(partner).toBeGreaterThan(-1);
-    expect(partner).toBeLessThan(family);
-    expect(family).toBeLessThan(realtor);
-    expect(html).toContain("Family/friend");
+    expect(page).toContain(">Invite<");
   });
 });

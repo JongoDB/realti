@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { acceptInviteAction, sendInviteMagicLinkAction, signOutOfInviteAction } from "../../app/invite/[token]/actions";
 import InvitePage from "../../app/invite/[token]/page";
 import MembersPage from "../../app/s/[searchId]/members/page";
+import { renameSearchAction } from "../../app/s/[searchId]/settings/actions";
+import SettingsPage from "../../app/s/[searchId]/settings/page";
 import { getSession, requestMagicLink } from "../../lib/auth";
 import { signOutLabel } from "../../lib/copy";
 import { getDb } from "../../lib/db/client";
@@ -650,18 +652,32 @@ describe("docs/specs/shared-search.md", () => {
     expect(html).toContain("Pine Street");
     expect(html).not.toContain('id="rename-search"');
     expect(html).not.toContain('id="invite-email"');
-    expect(html).toContain(signOutLabel);
     expect(html).toContain("partner@example.com");
+    // docs/specs/ui-overhaul.md § People: the rename moves to Search settings, sign out to the
+    // account menu. Partners still see the name as text and no rename input.
+    const partnerSettings = renderToStaticMarkup(
+      await SettingsPage({ params: Promise.resolve({ searchId: created.searchId }) }),
+    );
+    expect(partnerSettings).toContain("Pine Street");
+    expect(partnerSettings).not.toContain('id="rename-search"');
 
     setTestRequestHeaders(new Headers());
     await signIn("buyer@example.com", mailer);
-    const buyerPage = await MembersPage({
-      params: Promise.resolve({ searchId: created.searchId }),
-      searchParams: Promise.resolve({ error: "validation", field: "rename" }),
-    });
-    const buyerHtml = renderToStaticMarkup(buyerPage);
-    expect(buyerHtml).toContain('id="rename-search"');
-    expect(buyerHtml).toContain("validation");
-    expect(buyerHtml).toContain("partner@example.com");
+    const buyerSettings = renderToStaticMarkup(
+      await SettingsPage({ params: Promise.resolve({ searchId: created.searchId }) }),
+    );
+    expect(buyerSettings).toContain('id="rename-search"');
+    const blank = new FormData();
+    blank.set("searchId", created.searchId);
+    blank.set("name", " ");
+    expect(await renameSearchAction(null, blank)).toMatchObject({ ok: false, code: "validation", field: "name" });
+    const buyerPage = renderToStaticMarkup(
+      await MembersPage({
+        params: Promise.resolve({ searchId: created.searchId }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(buyerPage).toContain("partner@example.com");
+    expect(buyerPage).not.toContain('id="rename-search"');
   });
 });

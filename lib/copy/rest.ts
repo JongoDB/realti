@@ -113,3 +113,77 @@ export const offersCopy = {
     toHomes: "Go to homes",
   },
 } as const;
+
+export type InviteRole = "partner" | "family" | "realtor";
+
+// A role's label, as lib/members.ts roleLabel has it, for client components (that module reads the
+// database, so it stays on the server).
+export const roleNames = {
+  buyer: "Buyer",
+  partner: "Partner",
+  family: "Family/friend",
+  realtor: "Realtor",
+} as const;
+
+// The invite roles in the menu's order (docs/specs/family-role.md: Partner, Family/friend, Realtor).
+export const inviteRoles: readonly InviteRole[] = ["partner", "family", "realtor"];
+
+export const peopleCopy = {
+  title: "People",
+  subtitle: (count: number, searchName: string) =>
+    `${count === 1 ? "1 person" : `${count} people`} in ${searchName}.`,
+  invite: "Invite",
+  members: "In this search",
+  you: "(you)",
+  more: (name: string) => `More for ${name}`,
+  adminOnly: (buyer: string) => `Only ${buyer} can invite or remove people.`,
+  remove: "Remove from search",
+  removeTitle: (name: string) => `Remove ${name}?`,
+  removeBody: (name: string, searchName: string) =>
+    `${name} loses access to ${searchName} right away. Their votes and comments stay.`,
+  removeConfirm: "Remove",
+  removed: (name: string) => `${name} removed`,
+  pending: "Invited",
+  pendingLine: (role: string, expires: string) => `${role} · Expires ${expires}`,
+  notDelivered: "Invite email didn't send",
+  resend: "Resend",
+  resendInvite: "Resend invite",
+  cancelInvite: "Cancel invite",
+  cancelTitle: (email: string) => `Cancel the invite to ${email}?`,
+  cancelBody: "The link in their email stops working.",
+  keep: "Keep it",
+  canceled: "Invite canceled",
+  sent: (email: string) => `Invite sent to ${email}`,
+  sendFailed: (email: string) => `The invite is saved, but the email to ${email} didn't send.`,
+  sheet: {
+    title: "Invite someone",
+    description: (searchName: string) => `They get an email with a link to join ${searchName}.`,
+    email: "Email",
+    emailPlaceholder: "name@example.com",
+    role: "Role",
+    send: "Send invite",
+  },
+  // What each role can see, for the buyer choosing one (docs/specs/shared-search.md § Roles and
+  // docs/specs/family-role.md).
+  roleDescriptions: {
+    partner: "Sees everything you see, including household notes and offer drafts.",
+    family: "Sees homes, votes, and comments. Not household notes or offers.",
+    realtor: "Sees homes, votes, comments, and the requests you send. Not household notes.",
+  } satisfies Record<InviteRole, string>,
+  profile: {
+    title: "Your profile",
+    label: "Display name",
+    helper: "Everyone in this search sees this name. Leave it blank to show your email.",
+    save: "Save name",
+    saved: "Name saved",
+  },
+} as const;
+
+export const settingsCopy = {
+  title: "Search settings",
+  nameTitle: "Search name",
+  helper: "Everyone in the search sees this name.",
+  save: "Rename search",
+  saved: "Search renamed",
+  readOnly: (buyer: string) => `Only ${buyer} can rename this search.`,
+} as const;

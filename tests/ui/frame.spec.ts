@@ -233,7 +233,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       await expect(menu.getByText("Bea", { exact: true })).toBeVisible();
       await expect(menu.getByText("buyer@example.com", { exact: true })).toBeVisible();
       const settings = menu.getByRole("menuitem", { name: "Search settings" });
-      await expect(settings).toHaveAttribute("href", `/s/${household.searchId}/members`);
+      await expect(settings).toHaveAttribute("href", `/s/${household.searchId}/settings`);
       await expect(menu.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
       // Bea owns this search and is in no other, so "/" would send her straight back here.
       await expect(menu.getByRole("menuitem", { name: "All searches" })).toHaveCount(0);
