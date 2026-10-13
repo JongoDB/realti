@@ -18,7 +18,8 @@ export default defineConfig({
   },
   webServer: {
     command: "node tests/ui/dev-server.mjs",
-    env: { E2E_APP_PORT: String(appPort), E2E_DB_PORT: String(dbPort) },
+    // E2E=1 serves the test-only primitives harness (app/%5F_e2e/primitives).
+    env: { E2E_APP_PORT: String(appPort), E2E_DB_PORT: String(dbPort), E2E: "1" },
     url: `${appOrigin}/login`,
     reuseExistingServer: false,
     timeout: 180_000,

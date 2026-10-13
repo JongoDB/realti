@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { Avatar, avatarTone } from "../../components/ui/avatar";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
+import { segmentedSelect, segmentedValue } from "../../components/ui/segmented";
 import { Toaster } from "../../components/ui/toaster";
 import { cn } from "../../lib/utils";
 
@@ -44,6 +45,27 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(html).toMatch(/<button[^>]*\sdisabled=""/);
     expect(html).toContain("animate-spin");
     expect(html).toContain("Save");
+  });
+
+  it("treats a segmented control as controlled whenever value is passed, even as nothing", () => {
+    // Controlled with nothing selected: a click reports the pick but keeps nothing selected,
+    // because the internal value is ignored until the parent passes a new value.
+    const none = { value: undefined };
+    expect(segmentedValue(none, "")).toBe("");
+    const click = segmentedSelect("any", none);
+    expect(click).toEqual({ notify: "any", keep: false });
+    expect(segmentedValue(none, "any")).toBe("");
+    expect(segmentedValue({ value: "any" }, "")).toBe("any");
+
+    // Uncontrolled: the control keeps its own pick.
+    const free = {};
+    expect(segmentedValue(free, "")).toBe("");
+    expect(segmentedSelect("2", free)).toEqual({ notify: "2", keep: true });
+    expect(segmentedValue(free, "2")).toBe("2");
+
+    // Radix sends "" when the selected item is clicked again; a segmented control never deselects.
+    expect(segmentedSelect("", none)).toBeNull();
+    expect(segmentedSelect("", free)).toBeNull();
   });
 
   it("renders a button as its child element with asChild", () => {

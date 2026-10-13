@@ -8,26 +8,39 @@ type SegmentedProps = Omit<ToggleGroupPrimitive.ToggleGroupSingleProps, "type"> 
   "aria-label": string;
 };
 
-function Segmented({ value: valueProp, defaultValue, onValueChange, className, ...props }: SegmentedProps) {
+// Controlled whenever the caller passes `value`, even as undefined: "nothing selected" is a
+// controlled value too, and it has to hold after a click until the caller passes a new one.
+function segmentedValue(props: { value?: string }, uncontrolledValue: string) {
+  return "value" in props ? (props.value ?? "") : uncontrolledValue;
+}
+
+// What a pick does: report it, and keep it only when uncontrolled. Radix sends "" when the
+// selected item is clicked again; a segmented control never deselects, so that does nothing.
+function segmentedSelect(next: string, props: { value?: string }) {
+  if (!next) return null;
+  return { notify: next, keep: !("value" in props) };
+}
+
+function Segmented(props: SegmentedProps) {
+  const { defaultValue, onValueChange, className, ...rest } = props;
   const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue ?? "");
-  const value = valueProp ?? uncontrolledValue;
 
   return (
     <ToggleGroupPrimitive.Root
       data-slot="segmented"
+      {...rest}
       type="single"
-      value={value}
+      value={segmentedValue(props, uncontrolledValue)}
       onValueChange={(next) => {
-        // Radix sends "" when the active item is clicked again; a segmented control never deselects.
-        if (!next) return;
-        if (valueProp === undefined) setUncontrolledValue(next);
-        onValueChange?.(next);
+        const pick = segmentedSelect(next, props);
+        if (!pick) return;
+        if (pick.keep) setUncontrolledValue(pick.notify);
+        onValueChange?.(pick.notify);
       }}
       className={cn(
         "grid grid-flow-col auto-cols-fr overflow-hidden rounded-control border border-line-strong bg-surface",
         className,
       )}
-      {...props}
     />
   );
 }
@@ -45,4 +58,4 @@ function SegmentedItem({ className, ...props }: ComponentProps<typeof ToggleGrou
   );
 }
 
-export { Segmented, SegmentedItem };
+export { Segmented, SegmentedItem, segmentedSelect, segmentedValue };

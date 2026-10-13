@@ -60,6 +60,8 @@ All of these go in `components/realti/` and are server-safe unless marked client
 | `VoteButtons` (client) | `value; onVote(v); variant: "card" \| "bar"; pending?` | "card": three 44px tinted buttons. "bar": a 48px segmented control with a solid selected state. Both use `aria-pressed`. |
 | `ConfirmDialog` (client) | `title; body; confirmLabel; onConfirm \| formAction` | The destructive confirm. |
 
+**`VoteButtons` is not `Segmented`.** Build both variants from plain `<button type="button" aria-pressed>` elements. `Segmented` is a radio group (`role="radio"` with `aria-checked`) for single-choice settings such as the Brief's room counts. The spec and `tests/ui/mobile-detail.spec.ts` find the vote controls with `getByRole("button", { name: "Yes" })`, and pressing the selected vote again clears it, which a radio group can't do.
+
 Unit tests render-to-string each component's states. In the same commit, extend `tests/ui/session.ts` with `seedRichHousehold()`. Keep `seedHousehold()` unchanged. The rich seed has:
 - the four mockup homes, two with a zillowstatic `imageUrl` and one with none;
 - a brief that passes, unknowns, and fails one home;
