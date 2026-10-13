@@ -42,15 +42,18 @@ function DialogContent({ className, children, ...props }: ComponentProps<typeof 
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-card bg-surface p-6 shadow-float duration-200 ease-out data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
+          "fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-card bg-surface shadow-float duration-200 ease-out data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
           className,
         )}
         {...props}
       >
-        {children}
+        {/* A tall dialog scrolls in here, so the close button stays in view. */}
+        <div data-slot="dialog-body" className="grid min-h-0 flex-1 gap-4 overflow-y-auto overscroll-contain p-6">
+          {children}
+        </div>
         <DialogPrimitive.Close
           aria-label="Close"
-          className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "absolute top-3 right-3 text-muted")}
+          className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "absolute top-3 right-3 bg-surface text-muted")}
         >
           <X aria-hidden="true" className="size-5" />
         </DialogPrimitive.Close>

@@ -1,9 +1,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { avatarTone } from "../../components/ui/avatar";
+import { Avatar, avatarTone } from "../../components/ui/avatar";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
+import { Toaster } from "../../components/ui/toaster";
 import { cn } from "../../lib/utils";
 
 const palette = [
@@ -56,5 +57,50 @@ describe("docs/specs/ui-overhaul.md", () => {
   it("renders a badge with a dot and its label", () => {
     const html = renderToStaticMarkup(createElement(Badge, { variant: "yes", dot: true }, "Yes"));
     expect(html).toContain("Yes");
+  });
+
+  it("shows a question mark on an avatar whose name is empty or blank", () => {
+    for (const name of ["", "   "]) {
+      expect(renderToStaticMarkup(createElement(Avatar, { name, id: "member-a" }))).toMatch(/>\?<\/span>$/);
+    }
+    expect(renderToStaticMarkup(createElement(Avatar, { name: " bea", id: "member-a" }))).toMatch(/>B<\/span>$/);
+  });
+
+  it("rings a focused inverse button in white, since it sits on brand-colored cards", () => {
+    const html = renderToStaticMarkup(createElement(Button, { variant: "inverse" }, "Open"));
+    expect(html).toContain("focus-visible:outline-white");
+    expect(html).not.toContain("focus-visible:outline-brand");
+    expect(renderToStaticMarkup(createElement(Button, null, "Save"))).toContain("focus-visible:outline-brand");
+  });
+
+  // Sonner renders its styled list only once a toast exists, so this reads the props the
+  // wrapper hands to Sonner rather than server markup.
+  it("keeps the toaster's token theme when a caller passes style or toast options", () => {
+    const element = Toaster({
+      style: { zIndex: 70 },
+      toastOptions: { duration: 2000, classNames: { toast: "px-5", title: "font-semibold" } },
+      position: "bottom-center",
+    });
+    const props = element.props as {
+      style: Record<string, unknown>;
+      position: string;
+      toastOptions: { duration: number; classNames: Record<string, string> };
+    };
+    expect(props.style).toMatchObject({
+      zIndex: 70,
+      "--normal-bg": "var(--color-surface)",
+      "--normal-text": "var(--color-ink)",
+      "--normal-border": "var(--color-line)",
+      "--border-radius": "var(--radius-control)",
+    });
+    expect(props.position).toBe("bottom-center");
+    expect(props.toastOptions.duration).toBe(2000);
+    expect(props.toastOptions.classNames.title).toBe("font-semibold");
+    expect(props.toastOptions.classNames.toast.split(" ").sort()).toEqual(["font-sans", "px-5", "shadow-float!"]);
+
+    const plain = Toaster({}).props as typeof props;
+    expect(plain.position).toBe("top-center");
+    expect(plain.style["--normal-bg"]).toBe("var(--color-surface)");
+    expect(plain.toastOptions.classNames.toast.split(" ").sort()).toEqual(["font-sans", "shadow-float!"]);
   });
 });

@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from "react";
 import { Toaster as Sonner, toast, type ToasterProps } from "sonner";
+import { cn } from "@/lib/utils";
 
 // Sonner injects unlayered CSS, which beats Tailwind's layered utilities. Its own
 // variables carry the colors and radius (and theme the Undo action button too);
@@ -13,17 +14,21 @@ const tokenVariables = {
   "--border-radius": "var(--radius-control)",
 } as CSSProperties;
 
-function Toaster(props: ToasterProps) {
+// Caller props go first; style and toastOptions are merged after them, so passing
+// either adds to the token theme instead of replacing it.
+function Toaster({ position = "top-center", style, toastOptions, ...props }: ToasterProps) {
   return (
     <Sonner
-      position="top-center"
-      style={tokenVariables}
+      {...props}
+      position={position}
+      style={{ ...tokenVariables, ...style }}
       toastOptions={{
+        ...toastOptions,
         classNames: {
-          toast: "rounded-control border border-line bg-surface font-sans text-ink shadow-float!",
+          ...toastOptions?.classNames,
+          toast: cn("font-sans shadow-float!", toastOptions?.classNames?.toast),
         },
       }}
-      {...props}
     />
   );
 }

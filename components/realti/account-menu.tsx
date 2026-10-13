@@ -43,10 +43,13 @@ function SignOutItem() {
 export function AccountMenu({
   user,
   searchId,
+  allSearches = false,
   className,
 }: {
   user: AccountUser;
   searchId?: string | null;
+  // Only for members of more than one search: "/" sends a single-search owner straight back.
+  allSearches?: boolean;
   className?: string;
 }) {
   const name = user.name?.trim() || null;
@@ -70,12 +73,14 @@ export function AccountMenu({
           {name ? <span className="truncate text-[15px] font-semibold text-ink">{name}</span> : null}
           <span className="truncate text-sm text-muted">{user.email}</span>
         </DropdownMenuLabel>
-        <DropdownMenuItem asChild className={row}>
-          <Link href="/">
-            <LayoutGrid aria-hidden="true" />
-            All searches
-          </Link>
-        </DropdownMenuItem>
+        {allSearches ? (
+          <DropdownMenuItem asChild className={row}>
+            <Link href="/">
+              <LayoutGrid aria-hidden="true" />
+              All searches
+            </Link>
+          </DropdownMenuItem>
+        ) : null}
         {searchId ? (
           <DropdownMenuItem asChild className={row}>
             <Link href={`/s/${searchId}/members`}>

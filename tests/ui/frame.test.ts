@@ -1,7 +1,9 @@
-import { createElement } from "react";
+import { Children, createElement, isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import SearchLayout from "../../app/s/[searchId]/layout";
+import { AppHeader } from "../../components/realti/app-header";
+import { DesktopNav } from "../../components/realti/desktop-nav";
 import { getDb } from "../../lib/db/client";
 import { memberships, offerIntents } from "../../lib/db/schema";
 import { saveHome } from "../../lib/homes/commands";
@@ -97,6 +99,26 @@ describe("docs/specs/ui-overhaul.md", () => {
       return renderToStaticMarkup(tree);
     }
 
+    // The account menu's items live in a closed Radix portal, which renders nothing on the
+    // server, so read what the layout hands the two headers instead.
+    async function allSearchesFlags(searchId: string) {
+      const tree = await SearchLayout({
+        children: createElement("main", null, "page body"),
+        params: Promise.resolve({ searchId }),
+      });
+      const flags: unknown[] = [];
+      const walk = (node: ReactNode) => {
+        Children.forEach(node, (child) => {
+          if (!isValidElement(child)) return;
+          const props = child.props as { allSearches?: unknown; children?: ReactNode };
+          if (child.type === DesktopNav || child.type === AppHeader) flags.push(props.allSearches);
+          walk(props.children);
+        });
+      };
+      walk(tree);
+      return flags;
+    }
+
     function count(html: string, needle: string) {
       return html.split(needle).length - 1;
     }
@@ -140,6 +162,18 @@ describe("docs/specs/ui-overhaul.md", () => {
       await getDb().insert(memberships).values({ searchId, userId: realtor.userId, role: "realtor" });
       const html = await renderLayout(searchId);
       expect(count(html, ">Offers, 1 waiting<")).toBe(2);
+    });
+
+    it("offers All searches only to someone in more than one search", async () => {
+      const { mailer, buyer, searchId } = await seedSearch();
+      expect(await allSearchesFlags(searchId)).toEqual([false, false]);
+
+      const other = await signIn("other-buyer@example.com", mailer);
+      const second = await createSearch(other.userId, "Pine Lane");
+      if (!second.ok) throw new Error(second.code);
+      await getDb().insert(memberships).values({ searchId: second.searchId, userId: buyer.userId, role: "partner" });
+      await signIn("buyer@example.com", mailer);
+      expect(await allSearchesFlags(searchId)).toEqual([true, true]);
     });
 
     it("renders the page bare without a membership or a session", async () => {

@@ -15,6 +15,7 @@ export function DesktopNav({
   offers,
   offersBadge,
   user,
+  allSearches = false,
   className,
 }: {
   searchId: string;
@@ -22,6 +23,7 @@ export function DesktopNav({
   offers: boolean;
   offersBadge?: number;
   user: AccountUser;
+  allSearches?: boolean;
   className?: string;
 }) {
   const path = usePathname() ?? "";
@@ -81,7 +83,7 @@ export function DesktopNav({
             </Link>
           </Button>
         ) : null}
-        <AccountMenu user={user} searchId={searchId} />
+        <AccountMenu user={user} searchId={searchId} allSearches={allSearches} />
       </div>
     </header>
   );

@@ -45,10 +45,14 @@ function DrawerContent({ className, children, ...props }: ComponentProps<typeof 
         {...props}
       >
         <div aria-hidden="true" className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-line-strong" />
-        {children}
+        {/* The handle and close button stay put; a long sheet scrolls in here. Flex keeps
+            DrawerFooter's mt-auto pinning it to the bottom of a short sheet. */}
+        <div data-slot="drawer-body" className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+          {children}
+        </div>
         <DrawerPrimitive.Close
           aria-label="Close"
-          className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "absolute top-2 right-2 text-muted")}
+          className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "absolute top-2 right-2 bg-surface text-muted")}
         >
           <X aria-hidden="true" className="size-5" />
         </DrawerPrimitive.Close>

@@ -3,7 +3,7 @@ import { DesktopNav } from "@/components/realti/desktop-nav";
 import { TabBar } from "@/components/realti/tab-bar";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
-import { getSearchName } from "@/lib/members";
+import { getSearchName, listActiveMemberships } from "@/lib/members";
 import { countSentIntents } from "@/lib/searches/counts";
 
 export default async function SearchLayout({
@@ -21,11 +21,13 @@ export default async function SearchLayout({
 
   const role = access.role;
   const offers = role !== "family";
-  const [searchName, offersBadge] = await Promise.all([
+  const [searchName, offersBadge, activeMemberships] = await Promise.all([
     getSearchName(searchId),
     role === "realtor" ? countSentIntents(searchId) : undefined,
+    listActiveMemberships(session.user.id),
   ]);
   const user = { id: session.user.id, name: session.user.name, email: session.user.email };
+  const allSearches = activeMemberships.length > 1;
 
   return (
     <div className="min-h-dvh">
@@ -35,9 +37,10 @@ export default async function SearchLayout({
         offers={offers}
         offersBadge={offersBadge}
         user={user}
+        allSearches={allSearches}
         className="hidden lg:block"
       />
-      <AppHeader user={user} searchId={searchId} className="lg:hidden" />
+      <AppHeader user={user} searchId={searchId} allSearches={allSearches} className="lg:hidden" />
       <div className="pb-[calc(84px+env(safe-area-inset-bottom))] lg:pb-0">{children}</div>
       <TabBar searchId={searchId} offers={offers} offersBadge={offersBadge} className="lg:hidden" />
     </div>

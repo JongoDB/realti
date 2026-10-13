@@ -34,7 +34,7 @@ type AvatarProps = Omit<ComponentProps<"span">, "id" | "children"> & {
 
 function Avatar({ name, id, size = "md", ring, className, style, ...props }: AvatarProps) {
   const tone = avatarTone(id);
-  const initial = (Array.from(name.trim())[0] ?? "").toUpperCase();
+  const initial = (Array.from(name.trim())[0] ?? "?").toUpperCase();
   return (
     <span
       aria-hidden="true"

@@ -13,7 +13,8 @@ const buttonVariants = cva(
         secondary: "border border-line-strong bg-surface text-ink hover:bg-ground",
         ghost: "text-ink hover:bg-chip",
         destructive: "text-no-text hover:bg-no-tint",
-        inverse: "bg-white text-brand hover:bg-brand-tint",
+        // Sits on brand-colored cards, where the brand focus ring would vanish.
+        inverse: "bg-white text-brand hover:bg-brand-tint focus-visible:outline-white",
       },
       size: {
         sm: "h-9 px-3 text-sm",
