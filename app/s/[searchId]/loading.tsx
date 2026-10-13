@@ -1,29 +1,19 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
-function CardSkeleton() {
-  return (
-    <div className="overflow-hidden rounded-card border border-line bg-surface">
-      <Skeleton className="aspect-[16/10] w-full rounded-none" />
-      <div className="flex flex-col gap-2.5 p-4">
-        <Skeleton className="h-6 w-2/5" />
-        <Skeleton className="h-4 w-4/5" />
-        <Skeleton className="h-4 w-3/5" />
-      </div>
-    </div>
-  );
-}
-
+// Shown for every page in a search while it loads, so it stays generic: a title bar and three
+// content blocks, in the pages' column, padding, and gap. The home page has its own skeleton.
 export default function Loading() {
   return (
-    <main aria-busy="true" className="mx-auto w-full max-w-[40rem] px-4 pt-3 pb-6 lg:pt-8">
+    <main aria-busy="true" className="mx-auto w-full max-w-[40rem] px-4 pt-5 pb-6">
       <p role="status" className="sr-only">
-        Loading homes
+        Loading
       </p>
-      <div aria-hidden="true" className="flex flex-col gap-4">
+      <div aria-hidden="true" className="flex flex-col gap-3">
         {/* bg-line: chip is too close to the ground color to read as a placeholder. */}
-        <Skeleton className="h-8 w-1/2 bg-line" />
-        <CardSkeleton />
-        <CardSkeleton />
+        <Skeleton className="h-10 w-1/2 bg-line" />
+        <Skeleton className="h-24 w-full rounded-card bg-line" />
+        <Skeleton className="h-24 w-full rounded-card bg-line" />
+        <Skeleton className="h-24 w-full rounded-card bg-line" />
       </div>
     </main>
   );

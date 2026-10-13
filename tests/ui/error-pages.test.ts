@@ -5,6 +5,8 @@ import ErrorPage from "../../app/error";
 import GlobalError from "../../app/global-error";
 import NotFound from "../../app/not-found";
 import SearchError from "../../app/s/[searchId]/error";
+import HomeLoading from "../../app/s/[searchId]/homes/[homeId]/loading";
+import SearchLoading from "../../app/s/[searchId]/loading";
 import SearchNotFound from "../../app/s/[searchId]/not-found";
 import { EmptyState } from "../../components/realti/empty-state";
 import { FramedSearch } from "../../components/realti/search-frame";
@@ -67,6 +69,18 @@ describe("docs/specs/ui-overhaul.md", () => {
     const global = renderToStaticMarkup(createElement(GlobalError, props));
     expect(global).toMatch(/^<html lang="en"[^>]*class="[^"]*geist[^"]*bricolage/);
     expect(global).toContain("<body");
+  });
+
+  it("shows a neutral skeleton while a search page loads, and the home skeleton on a home", () => {
+    const html = renderToStaticMarkup(createElement(SearchLoading));
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toMatch(/<p role="status"[^>]*>Loading<\/p>/);
+    expect(html.split('data-slot="skeleton"').length - 1).toBe(4);
+    // No home card: the image placeholder belongs to the homes list, not every page.
+    expect(html).not.toContain("aspect-[16/10]");
+    expect(html).not.toContain("Loading homes");
+
+    expect(renderToStaticMarkup(createElement(HomeLoading))).toContain("Loading home");
   });
 
   it("renders an empty state with a title, a body, and an action", () => {
