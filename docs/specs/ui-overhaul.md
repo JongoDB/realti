@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | Draft, awaiting approval (2026-10-13) |
+| **Status** | Approved in chat on 2026-10-13. Open: dropping the browser User-Agent retry (PR 3) and moving deploys to a git remote. |
 | **Spec path** | `docs/specs/ui-overhaul.md` |
 | **Product** | realti |
 | **Depends on** | `docs/specs/shared-search.md`, `docs/specs/buyer-brief.md`, `docs/specs/home-list.md`, `docs/specs/decision-room.md`, `docs/specs/family-role.md` |
@@ -86,7 +86,7 @@ Only in answer to an action: sheets slide, toasts enter, a vote button fills, an
 
 ## App frame and navigation
 
-- **Phone (below 1024 px).** A top bar holds the wordmark (links to the homes list) and the account avatar, which opens a menu with the member's name and email, Search settings, and Sign out. The homes list header has a search switcher button with the search name. The bottom tab bar has Homes, Offers, Add home (a raised center button), Brief, and People, with `aria-current="page"` on the current tab. Family has no Offers tab, so it has four items. The Offers tab shows a count badge of offer requests waiting on the viewer: sent requests for a realtor, and acknowledged ones the buyer has not opened.
+- **Phone (below 1024 px).** A top bar holds the wordmark (links to the homes list) and the account avatar, which opens a menu with the member's name and email, Search settings, and Sign out. The homes list header has a search switcher button with the search name. The bottom tab bar has Homes, Offers, Add home (a raised center button), Brief, and People, with `aria-current="page"` on the current tab. Family has no Offers tab, so it has four items. For a realtor, the Offers tab shows a count badge of sent requests waiting on them. Other roles get no badge, because Realti does not track which requests a member has seen.
 - **Desktop (1024 px and up).** A top nav holds the wordmark, the search switcher, the Homes, Offers, Brief, and People links, an Add home button, and the avatar menu. There is no bottom dock. Content is at most 1280 px wide with 32 px side padding.
 - **Sub-pages.** Home detail, Add home, and Edit facts replace the tab bar with their own bottom bar (vote bar, Add home, Save facts) and show a back or close control top-left.
 - **Guide.** The guide overlay, the Guide bar, `app/guide.tsx`, and `lib/guide.ts` are removed. A "Get started" card sits at the top of an empty or new search for the buyer, with three steps: add a home, set your brief, invite your household and realtor. Each step is checked when done, and the card can be dismissed. Other roles get role-aware empty states instead.
@@ -255,9 +255,9 @@ The audit found authorization solid: every command checks membership and role, h
 Each PR starts with failing tests whose `describe` names this spec, and is done when `npm test`, `npm run typecheck`, `npm run lint`, and the Playwright specs pass and review reports no open issues. Branches stack on `feature/ui-overhaul`.
 
 1. **chore: repair migrations and lint.** Rebuild drizzle snapshots, add db scripts, fix the three lint errors, and ignore `.playwright-mcp/`.
-2. **feat: design system and app frame.** Tokens, fonts, shadcn primitives, `AppHeader`, `TabBar`, `DesktopNav`, account menu, toasts, `lib/errors.ts`, error, loading, and not-found pages, the manifest and icons, the Get started card, and removal of the guide.
+2. **feat: design system and app frame.** Tokens, fonts, shadcn primitives, `AppHeader`, `TabBar`, `DesktopNav`, account menu, toasts, `lib/errors.ts`, error, loading, and not-found pages, the manifest and icons, and removal of the guide. Screens not yet rebuilt keep their old styles under a `.legacy` wrapper until their PR.
 3. **feat: listing image.** `homes.image_url` with migration `0008`, capture during the read, `HomeImage` with credit and fallback, and, if approved, removal of the browser-UA retry plus a per-member read limit.
-4. **feat: homes list.** Cards, pile and Your turn chips, the filter sheet, sort, group by, quick vote with undo, the desktop grid and household rail, and empty states.
+4. **feat: homes list.** The Get started card, cards, pile and Your turn chips, the filter sheet, sort, group by, quick vote with undo, the desktop grid and household rail, and empty states.
 5. **feat: home detail.** Images and photo upload, header, verdict, fit rows, facts, conversation tabs, the vote bar and desktop decision panel, the offer sheet, and remove with confirm.
 6. **feat: add home.** Paste-to-read, the preview card, check-the-facts rows, the bulk sheet, preserved input, and Edit facts in the same style.
 7. **feat: brief editor.** Segmented, select, chip, tag, and switch controls, the More rules sheet, the unsaved-changes bar, and the read-only sentence view.
