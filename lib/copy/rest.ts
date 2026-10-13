@@ -257,3 +257,20 @@ export const inviteCopy = {
   toSearches: "Go to your searches",
   signIn: "Sign in",
 } as const;
+
+export const switcherCopy = {
+  title: "Your searches",
+  titleNew: "Start a search",
+  subtitle: "Open a search to see its homes.",
+  subtitleNew: "Name it for where you're looking. You can invite your household and realtor next.",
+  homes: (count: number) => (count === 0 ? "No homes yet" : count === 1 ? "1 home" : `${count} homes`),
+  meta: (role: string, homes: string) => `${role} · ${homes}`,
+  waiting: (count: number, realtor: RealtorRef) => `${count} waiting on ${realtor.name}`,
+  create: {
+    title: "Start your own search",
+    helper: "Name it for where you're looking.",
+    label: "Search name",
+    placeholder: "Lake Norman",
+    submit: "Create search",
+  },
+} as const;

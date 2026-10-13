@@ -159,8 +159,8 @@ describe("docs/specs/family-role.md", () => {
 
     await signIn("kin@example.com", mailer);
     const switcher = renderToStaticMarkup(await HomePage({ searchParams: Promise.resolve({}) }));
-    expect(switcher).toContain("Family/friend 2");
-    expect(switcher).not.toContain(waitingOnRealtorLabel);
+    expect(switcher).toContain("Family/friend · 2 homes");
+    expect(switcher).not.toContain("waiting on");
     const listHtml = renderToStaticMarkup(
       await SearchPage({
         params: Promise.resolve({ searchId: created.searchId }),

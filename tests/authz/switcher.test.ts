@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import HomePage from "../../app/page";
-import { waitingOnRealtorLabel } from "../../lib/copy";
 import { getDb } from "../../lib/db/client";
 import { memberships } from "../../lib/db/schema";
 import { countHomes, countSentIntents } from "../../lib/searches/counts";
@@ -44,7 +43,8 @@ describe("docs/specs/shared-search.md", () => {
     expect(html).toContain(`href="/s/${active.searchId}"`);
     expect(html).not.toContain(`href="/s/${removed.searchId}"`);
     expect(html).not.toContain("Hidden search");
-    expect(html).toContain(`Realtor 0 ${waitingOnRealtorLabel} 0`);
+    expect(html).toContain("Realtor · No homes yet");
+    expect(html).not.toContain("waiting on");
   });
 
   it("lists an owned search and another membership without the create form", async () => {
@@ -67,8 +67,8 @@ describe("docs/specs/shared-search.md", () => {
     const html = renderToStaticMarkup(page);
     expect(html).toContain(`href="/s/${owned.searchId}"`);
     expect(html).toContain(`href="/s/${client.searchId}"`);
-    expect(html).toContain("Buyer");
-    expect(html).toContain(`Realtor 0 ${waitingOnRealtorLabel} 0`);
+    expect(html).toContain("Buyer · No homes yet");
+    expect(html).toContain("Realtor · No homes yet");
     expect(html).not.toContain("Search name");
   });
 

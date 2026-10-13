@@ -280,7 +280,9 @@ describe("docs/specs/shared-search.md", () => {
     expect(await countSentIntents(searchId)).toBe(0);
     await signIn("partner@example.com", mailer);
     const draftPage = renderToStaticMarkup(await HomePage({ searchParams: Promise.resolve({}) }));
-    expect(draftPage).toContain(`Partner 1 ${waitingOnRealtorLabel} 0`);
+    // The switcher card (docs/specs/ui-overhaul.md § Switcher) shows the count only when there is one.
+    expect(draftPage).toContain("Partner · 1 home");
+    expect(draftPage).not.toContain("waiting on");
     const draftList = renderToStaticMarkup(
       await SearchPage({
         params: Promise.resolve({ searchId }),
@@ -292,7 +294,8 @@ describe("docs/specs/shared-search.md", () => {
     assertOk(await applyOfferAction(buyerId, searchId, homeId, "send"));
     expect(await countSentIntents(searchId)).toBe(1);
     const sentPage = renderToStaticMarkup(await HomePage({ searchParams: Promise.resolve({}) }));
-    expect(sentPage).toContain(`Partner 1 ${waitingOnRealtorLabel} 1`);
+    expect(sentPage).toContain("Partner · 1 home");
+    expect(sentPage).toContain("1 waiting on realtor@example.com");
     const sentList = renderToStaticMarkup(
       await SearchPage({
         params: Promise.resolve({ searchId }),
@@ -304,7 +307,8 @@ describe("docs/specs/shared-search.md", () => {
     assertOk(await applyOfferAction(realtorId, searchId, homeId, "acknowledge", {}));
     expect(await countSentIntents(searchId)).toBe(0);
     const acknowledgedPage = renderToStaticMarkup(await HomePage({ searchParams: Promise.resolve({}) }));
-    expect(acknowledgedPage).toContain(`Partner 1 ${waitingOnRealtorLabel} 0`);
+    expect(acknowledgedPage).toContain("Partner · 1 home");
+    expect(acknowledgedPage).not.toContain("waiting on");
     const acknowledgedList = renderToStaticMarkup(
       await SearchPage({
         params: Promise.resolve({ searchId }),
@@ -327,7 +331,8 @@ describe("docs/specs/shared-search.md", () => {
     assertOk(await applyOfferAction(buyerId, searchId, second.homeId, "send"));
     expect(await countSentIntents(searchId)).toBe(1);
     const mixed = renderToStaticMarkup(await HomePage({ searchParams: Promise.resolve({}) }));
-    expect(mixed).toContain(`Partner 2 ${waitingOnRealtorLabel} 1`);
+    expect(mixed).toContain("Partner · 2 homes");
+    expect(mixed).toContain("1 waiting on realtor@example.com");
   });
 
   it("sorts visible offers by activity time and omits drafts for the realtor", async () => {

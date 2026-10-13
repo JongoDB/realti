@@ -1,0 +1,80 @@
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { getDb } from "@/lib/db/client";
+import { homes, memberships, photos, user } from "@/lib/db/schema";
+import { listingImageUrl } from "@/lib/homes/dto";
+import type { Source } from "@/lib/listings/parse-url";
+import { countHomes, countSentIntents } from "@/lib/searches/counts";
+
+export type SearchCard = {
+  searchId: string;
+  name: string;
+  role: string;
+  homeCount: number;
+  // Offer requests waiting on the realtor (status sent), the same count for every role.
+  sentIntentCount: number;
+  // The newest home with a picture, else the newest home; null when the search has none.
+  home: { street: string; source: Source; imageUrl: string | null; cover: string | null } | null;
+  realtor: { name: string | null; email: string } | null;
+};
+
+// What each card on "/" shows (docs/specs/ui-overhaul.md § Switcher). The caller has already
+// limited the rows to the viewer's active memberships.
+export async function loadSearchCards(rows: readonly { searchId: string; name: string; role: string }[]): Promise<SearchCard[]> {
+  return Promise.all(
+    rows.map(async (row) => {
+      const [homeCount, sentIntentCount, recent, realtors] = await Promise.all([
+        countHomes(row.searchId),
+        countSentIntents(row.searchId),
+        getDb()
+          .select({
+            id: homes.id,
+            addressLine: homes.addressLine,
+            city: homes.city,
+            source: homes.source,
+            imageUrl: homes.imageUrl,
+          })
+          .from(homes)
+          .where(eq(homes.searchId, row.searchId))
+          .orderBy(desc(homes.createdAt))
+          .limit(24),
+        getDb()
+          .select({ name: user.name, email: user.email })
+          .from(memberships)
+          .innerJoin(user, eq(user.id, memberships.userId))
+          .where(
+            and(eq(memberships.searchId, row.searchId), eq(memberships.role, "realtor"), isNull(memberships.removedAt)),
+          )
+          .orderBy(asc(memberships.createdAt)),
+      ]);
+      const ids = recent.map((home) => home.id);
+      const photoRows =
+        ids.length === 0
+          ? []
+          : await getDb()
+              .select({ id: photos.id, homeId: photos.homeId })
+              .from(photos)
+              .where(inArray(photos.homeId, ids))
+              .orderBy(asc(photos.position));
+      const cover = new Map<string, string>();
+      for (const photo of photoRows) if (!cover.has(photo.homeId)) cover.set(photo.homeId, `/api/photos/${photo.id}`);
+      const shown = recent.map((home) => {
+        const source = home.source as Source;
+        return {
+          street: home.addressLine?.trim() || home.city || "",
+          source,
+          imageUrl: listingImageUrl({ source, imageUrl: home.imageUrl }),
+          cover: cover.get(home.id) ?? null,
+        };
+      });
+      return {
+        searchId: row.searchId,
+        name: row.name,
+        role: row.role,
+        homeCount,
+        sentIntentCount,
+        home: shown.find((home) => home.cover || home.imageUrl) ?? shown[0] ?? null,
+        realtor: realtors[0] ?? null,
+      };
+    }),
+  );
+}
