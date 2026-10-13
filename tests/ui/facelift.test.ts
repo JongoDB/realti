@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { HoldMenu } from "../../app/hold-menu";
@@ -36,17 +36,20 @@ describe("docs/specs/ui-facelift.md", () => {
 
   it("docs/specs/ui-facelift.md puts Open home and Copy address on a card hold menu", () => {
     const html = renderToStaticMarkup(
-      createElement(HoldMenu, {
-        as: "li",
-        className: "home",
-        label: "Home actions",
-        actions: [
-          { label: "Open home", href: "/s/x/homes/y" },
-          { label: "View on Zillow", href: "https://www.zillow.com/homedetails/1_zpid/", external: true },
-          { label: "Copy address", copy: "215 Valley St" },
-        ],
-        children: createElement("span", null, "Beds 3"),
-      }),
+      createElement(
+        HoldMenu,
+        {
+          as: "li",
+          className: "home",
+          label: "Home actions",
+          actions: [
+            { label: "Open home", href: "/s/x/homes/y" },
+            { label: "View on Zillow", href: "https://www.zillow.com/homedetails/1_zpid/", external: true },
+            { label: "Copy address", copy: "215 Valley St" },
+          ],
+        } as ComponentProps<typeof HoldMenu>,
+        createElement("span", null, "Beds 3"),
+      ),
     );
     expect(html).toContain("Beds 3");
     expect(html).toContain("Open home");

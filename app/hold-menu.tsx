@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 
 export type HoldAction = {
@@ -31,6 +39,19 @@ function supportsPopover() {
   return typeof HTMLElement !== "undefined" && "popover" in HTMLElement.prototype;
 }
 
+function subscribeToNothing() {
+  return () => {};
+}
+
+// True after hydration, false during server render, without a setState-in-effect.
+function useMounted() {
+  return useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false,
+  );
+}
+
 export function HoldMenu({ as: Tag, className, label, actions, guide, children }: HoldMenuProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const timer = useRef<number | null>(null);
@@ -38,13 +59,9 @@ export function HoldMenu({ as: Tag, className, label, actions, guide, children }
   const ateClick = useRef(false);
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
-  const [mounted, setMounted] = useState(false);
+  const mounted = useMounted();
   const [placement, setPlacement] = useState<"sheet" | "cursor">("cursor");
   const [cursor, setCursor] = useState<CSSProperties>({});
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const portal = mounted && open && !supportsPopover();
 

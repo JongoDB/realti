@@ -19,6 +19,9 @@ export function Guide({ searchId, role }: { searchId: string; role: Role }) {
   const focused = useRef<string | null>(null);
   const started = useRef(false);
 
+  // The guide syncs from the URL and localStorage on navigation. It is removed in
+  // the next PR (docs/specs/ui-overhaul.md), so this rule is waived here only.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     const guide = new URLSearchParams(window.location.search).get("guide");
     const key = storageKey(searchId, role);
@@ -48,6 +51,7 @@ export function Guide({ searchId, role }: { searchId: string; role: Role }) {
       started.current = true;
     }
   }, [pathname, role, searchId, steps.length]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
     const marked = document.querySelectorAll("[data-guide-current]");
