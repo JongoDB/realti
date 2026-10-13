@@ -13,7 +13,7 @@ Known mockup defects (do not copy them):
 - [x] Phone top bar: wordmark left, avatar menu right.
 - [x] Phone tab bar: Homes, Offers (realtor badge), raised Add home, Brief, People. The current tab has a tinted pill, brand color, and `aria-current`.
 - [x] Desktop top nav: wordmark, search switcher, Homes / Offers / Brief / People, Add home button, avatar. No tab bar.
-- [ ] Account menu: name and email, All searches (only when the user has more than one search), Search settings, Sign out.
+- [ ] Account menu: name and email, All searches (hidden only when the user owns a search and has no other active membership, since `/` would redirect them straight back), Search settings, Sign out.
 
 ## Homes list (PR 4): `Main.dc.html`, `DesktopHomes.dc.html`
 

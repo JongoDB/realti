@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
 import { getSearchName, listActiveMemberships } from "@/lib/members";
 import { countSentIntents } from "@/lib/searches/counts";
+import { findOwnedSearch } from "@/lib/searches/create-search";
 
 export default async function SearchLayout({
   children,
@@ -21,13 +22,16 @@ export default async function SearchLayout({
 
   const role = access.role;
   const offers = role !== "family";
-  const [searchName, offersBadge, activeMemberships] = await Promise.all([
+  const [searchName, offersBadge, activeMemberships, owned] = await Promise.all([
     getSearchName(searchId),
     role === "realtor" ? countSentIntents(searchId) : undefined,
     listActiveMemberships(session.user.id),
+    findOwnedSearch(session.user.id),
   ]);
   const user = { id: session.user.id, name: session.user.name, email: session.user.email };
-  const allSearches = activeMemberships.length > 1;
+  // "/" sends an owner with no other active membership straight to their search (app/page.tsx),
+  // so All searches would loop for them. Everyone else gets the list there.
+  const allSearches = !owned || activeMemberships.some((row) => row.searchId !== owned.id);
 
   return (
     <div className="min-h-dvh">

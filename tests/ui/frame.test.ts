@@ -164,10 +164,17 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(count(html, ">Offers, 1 waiting<")).toBe(2);
     });
 
-    it("offers All searches only to someone in more than one search", async () => {
+    it("offers All searches unless / would send the user straight back", async () => {
       const { mailer, buyer, searchId } = await seedSearch();
+      // The buyer owns this search and is in no other, so / redirects here.
       expect(await allSearchesFlags(searchId)).toEqual([false, false]);
 
+      // The partner's only membership is someone else's search; / lists it and offers to create one.
+      const partner = await signIn("partner@example.com", mailer);
+      await getDb().insert(memberships).values({ searchId, userId: partner.userId, role: "partner" });
+      expect(await allSearchesFlags(searchId)).toEqual([true, true]);
+
+      // Once the buyer joins a second search, / lists both.
       const other = await signIn("other-buyer@example.com", mailer);
       const second = await createSearch(other.userId, "Pine Lane");
       if (!second.ok) throw new Error(second.code);
