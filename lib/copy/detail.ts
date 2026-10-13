@@ -36,6 +36,7 @@ export const detailCopy = {
 
   // Header
   untitledHome: "Saved home",
+  // name is "you" when the viewer added it.
   addedBy: (name: string, date: string, formerMember: boolean) =>
     formerMember ? `Added by ${name}, former member, on ${date}` : `Added by ${name} on ${date}`,
   openOn: (site: string) => `Open on ${site}`,
@@ -74,6 +75,8 @@ export const detailCopy = {
   notesTab: (count: number) => `Household notes ${count}`,
   commentLabel: (realtor: string) => `Comment, visible to ${realtor}`,
   commentPlaceholder: (realtor: string) => `Comment, ${realtor} can see this`,
+  // The realtor's own composer: copy never names the viewer in the third person.
+  commentEveryone: "Comment, everyone in this search can see this",
   postComment: "Post comment",
   post: "Post",
   commentPosted: "Comment posted",
@@ -108,6 +111,7 @@ export const detailCopy = {
   voteNoteTitle: "Your vote note",
   voteNoteLabel: "Vote note",
   voteNoteHelper: (realtor: string) => `Everyone in this search sees your note, including ${realtor}.`,
+  voteNoteHelperEveryone: "Everyone in this search sees your note.",
   saveVoteNote: "Save note",
   voteNoteSaved: "Note saved",
   clearVote: "Clear vote",

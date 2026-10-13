@@ -12,9 +12,12 @@ import { detailCopy } from "../../lib/copy/detail";
 import { offersCopy } from "../../lib/copy/rest";
 import { getDb } from "../../lib/db/client";
 import { user } from "../../lib/db/schema";
+import { setMailerForTests } from "../../lib/email/mailer";
+import { MemoryMailer } from "../../lib/email/memory-mailer";
 import { errorMessage } from "../../lib/errors";
 import { getHome } from "../../lib/homes/commands";
 import { shortDate } from "../../lib/homes/detail-view";
+import { applyOfferAction } from "../../lib/offers/transition";
 import { isSubPage, rebuiltSubPages } from "../../lib/search-nav";
 import { resetApp } from "../helpers/db";
 import { buttonNames, elements, links, textContent } from "../helpers/html";
@@ -130,6 +133,34 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(text).not.toContain("Ortiz");
   });
 
+  it("speaks to the viewer as you, never by their own name", async () => {
+    const realtor = await render("realtor", "dogwood");
+    expect(realtor).toContain(`placeholder="${detailCopy.commentEveryone}"`);
+    expect(realtor).toContain(`<span class="sr-only">${detailCopy.commentEveryone}</span>`);
+    expect(textContent(realtor)).not.toMatch(/Rae can see|visible to Rae|including Rae/);
+
+    // Pat added Dogwood.
+    expect(textContent(await render("partner", "dogwood"))).toMatch(/Added by you on [A-Z][a-z]{2} \d{1,2}/);
+    expect(textContent(await render("buyer", "dogwood"))).toMatch(/Added by Pat on [A-Z][a-z]{2} \d{1,2}/);
+
+    // Saddle Creek's draft is for the buyer and the partner: each reads the other's name and "you".
+    expect(textContent(await render("buyer", "saddle"))).toContain("Only you and Pat can see a draft.");
+    expect(textContent(await render("partner", "saddle"))).toContain("Only you and Bea can see a draft.");
+
+    // Rae's note on her confirm reads as hers to her, and as Rae's to the household.
+    setMailerForTests(new MemoryMailer());
+    try {
+      const confirmed = await applyOfferAction(rich.users.realtor, rich.searchId, rich.homes.dogwood, "acknowledge", {
+        ackNote: "I'll call the listing agent.",
+      });
+      expect(confirmed.ok).toBe(true);
+    } finally {
+      setMailerForTests(null);
+    }
+    expect(textContent(await render("realtor", "dogwood"))).toContain("You: I'll call the listing agent.");
+    expect(textContent(await render("buyer", "dogwood"))).toContain("Rae: I'll call the listing agent.");
+  });
+
   it("reads the brief's rules with failed ones first, and links an unknown one to Edit facts", async () => {
     const dogwood = section(await render("buyer", "dogwood"), detailCopy.fitTitle);
     expect(dogwood.text).toContain("Fits your brief 7 of 7");
@@ -199,7 +230,10 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(html).not.toContain(detailCopy.notesHelper("Rae"));
       for (const note of notes) expect(textContent(html)).not.toContain(note);
       expect(textContent(html)).toContain("Listing agent says two showings this weekend.");
-      expect(html).toContain(`placeholder="${detailCopy.commentPlaceholder("Rae")}"`);
+      // Rae reads her own composer as everyone's, never as "Rae can see this".
+      expect(html).toContain(
+        `placeholder="${role === "realtor" ? detailCopy.commentEveryone : detailCopy.commentPlaceholder("Rae")}"`,
+      );
     }
     // A thread row: the author, when, and what they wrote.
     const comments = textContent(await render("buyer", "dogwood"));
@@ -252,7 +286,7 @@ describe("docs/specs/ui-overhaul.md", () => {
     // realtor doesn't learn it exists.
     const buyerDraft = await render("buyer", "saddle");
     expect(textContent(buyerDraft)).toContain(offersCopy.status.draft);
-    expect(textContent(buyerDraft)).toContain(offersCopy.draftNote(["Bea", "Pat"]));
+    expect(textContent(buyerDraft)).toContain("Only you and Pat can see a draft.");
     expect(textContent(buyerDraft)).not.toContain(offersCopy.progress);
     expect(textContent(buyerDraft)).toContain(offerVisibilityDisclaimer);
     expect(buttonNames(buyerDraft)).toEqual(

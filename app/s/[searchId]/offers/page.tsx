@@ -11,7 +11,7 @@ import { listMembers } from "@/lib/members";
 import { personName, realtorName } from "@/lib/names";
 import { formatMoney } from "@/lib/money";
 import { listSearchOffers, type SearchOfferView } from "@/lib/offers/read";
-import { confirmedByName, offerPill, offerSteps } from "@/lib/offers/status-view";
+import { confirmedByName, draftReaderNames, offerPill, offerSteps } from "@/lib/offers/status-view";
 import { OfferCard, type OfferCardView } from "./offer-card";
 
 export const dynamic = "force-dynamic";
@@ -55,7 +55,7 @@ export default async function OffersPage({
   const buyerName = buyer ? personName(buyer) : "the buyer";
   const waitingOn = realtorRef(realtorName(people), viewer === "realtor");
   // A draft is for the buyer and the partners (docs/specs/shared-search.md § Roles).
-  const draftReaders = people.filter((member) => member.role === "buyer" || member.role === "partner").map(personName);
+  const draftReaders = draftReaderNames(people, session.user.id);
   const now = new Date();
   const day = (iso: string | null) => (iso ? shortDate(iso, now) : null);
 

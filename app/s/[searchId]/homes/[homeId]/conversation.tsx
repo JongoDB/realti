@@ -43,7 +43,7 @@ type Kind = "comment" | "note";
 // The composer: one line, its placeholder saying who can see it, and a send button (an icon on
 // phone, "Post" on desktop). An error keeps the text and shows under the field.
 function Composer({ kind }: { kind: Kind }) {
-  const { searchId, homeId, realtor } = useDetail();
+  const { searchId, homeId, realtor, viewerIsRealtor } = useDetail();
   const [body, setBody] = useState("");
   const errorId = useId();
   const [state, formAction, pending] = useActionState(async (previous: DetailFormState, formData: FormData) => {
@@ -55,7 +55,10 @@ function Composer({ kind }: { kind: Kind }) {
     return result;
   }, null);
   const error = state && !state.ok ? errorMessage(state.code) : null;
-  const label = kind === "comment" ? detailCopy.commentLabel(realtor) : detailCopy.noteLabel(realtor);
+  const commentCopy = viewerIsRealtor
+    ? { label: detailCopy.commentEveryone, placeholder: detailCopy.commentEveryone }
+    : { label: detailCopy.commentLabel(realtor), placeholder: detailCopy.commentPlaceholder(realtor) };
+  const label = kind === "comment" ? commentCopy.label : detailCopy.noteLabel(realtor);
   const submit = kind === "comment" ? detailCopy.postComment : detailCopy.postNote;
 
   return (
@@ -74,7 +77,7 @@ function Composer({ kind }: { kind: Kind }) {
             name="body"
             value={body}
             onChange={(event) => setBody(event.target.value)}
-            placeholder={kind === "comment" ? detailCopy.commentPlaceholder(realtor) : detailCopy.notePlaceholder}
+            placeholder={kind === "comment" ? commentCopy.placeholder : detailCopy.notePlaceholder}
             maxLength={2000}
             required
             autoComplete="off"

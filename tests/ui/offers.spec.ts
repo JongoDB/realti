@@ -84,7 +84,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
 
       const draft = card(page, saddle);
       await expect(draft.getByText("Draft", { exact: true })).toBeVisible();
-      await expect(draft.getByText("Only Bea and Pat can see a draft.")).toBeVisible();
+      await expect(draft.getByText("Only you and Pat can see a draft.")).toBeVisible();
       await expect(draft.getByRole("list", { name: "Request progress" })).toHaveCount(0);
       await expect(draft.getByRole("button", { name: "Send to Rae" })).toBeVisible();
       await expect(draft.getByRole("button", { name: "Edit" })).toBeVisible();
@@ -204,7 +204,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await page.goto(`/s/${rich.searchId}/offers`);
     const draft = card(page, saddle);
     await expect(draft.getByText("$480,000")).toBeVisible();
-    await expect(draft.getByText("Only Bea and Pat can see a draft.")).toBeVisible();
+    await expect(draft.getByText("Only you and Bea can see a draft.")).toBeVisible();
     await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
     await expect(card(page, dogwood).getByRole("link", { name: "Message Rae" })).toBeVisible();
     expect(await blockingViolations(page)).toEqual([]);
@@ -213,9 +213,10 @@ test.describe("docs/specs/ui-overhaul.md", () => {
   for (const [label, viewport] of viewports) {
     test(`Message opens the home's Comments tab at the conversation on ${label}`, async ({ page, context }) => {
       await page.setViewportSize(viewport);
-      for (const [role, link] of [
-        ["buyer", "Message Rae"],
-        ["realtor", "Message Bea"],
+      // The realtor's own composer speaks to everyone, never "visible to Rae" (spec § Copy).
+      for (const [role, link, composer] of [
+        ["buyer", "Message Rae", "Comment, visible to Rae"],
+        ["realtor", "Message Bea", "Comment, everyone in this search can see this"],
       ] as const) {
         await signInAs(context, rich.cookies[role]);
         await page.goto(`/s/${rich.searchId}/offers`);
@@ -226,7 +227,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
         await expect(conversation).toHaveAttribute("id", "comments");
         await expect(conversation).toBeInViewport();
         await expect(conversation.getByRole("tab", { name: /^Comments \d+$/ })).toHaveAttribute("aria-selected", "true");
-        await expect(conversation.getByRole("textbox", { name: "Comment, visible to Rae" })).toBeVisible();
+        await expect(conversation.getByRole("textbox", { name: composer })).toBeVisible();
       }
 
       // Back on the household's notes, a #comments link still lands on Comments.

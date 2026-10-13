@@ -15,6 +15,8 @@ type DetailState = {
   homeId: string;
   // <realtor> in the copy: a first name, or "your realtor".
   realtor: string;
+  // The realtor is the viewer: copy that would name <realtor> speaks to everyone instead.
+  viewerIsRealtor: boolean;
   vote: VoteValue | null;
   note: string | null;
   votePending: boolean;
@@ -42,6 +44,7 @@ export function DetailProvider({
   searchId,
   homeId,
   realtor,
+  viewerIsRealtor,
   myVote,
   offerDraft: initialOfferDraft,
   children,
@@ -49,6 +52,7 @@ export function DetailProvider({
   searchId: string;
   homeId: string;
   realtor: string;
+  viewerIsRealtor: boolean;
   myVote: MyVote;
   offerDraft: OfferDraft;
   children: ReactNode;
@@ -88,6 +92,7 @@ export function DetailProvider({
         searchId,
         homeId,
         realtor,
+        viewerIsRealtor,
         vote: optimistic.vote,
         note: optimistic.note,
         votePending,

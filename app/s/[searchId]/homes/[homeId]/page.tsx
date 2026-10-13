@@ -11,7 +11,7 @@ import { starterBrief } from "@/lib/brief/model";
 import { briefFit } from "@/lib/brief/score";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
 import { homeStaysCopy, listingSiteName, offerEmailFailed } from "@/lib/copy";
-import { detailCopy } from "@/lib/copy/detail";
+import { detailCopy, sentenceStart } from "@/lib/copy/detail";
 import { offersCopy } from "@/lib/copy/rest";
 import { errorMessage } from "@/lib/errors";
 import { getHome } from "@/lib/homes/commands";
@@ -28,7 +28,7 @@ import {
 import { listMembers } from "@/lib/members";
 import { formatMoney } from "@/lib/money";
 import { personName, realtorName } from "@/lib/names";
-import { confirmedByName, offerPill, offerSteps } from "@/lib/offers/status-view";
+import { confirmedByName, draftReaderNames, offerPill, offerSteps } from "@/lib/offers/status-view";
 import { cn } from "@/lib/utils";
 import { Conversation, type ThreadItem } from "./conversation";
 import { FactsCard, FitCard, Notice } from "./detail-cards";
@@ -135,14 +135,8 @@ export default async function HomeDetailPage({
         return {
           pill: offerPill(offer, waitingOn, confirmedBy),
           steps: offerSteps(offer, waitingOn, confirmedBy, (iso) => (iso ? shortDate(iso, now) : null)),
-          draftNote:
-            offer.status === "draft"
-              ? offersCopy.draftNote(
-                  people
-                    .filter((member) => member.role === "buyer" || member.role === "partner")
-                    .map(personName),
-                )
-              : null,
+          draftNote: offer.status === "draft" ? offersCopy.draftNote(draftReaderNames(people, session.user.id)) : null,
+          noteBy: sentenceStart(confirmedBy),
           addressee: waitingOn.name,
           buyer: buyerRow ? personName(buyerRow) : "the buyer",
         };
@@ -190,6 +184,7 @@ export default async function HomeDetailPage({
       searchId={searchId}
       homeId={homeId}
       realtor={realtor}
+      viewerIsRealtor={viewerIsRealtor}
       myVote={{ vote: home.myVote?.vote ?? null, note: home.myVote?.note ?? null }}
       offerDraft={offerDraftFrom(offer)}
     >
@@ -217,7 +212,13 @@ export default async function HomeDetailPage({
             <div className="flex flex-col">
               <div className="order-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-muted">
                 <StatusPill status={facts.status} variant="tinted" />
-                <span>{detailCopy.addedBy(home.added.name, shortDate(home.added.createdAt, now), home.added.formerMember)}</span>
+                <span>
+                  {detailCopy.addedBy(
+                    home.added.userId === session.user.id ? "you" : home.added.name,
+                    shortDate(home.added.createdAt, now),
+                    home.added.formerMember,
+                  )}
+                </span>
               </div>
               <h1 className="order-4 mt-3.5 text-base leading-[1.3] font-[550] lg:order-2 lg:mt-3 lg:font-display lg:text-4xl lg:leading-[1.1] lg:font-bold lg:tracking-[-0.03em]">
                 {street}

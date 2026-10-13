@@ -232,6 +232,8 @@ export type OfferStatusView = {
   addressee: string;
   // The buyer's first name, for the realtor's Confirm.
   buyer: string;
+  // Who wrote the confirm's note, as its label reads: "Rae", or "You" for that realtor.
+  noteBy: string;
 };
 
 // The realtor's Confirm (docs/specs/ui-overhaul.md § Offers): an optional note for the buyer, then
@@ -318,7 +320,7 @@ export function OfferStatusCard({
       {offer.note ? <p className="mt-3 text-sm leading-[1.45] whitespace-pre-line">{offer.note}</p> : null}
       {offer.ackNote ? (
         <p className="mt-3 text-sm leading-[1.45]">
-          <b className="font-[650]">{detailCopy.realtorNote(offer.acknowledgedByDisplayName ?? realtor)}</b>{" "}
+          <b className="font-[650]">{detailCopy.realtorNote(view.noteBy)}</b>{" "}
           {offer.ackNote}
         </p>
       ) : null}

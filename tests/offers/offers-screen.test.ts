@@ -207,7 +207,8 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(draft.text).toContain("Draft");
     expect(draft.text).toContain("$480,000 your price");
     expect(draft.text).toContain("Inspection Sale of current home");
-    expect(draft.text).toContain("Only Bea and Pat can see a draft.");
+    // The buyer reads the draft note in the second person (docs/specs/ui-overhaul.md § Copy).
+    expect(draft.text).toContain("Only you and Pat can see a draft.");
     // The mockup's draft card has no progress line: nothing has happened yet.
     expect(elements(draft.html, "ol")).toHaveLength(0);
     expect(buttons(draft.html)).toEqual(["Send to Rae", "Edit"]);
@@ -234,7 +235,7 @@ describe("docs/specs/ui-overhaul.md", () => {
     const byStreet = cards(html);
     expect(byStreet.size).toBe(4);
     const draft = byStreet.get("42 Saddle Creek Ln");
-    expect(draft?.text).toContain("Only Bea and Pat can see a draft.");
+    expect(draft?.text).toContain("Only you and Bea can see a draft.");
     expect(buttons(draft?.html ?? "")).toEqual([]);
     const sent = byStreet.get("118 Dogwood Hollow Rd");
     expect(buttons(sent?.html ?? "")).toEqual([]);

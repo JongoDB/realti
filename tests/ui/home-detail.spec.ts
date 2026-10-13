@@ -202,6 +202,18 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await expect(bar.getByRole("button", { name: "Maybe", exact: true })).toHaveAttribute("aria-pressed", "true");
   });
 
+  test("speaks to the realtor about her own comments and vote note, never as Rae", async ({ page, context }) => {
+    await page.setViewportSize(phone);
+    await signInAs(context, rich.cookies.realtor);
+    await open(page, home("dogwood"));
+    const field = page.getByRole("textbox", { name: detailCopy.commentEveryone });
+    await expect(field).toHaveAttribute("placeholder", detailCopy.commentEveryone);
+    await page.locator('[data-slot="vote-bar"]').getByRole("button", { name: detailCopy.editVoteNote }).click();
+    const sheet = page.getByRole("dialog", { name: detailCopy.voteNoteTitle });
+    await expect(sheet.getByText(detailCopy.voteNoteHelperEveryone, { exact: true })).toBeVisible();
+    await expect(page.getByText(/Rae can see|including Rae/)).toHaveCount(0);
+  });
+
   test("votes from the desktop panel and edits the vote note in its sheet", async ({ page, context }) => {
     await page.setViewportSize(desktop);
     await signInAs(context, rich.cookies.buyer);
@@ -413,7 +425,8 @@ test.describe("docs/specs/ui-overhaul.md", () => {
         /^You confirm\s*[A-Z][a-z]{2} \d{1,2}$/,
       );
       await expect(request.getByRole("button", { name: offersCopy.confirm })).toHaveCount(0);
-      await expect(request).toContainText("Pulling comps tonight.");
+      // Her own note reads as hers (docs/specs/ui-overhaul.md § Copy).
+      await expect(request).toContainText("You: Pulling comps tonight.");
       if (size === "desktop") {
         await expect(page.getByRole("complementary", { name: detailCopy.decide }).getByText("Confirmed by you")).toBeVisible();
       }

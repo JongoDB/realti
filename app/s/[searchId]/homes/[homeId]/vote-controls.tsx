@@ -23,7 +23,7 @@ import { useDetail } from "./detail-state";
 // The note that goes with the viewer's vote, in a sheet: the note, Save note, and Clear vote.
 // It opens only once they have voted, because a note belongs to a vote.
 function VoteNoteSheet({ trigger }: { trigger: ReactElement }) {
-  const { searchId, homeId, realtor, vote, note, noteDraft, setNoteDraft, castVote } = useDetail();
+  const { searchId, homeId, realtor, viewerIsRealtor, vote, note, noteDraft, setNoteDraft, castVote } = useDetail();
   const [open, setOpen] = useState(false);
   const fieldId = useId();
   const errorId = useId();
@@ -50,7 +50,9 @@ function VoteNoteSheet({ trigger }: { trigger: ReactElement }) {
       <SheetContent>
         <SheetHeader>
           <SheetTitle>{detailCopy.voteNoteTitle}</SheetTitle>
-          <SheetDescription>{detailCopy.voteNoteHelper(realtor)}</SheetDescription>
+          <SheetDescription>
+            {viewerIsRealtor ? detailCopy.voteNoteHelperEveryone : detailCopy.voteNoteHelper(realtor)}
+          </SheetDescription>
         </SheetHeader>
         <form action={formAction} className="contents">
           <input type="hidden" name="searchId" value={searchId} />
