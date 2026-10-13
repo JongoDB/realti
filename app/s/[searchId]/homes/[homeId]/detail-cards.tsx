@@ -118,8 +118,13 @@ export function FactsCard({
         <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-3 lg:mt-3 lg:grid-cols-[repeat(auto-fill,minmax(150px,1fr))] lg:gap-x-5 lg:gap-y-3.5">
           {rows.map((row) => (
             <div key={row.key} className={cn(row.phoneOnly && "lg:hidden", row.wide && "col-span-full")}>
-              <dt className="text-xs text-muted">{row.label}</dt>
-              <dd className={cn("mt-0.5 text-[15px]", row.wide ? "leading-normal whitespace-pre-line" : "font-[550]")}>
+              <dt className="text-xs leading-[1.3] text-muted">{row.label}</dt>
+              <dd
+                className={cn(
+                  "mt-0.5 text-[15px]",
+                  row.wide ? "leading-normal whitespace-pre-line" : "leading-[1.3] font-[550]",
+                )}
+              >
                 {row.value}
               </dd>
             </div>

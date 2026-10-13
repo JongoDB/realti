@@ -67,7 +67,7 @@ export function VerdictCard({ rows }: { rows: VerdictRow[] }) {
             <Avatar name={row.name} id={row.userId} className="size-9 text-sm font-[650] lg:size-8 lg:text-[13px]" />
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2 lg:items-start">
-                <span className="min-w-0 text-[15px] font-semibold lg:text-sm">
+                <span className="min-w-0 text-[15px] leading-[1.3] font-semibold lg:text-sm">
                   {row.name}{" "}
                   <span className="font-normal text-muted">
                     {row.you ? detailCopy.you : row.formerMember ? detailCopy.formerMember : roleWords[row.role]}

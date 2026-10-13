@@ -171,7 +171,7 @@ function Thread({
           <Avatar name={item.author} id={item.avatarKey} className="size-[30px] text-xs font-[650]" />
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-2">
-              <p className="text-[13px]">
+              <p className="text-[13px] leading-[1.3]">
                 <b className="font-[650]">{item.author}</b>{" "}
                 {item.formerMember ? <span className="text-muted">{detailCopy.formerMember} · </span> : null}
                 <span className="text-muted">{item.when}</span>

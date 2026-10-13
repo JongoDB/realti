@@ -191,11 +191,11 @@ export default async function HomeDetailPage({
                 <StatusPill status={facts.status} variant="tinted" />
                 <span>{detailCopy.addedBy(home.added.name, shortDate(home.added.createdAt, now), home.added.formerMember)}</span>
               </div>
-              <h1 className="order-4 mt-3.5 text-base font-[550] lg:order-2 lg:mt-3 lg:font-display lg:text-4xl lg:leading-[1.1] lg:font-bold lg:tracking-[-0.03em]">
+              <h1 className="order-4 mt-3.5 text-base leading-[1.3] font-[550] lg:order-2 lg:mt-3 lg:font-display lg:text-4xl lg:leading-[1.1] lg:font-bold lg:tracking-[-0.03em]">
                 {street}
               </h1>
               {city && city !== street ? (
-                <p className="order-5 text-[15px] text-muted lg:order-3 lg:mt-1 lg:text-[17px]">{city}</p>
+                <p className="order-5 text-[15px] leading-[1.3] text-muted lg:order-3 lg:mt-1 lg:text-[17px]">{city}</p>
               ) : null}
               <div className="order-2 mt-2.5 lg:hidden">
                 <PriceText cents={facts.priceCents} size="detail" />
