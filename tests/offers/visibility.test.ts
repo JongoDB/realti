@@ -181,13 +181,13 @@ describe("docs/specs/shared-search.md", () => {
     const draftHtml = await renderDetail();
     expect(textContent(draftHtml)).toContain(detailDisclaimer);
     expect(textContent(draftHtml)).toContain(offerVisibilityDisclaimer);
-    expect(buttonNames(draftHtml)).toEqual(expect.arrayContaining([sendLabel, detailCopy.editRequest]));
+    expect(buttonNames(draftHtml)).toEqual(expect.arrayContaining([sendLabel, offersCopy.edit]));
     await signIn("partner@example.com", mailer);
     const partnerHtml = await renderDetail();
     expect(textContent(partnerHtml)).toContain(detailDisclaimer);
     expect(partnerHtml).toContain(offerNote);
     expect(partnerHtml).toContain("$900,000");
-    expect(buttonNames(partnerHtml)).not.toContain(detailCopy.editRequest);
+    expect(buttonNames(partnerHtml)).not.toContain(offersCopy.edit);
     expect(buttonNames(partnerHtml)).not.toContain(sendLabel);
     expect(partnerHtml).not.toContain('name="offerPrice"');
     expect(partnerHtml).not.toContain('type="checkbox"');
@@ -217,8 +217,8 @@ describe("docs/specs/shared-search.md", () => {
     const sentHtml = await renderDetail();
     expect(textContent(sentHtml)).toContain(detailDisclaimer);
     expect(sentHtml).not.toContain(offerVisibilityDisclaimer);
-    expect(buttonNames(sentHtml)).toContain(detailCopy.withdraw);
-    expect(buttonNames(sentHtml)).not.toContain(detailCopy.editRequest);
+    expect(buttonNames(sentHtml)).toContain(offersCopy.withdraw);
+    expect(buttonNames(sentHtml)).not.toContain(offersCopy.edit);
     expect(textContent(sentHtml)).not.toContain(sendLabel);
     await signIn("realtor@example.com", mailer);
     const ackHtml = await renderDetail();

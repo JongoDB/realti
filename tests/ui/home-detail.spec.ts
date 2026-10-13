@@ -140,7 +140,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
         // Dogwood's request was sent to Rae: family sees nothing of it.
         const request = card(page, detailCopy.requestTitle);
         await expect(request).toHaveCount(role === "family" ? 0 : 1);
-        await expect(request.getByRole("button", { name: detailCopy.withdraw })).toHaveCount(role === "buyer" ? 1 : 0);
+        await expect(request.getByRole("button", { name: offersCopy.withdraw })).toHaveCount(role === "buyer" ? 1 : 0);
         // The realtor's Confirm, worded as on Offers (docs/specs/ui-overhaul.md § Offers).
         await expect(request.getByRole("button", { name: offersCopy.confirm })).toHaveCount(role === "realtor" ? 1 : 0);
         if (role !== "family") {

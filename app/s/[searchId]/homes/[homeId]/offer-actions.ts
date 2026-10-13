@@ -133,10 +133,6 @@ export type OfferRequestResult =
 
 export type OfferRequestState = OfferRequestResult | null;
 
-function idsOf(searchId: string, homeId: string) {
-  return idPattern.test(searchId) && idPattern.test(homeId);
-}
-
 function refreshOffer(searchId: string, homeId: string) {
   revalidatePath(`/s/${searchId}/homes/${homeId}`);
   revalidatePath(`/s/${searchId}`);
@@ -181,25 +177,6 @@ export async function saveOfferRequestAction(_state: OfferRequestState, formData
   }
   if (formData.get("intent") !== "send") return settle(saved, route.searchId, route.homeId);
   return settle(await applyOfferAction(userId, route.searchId, route.homeId, "send"), route.searchId, route.homeId);
-}
-
-async function transition(searchId: string, homeId: string, action: "send" | "withdraw" | "delete") {
-  if (!idsOf(searchId, homeId)) return { ok: false as const, code: "not_found" };
-  const userId = await viewerId();
-  if (!userId) return { ok: false as const, code: "unauthenticated" };
-  return settle(await applyOfferAction(userId, searchId, homeId, action), searchId, homeId);
-}
-
-export async function sendOfferRequestAction(searchId: string, homeId: string): Promise<OfferRequestResult> {
-  return transition(searchId, homeId, "send");
-}
-
-export async function withdrawOfferRequestAction(searchId: string, homeId: string): Promise<OfferRequestResult> {
-  return transition(searchId, homeId, "withdraw");
-}
-
-export async function deleteOfferRequestAction(searchId: string, homeId: string): Promise<OfferRequestResult> {
-  return transition(searchId, homeId, "delete");
 }
 
 export async function acknowledgeOfferRequestAction(

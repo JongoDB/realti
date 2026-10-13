@@ -37,6 +37,21 @@ export function draftReaderNames(
   return readers.some((member) => member.userId === viewerId) ? ["you", ...others] : others;
 }
 
+// The contingency chips a request shows, on Offers and on the home page: the named ones in the
+// form's order, then the free-text one.
+export function offerChips(
+  offer: Pick<OfferIntentView, "inspection" | "financing" | "appraisal" | "saleOfCurrentHome" | "contingencyOther">,
+): string[] {
+  const labels = offersCopy.contingencies;
+  const chips: string[] = [];
+  if (offer.inspection) chips.push(labels.inspection);
+  if (offer.financing) chips.push(labels.financing);
+  if (offer.appraisal) chips.push(labels.appraisal);
+  if (offer.saleOfCurrentHome) chips.push(labels.saleOfCurrentHome);
+  if (offer.contingencyOther) chips.push(offer.contingencyOther);
+  return chips;
+}
+
 export function offerPill(offer: Pick<OfferIntentView, "status">, waitingOn: RealtorRef, confirmedBy: string): OfferPill {
   if (offer.status === "draft") return { tone: "draft", label: offersCopy.status.draft };
   if (offer.status === "sent") return { tone: "waiting", label: offersCopy.status.sent(waitingOn) };

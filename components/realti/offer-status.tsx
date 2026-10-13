@@ -26,6 +26,27 @@ export function OfferStatusPill({ pill, className }: { pill: OfferPill; classNam
   );
 }
 
+// The contingency chips (docs/mockups/Offers.dc.html): 8px corners, chip gray, and "No
+// contingencies" in muted text when there are none.
+const chipClass = "inline-flex min-h-[26px] max-w-full items-center rounded-[8px] bg-chip px-2.5 py-0.5 text-[13px] leading-tight font-[550] break-words";
+
+export function OfferChips({ chips, className }: { chips: readonly string[]; className?: string }) {
+  return (
+    <ul aria-label={offersCopy.contingenciesLabel} className={cn("flex flex-wrap gap-1.5", className)}>
+      {chips.length > 0 ? (
+        chips.map((chip, index) => (
+          // Other contingency is free text and can repeat a named one.
+          <li key={`${index}-${chip}`} className={cn(chipClass, "text-ink")}>
+            {chip}
+          </li>
+        ))
+      ) : (
+        <li className={cn(chipClass, "text-muted")}>{offersCopy.noContingencies}</li>
+      )}
+    </ul>
+  );
+}
+
 // The three-step progress line. A withdrawn request keeps its line, in gray.
 export function OfferProgress({ steps, ended, className }: { steps: OfferStep[]; ended: boolean; className?: string }) {
   return (

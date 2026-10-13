@@ -10,24 +10,13 @@ import { offersCopy, realtorRef, shortDate } from "@/lib/copy/rest";
 import { listMembers } from "@/lib/members";
 import { personName, realtorName } from "@/lib/names";
 import { formatMoney } from "@/lib/money";
-import { listSearchOffers, type SearchOfferView } from "@/lib/offers/read";
-import { confirmedByName, draftReaderNames, offerPill, offerSteps } from "@/lib/offers/status-view";
+import { listSearchOffers } from "@/lib/offers/read";
+import { confirmedByName, draftReaderNames, offerChips, offerPill, offerSteps } from "@/lib/offers/status-view";
 import { OfferCard, type OfferCardView } from "./offer-card";
 
 export const dynamic = "force-dynamic";
 
 const roleOrder: Record<string, number> = { buyer: 0, partner: 1, family: 2, realtor: 3 };
-
-function contingencyChips(offer: SearchOfferView) {
-  const labels = offersCopy.contingencies;
-  const chips: string[] = [];
-  if (offer.inspection) chips.push(labels.inspection);
-  if (offer.financing) chips.push(labels.financing);
-  if (offer.appraisal) chips.push(labels.appraisal);
-  if (offer.saleOfCurrentHome) chips.push(labels.saleOfCurrentHome);
-  if (offer.contingencyOther) chips.push(offer.contingencyOther);
-  return chips;
-}
 
 export default async function OffersPage({
   params,
@@ -75,7 +64,7 @@ export default async function OffersPage({
       source: offer.source,
       pill: offerPill(offer, waitingOn, confirmedBy),
       price: formatMoney(offer.offerPriceCents),
-      chips: contingencyChips(offer),
+      chips: offerChips(offer),
       note: offer.note,
       draftNote: offer.status === "draft" ? offersCopy.draftNote(draftReaders) : null,
       steps: offerSteps(offer, waitingOn, confirmedBy, day),

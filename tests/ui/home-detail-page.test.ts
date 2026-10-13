@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import HomeDetailPage from "../../app/s/[searchId]/homes/[homeId]/page";
+import OffersPage from "../../app/s/[searchId]/offers/page";
 import {
   homeStaysCopy,
   offerEmailFailed,
@@ -262,12 +263,12 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(buyerSent).not.toContain("Acknowledge");
     expect(buyerSent).toContain("$505,000");
     expect(buyerSent).toContain(disclaimer);
-    expect(buyerSent).toContain(detailCopy.withdraw);
+    expect(buyerSent).toContain(offersCopy.withdraw);
     expect(buyerSent).not.toContain(ask);
     expect(buyerSent).not.toContain(offerVisibilityDisclaimer);
     const partnerSent = textContent(await render("partner", "dogwood"));
     expect(partnerSent).toContain(offersCopy.status.sent(rae));
-    expect(partnerSent).not.toContain(detailCopy.withdraw);
+    expect(partnerSent).not.toContain(offersCopy.withdraw);
     const realtorSent = textContent(await render("realtor", "dogwood"));
     expect(realtorSent).toContain("Ask about the well before we go higher.");
     expect(realtorSent).toContain(offersCopy.status.sent(you));
@@ -289,17 +290,50 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(textContent(buyerDraft)).toContain("Only you and Pat can see a draft.");
     expect(textContent(buyerDraft)).not.toContain(offersCopy.progress);
     expect(textContent(buyerDraft)).toContain(offerVisibilityDisclaimer);
-    expect(buttonNames(buyerDraft)).toEqual(
-      expect.arrayContaining([detailCopy.editRequest, detailCopy.sendTo("Rae"), detailCopy.deleteDraft]),
-    );
+    expect(buttonNames(buyerDraft)).toEqual(expect.arrayContaining([offersCopy.edit, offersCopy.send(rae)]));
     const partnerDraft = await render("partner", "saddle");
     expect(textContent(partnerDraft)).toContain("$475,000");
-    expect(buttonNames(partnerDraft)).not.toContain(detailCopy.sendTo("Rae"));
-    expect(buttonNames(partnerDraft)).not.toContain(detailCopy.editRequest);
+    expect(buttonNames(partnerDraft)).not.toContain(offersCopy.send(rae));
+    expect(buttonNames(partnerDraft)).not.toContain(offersCopy.edit);
     const realtorDraft = textContent(await render("realtor", "saddle"));
     expect(realtorDraft).not.toContain("$475,000");
     expect(realtorDraft).not.toContain(offersCopy.status.draft);
     expect(realtorDraft).not.toContain(disclaimer);
+  });
+
+  it("gives a request the Offers screen's chips and actions", async () => {
+    const cookie = rich.cookies.buyer;
+    setTestRequestHeaders(new Headers({ cookie: `${cookie.name}=${cookie.value}` }));
+    const offers = renderToStaticMarkup(
+      await OffersPage({ params: Promise.resolve({ searchId: rich.searchId }), searchParams: Promise.resolve({}) }),
+    );
+    const offerCard = (street: string) => {
+      const found = elements(offers, "article").find((item) => item.text.includes(street));
+      if (!found) throw new Error(`no offer card for ${street}`);
+      return found.html;
+    };
+    const request = (html: string) => section(html, detailCopy.requestTitle).html;
+    const chip = (html: string, label: string) => elements(html, "li").find((item) => item.text === label)?.attrs.class;
+    const button = (html: string, name: string) => elements(html, "button").find((item) => item.name === name);
+
+    // Sent: the same chips, and Withdraw as the same red text button.
+    const sentHome = request(await render("buyer", "dogwood"));
+    const sentCard = offerCard("118 Dogwood Hollow Rd");
+    expect(chip(sentHome, "Inspection")).toBeDefined();
+    expect(chip(sentHome, "Inspection")).toBe(chip(sentCard, "Inspection"));
+    expect(chip(sentHome, "Inspection")).toContain("rounded-[8px]");
+    expect(button(sentHome, offersCopy.withdraw)?.attrs.class).toBe(button(sentCard, offersCopy.withdraw)?.attrs.class);
+    expect(button(sentHome, offersCopy.withdraw)?.attrs.class).toContain("text-no-text");
+    expect(button(sentHome, offersCopy.withdraw)?.attrs["aria-haspopup"]).toBe("dialog");
+
+    // Draft: Send to Rae and Edit, as on Offers. Delete draft is inside Edit, as on Offers.
+    const draftHome = request(await render("buyer", "saddle"));
+    const draftCard = offerCard("42 Saddle Creek Ln");
+    expect(buttonNames(draftHome)).toEqual(buttonNames(draftCard));
+    expect(buttonNames(draftHome)).toEqual([offersCopy.send(rae), offersCopy.edit]);
+    for (const name of buttonNames(draftHome)) {
+      expect(button(draftHome, name)?.attrs.class, name).toBe(button(draftCard, name)?.attrs.class);
+    }
   });
 
   it("puts Remove this home at the bottom for the household, or says why the home stays", async () => {

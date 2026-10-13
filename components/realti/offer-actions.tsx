@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useTransition } from "react";
+import { confirmOfferAction, sendOfferAction, withdrawOfferAction } from "@/app/s/[searchId]/offers/actions";
 import { ConfirmDialog } from "@/components/realti/confirm-dialog";
+import { DraftSheet, type DraftTerms } from "@/components/realti/offer-draft-sheet";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toaster";
 import { offersCopy, type RealtorRef } from "@/lib/copy/rest";
 import { errorMessage } from "@/lib/errors";
-import { confirmOfferAction, sendOfferAction, withdrawOfferAction, type OfferStepResult } from "./actions";
-import { DraftSheet, type DraftTerms } from "./draft-sheet";
 
 export type { DraftTerms };
 
@@ -18,8 +18,11 @@ export type OfferActionsKind = "draft" | "withdraw" | "confirm" | "none";
 
 const actionText = "text-sm";
 
-// Says how a step went: the verb on success, the email warning when the mail didn't go out.
-function report(result: OfferStepResult, done: string) {
+type StepResult = { ok: true; emailDelivered: boolean } | { ok: false; code: string | null };
+
+// Says how a request step went: the verb on success, with the email warning when the mail didn't
+// go out, or the error. The Offers cards and the home page's request card both report this way.
+export function reportOfferStep(result: StepResult, done: string) {
   if (!result.ok) {
     toast.error(errorMessage(result.code));
     return false;
@@ -37,6 +40,9 @@ function MessageLink({ message, grow }: { message: { label: string; href: string
   );
 }
 
+// A request's actions row (docs/specs/ui-overhaul.md § Offers), the same on the Offers cards and on
+// the home page's request card: Send and Edit (with Delete draft inside Edit) on a draft, red
+// Withdraw behind a confirm on a sent request, and the realtor's Confirm.
 export function OfferActions({
   searchId,
   homeId,
@@ -64,7 +70,7 @@ export function OfferActions({
           className={`flex-1 font-[650] ${actionText}`}
           onClick={() =>
             startTransition(async () => {
-              report(await sendOfferAction(searchId, homeId), offersCopy.toast.sent(waitingOn));
+              reportOfferStep(await sendOfferAction(searchId, homeId), offersCopy.toast.sent(waitingOn));
             })
           }
         >
@@ -91,7 +97,7 @@ export function OfferActions({
           onConfirm={async () => {
             const result = await withdrawOfferAction(searchId, homeId);
             // A failure keeps the dialog open so they can try again.
-            if (!report(result, offersCopy.toast.withdrawn)) throw new Error("withdraw failed");
+            if (!reportOfferStep(result, offersCopy.toast.withdrawn)) throw new Error("withdraw failed");
           }}
         />
       </div>
@@ -106,7 +112,7 @@ export function OfferActions({
           className={`flex-1 font-[650] ${actionText}`}
           onClick={() =>
             startTransition(async () => {
-              report(await confirmOfferAction(searchId, homeId), offersCopy.toast.confirmed);
+              reportOfferStep(await confirmOfferAction(searchId, homeId), offersCopy.toast.confirmed);
             })
           }
         >

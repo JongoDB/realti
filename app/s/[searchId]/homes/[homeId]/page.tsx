@@ -12,7 +12,7 @@ import { briefFit } from "@/lib/brief/score";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
 import { homeStaysCopy, listingSiteName, offerEmailFailed } from "@/lib/copy";
 import { detailCopy, sentenceStart } from "@/lib/copy/detail";
-import { offersCopy } from "@/lib/copy/rest";
+import { offersCopy, realtorRef } from "@/lib/copy/rest";
 import { errorMessage } from "@/lib/errors";
 import { getHome } from "@/lib/homes/commands";
 import {
@@ -126,7 +126,7 @@ export default async function HomeDetailPage({
   // A request reads as it does on Offers: the realtor reads their own as "you"
   // (docs/specs/ui-overhaul.md § Offers; lib/offers/status-view.ts).
   const viewerIsRealtor = access.role === "realtor";
-  const waitingOn = viewerIsRealtor ? { name: "you", you: true } : { name: realtor, you: false };
+  const waitingOn = realtorRef(realtor, viewerIsRealtor);
   const offerView: OfferStatusView | null = offer
     ? (() => {
         const people = [...memberRows].sort((a, b) => roleRank(a.role) - roleRank(b.role));
@@ -137,7 +137,7 @@ export default async function HomeDetailPage({
           steps: offerSteps(offer, waitingOn, confirmedBy, (iso) => (iso ? shortDate(iso, now) : null)),
           draftNote: offer.status === "draft" ? offersCopy.draftNote(draftReaderNames(people, session.user.id)) : null,
           noteBy: sentenceStart(confirmedBy),
-          addressee: waitingOn.name,
+          waitingOn,
           buyer: buyerRow ? personName(buyerRow) : "the buyer",
         };
       })()
@@ -285,7 +285,7 @@ export default async function HomeDetailPage({
               notes={home.householdNotes ? thread(home.householdNotes) : undefined}
             />
 
-            {offer && offerView ? <OfferStatusCard offer={offer} view={offerView} can={can} household={household} /> : null}
+            {offer && offerView ? <OfferStatusCard offer={offer} view={offerView} can={can} household={household} street={street} /> : null}
             {can.createOffer ? <OfferAskCard /> : null}
             {removeRow ? <div className="flex justify-center pt-1 pb-2 lg:hidden">{removeRow}</div> : null}
           </div>

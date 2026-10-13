@@ -124,7 +124,6 @@ export const detailCopy = {
   offerDisclaimer: (realtor: string) =>
     `An offer request goes to ${realtor} only. It is not an offer, and nothing is sent to the seller.`,
   offerSheetTitle: (realtor: string) => `Ask ${realtor} to write an offer`,
-  editRequestTitle: "Edit your request",
   requestTitle: "Offer request",
   yourPrice: "Your price",
   requestedPrice: "Requested price",
@@ -135,20 +134,10 @@ export const detailCopy = {
   draftSaved: "Draft saved",
   sendTo: (realtor: string) => `Send to ${realtor}`,
   sentTo: (realtor: string) => `Sent to ${realtor}`,
-  editRequest: "Edit",
-  deleteDraft: "Delete draft",
-  deleteDraftTitle: "Delete this draft?",
-  deleteDraftBody: (realtor: string) => `${sentenceStart(realtor)} never saw it. You can start a new one any time.`,
-  draftDeleted: "Draft deleted",
-  withdraw: "Withdraw",
-  withdrawTitle: "Withdraw this request?",
-  withdrawBody: (realtor: string) =>
-    `${sentenceStart(realtor)} gets an email that you withdrew it. To change the terms, start a new request.`,
-  withdrawn: "Request withdrawn",
-  // The realtor's Confirm. Its button, note, and toast, and the status pill and progress line,
-  // are the Offers screen's (offersCopy in lib/copy/rest.ts, lib/offers/status-view.ts).
+  // A request's chips, Send, Edit (with Delete draft), Withdraw, and the realtor's Confirm, and its
+  // status pill and progress line, are the Offers screen's (offersCopy in lib/copy/rest.ts,
+  // components/realti/offer-actions.tsx, lib/offers/status-view.ts).
   confirmNoteLabel: (buyer: string) => `Note for ${buyer}`,
-  noContingencies: "No contingencies",
   realtorNote: (name: string) => `${name}:`,
 
   // Remove

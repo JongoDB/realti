@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useId, useState } from "react";
+import { deleteDraftAction, saveDraftAction, type DraftFormResult } from "@/app/s/[searchId]/offers/actions";
 import { ConfirmDialog } from "@/components/realti/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +20,6 @@ import { toast } from "@/components/ui/toaster";
 import { ToggleChip } from "@/components/ui/toggle-chip";
 import { offersCopy, type RealtorRef } from "@/lib/copy/rest";
 import { errorMessage } from "@/lib/errors";
-import { deleteDraftAction, saveDraftAction, type DraftFormResult } from "./actions";
 
 export type DraftTerms = {
   priceCents: number;
@@ -41,7 +41,8 @@ function dollars(cents: number) {
   return fraction === 0 ? whole : `${whole}.${String(fraction).padStart(2, "0")}`;
 }
 
-// The buyer's Edit on a draft card: the draft's terms in a sheet, saved with Save draft.
+// The buyer's Edit on a draft, on its Offers card and on the home page: the draft's terms in a
+// sheet, saved with Save draft, with Delete draft behind a confirm.
 // The fields live here, above SheetContent, so they survive an error and a phone rotation.
 export function DraftSheet({
   searchId,

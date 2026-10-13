@@ -14,13 +14,9 @@ import {
   removePhotoAction,
   saveVoteNoteAction,
 } from "../../app/s/[searchId]/homes/[homeId]/actions";
-import {
-  acknowledgeOfferRequestAction,
-  deleteOfferRequestAction,
-  saveOfferRequestAction,
-  sendOfferRequestAction,
-  withdrawOfferRequestAction,
-} from "../../app/s/[searchId]/homes/[homeId]/offer-actions";
+import { acknowledgeOfferRequestAction, saveOfferRequestAction } from "../../app/s/[searchId]/homes/[homeId]/offer-actions";
+// The request card's Send, Withdraw, and Delete draft are the Offers screen's (OfferActions).
+import { deleteDraftAction, sendOfferAction, withdrawOfferAction } from "../../app/s/[searchId]/offers/actions";
 import { getDb } from "../../lib/db/client";
 import { comments, memberships, offerIntents } from "../../lib/db/schema";
 import type { MemoryMailer } from "../../lib/email/memory-mailer";
@@ -316,13 +312,11 @@ describe("docs/specs/ui-overhaul.md", () => {
     it("sends a saved draft, reports a failed email, and withdraws", async () => {
       expect((await saveOfferRequestAction(null, form({ searchId, homeId, ...terms, intent: "save" })))?.ok).toBe(true);
       mailer.failNext = true;
-      expect(await sendOfferRequestAction(searchId, homeId)).toEqual({ ok: true, status: "sent", emailDelivered: false });
-      expect(await sendOfferRequestAction(searchId, homeId)).toEqual({ ok: false, code: "illegal_transition" });
-      expect(await withdrawOfferRequestAction(searchId, homeId)).toEqual({
-        ok: true,
-        status: "withdrawn",
-        emailDelivered: true,
-      });
+      expect(await sendOfferAction(searchId, homeId)).toEqual({ ok: true, emailDelivered: false });
+      expect(await sendOfferAction(searchId, homeId)).toEqual({ ok: false, code: "illegal_transition" });
+      expect(await withdrawOfferAction(searchId, homeId)).toEqual({ ok: true, emailDelivered: true });
+      // Every page in the search reads the request, so the whole search refreshes.
+      expect(cache.revalidatePath).toHaveBeenCalledWith(`/s/${searchId}`, "layout");
       expect((await detail()).offerIntent).toBeNull();
     });
 
@@ -333,12 +327,12 @@ describe("docs/specs/ui-overhaul.md", () => {
         ok: false,
         code: "forbidden",
       });
-      expect(await deleteOfferRequestAction(searchId, homeId)).toEqual({ ok: false, code: "forbidden" });
+      expect(await deleteDraftAction(searchId, homeId)).toEqual({ ok: false, code: "forbidden" });
       await as("realtor@example.com");
       // A realtor doesn't learn that a draft exists.
-      expect(await sendOfferRequestAction(searchId, homeId)).toEqual({ ok: false, code: "not_found" });
+      expect(await sendOfferAction(searchId, homeId)).toEqual({ ok: false, code: "not_found" });
       await as("buyer@example.com");
-      expect(await deleteOfferRequestAction(searchId, homeId)).toEqual({ ok: true, status: null, emailDelivered: true });
+      expect(await deleteDraftAction(searchId, homeId)).toEqual({ ok: true });
       expect(await getDb().select().from(offerIntents)).toHaveLength(0);
     });
 

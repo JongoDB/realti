@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState, useId, useState, useTransition, type ReactElement } from "react";
-import { ConfirmDialog } from "@/components/realti/confirm-dialog";
-import { OfferProgress, OfferStatusPill } from "@/components/realti/offer-status";
+import { useActionState, useId, useState, type ReactElement } from "react";
+import { OfferActions, reportOfferStep } from "@/components/realti/offer-actions";
+import { OfferChips, OfferProgress, OfferStatusPill } from "@/components/realti/offer-status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,48 +16,28 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { toast } from "@/components/ui/toaster";
 import { ToggleChip } from "@/components/ui/toggle-chip";
-import { offerEmailFailed, offerVisibilityDisclaimer } from "@/lib/copy";
+import { offerVisibilityDisclaimer } from "@/lib/copy";
 import { detailCopy } from "@/lib/copy/detail";
-import { offersCopy } from "@/lib/copy/rest";
+import { offersCopy, type RealtorRef } from "@/lib/copy/rest";
 import { errorMessage } from "@/lib/errors";
 import type { HomeDetail } from "@/lib/homes/commands";
 import { formatMoney } from "@/lib/money";
 import type { OfferIntentView } from "@/lib/offers/read";
-import type { OfferPill, OfferStep } from "@/lib/offers/status-view";
+import { offerChips, type OfferPill, type OfferStep } from "@/lib/offers/status-view";
 import { useDetail } from "./detail-state";
 import type { OfferDraft } from "./offer-draft";
-import {
-  acknowledgeOfferRequestAction,
-  deleteOfferRequestAction,
-  saveOfferRequestAction,
-  sendOfferRequestAction,
-  withdrawOfferRequestAction,
-  type OfferRequestResult,
-  type OfferRequestState,
-} from "./offer-actions";
+import { acknowledgeOfferRequestAction, saveOfferRequestAction, type OfferRequestState } from "./offer-actions";
 
-const contingencies = [
-  ["inspection", "Inspection"],
-  ["financing", "Financing"],
-  ["appraisal", "Appraisal"],
-  ["saleOfCurrentHome", "Sale of current home"],
-] as const;
-
-function announce(result: OfferRequestResult, done: string) {
-  if (!result.ok) {
-    toast.error(errorMessage(result.code));
-    return;
-  }
-  toast(done);
-  if (!result.emailDelivered) toast.warning(offerEmailFailed);
-}
+const contingencies = (["inspection", "financing", "appraisal", "saleOfCurrentHome"] as const).map(
+  (name) => [name, offersCopy.contingencies[name]] as const,
+);
 
 // The offer form in a sheet (docs/specs/ui-overhaul.md § Home detail): price, contingency chips,
 // a note, then Save draft or Send to <realtor>. The values live above the sheet (useDetail), so
-// they survive a resize and every trigger shares them.
-export function OfferSheet({ trigger, editing = false }: { trigger: ReactElement; editing?: boolean }) {
+// they survive a resize and every trigger shares them. A draft, once saved, is edited the way
+// Offers edits it (OfferActions).
+export function OfferSheet({ trigger }: { trigger: ReactElement }) {
   const { searchId, homeId, realtor, offerDraft, setOfferDraft } = useDetail();
   const [open, setOpen] = useState(false);
   const [intent, setIntent] = useState<"save" | "send">("save");
@@ -69,7 +49,7 @@ export function OfferSheet({ trigger, editing = false }: { trigger: ReactElement
     const result = await saveOfferRequestAction(previous, formData);
     if (result?.ok) {
       setOpen(false);
-      announce(result, result.status === "sent" ? detailCopy.sentTo(realtor) : detailCopy.draftSaved);
+      reportOfferStep(result, result.status === "sent" ? detailCopy.sentTo(realtor) : detailCopy.draftSaved);
     }
     return result;
   }, null);
@@ -84,7 +64,7 @@ export function OfferSheet({ trigger, editing = false }: { trigger: ReactElement
       <SheetTrigger asChild>{trigger}</SheetTrigger>
       <SheetContent>
         <SheetHeader>
-          <SheetTitle>{editing ? detailCopy.editRequestTitle : detailCopy.offerSheetTitle(realtor)}</SheetTitle>
+          <SheetTitle>{detailCopy.offerSheetTitle(realtor)}</SheetTitle>
           <SheetDescription>{detailCopy.offerDisclaimer(realtor)}</SheetDescription>
         </SheetHeader>
         <form action={formAction} className="contents">
@@ -228,8 +208,8 @@ export type OfferStatusView = {
   steps: OfferStep[] | null;
   // "Only Bea and Pat can see a draft." on a draft.
   draftNote: string | null;
-  // Who the request goes to, as the disclaimer names them: <realtor>, or "you" for the realtor.
-  addressee: string;
+  // Who the request goes to: <realtor>, or "you" for the realtor.
+  waitingOn: RealtorRef;
   // The buyer's first name, for the realtor's Confirm.
   buyer: string;
   // Who wrote the confirm's note, as its label reads: "Rae", or "You" for that realtor.
@@ -245,7 +225,7 @@ function ConfirmForm({ buyer }: { buyer: string }) {
   const errorId = useId();
   const [state, formAction, pending] = useActionState(async (previous: OfferRequestState, formData: FormData) => {
     const result = await acknowledgeOfferRequestAction(previous, formData);
-    if (result?.ok) announce(result, offersCopy.toast.confirmed);
+    if (result?.ok) reportOfferStep(result, offersCopy.toast.confirmed);
     return result;
   }, null);
   const error = state && !state.ok ? errorMessage(state.code) : null;
@@ -278,25 +258,25 @@ function ConfirmForm({ buyer }: { buyer: string }) {
   );
 }
 
-// A home that has a request shows where it stands instead of the ask card (spec § Offers).
-// Each role sees what docs/specs/shared-search.md allows: the server already left out what the
-// viewer may not see, and can carries what they may do.
+// A home that has a request shows where it stands instead of the ask card (spec § Offers), with
+// the Offers card's chips and actions. Each role sees what docs/specs/shared-search.md allows: the
+// server already left out what the viewer may not see, and can carries what they may do.
 export function OfferStatusCard({
   offer,
   view,
   can,
   household,
+  street,
 }: {
   offer: OfferIntentView;
   view: OfferStatusView;
   can: HomeDetail["can"];
   household: boolean;
+  street: string;
 }) {
-  const { searchId, homeId, realtor } = useDetail();
+  const { searchId, homeId } = useDetail();
   const titleId = useId();
-  const [sending, startSend] = useTransition();
-  const chips: string[] = contingencies.filter(([name]) => offer[name]).map(([, label]) => label);
-  if (offer.contingencyOther) chips.push(offer.contingencyOther);
+  const kind = can.sendOffer ? "draft" : can.withdrawOffer ? "withdraw" : "none";
 
   return (
     <section aria-labelledby={titleId} className="rounded-card border border-line bg-surface p-4 lg:p-[18px]">
@@ -310,71 +290,38 @@ export function OfferStatusCard({
       <div className="font-display text-[26px] leading-tight font-bold tracking-[-0.025em] tabular-nums">
         {formatMoney(offer.offerPriceCents)}
       </div>
-      <ul aria-label={detailCopy.contingencies} className="mt-3 flex flex-wrap gap-1.5">
-        {(chips.length > 0 ? chips : [detailCopy.noContingencies]).map((chip) => (
-          <li key={chip} className="flex h-7 items-center rounded-full bg-chip px-2.5 text-[13px] text-ink">
-            {chip}
-          </li>
-        ))}
-      </ul>
+      <OfferChips chips={offerChips(offer)} className="mt-3" />
       {offer.note ? <p className="mt-3 text-sm leading-[1.45] whitespace-pre-line">{offer.note}</p> : null}
       {offer.ackNote ? (
         <p className="mt-3 text-sm leading-[1.45]">
-          <b className="font-[650]">{detailCopy.realtorNote(view.noteBy)}</b>{" "}
-          {offer.ackNote}
+          <b className="font-[650]">{detailCopy.realtorNote(view.noteBy)}</b> {offer.ackNote}
         </p>
       ) : null}
       {view.draftNote ? <p className="mt-3 text-[13px] text-muted">{view.draftNote}</p> : null}
       {view.steps ? <OfferProgress steps={view.steps} ended={offer.status === "withdrawn"} className="mt-3.5" /> : null}
       {can.editOffer ? <p className="mt-3 text-[13px] text-muted">{offerVisibilityDisclaimer}</p> : null}
-      <p className="mt-3 text-xs leading-normal text-muted">{detailCopy.offerDisclaimer(view.addressee)}</p>
-      {can.editOffer || can.sendOffer || can.deleteOffer || can.withdrawOffer ? (
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          {can.sendOffer ? (
-            <Button
-              pending={sending}
-              onClick={() =>
-                startSend(async () => announce(await sendOfferRequestAction(searchId, homeId), detailCopy.sentTo(realtor)))
+      <p className="mt-3 text-xs leading-normal text-muted">{detailCopy.offerDisclaimer(view.waitingOn.name)}</p>
+      <OfferActions
+        searchId={searchId}
+        homeId={homeId}
+        street={street}
+        kind={kind}
+        message={null}
+        waitingOn={view.waitingOn}
+        draft={
+          kind === "draft"
+            ? {
+                priceCents: offer.offerPriceCents,
+                inspection: offer.inspection,
+                financing: offer.financing,
+                appraisal: offer.appraisal,
+                saleOfCurrentHome: offer.saleOfCurrentHome,
+                contingencyOther: offer.contingencyOther ?? "",
+                note: offer.note ?? "",
               }
-            >
-              {detailCopy.sendTo(realtor)}
-            </Button>
-          ) : null}
-          {can.editOffer ? (
-            <OfferSheet editing trigger={<Button variant="secondary">{detailCopy.editRequest}</Button>} />
-          ) : null}
-          {can.deleteOffer ? (
-            <ConfirmDialog
-              title={detailCopy.deleteDraftTitle}
-              body={detailCopy.deleteDraftBody(realtor)}
-              confirmLabel={detailCopy.deleteDraft}
-              trigger={<Button variant="destructive">{detailCopy.deleteDraft}</Button>}
-              onConfirm={async () => {
-                const result = await deleteOfferRequestAction(searchId, homeId);
-                announce(result, detailCopy.draftDeleted);
-                if (!result.ok) throw new Error(result.code);
-              }}
-            />
-          ) : null}
-          {can.withdrawOffer ? (
-            <ConfirmDialog
-              title={detailCopy.withdrawTitle}
-              body={detailCopy.withdrawBody(realtor)}
-              confirmLabel={detailCopy.withdraw}
-              trigger={
-                <Button variant="secondary" className="text-no-text">
-                  {detailCopy.withdraw}
-                </Button>
-              }
-              onConfirm={async () => {
-                const result = await withdrawOfferRequestAction(searchId, homeId);
-                announce(result, detailCopy.withdrawn);
-                if (!result.ok) throw new Error(result.code);
-              }}
-            />
-          ) : null}
-        </div>
-      ) : null}
+            : null
+        }
+      />
       {can.acknowledgeOffer ? <ConfirmForm buyer={view.buyer} /> : null}
     </section>
   );

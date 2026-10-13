@@ -52,6 +52,7 @@ export const offersCopy = {
     appraisal: "Appraisal",
     saleOfCurrentHome: "Sale of current home",
   },
+  contingenciesLabel: "Contingencies",
   noContingencies: "No contingencies",
   progress: "Request progress",
   steps: {
