@@ -518,11 +518,44 @@ function residenceImages(frame: Frame, top: Frame) {
   return found;
 }
 
-function pickImage(html: string, residence: unknown[], source: Source) {
+function canonicalHref(html: string) {
+  const tag = html.match(/<link\b[^>]*\brel=["']canonical["'][^>]*>/i)?.[0];
+  const href = tag?.match(/\bhref=["']([^"']*)["']/i)?.[1];
+  if (!href) return null;
+  return decode(href) || null;
+}
+
+// og:image and twitter:image describe the whole page, which may be another home that lists this
+// one as similar or nearby. They count only when og:url, or else the canonical link, is this home.
+function pageNamesSubject(html: string, pageUrl: string, subject: ListingSubject, source: Source) {
+  const named = meta(html, "property", "og:url") ?? meta(html, "name", "og:url") ?? canonicalHref(html);
+  if (!named) return false;
+  let absolute: string;
+  try {
+    absolute = new URL(named, pageUrl).href;
+  } catch {
+    return false;
+  }
+  const parsed = parseListingUrl(absolute);
+  if (!parsed.ok || parsed.source !== source) return false;
+  const address = addressFromListingUrl(absolute);
+  return (
+    address != null &&
+    address.number === subject.number &&
+    address.street === subject.street &&
+    address.city === subject.city
+  );
+}
+
+function pickImage(html: string, residence: unknown[], source: Source, pageIsSubject: boolean) {
   const candidates = [
     ...residence,
-    meta(html, "property", "og:image") ?? meta(html, "name", "og:image"),
-    meta(html, "name", "twitter:image") ?? meta(html, "property", "twitter:image"),
+    ...(pageIsSubject
+      ? [
+          meta(html, "property", "og:image") ?? meta(html, "name", "og:image"),
+          meta(html, "name", "twitter:image") ?? meta(html, "property", "twitter:image"),
+        ]
+      : []),
   ];
   for (const candidate of candidates) {
     const accepted = acceptListingImageUrl(candidate, source);
@@ -756,7 +789,11 @@ function draftHasHome(draft: Draft) {
   return Boolean(draft.facts.addressLine || draft.facts.priceCents != null || draft.facts.sqft != null);
 }
 
-function extractMatched(html: string, subject: ListingSubject, source: Source): ListingExtract {
+function extractMatched(html: string, subject: ListingSubject, pageUrl: string): ListingExtract {
+  const parsed = parseListingUrl(pageUrl);
+  const source: Source = parsed.ok ? parsed.source : "other";
+  const image = (residence: unknown[]) =>
+    pickImage(html, residence, source, pageNamesSubject(html, pageUrl, subject, source));
   let best: Draft | null = null;
   let bestScore = -1;
   let bestImages: unknown[] = [];
@@ -791,10 +828,10 @@ function extractMatched(html: string, subject: ListingSubject, source: Source): 
     const draft: Draft = { facts: {}, traits: {}, descriptions: [] };
     fillEmbedded(html, subject, draft);
     if (!draftHasHome(draft)) return blankExtract();
-    return finishDraft(draft, true, pickImage(html, [], source));
+    return finishDraft(draft, true, image([]));
   }
   fillEmbedded(html, subject, best);
-  return finishDraft(best, true, pickImage(html, bestImages, source));
+  return finishDraft(best, true, image(bestImages));
 }
 
 function addressFromTitle(title: string, draft: Draft) {
@@ -813,8 +850,7 @@ export function extractListing(html: string, pageUrl?: string): ListingExtract {
   if (pageUrl) {
     const subject = addressFromListingUrl(pageUrl);
     if (!subject) return blankExtract();
-    const parsed = parseListingUrl(pageUrl);
-    return extractMatched(html, subject, parsed.ok ? parsed.source : "other");
+    return extractMatched(html, subject, pageUrl);
   }
   const draft: Draft = { facts: {}, traits: {}, descriptions: [] };
   const seen = new Set<unknown>();

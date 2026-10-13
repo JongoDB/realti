@@ -31,6 +31,20 @@ function residence(street: string, city: string, extra: Record<string, unknown> 
   };
 }
 
+const neighborUrl = "https://www.zillow.com/homedetails/8595-Pleasant-Plain-Rd-Brookville-OH-45309/1_zpid/";
+
+function ogUrl(url: string) {
+  return `<meta property="og:url" content="${url}">`;
+}
+
+function canonical(url: string) {
+  return `<link rel="canonical" href="${url}">`;
+}
+
+function nextData(value: unknown) {
+  return `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify(value)}</script>`;
+}
+
 function htmlResponse(body: string, status = 200) {
   return new Response(body, { status, headers: { "content-type": "text/html" } });
 }
@@ -108,9 +122,9 @@ describe("docs/specs/ui-overhaul.md", () => {
   });
 
   describe("capture during the listing read", () => {
-    it("takes og:image when the page matches the home", () => {
+    it("takes og:image when og:url names the home", () => {
       const html = page(
-        `<meta property="og:image" content="${zillowPhoto}"><meta name="twitter:image" content="${zillowSecond}">`,
+        `${ogUrl(hagueUrl)}<meta property="og:image" content="${zillowPhoto}"><meta name="twitter:image" content="${zillowSecond}">`,
         jsonLd(residence("227 South Hague Avenue", "Columbus")),
       );
       const extracted = extractListing(html, hagueUrl);
@@ -118,12 +132,50 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(extracted.imageUrl).toBe(zillowPhoto);
     });
 
+    it("takes og:image when the canonical link names the home and there is no og:url", () => {
+      const absolute = page(
+        `${canonical("https://www.zillow.com/homedetails/227-S-Hague-Ave-Columbus-OH-43204/33848330_zpid")}<meta property="og:image" content="${zillowPhoto}">`,
+        jsonLd(residence("227 South Hague Avenue", "Columbus")),
+      );
+      expect(extractListing(absolute, hagueUrl).imageUrl).toBe(zillowPhoto);
+
+      const relative = page(
+        `<link href="/homedetails/227-S-Hague-Ave-Columbus-OH-43204/33848330_zpid/" rel="canonical"><meta property="og:image" content="${zillowPhoto}">`,
+        jsonLd(residence("227 South Hague Avenue", "Columbus")),
+      );
+      expect(extractListing(relative, hagueUrl).imageUrl).toBe(zillowPhoto);
+    });
+
     it("takes twitter:image when og:image is missing or refused", () => {
       const html = page(
-        `<meta property="og:image" content="https://cdn.example.com/a.jpg"><meta name="twitter:image" content="${zillowSecond}">`,
+        `${ogUrl(hagueUrl)}<meta property="og:image" content="https://cdn.example.com/a.jpg"><meta name="twitter:image" content="${zillowSecond}">`,
         jsonLd(residence("227 South Hague Avenue", "Columbus")),
       );
       expect(extractListing(html, hagueUrl).imageUrl).toBe(zillowSecond);
+    });
+
+    it("takes no page-level image when the page does not name the home", () => {
+      const unnamed = page(
+        `<meta property="og:image" content="${zillowPhoto}"><meta name="twitter:image" content="${zillowSecond}">`,
+        jsonLd(residence("227 South Hague Avenue", "Columbus")),
+      );
+      const extracted = extractListing(unnamed, hagueUrl);
+      expect(extracted.matched).toBe(true);
+      expect(extracted.imageUrl).toBeNull();
+
+      const otherSite = page(
+        `${ogUrl("https://www.redfin.com/OH/Columbus/227-S-Hague-Ave-43204/home/1")}<meta property="og:image" content="${zillowPhoto}">`,
+        jsonLd(residence("227 South Hague Avenue", "Columbus")),
+      );
+      expect(extractListing(otherSite, hagueUrl).imageUrl).toBeNull();
+    });
+
+    it("reads og:url before the canonical link", () => {
+      const html = page(
+        `${ogUrl(neighborUrl)}${canonical(hagueUrl)}<meta property="og:image" content="${zillowPhoto}">`,
+        jsonLd(residence("227 South Hague Avenue", "Columbus")),
+      );
+      expect(extractListing(html, hagueUrl).imageUrl).toBeNull();
     });
 
     it("prefers the matching JSON-LD residence's image array over og:image", () => {
@@ -159,18 +211,61 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(extractListing(list, sunburyUrl).imageUrl).toBe(realtorPhoto);
     });
 
-    it("does not take a neighbor's JSON-LD image", () => {
+    it("does not take a neighbor's JSON-LD image, or og:image unless the page names the home", () => {
+      const list = jsonLd({
+        "@type": "ItemList",
+        itemListElement: [
+          residence("8595 Pleasant Plain Rd", "Brookville", { image: zillowPhoto }),
+          residence("227 South Hague Avenue", "Columbus"),
+        ],
+      });
+      const unnamed = page(`<meta property="og:image" content="${zillowSecond}">`, list);
+      expect(extractListing(unnamed, hagueUrl).imageUrl).toBeNull();
+
+      const named = page(`${ogUrl(hagueUrl)}<meta property="og:image" content="${zillowSecond}">`, list);
+      expect(extractListing(named, hagueUrl).imageUrl).toBe(zillowSecond);
+    });
+
+    it("takes no image when the home is only a similar home on another home's page", () => {
       const html = page(
-        `<meta property="og:image" content="${zillowSecond}">`,
-        jsonLd({
-          "@type": "ItemList",
-          itemListElement: [
-            residence("8595 Pleasant Plain Rd", "Brookville", { image: zillowPhoto }),
-            residence("227 South Hague Avenue", "Columbus"),
-          ],
+        `${ogUrl(neighborUrl)}<meta property="og:image" content="${zillowSecond}">`,
+        jsonLd(
+          residence("8595 Pleasant Plain Rd", "Brookville", {
+            image: zillowPhoto,
+            isSimilarTo: [residence("227 South Hague Avenue", "Columbus")],
+          }),
+        ),
+      );
+      const extracted = extractListing(html, hagueUrl);
+      expect(extracted.matched).toBe(true);
+      expect(extracted.imageUrl).toBeNull();
+    });
+
+    it("takes no image when the home is only an embedded nearby home", () => {
+      const html = page(
+        `${ogUrl(neighborUrl)}<meta property="og:image" content="${zillowSecond}">`,
+        nextData({
+          props: {
+            pageProps: {
+              property: {
+                price: 700000,
+                address: { streetAddress: "8595 Pleasant Plain Rd", city: "Brookville", state: "OH", zipcode: "45309" },
+                nearbyHomes: [
+                  {
+                    price: 164900,
+                    livingArea: 1400,
+                    address: { streetAddress: "227 S Hague Ave", city: "Columbus", state: "OH", zipcode: "43204" },
+                  },
+                ],
+              },
+            },
+          },
         }),
       );
-      expect(extractListing(html, hagueUrl).imageUrl).toBe(zillowSecond);
+      const extracted = extractListing(html, hagueUrl);
+      expect(extracted.matched).toBe(true);
+      expect(extracted.facts.addressLine).toBe("227 S Hague Ave");
+      expect(extracted.imageUrl).toBeNull();
     });
 
     it("takes no image when the page is a different home", () => {
@@ -185,7 +280,7 @@ describe("docs/specs/ui-overhaul.md", () => {
 
     it("takes no image from a foreign host", () => {
       const html = page(
-        `<meta property="og:image" content="https://images.evil.com/house.jpg"><meta name="twitter:image" content="http://photos.zillowstatic.com/a.jpg">`,
+        `${ogUrl(hagueUrl)}<meta property="og:image" content="https://images.evil.com/house.jpg"><meta name="twitter:image" content="http://photos.zillowstatic.com/a.jpg">`,
         jsonLd(residence("227 South Hague Avenue", "Columbus", { image: "https://zillowstatic.com.evil.com/a.jpg" })),
       );
       const extracted = extractListing(html, hagueUrl);
@@ -195,7 +290,7 @@ describe("docs/specs/ui-overhaul.md", () => {
 
     it("returns the image in the read result and nothing for a mismatched, blocked, or other read", async () => {
       const matched = page(
-        `<meta property="og:image" content="${zillowPhoto}">`,
+        `${ogUrl(hagueUrl)}<meta property="og:image" content="${zillowPhoto}">`,
         jsonLd(residence("227 South Hague Avenue", "Columbus")),
       );
       const read = await readListing(hagueUrl, async () => htmlResponse(matched));

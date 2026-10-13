@@ -155,7 +155,7 @@ describe("docs/specs/ui-overhaul.md", () => {
       const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
         const href = input instanceof URL ? input.href : String(input);
         if (href.includes("Pine")) return new Response("nope", { status: 403 });
-        const html = `<html><head><meta property="og:image" content="${zillowPhoto}"></head><body><script type="application/ld+json">${JSON.stringify(
+        const html = `<html><head><meta property="og:url" content="${read}"><meta property="og:image" content="${zillowPhoto}"></head><body><script type="application/ld+json">${JSON.stringify(
           {
             "@type": "SingleFamilyResidence",
             address: { streetAddress: "10 Main St", addressLocality: "Austin", addressRegion: "TX", postalCode: "78701" },
