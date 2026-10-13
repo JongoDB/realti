@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | Approved in chat on 2026-10-13. Open: dropping the browser User-Agent retry (PR 3) and moving deploys to a git remote. |
+| **Status** | Approved in chat on 2026-10-13. On the same day the user chose to drop the browser User-Agent retry and to add `homes.image_url` to the shared production database. Open: moving deploys to a git remote. |
 | **Spec path** | `docs/specs/ui-overhaul.md` |
 | **Product** | realti |
 | **Depends on** | `docs/specs/shared-search.md`, `docs/specs/buyer-brief.md`, `docs/specs/home-list.md`, `docs/specs/decision-room.md`, `docs/specs/family-role.md` |
@@ -176,7 +176,7 @@ Add `app/error.tsx`, `app/global-error.tsx`, `app/not-found.tsx` (restyled), and
 
 ## Listing image
 
-- **Capture.** When the listing read (`lib/listings/read-listing.ts`) gets a page for the matching home, it takes the first of `og:image`, `twitter:image`, or the matching JSON-LD residence's `image`. It keeps the image only if it is an absolute https URL of at most 2000 characters on the same site or that site's known image CDN (Zillow `photos.zillowstatic.com`, Redfin `ssl.cdn-redfin.com`, Realtor.com `ap.rdcpix.com`). Nothing else is fetched to get it.
+- **Capture.** When the listing read (`lib/listings/read-listing.ts`) gets a page for the matching home, it takes the first that passes the allowlist of: the matching JSON-LD residence's `image` (a string, an array, or an ImageObject), then `og:image`, then `twitter:image`. The residence's own image comes first because `og:image` can be a generic site image. It keeps the image only if it is an absolute https URL of at most 2000 characters on the same site or that site's known image CDN (Zillow `photos.zillowstatic.com`, Redfin `ssl.cdn-redfin.com`, Realtor.com `ap.rdcpix.com`). Nothing else is fetched to get it.
 - **Store.** New nullable column `homes.image_url` (text, at most 2000 characters, `https://` check), migration `0008`. It is filled on save and on Edit facts when re-read. A failed or mismatched read stores nothing.
 - **Show.** A plain `<img>` with `loading="lazy"`, `decoding="async"`, and `referrerpolicy="no-referrer"`, never through `next/image` and never copied to Blob storage, so Realti does not re-host it. It is credited "Image via <site>". On load error, the card falls back to the placeholder. Uploaded photos take precedence.
 - **Fallback.** A ground-tinted panel with a house glyph, the street in Bricolage, and "No image from this link." For buyer and partner it adds "Add a photo you took."
@@ -235,7 +235,7 @@ Found by a code audit on 2026-10-13 and checked against the source. **In plan** 
 | --- | --- | --- | --- |
 | High | Production deploys from a local folder with `vercel` and has no git remote. Until today, two days of work existed only as uncommitted files in Grok's clone. CI never runs and has no build step. | Push to a private GitHub repo, connect Vercel's Git integration so `main` deploys and PRs get previews, and add `next build` to CI. | Follow-up (needs your GitHub OK) |
 | High | Migration drift: `0006` and `0007` journal entries are hand-written, with round-number timestamps and no snapshots. The `0005` snapshot predates the brief and family role. The next `drizzle-kit generate` emits wrong DDL. Whether production has `0007` is unverified (without it, a family invite fails). | Rebuild the snapshots from the current schema, add `db:generate` and `db:migrate` scripts, and check production's migration table. | PR 1 |
-| High | The listing read retries with a spoofed Chrome User-Agent when Zillow, Redfin, or Realtor.com blocks or challenges it (`lib/listings/fetch-listing.ts:5,147`). Any member can trigger a read with no rate limit. This is bot-block evasion against those sites' terms, and it is a legal and IP-reputation risk for a hosted app. | Drop the browser-UA retry and keep the identified agent. On a block, fill the address from the link (today's fallback). Rate-limit reads per member. **Needs your decision:** `decision-room.md` approved the retry on 2026-10-11. | Done in PR 3 |
+| High | The listing read retried with a spoofed Chrome User-Agent when Zillow, Redfin, or Realtor.com blocked or challenged it. Any member can trigger a read with no rate limit. Retrying as a browser evades those sites' bot blocking, which is a legal and IP-reputation risk for a hosted app. | Drop the browser-UA retry and keep the identified agent (done in PR 3, approved 2026-10-13). On a block, fill the address from the link. Rate-limit reads per member. | Retry removed in PR 3; read limit is a follow-up |
 | High | Photo upload is built on the server but has no UI. | Detail page "Add photos". | PR 5 |
 | High | Validation errors wipe typed input. Destructive actions have no confirm or undo. | Forms section above. | PRs 4–8 |
 | Medium | Raw codes on screen (`invite_revoked`, `validation`, `https_required`). Silent failures: a failed magic-link email still shows "Check your email", a failed invite email isn't shown, and expired links drop Better Auth's error. | `lib/errors.ts`, error states above. | PRs 2, 8 |
