@@ -1,6 +1,9 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { Children, createElement, isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import manifest from "../../app/manifest";
 import SearchLayout from "../../app/s/[searchId]/layout";
 import SearchNotFound from "../../app/s/[searchId]/not-found";
 import { AppHeader } from "../../components/realti/app-header";
@@ -78,6 +81,20 @@ describe("docs/specs/ui-overhaul.md", () => {
 
     const unset = searchNavItems("abc", "/s/abc", all);
     expect(unset.every((item) => !("badge" in item))).toBe(true);
+  });
+
+  it("lists 192 and 512 app icons in the manifest, each a PNG of its stated size", async () => {
+    const icons = (manifest().icons ?? []).filter((icon) => icon.src.startsWith("/icon-"));
+    expect(icons.map(({ src, sizes, type, purpose }) => ({ src, sizes, type, purpose }))).toEqual([
+      { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ]);
+    for (const icon of icons) {
+      const png = await readFile(path.join(import.meta.dirname, "../../public", icon.src));
+      // The IHDR chunk holds width and height at bytes 16 and 20.
+      expect(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`).toBe(icon.sizes);
+    }
   });
 
   describe("search layout", () => {
