@@ -214,6 +214,9 @@ function Thread({
 
 const undoMs = 5000;
 
+// "Message <realtor>" on Offers links here as #comments (app/s/[searchId]/offers/page.tsx).
+const commentsAnchor = "comments";
+
 // Comments (everyone) and household notes (buyer and partner only: the notes tab and its
 // contents exist only when the server sent notes, exactly as lib/homes/collaborate.ts reads them).
 export function Conversation({ comments, notes }: { comments: ThreadItem[]; notes?: ThreadItem[] }) {
@@ -262,16 +265,34 @@ export function Conversation({ comments, notes }: { comments: ThreadItem[]; note
     };
   }, [searchId, homeId]);
 
+  // The Comments tab opens by default, and again whenever the URL's hash points at the comments,
+  // even after a switch to Household notes. A link from Offers lands while the page's loading
+  // skeleton shows, so the router's own scroll to #comments finds nothing: scroll here instead.
+  const [openTab, setOpenTab] = useState<string>("comments");
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const showComments = () => {
+      if (window.location.hash !== `#${commentsAnchor}`) return;
+      setOpenTab("comments");
+      section.current?.scrollIntoView({ block: "start" });
+    };
+    showComments();
+    window.addEventListener("hashchange", showComments);
+    return () => window.removeEventListener("hashchange", showComments);
+  }, []);
+
   const shownComments = comments.filter((item) => !hidden.includes(item.id));
   const shownNotes = notes?.filter((item) => !hidden.includes(item.id));
   const tab = "-mb-px h-11 px-1 text-sm font-[550] data-[state=active]:font-[650]";
 
   return (
     <section
+      ref={section}
+      id={commentsAnchor}
       aria-label={detailCopy.conversation}
-      className="rounded-card border border-line bg-surface px-4 pt-1.5 pb-4 lg:px-[18px] lg:pb-[18px]"
+      className="scroll-mt-4 rounded-card border border-line bg-surface px-4 pt-1.5 pb-4 lg:px-[18px] lg:pb-[18px]"
     >
-      <Tabs defaultValue="comments">
+      <Tabs value={openTab} onValueChange={setOpenTab}>
         <TabsList aria-label={detailCopy.conversation} className="gap-1 border-line/70">
           <TabsTrigger value="comments" className={cn(tab, "mr-3.5 lg:mr-[18px]")}>
             {detailCopy.commentsTab(shownComments.length)}

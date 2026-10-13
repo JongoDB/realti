@@ -211,6 +211,39 @@ test.describe("docs/specs/ui-overhaul.md", () => {
   });
 
   for (const [label, viewport] of viewports) {
+    test(`Message opens the home's Comments tab at the conversation on ${label}`, async ({ page, context }) => {
+      await page.setViewportSize(viewport);
+      for (const [role, link] of [
+        ["buyer", "Message Rae"],
+        ["realtor", "Message Bea"],
+      ] as const) {
+        await signInAs(context, rich.cookies[role]);
+        await page.goto(`/s/${rich.searchId}/offers`);
+        await card(page, dogwood).getByRole("link", { name: link }).click();
+        await expect(page).toHaveURL(`${appOrigin}/s/${rich.searchId}/homes/${rich.homes.dogwood}#comments`);
+
+        const conversation = page.getByRole("region", { name: "Conversation" });
+        await expect(conversation).toHaveAttribute("id", "comments");
+        await expect(conversation).toBeInViewport();
+        await expect(conversation.getByRole("tab", { name: /^Comments \d+$/ })).toHaveAttribute("aria-selected", "true");
+        await expect(conversation.getByRole("textbox", { name: "Comment, visible to Rae" })).toBeVisible();
+      }
+
+      // Back on the household's notes, a #comments link still lands on Comments.
+      await signInAs(context, rich.cookies.buyer);
+      await page.goto(`/s/${rich.searchId}/homes/${rich.homes.dogwood}`);
+      const conversation = page.getByRole("region", { name: "Conversation" });
+      await conversation.getByRole("tab", { name: /^Household notes \d+$/ }).click();
+      await expect(conversation.getByRole("tab", { name: /^Household notes \d+$/ })).toHaveAttribute("aria-selected", "true");
+      await page.evaluate(() => {
+        window.location.hash = "comments";
+      });
+      await expect(conversation.getByRole("tab", { name: /^Comments \d+$/ })).toHaveAttribute("aria-selected", "true");
+      await expect(conversation).toBeInViewport();
+    });
+  }
+
+  for (const [label, viewport] of viewports) {
     test(`the realtor confirms a sent request on ${label}`, async ({ page, context }) => {
       await page.setViewportSize(viewport);
       await signInAs(context, rich.cookies.realtor);
