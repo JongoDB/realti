@@ -6,12 +6,11 @@ import { describe, expect, it, vi } from "vitest";
 import manifest from "../../app/manifest";
 import SearchLayout from "../../app/s/[searchId]/layout";
 import SearchNotFound from "../../app/s/[searchId]/not-found";
-import { AppHeader } from "../../components/realti/app-header";
-import { DesktopNav } from "../../components/realti/desktop-nav";
+import { SearchChrome } from "../../components/realti/search-chrome";
 import { getDb } from "../../lib/db/client";
 import { memberships, offerIntents } from "../../lib/db/schema";
 import { saveHome } from "../../lib/homes/commands";
-import { searchNavItems } from "../../lib/search-nav";
+import { isSubPage, rebuiltSubPages, searchNavItems } from "../../lib/search-nav";
 import { createSearch } from "../../lib/searches/create-search";
 import { resetApp } from "../helpers/db";
 import { setTestRequestHeaders } from "../helpers/request-headers";
@@ -83,6 +82,66 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(unset.every((item) => !("badge" in item))).toBe(true);
   });
 
+  describe("sub-pages", () => {
+    const rebuilt = ["detail", "new", "edit"] as const;
+
+    it("matches a home, the add page, and a home's edit page", () => {
+      expect(isSubPage("abc", "/s/abc/homes/123", rebuilt)).toBe(true);
+      expect(isSubPage("abc", "/s/abc/homes/new", rebuilt)).toBe(true);
+      expect(isSubPage("abc", "/s/abc/homes/123/edit", rebuilt)).toBe(true);
+    });
+
+    it("tells the add page apart from a home", () => {
+      expect(isSubPage("abc", "/s/abc/homes/new", ["detail"])).toBe(false);
+      expect(isSubPage("abc", "/s/abc/homes/new", ["edit"])).toBe(false);
+      expect(isSubPage("abc", "/s/abc/homes/123", ["new"])).toBe(false);
+      expect(isSubPage("abc", "/s/abc/homes/123", ["edit"])).toBe(false);
+      expect(isSubPage("abc", "/s/abc/homes/123/edit", ["detail"])).toBe(false);
+      // "new" is the add page, not a home, so it has no edit page.
+      expect(isSubPage("abc", "/s/abc/homes/new/edit", rebuilt)).toBe(false);
+    });
+
+    it("ignores a trailing slash", () => {
+      expect(isSubPage("abc", "/s/abc/homes/123/", rebuilt)).toBe(true);
+      expect(isSubPage("abc", "/s/abc/homes/new/", rebuilt)).toBe(true);
+      expect(isSubPage("abc", "/s/abc/homes/123/edit/", rebuilt)).toBe(true);
+      expect(isSubPage("abc", "/s/abc/homes/", rebuilt)).toBe(false);
+    });
+
+    it("matches only the current search", () => {
+      expect(isSubPage("abc", "/s/other/homes/123", rebuilt)).toBe(false);
+      expect(isSubPage("abc", "/s/abcd/homes/123", rebuilt)).toBe(false);
+      expect(isSubPage("abc", "/s/ab/homes/123", rebuilt)).toBe(false);
+      expect(isSubPage("abc", "/s/other/homes/new", rebuilt)).toBe(false);
+      expect(isSubPage("abc", "/s/other/homes/123/edit", rebuilt)).toBe(false);
+    });
+
+    it("leaves the section pages and anything deeper alone", () => {
+      for (const path of [
+        "",
+        "/",
+        "/s/abc",
+        "/s/abc/",
+        "/s/abc/homes",
+        "/s/abc/offers",
+        "/s/abc/criteria",
+        "/s/abc/members",
+        "/s/abc/homes/123/photos",
+        "/s/abc/homes/123/edit/more",
+        "/s/abc/homes//edit",
+      ]) {
+        expect(isSubPage("abc", path, rebuilt), path).toBe(false);
+      }
+    });
+
+    it("keeps the frame on every sub-page until its rebuilt page joins the list", () => {
+      expect(rebuiltSubPages).toEqual([]);
+      expect(isSubPage("abc", "/s/abc/homes/123")).toBe(false);
+      expect(isSubPage("abc", "/s/abc/homes/new")).toBe(false);
+      expect(isSubPage("abc", "/s/abc/homes/123/edit")).toBe(false);
+    });
+  });
+
   it("lists 192 and 512 app icons in the manifest, each a PNG of its stated size", async () => {
     const icons = (manifest().icons ?? []).filter((icon) => icon.src.startsWith("/icon-"));
     expect(icons.map(({ src, sizes, type, purpose }) => ({ src, sizes, type, purpose }))).toEqual([
@@ -108,8 +167,12 @@ describe("docs/specs/ui-overhaul.md", () => {
       return { mailer, buyer, searchId: created.searchId, homeId: saved.homeId };
     }
 
-    async function renderLayout(searchId: string, children: ReactNode = createElement("main", null, "page body")) {
-      pathname.current = `/s/${searchId}`;
+    async function renderLayout(
+      searchId: string,
+      children: ReactNode = createElement("main", null, "page body"),
+      path = `/s/${searchId}`,
+    ) {
+      pathname.current = path;
       const tree = await SearchLayout({
         children,
         params: Promise.resolve({ searchId }),
@@ -118,7 +181,7 @@ describe("docs/specs/ui-overhaul.md", () => {
     }
 
     // The account menu's items live in a closed Radix portal, which renders nothing on the
-    // server, so read what the layout hands the two headers instead.
+    // server, so read what the layout hands the frame instead.
     async function allSearchesFlags(searchId: string) {
       const tree = await SearchLayout({
         children: createElement("main", null, "page body"),
@@ -129,7 +192,7 @@ describe("docs/specs/ui-overhaul.md", () => {
         Children.forEach(node, (child) => {
           if (!isValidElement(child)) return;
           const props = child.props as { allSearches?: unknown; children?: ReactNode };
-          if (child.type === DesktopNav || child.type === AppHeader) flags.push(props.allSearches);
+          if (child.type === SearchChrome) flags.push(props.allSearches);
           walk(props.children);
         });
       };
@@ -185,12 +248,12 @@ describe("docs/specs/ui-overhaul.md", () => {
     it("offers All searches unless / would send the user straight back", async () => {
       const { mailer, buyer, searchId } = await seedSearch();
       // The buyer owns this search and is in no other, so / redirects here.
-      expect(await allSearchesFlags(searchId)).toEqual([false, false]);
+      expect(await allSearchesFlags(searchId)).toEqual([false]);
 
       // The partner's only membership is someone else's search; / lists it and offers to create one.
       const partner = await signIn("partner@example.com", mailer);
       await getDb().insert(memberships).values({ searchId, userId: partner.userId, role: "partner" });
-      expect(await allSearchesFlags(searchId)).toEqual([true, true]);
+      expect(await allSearchesFlags(searchId)).toEqual([true]);
 
       // Once the buyer joins a second search, / lists both.
       const other = await signIn("other-buyer@example.com", mailer);
@@ -198,7 +261,16 @@ describe("docs/specs/ui-overhaul.md", () => {
       if (!second.ok) throw new Error(second.code);
       await getDb().insert(memberships).values({ searchId: second.searchId, userId: buyer.userId, role: "partner" });
       await signIn("buyer@example.com", mailer);
-      expect(await allSearchesFlags(searchId)).toEqual([true, true]);
+      expect(await allSearchesFlags(searchId)).toEqual([true]);
+    });
+
+    it("keeps the phone header and tab bar on a home's pages while they are still legacy", async () => {
+      const { searchId, homeId } = await seedSearch();
+      for (const path of [`/s/${searchId}/homes/${homeId}`, `/s/${searchId}/homes/new`, `/s/${searchId}/homes/${homeId}/edit`]) {
+        const html = await renderLayout(searchId, undefined, path);
+        expect(count(html, 'aria-label="Search sections"'), path).toBe(2);
+        expect(count(html, 'aria-label="Your account, buyer@example.com"'), path).toBe(2);
+      }
     });
 
     it("keeps the frame around a not-found page and links back to the search's homes", async () => {

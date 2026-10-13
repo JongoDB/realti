@@ -1,7 +1,4 @@
-import { AppHeader } from "@/components/realti/app-header";
-import { DesktopNav } from "@/components/realti/desktop-nav";
-import { FramedSearch } from "@/components/realti/search-frame";
-import { TabBar } from "@/components/realti/tab-bar";
+import { SearchChrome } from "@/components/realti/search-chrome";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
 import { getSearchName, listActiveMemberships } from "@/lib/members";
@@ -35,21 +32,15 @@ export default async function SearchLayout({
   const allSearches = !owned || activeMemberships.some((row) => row.searchId !== owned.id);
 
   return (
-    <div className="min-h-dvh">
-      <DesktopNav
-        searchId={searchId}
-        searchName={searchName}
-        offers={offers}
-        offersBadge={offersBadge}
-        user={user}
-        allSearches={allSearches}
-        className="hidden lg:block"
-      />
-      <AppHeader user={user} searchId={searchId} allSearches={allSearches} className="lg:hidden" />
-      <div className="pb-[calc(84px+env(safe-area-inset-bottom))] lg:pb-0">
-        <FramedSearch searchId={searchId}>{children}</FramedSearch>
-      </div>
-      <TabBar searchId={searchId} offers={offers} offersBadge={offersBadge} className="lg:hidden" />
-    </div>
+    <SearchChrome
+      searchId={searchId}
+      searchName={searchName}
+      offers={offers}
+      offersBadge={offersBadge}
+      user={user}
+      allSearches={allSearches}
+    >
+      {children}
+    </SearchChrome>
   );
 }

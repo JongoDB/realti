@@ -15,6 +15,7 @@ const icons: Record<Exclude<NavKey, "add">, LucideIcon> = {
 
 const columns: Record<number, string> = { 4: "grid-cols-4", 5: "grid-cols-5" };
 
+// className goes on both the bar and its spacer, so hiding one (lg:hidden) hides the other.
 export function TabBar({
   searchId,
   offers,
@@ -29,71 +30,79 @@ export function TabBar({
   const path = usePathname() ?? "";
   const items = searchNavItems(searchId, path, { offers, offersBadge });
   return (
-    <nav
-      aria-label="Search sections"
-      className={cn(
-        "fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md",
-        className,
-      )}
-    >
-      <ul className={cn("mx-auto grid max-w-xl", columns[items.length])}>
-        {items.map((item) => {
-          const current = item.current ? ("page" as const) : undefined;
-          if (item.key === "add") {
+    <>
+      {/* Holds the fixed bar's height at the end of the page, so the last content scrolls clear of it. */}
+      <div
+        aria-hidden="true"
+        data-slot="tab-bar-spacer"
+        className={cn("h-[calc(84px+env(safe-area-inset-bottom))]", className)}
+      />
+      <nav
+        aria-label="Search sections"
+        className={cn(
+          "fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md",
+          className,
+        )}
+      >
+        <ul className={cn("mx-auto grid max-w-xl", columns[items.length])}>
+          {items.map((item) => {
+            const current = item.current ? ("page" as const) : undefined;
+            if (item.key === "add") {
+              return (
+                <li key={item.key} className="flex min-h-15 items-center justify-center">
+                  <Link
+                    href={item.href}
+                    aria-label={item.label}
+                    aria-current={current}
+                    className="-mt-5 flex size-13 items-center justify-center rounded-card bg-brand text-white shadow-[0_6px_18px_rgb(31_78_90/0.3)] transition-colors duration-150 hover:bg-brand-strong"
+                  >
+                    <Plus aria-hidden="true" className="size-6" strokeWidth={2.4} />
+                  </Link>
+                </li>
+              );
+            }
+            const Icon = icons[item.key];
             return (
-              <li key={item.key} className="flex min-h-15 items-center justify-center">
+              <li key={item.key} className="flex">
                 <Link
                   href={item.href}
-                  aria-label={item.label}
                   aria-current={current}
-                  className="-mt-5 flex size-13 items-center justify-center rounded-card bg-brand text-white shadow-[0_6px_18px_rgb(31_78_90/0.3)] transition-colors duration-150 hover:bg-brand-strong"
+                  className={cn(
+                    "flex min-h-15 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] leading-tight",
+                    item.current ? "font-semibold text-brand" : "text-muted",
+                  )}
                 >
-                  <Plus aria-hidden="true" className="size-6" strokeWidth={2.4} />
+                  <span
+                    className={cn(
+                      "relative flex h-8 w-13 items-center justify-center rounded-full",
+                      item.current && "bg-brand-tint",
+                    )}
+                  >
+                    <Icon aria-hidden="true" className="size-5" />
+                    {item.badge ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-0 right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-no px-1 text-[10px] leading-none font-bold text-white tabular-nums"
+                      >
+                        {item.badge}
+                      </span>
+                    ) : null}
+                  </span>
+                  {item.badge ? (
+                    <>
+                      {/* One sr-only phrase: a separate ", n waiting" span reads as "Offers , n waiting". */}
+                      <span aria-hidden="true">{item.label}</span>
+                      <span className="sr-only">{`${item.label}, ${item.badge} waiting`}</span>
+                    </>
+                  ) : (
+                    item.label
+                  )}
                 </Link>
               </li>
             );
-          }
-          const Icon = icons[item.key];
-          return (
-            <li key={item.key} className="flex">
-              <Link
-                href={item.href}
-                aria-current={current}
-                className={cn(
-                  "flex min-h-15 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] leading-tight",
-                  item.current ? "font-semibold text-brand" : "text-muted",
-                )}
-              >
-                <span
-                  className={cn(
-                    "relative flex h-8 w-13 items-center justify-center rounded-full",
-                    item.current && "bg-brand-tint",
-                  )}
-                >
-                  <Icon aria-hidden="true" className="size-5" />
-                  {item.badge ? (
-                    <span
-                      aria-hidden="true"
-                      className="absolute top-0 right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-no px-1 text-[10px] leading-none font-bold text-white tabular-nums"
-                    >
-                      {item.badge}
-                    </span>
-                  ) : null}
-                </span>
-                {item.badge ? (
-                  <>
-                    {/* One sr-only phrase: a separate ", n waiting" span reads as "Offers , n waiting". */}
-                    <span aria-hidden="true">{item.label}</span>
-                    <span className="sr-only">{`${item.label}, ${item.badge} waiting`}</span>
-                  </>
-                ) : (
-                  item.label
-                )}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
+          })}
+        </ul>
+      </nav>
+    </>
   );
 }
