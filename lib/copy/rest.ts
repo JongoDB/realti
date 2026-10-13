@@ -217,3 +217,43 @@ export const signInCopy = {
     body: "Save listings from any site, vote as a household, and ask your realtor when you're ready.",
   },
 } as const;
+
+// "a partner", "a family/friend", "a realtor": the role inside a sentence.
+function roleInSentence(role: InviteRole) {
+  return `a ${roleNames[role].toLowerCase()}`;
+}
+
+export const inviteCopy = {
+  invitedBy: (name: string, role: InviteRole) => `${name} invited you to join as ${roleInSentence(role)}.`,
+  // What the role will see, told to the person invited. The inviter is the buyer.
+  roleDescriptions: {
+    partner: (buyer: string) => `You'll see everything ${buyer} sees, including household notes and offer drafts.`,
+    family: () => "You'll see the homes, votes, and comments. Household notes and offer requests stay with the household.",
+    realtor: (buyer: string) => `You'll see the homes, votes, comments, and the offer requests ${buyer} sends you.`,
+  } satisfies Record<InviteRole, (buyer: string) => string>,
+  invitedEmail: "Invited email",
+  sendLink: "Email me a sign-in link",
+  signInHint: "Sign in with this email to accept.",
+  expires: (date: string) => `This invite expires ${date}.`,
+  accept: "Accept",
+  signedInAs: (email: string) => `Signed in as ${email}`,
+  sentBody: (email: string) => `We sent a sign-in link to ${email}.`,
+  sentHint: "Open it on any device to accept the invite.",
+  sendAgain: "Send another link",
+  mismatch: {
+    title: "This invite is for a different email",
+    body: (invited: string, current: string) => `It was sent to ${invited}. You're signed in as ${current}.`,
+    hint: "Sign out, then sign in with the invited email to accept.",
+    signOut: "Sign out",
+  },
+  revoked: {
+    title: "This invite isn't active anymore",
+    body: "It was canceled, or a newer invite replaced it. Ask the person who invited you to send a new one.",
+  },
+  expired: {
+    title: "This invite expired",
+    body: "Invites last 14 days. Ask the person who invited you to send a new one.",
+  },
+  toSearches: "Go to your searches",
+  signIn: "Sign in",
+} as const;

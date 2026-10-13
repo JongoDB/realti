@@ -1,89 +1,171 @@
-import { checkEmail, signOutLabel } from "@/lib/copy";
+import { CalendarX2, MailCheck, MailX, UserRoundX } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { AuthShell } from "@/components/realti/auth-shell";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { getSession } from "@/lib/auth";
+import { firstName, inviteCopy, roleNames, shortDate, signInCopy } from "@/lib/copy/rest";
 import { loadInvite, normalizeInviteToken } from "@/lib/invites";
-import { roleLabel } from "@/lib/members";
-import { acceptInviteAction, sendInviteMagicLinkAction, signOutOfInviteAction } from "./actions";
+import { AcceptForm, SendLinkForm, SignOutForm } from "./invite-forms";
 
 export const dynamic = "force-dynamic";
 
+export const metadata: Metadata = { title: "Invite · Realti" };
+
+const card = "rounded-card border border-line bg-surface p-5 lg:p-7";
+const title = "font-display text-[28px] leading-[1.1] font-bold tracking-[-0.03em] text-ink lg:text-[34px]";
+
+function one(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+function Icon({ children }: { children: ReactNode }) {
+  return (
+    <span aria-hidden="true" className="mb-4 flex size-12 items-center justify-center rounded-full bg-chip text-muted">
+      {children}
+    </span>
+  );
+}
+
+// A state with one sentence and one next step (canceled, expired).
+function Dead({ icon, heading, body, next }: { icon: ReactNode; heading: string; body: string; next: { label: string; href: string } }) {
+  return (
+    <AuthShell>
+      <section className={card}>
+        <Icon>{icon}</Icon>
+        <h1 className={title}>{heading}</h1>
+        <p className="mt-2 text-[15px] leading-[1.45] text-muted lg:text-base">{body}</p>
+        <Button asChild variant="secondary" size="lg" className="mt-6 w-full">
+          <Link href={next.href}>{next.label}</Link>
+        </Button>
+      </section>
+    </AuthShell>
+  );
+}
+
+// The invite page (docs/specs/ui-overhaul.md § Invite; docs/specs/shared-search.md § Auth and
+// invites). No session is needed to read it. Every state is a plain sentence; no code shows.
 export default async function InvitePage({
   params,
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ sent?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { token } = await params;
   const query = await searchParams;
-  const invite = await loadInvite(token);
+  const [invite, session] = await Promise.all([loadInvite(token), getSession()]);
+  const next = session
+    ? { label: inviteCopy.toSearches, href: "/" }
+    : { label: inviteCopy.signIn, href: "/login" };
+
   if (invite.state === "invite_revoked") {
-    return (
-      <main className="legacy">
-        <h1>invite_revoked</h1>
-      </main>
-    );
+    return <Dead icon={<MailX className="size-6" />} heading={inviteCopy.revoked.title} body={inviteCopy.revoked.body} next={next} />;
   }
   if (invite.state === "invite_expired") {
     return (
-      <main className="legacy">
-        <h1>invite_expired</h1>
-      </main>
+      <Dead icon={<CalendarX2 className="size-6" />} heading={inviteCopy.expired.title} body={inviteCopy.expired.body} next={next} />
     );
   }
 
   const normalized = normalizeInviteToken(token) ?? "";
-  const session = await getSession();
   const sessionEmail = session?.user.email?.toLowerCase() ?? null;
-  if (query.sent === "1" && !session) {
+  const inviter = firstName(invite.invitedBy, invite.invitedBy);
+  const role = (
+    <div className="mt-4 rounded-control bg-ground p-3.5">
+      <Badge variant="brand">{roleNames[invite.role]}</Badge>
+      <p className="mt-2 text-sm leading-[1.45] text-muted">{inviteCopy.roleDescriptions[invite.role](inviter)}</p>
+    </div>
+  );
+
+  if (!session && one(query.sent) === "1") {
     return (
-      <main className="legacy flex flex-col gap-4">
-        <p className="mark">Realti</p>
-        <h1>{checkEmail}</h1>
-        <p>{invite.email}</p>
-        <p>The link expires in 15 minutes. Open the newest message.</p>
-        <a href={`/invite/${encodeURIComponent(token)}`}>Request another link</a>
-      </main>
+      <AuthShell>
+        <section>
+          <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-full bg-brand-tint text-brand">
+            <MailCheck className="size-6" />
+          </span>
+          <h1 className={`mt-5 ${title}`}>{signInCopy.checkTitle}</h1>
+          <p className="mt-2 text-[15px] leading-[1.45] text-ink lg:text-base">{inviteCopy.sentBody(invite.email)}</p>
+          <p className="mt-1 text-[15px] leading-[1.45] text-muted lg:text-base">{inviteCopy.sentHint}</p>
+          <Button asChild variant="secondary" size="lg" className="mt-6 w-full sm:w-auto">
+            <Link href={`/invite/${normalized}`}>{inviteCopy.sendAgain}</Link>
+          </Button>
+        </section>
+      </AuthShell>
     );
   }
 
-  return (
-    <main className="legacy flex flex-col gap-4">
-      <p className="mark">Realti</p>
-      <h1>{invite.searchName}</h1>
-      <p>{roleLabel(invite.role)}</p>
-      <p>{invite.email}</p>
-      <p>{invite.expiresAt.toISOString()}</p>
-      {session && sessionEmail !== invite.email ? (
-        <>
-          <p>{session.user.email}</p>
-          <form action={signOutOfInviteAction}>
-            <input type="hidden" name="token" value={normalized} />
-            <button className="min-h-11" type="submit">
-              {signOutLabel}
-            </button>
-          </form>
-        </>
-      ) : null}
-      {session && sessionEmail === invite.email ? (
-        <form action={acceptInviteAction}>
-          <input type="hidden" name="token" value={normalized} />
-          <button className="primary min-h-11" type="submit">
-            Accept
-          </button>
-        </form>
-      ) : null}
-      {!session ? (
-        <form action={sendInviteMagicLinkAction} className="flex flex-col gap-3">
-          <input type="hidden" name="token" value={normalized} />
-          <div className="field">
-            <label htmlFor="email">Email</label>
-            <input id="email" name="email" type="email" autoComplete="email" defaultValue={invite.email} readOnly />
+  if (session && sessionEmail !== invite.email) {
+    return (
+      <AuthShell>
+        <section className={card}>
+          <Icon>
+            <UserRoundX className="size-6" />
+          </Icon>
+          <h1 className={title}>{inviteCopy.mismatch.title}</h1>
+          <p className="mt-2 text-[15px] leading-[1.45] text-ink lg:text-base">
+            {inviteCopy.mismatch.body(invite.email, session.user.email)}
+          </p>
+          <div className="mt-4 rounded-control bg-ground p-3.5">
+            <p className="text-[15px] font-semibold text-ink">{invite.searchName}</p>
+            <Badge variant="brand" className="mt-1.5">
+              {roleNames[invite.role]}
+            </Badge>
           </div>
-          <button className="primary min-h-11" type="submit">
-            Email me a sign-in link
-          </button>
-        </form>
-      ) : null}
-    </main>
+          <p className="mt-4 text-sm text-muted">{inviteCopy.mismatch.hint}</p>
+          <div className="mt-4">
+            <SignOutForm token={normalized} />
+          </div>
+        </section>
+      </AuthShell>
+    );
+  }
+
+  const linkError = signInCopy.linkError(one(query.error));
+  return (
+    <AuthShell>
+      <section className={card}>
+        <h1 className={title}>{invite.searchName}</h1>
+        <p className="mt-2 text-[15px] leading-[1.45] text-ink lg:text-base">{inviteCopy.invitedBy(inviter, invite.role)}</p>
+        {role}
+        {session ? (
+          <>
+            <p className="mt-5 mb-3 text-sm text-muted">{inviteCopy.signedInAs(session.user.email)}</p>
+            <AcceptForm token={normalized} />
+          </>
+        ) : (
+          <>
+            {linkError ? (
+              <p role="alert" className="mt-5 rounded-control bg-brand-tint px-3.5 py-2.5 text-[15px] font-medium text-brand">
+                {linkError}
+              </p>
+            ) : null}
+            <div className="mt-5 flex flex-col gap-1.5">
+              <Label htmlFor="invite-email">{inviteCopy.invitedEmail}</Label>
+              <Input
+                id="invite-email"
+                type="email"
+                defaultValue={invite.email}
+                readOnly
+                aria-describedby="invite-email-help"
+                className="bg-ground"
+              />
+              <p id="invite-email-help" className="text-[13px] text-muted">
+                {inviteCopy.signInHint}
+              </p>
+            </div>
+            <div className="mt-4">
+              <SendLinkForm token={normalized} />
+            </div>
+          </>
+        )}
+        <p className="mt-4 text-[13px] text-muted">{inviteCopy.expires(shortDate(invite.expiresAt))}</p>
+      </section>
+    </AuthShell>
   );
 }
