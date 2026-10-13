@@ -124,7 +124,7 @@ export default async function SearchPage({
   const listNote = one(query.list);
 
   return (
-    <main className="mx-auto w-full max-w-[40rem] shrink-0 overflow-x-hidden">
+    <main className="legacy mx-auto w-full max-w-[40rem] shrink-0 overflow-x-hidden">
       <h1>{search.name}</h1>
       <a className="action add-home" data-guide="add-home" href={`/s/${searchId}/homes/new`}>
         {addHomeLabel}

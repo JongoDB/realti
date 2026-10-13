@@ -103,7 +103,7 @@ export default async function HomeDetailPage({
     facts.summary ? ["Summary", facts.summary] : null,
   ].filter((row): row is [string, string] => row != null);
   return (
-    <main className="mx-auto flex w-full max-w-[40rem] flex-col gap-3 pb-4">
+    <main className="legacy mx-auto flex w-full max-w-[40rem] flex-col gap-3 pb-4">
       {query.duplicate === "1" ? <p>{duplicateHomeCopy}</p> : null}
       {query.error && query.error !== "offer_history_exists" ? <p>{query.error}</p> : null}
       {query.offerEmail === "failed" ? <p>{offerEmailFailed}</p> : null}

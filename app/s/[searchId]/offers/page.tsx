@@ -29,7 +29,7 @@ export default async function OffersPage({
   if (!listed.ok) notFound();
 
   return (
-    <main className="mx-auto flex w-full max-w-[40rem] flex-col gap-3">
+    <main className="legacy mx-auto flex w-full max-w-[40rem] flex-col gap-3">
       <h1 data-guide="offers">Offers</h1>
       {listed.offers.length === 0 ? (
         <section className="sheet offer-help">

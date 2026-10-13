@@ -1,17 +1,17 @@
 import type { Metadata, Viewport } from "next";
-import { Atkinson_Hyperlegible, Fraunces } from "next/font/google";
+import { Bricolage_Grotesque, Geist } from "next/font/google";
 import "./globals.css";
 
-const atkinson = Atkinson_Hyperlegible({
+const geist = Geist({
   subsets: ["latin"],
-  weight: ["400", "700"],
-  variable: "--font-atkinson",
+  variable: "--font-geist",
   display: "swap",
 });
 
-const fraunces = Fraunces({
+const bricolage = Bricolage_Grotesque({
   subsets: ["latin"],
-  variable: "--font-fraunces",
+  axes: ["opsz"],
+  variable: "--font-bricolage",
   display: "swap",
 });
 
@@ -22,12 +22,14 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   colorScheme: "light",
+  themeColor: "#f4f5f3",
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${atkinson.variable} ${fraunces.variable}`}>
-      <body className={`${atkinson.className} mx-auto min-h-dvh max-w-[40rem] px-4`}>{children}</body>
+    <html lang="en" className={`${geist.variable} ${bricolage.variable}`}>
+      <body className="font-sans">{children}</body>
     </html>
   );
 }

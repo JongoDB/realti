@@ -18,14 +18,14 @@ export default async function InvitePage({
   const invite = await loadInvite(token);
   if (invite.state === "invite_revoked") {
     return (
-      <main>
+      <main className="legacy">
         <h1>invite_revoked</h1>
       </main>
     );
   }
   if (invite.state === "invite_expired") {
     return (
-      <main>
+      <main className="legacy">
         <h1>invite_expired</h1>
       </main>
     );
@@ -36,7 +36,7 @@ export default async function InvitePage({
   const sessionEmail = session?.user.email?.toLowerCase() ?? null;
   if (query.sent === "1" && !session) {
     return (
-      <main className="flex flex-col gap-4">
+      <main className="legacy flex flex-col gap-4">
         <p className="mark">Realti</p>
         <h1>{checkEmail}</h1>
         <p>{invite.email}</p>
@@ -47,7 +47,7 @@ export default async function InvitePage({
   }
 
   return (
-    <main className="flex flex-col gap-4">
+    <main className="legacy flex flex-col gap-4">
       <p className="mark">Realti</p>
       <h1>{invite.searchName}</h1>
       <p>{roleLabel(invite.role)}</p>

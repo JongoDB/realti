@@ -15,7 +15,7 @@ export default async function LoginPage({
 
   if (params.sent === "1") {
     return (
-      <main className="flex flex-col gap-4">
+      <main className="legacy flex flex-col gap-4">
         <p className="mark">Realti</p>
         <h1>{checkEmail}</h1>
         <p>The link expires in 15 minutes. Open the newest message.</p>
@@ -27,7 +27,7 @@ export default async function LoginPage({
   }
 
   return (
-    <main className="flex flex-col gap-4">
+    <main className="legacy flex flex-col gap-4">
       <p className="mark">Realti</p>
       <h1>Sign in</h1>
       <p className="lede">A link comes to your inbox. There is no password.</p>

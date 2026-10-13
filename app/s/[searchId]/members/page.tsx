@@ -45,7 +45,7 @@ export default async function MembersPage({
   const inviteError = query.field === "invite" && query.error && inviteErrors.has(query.error) ? query.error : null;
 
   return (
-    <main className="flex flex-col gap-6">
+    <main className="legacy flex flex-col gap-6">
       <h1 data-guide="members">Members</h1>
       {access.role === "buyer" ? (
         <form action={renameSearchAction} className="sheet">

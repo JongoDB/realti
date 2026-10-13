@@ -191,7 +191,7 @@ export default async function CriteriaPage({
   const brief = await readBrief(searchId);
 
   return (
-    <main className="mx-auto flex w-full max-w-[40rem] flex-col gap-3">
+    <main className="legacy mx-auto flex w-full max-w-[40rem] flex-col gap-3">
       <h1 data-guide="brief">Brief</h1>
       <BriefForm searchId={searchId} brief={brief ?? starterBrief} unsaved={!brief} locked={!buyer} />
       {error ? <p className="error">{error}</p> : null}

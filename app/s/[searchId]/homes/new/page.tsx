@@ -27,7 +27,7 @@ export default async function AddHomePage({
   const query = await searchParams;
   const error = query.error ?? undefined;
   return (
-    <main className="mx-auto flex w-full max-w-[40rem] flex-col gap-3">
+    <main className="legacy mx-auto flex w-full max-w-[40rem] flex-col gap-3">
       <h1>{addHomeLabel}</h1>
       <form action={saveHomeAction} className="flex flex-col gap-3">
         <input type="hidden" name="searchId" value={searchId} />

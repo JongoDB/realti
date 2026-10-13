@@ -45,7 +45,7 @@ export default async function HomePage({
   const error =
     params.error === "validation" || params.error === "owner_already_has_search" ? params.error : null;
   return (
-    <main className="flex flex-col gap-4">
+    <main className="legacy flex flex-col gap-4">
       {owned ? null : (
         <>
           <p className="mark">Realti</p>

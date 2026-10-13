@@ -78,7 +78,7 @@ export default async function EditHomePage({
   };
   const query = await searchParams;
   return (
-    <main className="mx-auto flex w-full max-w-[40rem] flex-col gap-3">
+    <main className="legacy mx-auto flex w-full max-w-[40rem] flex-col gap-3">
       <h1>Edit home</h1>
       <p>{pastedLinkLabel}</p>
       <p>{loaded.home.sourceUrl}</p>
