@@ -1,4 +1,7 @@
+import type { Fit } from "./brief/score";
+import type { VoteValue } from "./homes/collaborate";
 import type { HomeSort } from "./homes/sort-list";
+import type { Source } from "./listings/parse-url";
 
 export const emptyHomesList =
   "Paste a listing link. Realti reads that one page and fills what it can. You confirm before it is saved.";
@@ -91,6 +94,55 @@ export const homeSortLabels = {
   "price-asc": "Price low to high",
   "price-desc": "Price high to low",
 } as const satisfies Record<HomeSort, string>;
+
+const listingSiteNames: Record<Exclude<Source, "other">, string> = {
+  zillow: "Zillow",
+  redfin: "Redfin",
+  realtor: "Realtor.com",
+};
+
+// The listing site's name for a credit or a link ("Image via Zillow", "Open on Zillow"), or
+// null for a plain link, which has no listing site.
+export function listingSiteName(source: Source): string | null {
+  return source === "other" ? null : listingSiteNames[source];
+}
+
+const voteWords: Record<VoteValue, string> = { yes: "Yes", maybe: "Maybe", no: "No" };
+
+// Lower-cases a sentence's first letter to follow a colon, unless it starts an acronym ("ZIP").
+function afterColon(sentence: string) {
+  return /^[A-Z][a-z]/.test(sentence) ? sentence[0].toLowerCase() + sentence.slice(1) : sentence;
+}
+
+// The shared home components (components/realti): image, price, stats, fit, and votes.
+export const homeCopy = {
+  imageCredit: (site: string) => `Image via ${site}`,
+  noImage: "No image from this link.",
+  addPhoto: "Add a photo you took.",
+  priceNotEntered: "Price not entered",
+  statUnits: { beds: "bd", baths: "ba", sqft: "sqft", acres: "ac" },
+  statLabels: {
+    beds: (count: number) => (count === 1 ? "bed" : "beds"),
+    baths: (count: number) => (count === 1 ? "bath" : "baths"),
+    sqft: "sqft",
+    acres: (text: string) => (text === "1" ? "acre" : "acres"),
+    built: "built",
+  },
+  fit: (fit: Fit) => (fit.fail > 0 ? `Misses ${fit.fail} of ${fit.total}` : `${fit.pass} of ${fit.total} fit`),
+  ruledOut: (missLabel: string) => `Ruled out: ${afterColon(missLabel)}`,
+  vote: voteWords,
+  yourVote: "Your vote",
+  voted: (name: string, vote: VoteValue) => `${name} voted ${vote}`,
+  noVotes: "No votes yet",
+  voteSummary: (counts: Record<VoteValue, number>) => {
+    const parts = (["yes", "maybe", "no"] as const).filter((vote) => counts[vote] > 0).map((vote) => `${counts[vote]} ${vote}`);
+    return parts.length > 0 ? parts.join(", ") : "No votes yet";
+  },
+  cancel: "Cancel",
+  removeTitle: (street: string) => `Remove ${street}?`,
+  removeBody: "Votes, notes, and comments on it are deleted.",
+  removeConfirm: removeHomeLabel,
+} as const;
 
 // The app frame (docs/specs/ui-overhaul.md § App frame and navigation) and the pages it falls
 // back to while a page loads, fails, or is missing (§ Errors, loading, not found).
