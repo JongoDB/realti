@@ -55,6 +55,7 @@ export const detailCopy = {
   addFact: "Add",
   addFactLabel: (rule: string) => `Add the fact for ${rule}`,
   unknownFact: "Not known",
+  fitWord: { pass: "Fits:", unknown: "Not known yet:", fail: "Doesn't fit:" },
   extras: (hits: readonly string[], total: number) =>
     hits.length === 0
       ? `0 of ${total} extras.`
@@ -96,6 +97,7 @@ export const detailCopy = {
   undo: "Undo",
 
   // Voting
+  decide: "Decide",
   yourVote: "Your vote",
   voted: (vote: VoteValue) => `Voted ${voteWord[vote]}`,
   voteCleared: "Vote cleared",
@@ -121,6 +123,7 @@ export const detailCopy = {
   editRequestTitle: "Edit your request",
   requestTitle: "Offer request",
   yourPrice: "Your price",
+  requestedPrice: "Requested price",
   contingencies: "Contingencies",
   otherContingency: "Other contingency",
   noteForRealtor: (realtor: string) => `Note for ${realtor}`,

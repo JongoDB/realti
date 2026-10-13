@@ -1,43 +1,78 @@
 import { notFound, redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
-import { requireMember } from "@/lib/authz";
-import { acceptedCallbackUrl } from "@/lib/callback-url";
+import { PriceText } from "@/components/realti/price-text";
+import { StatGrid } from "@/components/realti/stat-grid";
+import { StatusPill } from "@/components/realti/status-pill";
 import { formatPostalAddress } from "@/lib/address";
-import {
-  clearVoteLabel,
-  duplicateHomeCopy,
-  factsYouEntered,
-  formatVoteLine,
-  homeStaysCopy,
-  householdNoteHelper,
-  offerEmailFailed,
-  removeHomeLabel,
-  summaryHelper,
-  voteNoteHelper,
-  yourVoteLine,
-} from "@/lib/copy";
-import { propertyPhrase, statusPhrase } from "@/lib/criteria/format";
-import { pileName } from "@/lib/brief/score";
-import { formatAcres } from "@/lib/brief/format";
+import { getSession } from "@/lib/auth";
+import { isRole, requireMember } from "@/lib/authz";
+import { readBrief } from "@/lib/brief/commands";
+import { starterBrief } from "@/lib/brief/model";
+import { briefFit } from "@/lib/brief/score";
+import { acceptedCallbackUrl } from "@/lib/callback-url";
+import { duplicateHomeCopy, homeStaysCopy, listingSiteName, offerEmailFailed } from "@/lib/copy";
+import { detailCopy } from "@/lib/copy/detail";
+import { errorMessage } from "@/lib/errors";
 import { getHome } from "@/lib/homes/commands";
-import { addedLine } from "@/lib/homes/group-list";
-import { roleLabel } from "@/lib/members";
-import { formatMoney } from "@/lib/money";
-import { HoldMenu } from "@/app/hold-menu";
-import { deleteHomeAction, deletePhotoAction } from "../actions";
 import {
-  addCommentAction,
-  addHouseholdNoteAction,
-  clearVoteAction,
-  deleteCommentAction,
-  deleteHouseholdNoteAction,
-  setVoteAction,
-  updateHouseholdNoteAction,
-} from "./actions";
-import { OfferPanel } from "./offer-form";
+  cityLine,
+  detailRealtorName,
+  extrasHits,
+  factRows,
+  fitRows,
+  pricePerSqftCents,
+  relativeTime,
+  shortDate,
+  verdictRows,
+} from "@/lib/homes/detail-view";
+import { listMembers, shownName } from "@/lib/members";
+import { formatMoney } from "@/lib/money";
+import { cn } from "@/lib/utils";
+import { Conversation, type ThreadItem } from "./conversation";
+import { FactsCard, FitCard, Notice } from "./detail-cards";
+import { DetailProvider } from "./detail-state";
+import { CopyAddressButton, RemoveHomeButton } from "./home-actions";
+import { OfferAskButton, OfferAskCard, OfferStatusBadge, OfferStatusCard, offerDraftFrom } from "./offer-form";
+import { AllHomesLink, HomeGallery, type Slide } from "./photo-gallery";
+import { VerdictCard } from "./verdict-card";
+import { PanelVote, VoteBar } from "./vote-controls";
 
 export const dynamic = "force-dynamic";
 
+function ExternalIcon({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M15 3h6v6" />
+      <path d="M10 14 21 3" />
+      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+    </svg>
+  );
+}
+
+function CopyIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect width="13" height="13" x="9" y="9" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </svg>
+  );
+}
+
+const outlineButton =
+  "flex h-11 items-center justify-center gap-[7px] rounded-control border border-line-strong bg-surface px-2 text-sm font-semibold text-ink transition-colors duration-150 hover:bg-ground";
+
+type ThreadSource = {
+  id: string;
+  authorDisplayName: string;
+  formerMember: boolean;
+  createdAt: string;
+  body: string;
+  canDelete: boolean;
+  canEdit?: boolean;
+};
+
+// The home page (docs/specs/ui-overhaul.md § Home detail; docs/mockups/Detail.dc.html and
+// DesktopDetail.dc.html). Phone: the hero, the header, the cards, and the vote bar in place of the
+// tab bar. Desktop: the banner, the cards on the left, and the sticky decision panel on the right.
 export default async function HomeDetailPage({
   params,
   searchParams,
@@ -58,322 +93,201 @@ export default async function HomeDetailPage({
   if (!loaded.ok) notFound();
   const query = await searchParams;
   const { home } = loaded;
-  const facts = home.facts;
-  const lead = [
-    facts.beds != null ? `Beds ${facts.beds}` : null,
-    facts.baths != null ? `Baths ${facts.baths}` : null,
-    facts.sqft != null ? `Sqft ${facts.sqft}` : null,
-    facts.lotSqft != null ? formatAcres(facts.lotSqft) : null,
-  ].filter((part): part is string => part != null);
-  const site = home.source === "zillow" ? "Zillow" : home.source === "redfin" ? "Redfin" : home.source === "realtor" ? "Realtor.com" : home.displayHost;
-  const namedPile = pileName(home.brief?.pile ?? null);
-  const postal = formatPostalAddress(facts);
-  const keptForOffer = home.offerHistory.some(
-    (item) => item.status === "sent" || item.status === "acknowledged" || item.status === "withdrawn",
+  const { facts, can } = home;
+  const [savedBrief, memberRows] = await Promise.all([readBrief(searchId), listMembers(searchId)]);
+  const now = new Date();
+
+  const members = memberRows.flatMap((member) =>
+    isRole(member.role)
+      ? [{ userId: member.userId, name: shownName(member.name, member.email), rawName: member.name, role: member.role }]
+      : [],
   );
-  const removeAction =
-    home.can.deleteHome && !keptForOffer
-      ? [
-          {
-            label: removeHomeLabel,
-            danger: true as const,
-            submit: { action: deleteHomeAction, fields: { searchId, homeId } },
-          },
-        ]
-      : [];
-  const factRows = [
-    facts.addressLine ? ["Address", facts.addressLine] : null,
-    facts.city ? ["City", facts.city] : null,
-    facts.state ? ["State", facts.state] : null,
-    facts.zip ? ["ZIP", facts.zip] : null,
-    facts.priceCents != null ? ["Price", formatMoney(facts.priceCents)] : null,
-    facts.beds != null ? ["Beds", String(facts.beds)] : null,
-    facts.baths != null ? ["Baths", String(facts.baths)] : null,
-    facts.sqft != null ? ["Sqft", String(facts.sqft)] : null,
-    home.traits.stories != null ? ["Stories", String(home.traits.stories)] : null,
-    facts.lotSqft != null ? ["Lot sqft", String(facts.lotSqft)] : null,
-    facts.hoaMonthlyCents != null ? ["HOA monthly", formatMoney(facts.hoaMonthlyCents)] : null,
-    facts.taxAnnualCents != null ? ["Annual tax", formatMoney(facts.taxAnnualCents)] : null,
-    facts.yearBuilt != null ? ["Year built", String(facts.yearBuilt)] : null,
-    facts.daysOnMarket != null ? ["Days on market", String(facts.daysOnMarket)] : null,
-    facts.propertyType ? ["Property type", propertyPhrase(facts.propertyType)] : null,
-    facts.status ? ["Status", statusPhrase(facts.status)] : null,
-    facts.parkingSpaces != null ? ["Parking", String(facts.parkingSpaces)] : null,
-    facts.garage != null ? ["Garage", facts.garage ? "Yes" : "No"] : null,
-    facts.summary ? ["Summary", facts.summary] : null,
-  ].filter((row): row is [string, string] => row != null);
+  const realtor = detailRealtorName(members.map((member) => ({ name: member.rawName, role: member.role })));
+  const household = access.role === "buyer" || access.role === "partner";
+  const site = listingSiteName(home.source);
+  const openLabel = detailCopy.openOn(site ?? home.displayHost);
+  const city = cityLine(facts);
+  const street = facts.addressLine?.trim() || city || detailCopy.untitledHome;
+  const address = formatPostalAddress(facts) || null;
+  const perSqft = pricePerSqftCents(facts.priceCents, facts.sqft);
+  const editHref = can.editFacts ? `/s/${searchId}/homes/${homeId}/edit` : null;
+  const keptForOffer = home.offerHistory.some(
+    (offer) => offer.status === "sent" || offer.status === "acknowledged" || offer.status === "withdrawn",
+  );
+  const canRemove = can.deleteHome && !keptForOffer;
+  const offer = home.offerIntent;
+  // The one-line disclaimer goes wherever an offer request can be asked for or seen.
+  const showDisclaimer = can.createOffer || offer != null;
+
+  const slides: Slide[] = [
+    ...home.photos.map((photo) => ({ id: photo.id, kind: "photo" as const, url: photo.url, canDelete: photo.canDelete })),
+    ...(home.imageUrl ? [{ id: "listing", kind: "listing" as const, url: home.imageUrl, canDelete: false }] : []),
+  ];
+
+  // getHome scores the starter brief until the buyer saves one, as the list's piles do.
+  const brief = savedBrief ?? starterBrief;
+  const fit = home.brief ? briefFit(home.brief) : null;
+  const rows = home.brief ? fitRows(brief, home.brief, { ...facts, traits: home.traits }) : [];
+  const extras = home.brief ? extrasHits(home.brief) : null;
+
+  const thread = (items: readonly ThreadSource[]): ThreadItem[] =>
+    items.map((item) => ({
+      id: item.id,
+      author: item.authorDisplayName,
+      formerMember: item.formerMember,
+      when: relativeTime(item.createdAt, now),
+      body: item.body,
+      canDelete: item.canDelete,
+      canEdit: item.canEdit ?? false,
+    }));
+
+  const removeRow = canRemove ? (
+    <RemoveHomeButton searchId={searchId} homeId={homeId} street={street} />
+  ) : can.deleteHome && keptForOffer ? (
+    <p className="max-w-[36ch] py-2 text-center text-[13px] text-muted">{homeStaysCopy}</p>
+  ) : null;
+
   return (
-    <main className="legacy mx-auto flex w-full max-w-[40rem] flex-col gap-3 pb-4">
-      {query.duplicate === "1" ? <p>{duplicateHomeCopy}</p> : null}
-      {query.error && query.error !== "offer_history_exists" ? <p>{query.error}</p> : null}
-      {query.offerEmail === "failed" ? <p>{offerEmailFailed}</p> : null}
-      <HoldMenu
-        as="header"
-        className="stage"
-        label="Home actions"
-        actions={[
-          { label: `View on ${site}`, href: home.canonicalUrl, external: true },
-          ...(postal ? [{ label: "Copy address", copy: postal }] : []),
-          ...removeAction,
-        ]}
-      >
-        <h1>{facts.addressLine ?? factsYouEntered}</h1>
-        {facts.priceCents != null ? (
-          <p className="ask">
-            <span className="kicker sr-only">Price </span>
-            <span className="price">{formatMoney(facts.priceCents)}</span>
-          </p>
-        ) : null}
-        {lead.length > 0 ? (
-          <p className="facts">
-            {lead.map((part) => (
-              <span key={part}>{part}</span>
-            ))}
-          </p>
-        ) : null}
-        <p>
-          <a className="listing" href={home.canonicalUrl} target="_blank" rel="noopener noreferrer">
-            {`View on ${site}`}
-          </a>
-        </p>
-        <p>{addedLine(home.added.name, home.added.formerMember, home.added.createdAt)}</p>
-      </HoldMenu>
-      <p dangerouslySetInnerHTML={{ __html: yourVoteLine(home.myVote?.vote ?? null) }} />
-      <p>{formatVoteLine(home.tally)}</p>
-      {namedPile ? <p className="pile">{namedPile}</p> : null}
-      {home.can.editFacts ? <a href={`/s/${searchId}/homes/${homeId}/edit`}>Edit</a> : null}
-      {home.photos.length > 0 ? home.photos.map((photo) => (
-          <div key={photo.id}>
-            {/* Member-gated bytes. next/image would send the browser to the optimizer. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img alt="" src={photo.url} />
-            {photo.canDelete ? (
-              <form action={deletePhotoAction}>
-                <input type="hidden" name="searchId" value={searchId} />
-                <input type="hidden" name="homeId" value={homeId} />
-                <input type="hidden" name="photoId" value={photo.id} />
-                <button className="danger" type="submit">
-                  Delete
-                </button>
-              </form>
-            ) : null}
-          </div>
-        ))
-        : null}
-      <form action={setVoteAction} className="flex flex-col gap-2">
-        <input type="hidden" name="searchId" value={searchId} />
-        <input type="hidden" name="homeId" value={homeId} />
-        <label htmlFor="vote-note">{voteNoteHelper}</label>
-        {/* Return on a single-line input submits the first button and records Yes. */}
-        <textarea id="vote-note" name="note" rows={1} maxLength={500} defaultValue={home.myVote?.note ?? ""} />
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="submit"
-            name="vote"
-            value="yes"
-            aria-pressed={home.myVote?.vote === "yes"}
-            className="inline-flex h-11 min-h-11 min-w-11 flex-1 items-center justify-center"
-          >
-            Yes
-          </button>
-          <button
-            type="submit"
-            name="vote"
-            value="maybe"
-            aria-pressed={home.myVote?.vote === "maybe"}
-            className="inline-flex h-11 min-h-11 min-w-11 flex-1 items-center justify-center"
-          >
-            Maybe
-          </button>
-          <button
-            type="submit"
-            name="vote"
-            value="no"
-            aria-pressed={home.myVote?.vote === "no"}
-            className="inline-flex h-11 min-h-11 min-w-11 flex-1 items-center justify-center"
-          >
-            No
-          </button>
-        </div>
-      </form>
-      {home.myVote ? (
-        <form action={clearVoteAction}>
-          <input type="hidden" name="searchId" value={searchId} />
-          <input type="hidden" name="homeId" value={homeId} />
-          <button type="submit" className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center">
-            {clearVoteLabel}
-          </button>
-        </form>
-      ) : null}
-      <ul className="people">
-        {home.votes.map((vote) => (
-          <li key={vote.userId} className="person">
-            <p>
-              {vote.displayName}
-              {vote.formerMember ? " Former member" : null} {roleLabel(vote.role)}
-            </p>
-            <p>{vote.vote === "yes" ? "Yes" : vote.vote === "maybe" ? "Maybe" : "No"}</p>
-            {vote.note ? <p>{vote.note}</p> : null}
-          </li>
-        ))}
-      </ul>
-      {home.householdNotes ? (
-        <section>
-          <h2>Household notes</h2>
-          {home.can.addHouseholdNote ? (
-            <form action={addHouseholdNoteAction} className="sheet">
-              <input type="hidden" name="searchId" value={searchId} />
-              <input type="hidden" name="homeId" value={homeId} />
-              <label htmlFor="household-note">{householdNoteHelper}</label>
-              <textarea id="household-note" name="body" maxLength={2000} />
-              <button type="submit" className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center">
-                Add note
-              </button>
-            </form>
-          ) : null}
-          <ul className="people">
-            {home.householdNotes.map((note) => (
-              <li key={note.id} className="person">
-                <p>
-                  {note.authorDisplayName}
-                  {note.formerMember ? " Former member" : null} {roleLabel(note.authorRole)}
-                </p>
-                <p>{note.body}</p>
-                {note.canEdit ? (
-                  <form action={updateHouseholdNoteAction} className="flex flex-col gap-1">
-                    <input type="hidden" name="searchId" value={searchId} />
-                    <input type="hidden" name="homeId" value={homeId} />
-                    <input type="hidden" name="noteId" value={note.id} />
-                    <label htmlFor={`edit-note-${note.id}`}>Edit household note</label>
-                    <textarea id={`edit-note-${note.id}`} name="body" maxLength={2000} defaultValue={note.body} />
-                    <button type="submit" className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center">
-                      Save note
-                    </button>
-                  </form>
-                ) : null}
-                {note.canDelete ? (
-                  <form action={deleteHouseholdNoteAction}>
-                    <input type="hidden" name="searchId" value={searchId} />
-                    <input type="hidden" name="homeId" value={homeId} />
-                    <input type="hidden" name="noteId" value={note.id} />
-                    <button type="submit" className="danger inline-flex h-11 min-h-11 min-w-11 items-center justify-center">
-                      Delete note
-                    </button>
-                  </form>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      <section>
-        <h2>Comments</h2>
-        {home.can.comment ? (
-          <form action={addCommentAction} className="sheet">
-            <input type="hidden" name="searchId" value={searchId} />
-            <input type="hidden" name="homeId" value={homeId} />
-            <label htmlFor="comment">Comment</label>
-            <textarea id="comment" name="body" maxLength={2000} />
-            <button type="submit" className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center">
-              Post comment
-            </button>
-          </form>
-        ) : null}
-        <ul className="people">
-          {home.comments.map((comment) => (
-            <li key={comment.id} className="person">
-              <p>
-                {comment.authorDisplayName}
-                {comment.formerMember ? " Former member" : null} {roleLabel(comment.authorRole)}
-              </p>
-              <p>{comment.body}</p>
-              {comment.canDelete ? (
-                <form action={deleteCommentAction}>
-                  <input type="hidden" name="searchId" value={searchId} />
-                  <input type="hidden" name="homeId" value={homeId} />
-                  <input type="hidden" name="commentId" value={comment.id} />
-                  <button type="submit" className="danger inline-flex h-11 min-h-11 min-w-11 items-center justify-center">
-                    Delete comment
-                  </button>
-                </form>
+    <DetailProvider
+      searchId={searchId}
+      homeId={homeId}
+      realtor={realtor}
+      myVote={{ vote: home.myVote?.vote ?? null, note: home.myVote?.note ?? null }}
+      offerDraft={offerDraftFrom(offer)}
+    >
+      <main className="mx-auto w-full max-w-[1280px] pb-[136px] lg:px-8 lg:pt-5 lg:pb-16">
+        <AllHomesLink searchId={searchId} />
+        <HomeGallery
+          searchId={searchId}
+          homeId={homeId}
+          street={street}
+          source={home.source}
+          site={site}
+          slides={slides}
+          canManage={can.editFacts}
+          canRemove={canRemove}
+          openLabel={openLabel}
+          openHref={home.canonicalUrl}
+          address={address}
+        />
+
+        <div className="mx-auto flex max-w-2xl flex-col gap-4 px-4 pt-4 lg:mx-0 lg:mt-7 lg:max-w-none lg:flex-row lg:flex-wrap lg:items-start lg:gap-8 lg:px-0 lg:pt-0">
+          <div className="flex min-w-0 flex-col gap-4 lg:flex-[999_1_560px] lg:gap-5">
+            {query.duplicate === "1" ? <Notice tone="info">{duplicateHomeCopy}</Notice> : null}
+            {query.offerEmail === "failed" ? <Notice tone="info">{offerEmailFailed}</Notice> : null}
+            {query.error ? <Notice tone="error">{errorMessage(query.error)}</Notice> : null}
+
+            <div className="flex flex-col">
+              <div className="order-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-muted">
+                <StatusPill status={facts.status} variant="tinted" />
+                <span>{detailCopy.addedBy(home.added.name, shortDate(home.added.createdAt, now), home.added.formerMember)}</span>
+              </div>
+              <h1 className="order-4 mt-3.5 text-base font-[550] lg:order-2 lg:mt-3 lg:font-display lg:text-4xl lg:leading-[1.1] lg:font-bold lg:tracking-[-0.03em]">
+                {street}
+              </h1>
+              {city && city !== street ? (
+                <p className="order-5 text-[15px] text-muted lg:order-3 lg:mt-1 lg:text-[17px]">{city}</p>
               ) : null}
-            </li>
-          ))}
-        </ul>
-      </section>
-      <OfferPanel searchId={searchId} homeId={homeId} offer={home.offerIntent} can={home.can} />
-      {home.brief ? (
-        <ul className="rules">
-          {home.brief.rules.map((rule) => (
-            <li
-              key={rule.key}
-              className={
-                rule.kind === "required" && rule.result === "fail"
-                  ? "miss"
-                  : rule.result === "pass"
-                    ? "pass"
-                    : rule.kind === "required"
-                      ? "unknown"
-                      : "quiet"
-              }
-            >
-              {rule.label}{" "}
-              {rule.kind === "bonus"
-                ? rule.result === "pass"
-                  ? "Passes"
-                  : ""
-                : rule.result === "pass"
-                  ? "Passes"
-                  : rule.result === "fail"
-                    ? "Rules it out"
-                    : "Still unknown"}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <section className="fact-sheet">
-        <h2>{factsYouEntered}</h2>
-        <dl>
-          {factRows.map(([label, value]) => (
-            <div className="fact-row" key={label}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
+              <div className="order-2 mt-2.5 lg:hidden">
+                <PriceText cents={facts.priceCents} size="detail" />
+              </div>
+              <StatGrid
+                beds={facts.beds}
+                baths={facts.baths}
+                sqft={facts.sqft}
+                lotSqft={facts.lotSqft}
+                yearBuilt={facts.yearBuilt}
+                className="order-3 mt-3.5 lg:order-4 lg:mt-[18px]"
+              />
+              <div className="order-6 mt-3.5 grid grid-cols-2 gap-2 lg:hidden">
+                <a href={home.canonicalUrl} target="_blank" rel="noopener noreferrer" className={outlineButton}>
+                  {openLabel}
+                  <ExternalIcon size={15} />
+                </a>
+                {address ? (
+                  <CopyAddressButton address={address} className={outlineButton}>
+                    <CopyIcon />
+                    {detailCopy.copyAddress}
+                  </CopyAddressButton>
+                ) : null}
+              </div>
             </div>
-          ))}
-        </dl>
-        <p className="hint">{summaryHelper}</p>
-      </section>
-      {home.match.criteria.length > 0 ? (
-        <p className="person">
-          {home.match.overall === "fail"
-            ? (home.match.criteria.find((row) => row.result === "fail")?.label ?? "")
-            : home.match.overall === "unknown"
-              ? "Missing facts"
-              : home.match.overall === "pass"
-                ? "Meets criteria"
-                : ""}
-        </p>
-      ) : null}
-      <ul className="people">
-        {home.match.criteria.map((row) => (
-          <li key={row.criterionId} className="person">
-            {row.label} {row.result}
-            {row.result === "unknown" && home.can.editFacts ? (
-              <a href={`/s/${searchId}/homes/${homeId}/edit`}>Enter this to score the home</a>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      {home.can.deleteHome && (keptForOffer || query.error === "offer_history_exists") ? <p>{homeStaysCopy}</p> : null}
-      {removeAction.length > 0 ? (
-        <form className="remove-home" action={deleteHomeAction}>
-          <input type="hidden" name="searchId" value={searchId} />
-          <input type="hidden" name="homeId" value={homeId} />
-          <button className="danger remove-home" type="submit">
-            {removeHomeLabel}
-          </button>
-        </form>
-      ) : null}
-    </main>
+
+            <div className="contents lg:grid lg:grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] lg:items-start lg:gap-5">
+              <VerdictCard
+                rows={verdictRows({
+                  members: members.map(({ userId, name, role }) => ({ userId, name, role })),
+                  votes: home.votes,
+                  viewerId: session.user.id,
+                })}
+              />
+              {fit ? (
+                <FitCard
+                  rows={rows}
+                  fit={fit}
+                  extras={extras ? detailCopy.extras(extras.hits, extras.total) : null}
+                  editHref={editHref}
+                />
+              ) : null}
+            </div>
+
+            <FactsCard
+              rows={factRows(facts, home.traits)}
+              editHref={editHref}
+              readFrom={site ? detailCopy.readFrom(site, shortDate(home.added.createdAt, now)) : null}
+            />
+
+            <Conversation
+              comments={thread(home.comments)}
+              notes={home.householdNotes ? thread(home.householdNotes) : undefined}
+            />
+
+            {offer ? <OfferStatusCard offer={offer} can={can} household={household} /> : null}
+            {can.createOffer ? <OfferAskCard /> : null}
+            {removeRow ? <div className="flex justify-center pt-1 pb-2 lg:hidden">{removeRow}</div> : null}
+          </div>
+
+          <aside
+            aria-label={detailCopy.decide}
+            className="hidden min-w-0 flex-[1_1_320px] flex-col gap-3.5 lg:sticky lg:top-6 lg:flex"
+          >
+            <section className="rounded-[20px] border border-line bg-surface p-[22px] shadow-[0_12px_32px_rgb(24_33_43/0.07)]">
+              <PriceText cents={facts.priceCents} size="panel" className="block" />
+              {perSqft != null ? (
+                <div className="mt-1.5 text-sm text-muted">{detailCopy.perSqft(formatMoney(perSqft))}</div>
+              ) : null}
+              <div className="my-[18px] h-px bg-line/70" />
+              <div className="flex flex-col">
+                <PanelVote />
+              </div>
+              <div className="mt-3.5 mb-[18px] h-px bg-line/70" />
+              {can.createOffer ? <OfferAskButton /> : null}
+              {!can.createOffer && offer ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <OfferStatusBadge status={offer.status} />
+                  <span className="text-[15px] font-semibold tabular-nums">{formatMoney(offer.offerPriceCents)}</span>
+                </div>
+              ) : null}
+              <div className={cn("grid grid-cols-2 gap-2", (can.createOffer || offer) && "mt-2")}>
+                <a href={home.canonicalUrl} target="_blank" rel="noopener noreferrer" className={outlineButton}>
+                  {openLabel}
+                  <ExternalIcon size={14} />
+                </a>
+                {address ? (
+                  <CopyAddressButton address={address} className={outlineButton}>
+                    {detailCopy.copyAddress}
+                  </CopyAddressButton>
+                ) : null}
+              </div>
+              {showDisclaimer ? (
+                <p className="mt-3.5 text-xs leading-normal text-muted">{detailCopy.offerDisclaimer(realtor)}</p>
+              ) : null}
+            </section>
+            {removeRow ? <div className="flex justify-center">{removeRow}</div> : null}
+          </aside>
+        </div>
+        <VoteBar />
+      </main>
+    </DetailProvider>
   );
 }

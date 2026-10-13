@@ -1,0 +1,45 @@
+import { randomUUID } from "node:crypto";
+import { eq, inArray } from "drizzle-orm";
+import { getDb } from "../../lib/db/client";
+import { addComment } from "../../lib/homes/collaborate";
+import { offerIntentEvents, offerIntents, photos } from "../../lib/db/schema";
+
+// Extra seeding for the home detail specs, on top of seedRichHousehold() (tests/ui/session.ts).
+
+// Ready photo rows, as completePhoto leaves them, without bytes. Specs serve /api/photos/<id> from a
+// local file, so nothing reads the blob store. Returns the ids in position order.
+export async function seedPhotos(homeId: string, uploaderId: string, count: number) {
+  const ids = Array.from({ length: count }, () => randomUUID());
+  await getDb()
+    .insert(photos)
+    .values(
+      ids.map((id, position) => ({
+        id,
+        homeId,
+        storageKey: `homes/${homeId}/${id}`,
+        contentType: "image/webp",
+        byteSize: 1024,
+        position,
+        uploadedByUserId: uploaderId,
+      })),
+    );
+  return ids;
+}
+
+// Drops a home's offer requests, so the buyer sees the "Ready to make a move?" card the mockup
+// draws on Dogwood (the rich seed sent a request on it).
+export async function clearOffers(homeId: string) {
+  const rows = await getDb().select({ id: offerIntents.id }).from(offerIntents).where(eq(offerIntents.homeId, homeId));
+  const ids = rows.map((row) => row.id);
+  if (ids.length === 0) return;
+  await getDb().delete(offerIntentEvents).where(inArray(offerIntentEvents.offerIntentId, ids));
+  await getDb().delete(offerIntents).where(inArray(offerIntents.id, ids));
+}
+
+// Uses up a member's comment allowance (30 an hour), so their next comment fails with comment_rate.
+export async function fillCommentAllowance(authorId: string, searchId: string, homeId: string) {
+  for (let index = 0; index < 30; index += 1) {
+    const added = await addComment(authorId, searchId, homeId, `Earlier comment ${index + 1}`);
+    if (!added.ok) return;
+  }
+}

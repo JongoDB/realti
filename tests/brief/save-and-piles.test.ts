@@ -14,8 +14,16 @@ import { getHome, saveHome, updateHome } from "../../lib/homes/commands";
 import type { MemoryMailer } from "../../lib/email/memory-mailer";
 import { createSearch } from "../../lib/searches/create-search";
 import { insertUser, resetApp } from "../helpers/db";
+import { elements, textContent } from "../helpers/html";
 import { setTestRequestHeaders } from "../helpers/request-headers";
 import { signIn } from "../helpers/session";
+
+// The home page's Fits your brief card, as text.
+function fitText(html: string) {
+  const card = elements(html, "section").find((section) => section.text.startsWith("Fits your brief"));
+  if (!card) throw new Error("no fit card");
+  return card.text;
+}
 
 describe("docs/specs/buyer-brief.md", () => {
   let buyerId: string;
@@ -122,11 +130,16 @@ describe("docs/specs/buyer-brief.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(detail).toContain("Rules it out");
-    expect(detail).toContain('class="miss"');
-    expect(detail).toContain('class="listing"');
-    expect(detail).toContain("Still unknown");
-    expect(detail.indexOf("<h1>")).toBeLessThan(detail.indexOf("Facts you entered"));
+    // docs/specs/ui-overhaul.md § Home detail: failed rules first, then unknown, then passed.
+    const ruledFit = fitText(detail);
+    expect(ruledFit).toContain("Fits your brief 0 of 2");
+    expect(ruledFit).toContain("Doesn't fit: 3 or more beds 2");
+    expect(ruledFit).toContain("Not known yet: On a quiet road");
+    expect(ruledFit.indexOf("3 or more beds")).toBeLessThan(ruledFit.indexOf("On a quiet road"));
+    expect(ruledFit).toContain("0 of 1 extras.");
+    const listing = elements(detail, "a").find((link) => link.name === "Open on example.com");
+    expect(listing?.attrs).toMatchObject({ target: "_blank", rel: "noopener noreferrer" });
+    expect(detail.indexOf("<h1")).toBeLessThan(detail.indexOf(">Facts</h2>"));
 
     if (!worth.ok) return;
     const passing = renderToStaticMarkup(
@@ -135,8 +148,10 @@ describe("docs/specs/buyer-brief.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(passing).toContain("Passes");
-    expect(passing).not.toContain("Rules it out");
+    expect(fitText(passing)).toContain("Fits your brief 2 of 2");
+    expect(fitText(passing)).toContain("Fits: 3 or more beds 3");
+    expect(fitText(passing)).toContain("1 of 1 extras: Outbuilding.");
+    expect(fitText(passing)).not.toContain("Doesn't fit");
   });
 
   it("shows the unsaved brief to the buyer and the same starter rules to the partner", async () => {
@@ -273,13 +288,15 @@ describe("docs/specs/buyer-brief.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(detail).toContain('class="miss"');
-    expect(detail).toContain("Lot at least 1 acre");
-    expect(detail).not.toContain(">Stories ");
-    expect(detail).toContain("Rules it out");
-    expect(detail).toContain("Still unknown");
-    expect(detail).toContain('class="listing"');
-    expect(detail.indexOf("View on Zillow")).toBeLessThan(detail.indexOf("You haven't voted"));
+    const starterFit = fitText(detail);
+    expect(starterFit).toContain("Fits your brief 3 of 7");
+    expect(starterFit).toContain("Doesn't fit: Lot of 1 acre or more 0.1 ac");
+    expect(starterFit).toContain("Doesn't fit: 2 or more baths 1");
+    expect(starterFit).toContain("Doesn't fit: 1,700 sqft or more 1,219");
+    expect(starterFit).toContain("Not known yet: 2-car garage or more");
+    expect(starterFit).not.toContain("stories");
+    expect(starterFit.indexOf("Doesn't fit")).toBeLessThan(starterFit.indexOf("Not known yet"));
+    expect(textContent(detail).indexOf("Open on Zillow")).toBeLessThan(textContent(detail).indexOf("Your vote"));
   });
 
   it("asks to read one listing on the add form, and refuses a preview without access", async () => {

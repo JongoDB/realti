@@ -2,7 +2,8 @@ import { eq, sql } from "drizzle-orm";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import HomeDetailPage from "../../app/s/[searchId]/homes/[homeId]/page";
-import { clearVoteLabel, householdNoteHelper, voteNoteHelper } from "../../lib/copy";
+import { clearVoteLabel } from "../../lib/copy";
+import { detailCopy } from "../../lib/copy/detail";
 import { getDb } from "../../lib/db/client";
 import { comments, householdNotes, memberships, votes } from "../../lib/db/schema";
 import { acceptInvite, inviteMember } from "../../lib/invites";
@@ -20,6 +21,7 @@ import type { MemoryMailer } from "../../lib/email/memory-mailer";
 import { removeMember, setDisplayName } from "../../lib/members";
 import { createSearch } from "../../lib/searches/create-search";
 import { insertUser, resetApp } from "../helpers/db";
+import { buttonNames, elements, textContent } from "../helpers/html";
 import { signIn } from "../helpers/session";
 
 function inviteToken(text: string) {
@@ -76,6 +78,24 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
+  }
+
+  // The household verdict card (docs/specs/ui-overhaul.md § Home detail), as text.
+  async function verdict() {
+    const html = await renderDetail();
+    const card = elements(html, "section").find((section) => section.text.startsWith(detailCopy.verdictTitle));
+    if (!card) throw new Error("no verdict card");
+    return card.text;
+  }
+
+  function count(text: string, part: string) {
+    return text.split(part).length - 1;
+  }
+
+  function pressed(html: string) {
+    return elements(html, "button")
+      .filter((button) => button.attrs["aria-pressed"] === "true")
+      .map((button) => button.name);
   }
 
   it("omits household notes from the realtor and shares vote notes", async () => {
@@ -176,24 +196,30 @@ describe("docs/specs/shared-search.md", () => {
     });
   });
 
+  // docs/specs/ui-overhaul.md replaces the "Yes 1 · Maybe 1 · No 0" line with the verdict card's
+  // tally and a "Not voted yet" row for each member who hasn't voted.
   it("counts every vote, formats unvoted text, and keeps a removed member's vote", async () => {
     await signIn("buyer@example.com", mailer);
-    expect(await renderDetail()).toContain("Yes 0 · Maybe 0 · No 0");
-    expect(await renderDetail()).toContain("You haven't voted");
-    expect(await renderDetail()).not.toContain("3 haven't voted");
+    const none = await verdict();
+    expect(none).toContain(`${detailCopy.verdictTitle} No votes yet`);
+    expect(count(none, detailCopy.notVoted)).toBe(3);
+    expect(pressed(await renderDetail())).toEqual([]);
 
     expect(await setVote(buyerId, searchId, homeId, { vote: "yes", note: null })).toMatchObject({ ok: true });
     expect(await setVote(partnerId, searchId, homeId, { vote: "maybe", note: "near the park" })).toMatchObject({
       ok: true,
     });
-    expect(await renderDetail()).toContain("Yes 1 · Maybe 1 · No 0");
-    expect(await renderDetail()).not.toContain("hasn't voted");
+    const two = await verdict();
+    expect(two).toContain(`${detailCopy.verdictTitle} 1 yes, 1 maybe`);
+    expect(two).toContain("Bea (you) Yes");
+    expect(two).toContain("Pat partner Maybe near the park");
+    expect(count(two, detailCopy.notVoted)).toBe(1);
+    expect(two).toContain(`Rae realtor ${detailCopy.notVoted}`);
 
     expect(await setVote(realtorId, searchId, homeId, { vote: "no", note: null })).toMatchObject({ ok: true });
-    const allVoted = await renderDetail();
-    expect(allVoted).toContain("Yes 1 · Maybe 1 · No 1");
-    expect(allVoted).not.toContain("hasn't voted");
-    expect(allVoted).not.toContain("haven't voted");
+    const allVoted = await verdict();
+    expect(allVoted).toContain(`${detailCopy.verdictTitle} 1 yes, 1 maybe, 1 no`);
+    expect(allVoted).not.toContain(detailCopy.notVoted);
     expect((await detail(buyerId)).tally).toEqual({ yes: 1, maybe: 1, no: 1, unvoted: 0 });
 
     expect(await removeMember(buyerId, searchId, partnerId)).toMatchObject({ ok: true });
@@ -206,13 +232,10 @@ describe("docs/specs/shared-search.md", () => {
       vote: "maybe",
       note: "near the park",
     });
-    const removedHtml = await renderDetail();
-    expect(removedHtml).toContain("Pat Former member");
-    expect(removedHtml).toContain("Yes 1 · Maybe 1 · No 1");
-    expect(removedHtml).not.toContain("hasn't voted");
-    expect(removedHtml).not.toContain("haven't voted");
-    expect(removedHtml).toContain("near the park");
-    expect(await renderDetail()).toContain(voteNoteHelper);
+    const removed = await verdict();
+    expect(removed).toContain("Pat Former member Maybe near the park");
+    expect(removed).toContain(`${detailCopy.verdictTitle} 1 yes, 1 maybe, 1 no`);
+    expect(removed).not.toContain(detailCopy.notVoted);
     expect((await detail(realtorId)).votes.find((vote) => vote.userId === partnerId)?.note).toBe("near the park");
   });
 
@@ -254,7 +277,7 @@ describe("docs/specs/shared-search.md", () => {
     });
     expect(removed.votes.find((vote) => vote.userId === partnerId)?.formerMember).toBe(true);
     await signIn("buyer@example.com", mailer);
-    expect(await renderDetail()).toContain("Pat Former member");
+    expect(textContent(await renderDetail())).toContain("Pat Former member");
 
     const invited = await inviteMember(buyerId, searchId, "partner@example.com", "realtor");
     expect(invited.ok).toBe(true);
@@ -397,22 +420,22 @@ describe("docs/specs/shared-search.md", () => {
     expect(await setVote(buyerId, searchId, homeId, { vote: "yes", note: "shown on the bar" })).toMatchObject({
       ok: true,
     });
+    // The vote note and Clear vote sit in a sheet behind the vote bar's note button, which shows
+    // only once the viewer has voted. Everyone reads the note in the verdict card.
     await signIn("buyer@example.com", mailer);
     const html = await renderDetail();
-    expect(html).toContain(clearVoteLabel);
-    expect(html).toContain("shown on the bar");
-    expect(html).toContain('aria-pressed="true"');
-    expect(html).toContain(voteNoteHelper);
-    expect(html).toMatch(/<textarea[^>]*id="vote-note"[^>]*>/);
-    expect(html).not.toMatch(/<input[^>]*id="vote-note"/);
-    expect(html).toContain(householdNoteHelper);
+    expect(textContent(html)).toContain("Bea (you) Yes shown on the bar");
+    expect(pressed(html)).toEqual(["Yes", "Yes"]);
+    expect(buttonNames(html)).toEqual(expect.arrayContaining([detailCopy.editVoteNote, detailCopy.editYourVoteNote]));
+    expect(textContent(html)).toContain(detailCopy.notesHelper("Rae"));
     await signIn("realtor@example.com", mailer);
     const realtorHtml = await renderDetail();
-    expect(realtorHtml).not.toContain(householdNoteHelper);
+    expect(textContent(realtorHtml)).not.toContain(detailCopy.notesHelper("Rae"));
+    expect(realtorHtml).not.toContain("Household notes");
+    expect(buttonNames(realtorHtml)).not.toContain(detailCopy.editVoteNote);
     expect(realtorHtml).not.toContain(clearVoteLabel);
     expect(realtorHtml).not.toContain("buyer private");
     expect(realtorHtml).not.toContain("partner private");
-    expect(realtorHtml).toContain(voteNoteHelper);
-    expect(realtorHtml).toContain("shown on the bar");
+    expect(textContent(realtorHtml)).toContain("Bea buyer Yes shown on the bar");
   });
 });

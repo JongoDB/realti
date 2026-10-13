@@ -15,7 +15,6 @@ import {
   emptyHomesList,
   factsYouEntered,
   homeStaysCopy,
-  householdNoteHelper,
   listingUrlHelper,
   addHomeLabel,
   pasteLinksLabel,
@@ -26,6 +25,7 @@ import {
   summaryHelper,
   waitingOnRealtorLabel,
 } from "../../lib/copy";
+import { detailCopy } from "../../lib/copy/detail";
 import { getDb } from "../../lib/db/client";
 import { homes, memberships, photoUploads, photos } from "../../lib/db/schema";
 import {
@@ -52,6 +52,7 @@ import {
 import { createSearch } from "../../lib/searches/create-search";
 import { countHomes } from "../../lib/searches/counts";
 import { insertUser, resetApp } from "../helpers/db";
+import { buttonNames, elements, textContent } from "../helpers/html";
 import { redirectPath } from "../helpers/redirect";
 import { signIn } from "../helpers/session";
 
@@ -1030,27 +1031,31 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(detail).toContain(factsYouEntered);
-    expect(detail).toContain(summaryHelper);
+    // docs/specs/ui-overhaul.md § Home detail: the header carries the address, status, and
+    // stats, so the Facts card has no Address, City, State, ZIP, or Status rows, and the old
+    // "Your summary" hint no longer reads as if it were the summary.
+    const detailText = textContent(detail);
+    expect(detail).not.toMatch(/class="[^"]*\blegacy\b/);
+    expect(detailText).toContain(detailCopy.factsTitle);
+    expect(detail).not.toContain(factsYouEntered);
+    expect(detail).not.toContain(summaryHelper);
     expect(detail).not.toContain(photoHelper);
-    expect(detail).toContain(">Address</dt>");
-    expect(detail).toContain(">215 Valley St</dd>");
-    expect(detail).toContain(">Status</dt>");
-    expect(detail).toContain(">For sale</dd>");
-    expect(detail).toContain('data-copy="215 Valley St, Oakland, CA 94601"');
-    expect(detail).toContain("$900,000");
-    expect(detail).toContain("Beds 3");
-    expect(detail).toContain("Baths 2.5");
-    expect(detail).toContain("Sqft 1400");
-    expect(detail.indexOf("You haven't voted")).toBeLessThan(detail.indexOf(factsYouEntered));
-    expect(detail.indexOf(">Yes</button>")).toBeLessThan(detail.indexOf(factsYouEntered));
+    expect(detail).not.toContain(">Address</dt>");
+    expect(detail).not.toContain(">Status</dt>");
+    expect(elements(detail, "h1").map((h1) => h1.text)).toEqual(["215 Valley St"]);
+    expect(detailText).toContain("For sale");
+    expect(detailText).toContain("Oakland, CA 94601");
+    expect(buttonNames(detail)).toContain(detailCopy.copyAddress);
+    expect(detailText).toContain("$900,000");
+    expect(detailText).toContain("beds 3 baths 2.5 sqft 1,400");
+    expect(detailText.indexOf(detailCopy.verdictTitle)).toBeLessThan(detailText.indexOf(detailCopy.factsTitle));
     expect(detail).toContain(`/s/${created.searchId}/homes/${saved.homeId}/edit`);
-    expect(detail).toContain('class="hold-action danger"');
-    expect(detail).toContain('class="danger remove-home"');
-    expect(detail.indexOf(removeHomeLabel)).toBeLessThan(detail.indexOf(factsYouEntered));
-    expect(detail.lastIndexOf(removeHomeLabel)).toBeGreaterThan(detail.lastIndexOf(factsYouEntered));
+    expect(buttonNames(detail)).toContain(detailCopy.moreActions);
+    expect(buttonNames(detail)).toContain(detailCopy.removeThisHome);
+    expect(detailText.lastIndexOf(detailCopy.removeThisHome)).toBeGreaterThan(detailText.lastIndexOf(detailCopy.factsTitle));
     expect(detail).not.toContain(homeStaysCopy);
-    expect(detail).toContain("View on Zillow");
+    expect(detailText).toContain("Open on Zillow");
+    expect(detail).not.toContain("View on Zillow");
     expect(detail).not.toContain("Open listing");
     expect(detail).toContain('target="_blank"');
     expect(detail).toContain('rel="noopener noreferrer"');
@@ -1063,10 +1068,10 @@ describe("docs/specs/shared-search.md", () => {
     expect(detail).not.toContain('data-placeholder="photo"');
     expect(detail).not.toContain("<img");
     expect(detail).not.toContain("Clear vote");
-    expect(detail).toContain(householdNoteHelper);
+    expect(detailText).toContain(detailCopy.notesHelper("your realtor"));
     expect(detail).not.toContain("Send to realtor");
     expect(detail).not.toContain("Meets criteria");
-    expect(detail).toContain("max-w-[40rem]");
+    expect(detail).toContain("max-w-[1280px]");
 
     const edit = renderToStaticMarkup(
       await EditHomePage({
@@ -1124,9 +1129,10 @@ describe("docs/specs/shared-search.md", () => {
       }),
     );
     expect(realtorDetail).toContain("$900,000");
-    expect(realtorDetail).toContain("Beds 3");
+    expect(textContent(realtorDetail)).toContain("beds 3");
     expect(realtorDetail).not.toContain(`/homes/${saved.homeId}/edit`);
     expect(realtorDetail).not.toContain(removeHomeLabel);
+    expect(realtorDetail).not.toContain(detailCopy.removeThisHome);
     expect(realtorDetail).not.toContain(homeStaysCopy);
     expect(realtorDetail).not.toContain("Meets criteria");
     expect(realtorDetail).not.toContain("Clear vote");
@@ -1159,9 +1165,8 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(open).toContain('class="danger remove-home"');
-    expect(open).toContain('class="hold-action danger"');
-    expect(open.lastIndexOf(removeHomeLabel)).toBeGreaterThan(open.lastIndexOf("Comments"));
+    expect(buttonNames(open)).toContain(detailCopy.removeThisHome);
+    expect(open.lastIndexOf(detailCopy.removeThisHome)).toBeGreaterThan(open.lastIndexOf("Comments"));
     const listed = renderToStaticMarkup(
       await SearchPage({
         params: Promise.resolve({ searchId: created.searchId }),
@@ -1196,7 +1201,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(blocked).toContain(homeStaysCopy);
     expect(blocked.lastIndexOf(homeStaysCopy)).toBeGreaterThan(blocked.lastIndexOf("Comments"));
     expect(blocked).not.toContain(removeHomeLabel);
-    expect(blocked).not.toContain('class="danger remove-home"');
+    expect(blocked).not.toContain(detailCopy.removeThisHome);
     const keptList = renderToStaticMarkup(
       await SearchPage({
         params: Promise.resolve({ searchId: created.searchId }),
@@ -1226,6 +1231,7 @@ describe("docs/specs/shared-search.md", () => {
     );
     expect(partnerHtml).toContain(homeStaysCopy);
     expect(partnerHtml).not.toContain(removeHomeLabel);
+    expect(partnerHtml).not.toContain(detailCopy.removeThisHome);
     const partnerList = renderToStaticMarkup(
       await SearchPage({
         params: Promise.resolve({ searchId: created.searchId }),
@@ -1248,9 +1254,8 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(partnerOpen).toContain('class="danger remove-home"');
-    expect(partnerOpen).toContain('class="hold-action danger"');
-    expect(partnerOpen.lastIndexOf(removeHomeLabel)).toBeGreaterThan(partnerOpen.lastIndexOf("Comments"));
+    expect(buttonNames(partnerOpen)).toContain(detailCopy.removeThisHome);
+    expect(partnerOpen.lastIndexOf(detailCopy.removeThisHome)).toBeGreaterThan(partnerOpen.lastIndexOf("Comments"));
     const partnerOpenList = renderToStaticMarkup(
       await SearchPage({
         params: Promise.resolve({ searchId: created.searchId }),
@@ -1304,24 +1309,32 @@ describe("docs/specs/shared-search.md", () => {
           searchParams: Promise.resolve({}),
         }),
       );
-    await signIn("buyer-delete@example.com", mailer);
-    const buyerHtml = await renderDetail();
-    expect(buyerHtml).toContain('name="photoId"');
-    expect(buyerHtml).toContain(`value="${done.photoId}"`);
-    expect(buyerHtml).toContain(">Delete<");
-    expect(buyerHtml).not.toContain(photoHelper);
-    await signIn("other-delete@example.com", mailer);
-    const otherHtml = await renderDetail();
-    expect(otherHtml).not.toContain('name="photoId"');
-    expect(otherHtml).not.toContain(">Delete<");
-    await signIn("partner-delete@example.com", mailer);
-    const partnerHtml = await renderDetail();
-    expect(partnerHtml).toContain(`value="${done.photoId}"`);
-    expect(partnerHtml).toContain(">Delete<");
-    await signIn("realtor-delete@example.com", mailer);
-    const realtorHtml = await renderDetail();
-    expect(realtorHtml).not.toContain('name="photoId"');
-    expect(realtorHtml).not.toContain(">Delete<");
+    // Delete photo sits on each photo in the full-screen viewer, which opens in the browser
+    // (tests/ui/home-detail.spec.ts). The page shows the photo to everyone, Add photos to the
+    // household, and passes canDelete through from the DTO.
+    const canDelete = async (userId: string) => {
+      const loaded = await getHome(userId, created.searchId, home.homeId);
+      if (!loaded.ok) throw new Error(loaded.code);
+      return loaded.home.photos.map((photo) => [photo.id, photo.canDelete]);
+    };
+    expect(await canDelete(buyer.userId)).toEqual([[done.photoId, true]]);
+    expect(await canDelete(other.userId)).toEqual([[done.photoId, false]]);
+    expect(await canDelete(partner.userId)).toEqual([[done.photoId, true]]);
+    expect(await canDelete(realtor.userId)).toEqual([[done.photoId, false]]);
+    for (const [email, household] of [
+      ["buyer-delete@example.com", true],
+      ["other-delete@example.com", true],
+      ["partner-delete@example.com", true],
+      ["realtor-delete@example.com", false],
+    ] as const) {
+      await signIn(email, mailer);
+      const html = await renderDetail();
+      expect(buttonNames(html), email).toContain(detailCopy.openPhoto(1, 1));
+      expect(html, email).toContain(`/api/photos/${done.photoId}`);
+      expect(buttonNames(html).includes(detailCopy.addPhotos), email).toBe(household);
+      expect(html, email).not.toContain(photoHelper);
+      expect(html, email).not.toContain('name="photoId"');
+    }
   });
 
   it("issues a photo token through the same preparePhoto authz and rejects a cross-origin request", async () => {

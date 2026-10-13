@@ -136,8 +136,9 @@ describe("docs/specs/ui-overhaul.md", () => {
     });
 
     it("keeps the frame on every sub-page until its rebuilt page joins the list", () => {
-      expect(rebuiltSubPages).toEqual([]);
-      expect(isSubPage("abc", "/s/abc/homes/123")).toBe(false);
+      // The home page brings its own back control and vote bar (PR 5).
+      expect(rebuiltSubPages).toEqual(["detail"]);
+      expect(isSubPage("abc", "/s/abc/homes/123")).toBe(true);
       expect(isSubPage("abc", "/s/abc/homes/new")).toBe(false);
       expect(isSubPage("abc", "/s/abc/homes/123/edit")).toBe(false);
     });
@@ -307,11 +308,19 @@ describe("docs/specs/ui-overhaul.md", () => {
 
     it("keeps the phone header and tab bar on a home's pages while they are still legacy", async () => {
       const { searchId, homeId } = await seedSearch();
-      for (const path of [`/s/${searchId}/homes/${homeId}`, `/s/${searchId}/homes/new`, `/s/${searchId}/homes/${homeId}/edit`]) {
+      for (const path of [`/s/${searchId}/homes/new`, `/s/${searchId}/homes/${homeId}/edit`]) {
         const html = await renderLayout(searchId, undefined, path);
         expect(count(html, 'aria-label="Search sections"'), path).toBe(2);
         expect(count(html, 'aria-label="Your account, buyer@example.com"'), path).toBe(2);
       }
+    });
+
+    it("drops the phone header and tab bar on the rebuilt home page, keeping the desktop nav", async () => {
+      const { searchId, homeId } = await seedSearch();
+      const html = await renderLayout(searchId, undefined, `/s/${searchId}/homes/${homeId}`);
+      expect(count(html, 'aria-label="Search sections"')).toBe(1);
+      expect(count(html, 'aria-label="Your account, buyer@example.com"')).toBe(1);
+      expect(html).not.toContain('data-slot="tab-bar"');
     });
 
     it("keeps the frame around a not-found page and links back to the search's homes", async () => {

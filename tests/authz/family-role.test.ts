@@ -8,6 +8,7 @@ import OffersPage from "../../app/s/[searchId]/offers/page";
 import SearchPage from "../../app/s/[searchId]/page";
 import { saveBrief } from "../../lib/brief/commands";
 import { removeHomeLabel, sendToRealtorLabel, waitingOnRealtorLabel } from "../../lib/copy";
+import { detailCopy } from "../../lib/copy/detail";
 import { getDb } from "../../lib/db/client";
 import { memberships } from "../../lib/db/schema";
 import { addComment, addHouseholdNote, setVote } from "../../lib/homes/collaborate";
@@ -15,9 +16,11 @@ import { deleteHome, getHome, listHomes, saveHome, updateHome } from "../../lib/
 import { acceptInvite, inviteMember } from "../../lib/invites";
 import { removeMember } from "../../lib/members";
 import { getOfferIntent, listSearchOffers } from "../../lib/offers/read";
+import { formatMoney } from "../../lib/money";
 import { applyOfferAction } from "../../lib/offers/transition";
 import { createSearch } from "../../lib/searches/create-search";
 import { insertUser, resetApp } from "../helpers/db";
+import { textContent } from "../helpers/html";
 import { signIn } from "../helpers/session";
 
 const householdBody = "HOUSEHOLD-SECRET-NOTE-family";
@@ -177,12 +180,18 @@ describe("docs/specs/family-role.md", () => {
     );
     expect(detailHtml).toContain(voteNote);
     expect(detailHtml).toContain(commentBody);
-    expect(detailHtml).toContain("Family/friend");
+    // The verdict lists the family member as "(you)", with no vote yet.
+    expect(textContent(detailHtml)).toContain(`kin@example.com ${detailCopy.you} ${detailCopy.notVoted}`);
     expect(detailHtml).not.toContain(householdBody);
     expect(detailHtml).not.toContain(offerNote);
     expect(detailHtml).not.toContain(String(offerPriceCents));
+    expect(detailHtml).not.toContain(formatMoney(offerPriceCents));
     expect(detailHtml).not.toContain(sendToRealtorLabel);
+    expect(textContent(detailHtml)).not.toContain(detailCopy.sendTo("your realtor"));
+    expect(textContent(detailHtml)).not.toContain(detailCopy.offerDisclaimer("your realtor"));
     expect(detailHtml).not.toContain(removeHomeLabel);
+    expect(textContent(detailHtml)).not.toContain(detailCopy.removeThisHome);
+    expect(detailHtml).not.toContain(`/homes/${saved.homeId}/edit`);
     expect(detailHtml).not.toContain("Household notes");
     await expect(
       OffersPage({
