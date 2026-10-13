@@ -21,6 +21,14 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(cn("a", false && "b", "c")).toBe("a c");
   });
 
+  it("merges the custom radius, shadow, easing, and font tokens with their built-in rivals", () => {
+    expect(cn("ease-out-soft", "ease-in")).toBe("ease-in");
+    expect(cn("rounded-control", "rounded-full")).toBe("rounded-full");
+    expect(cn("shadow-float", "shadow-none")).toBe("shadow-none");
+    expect(cn("rounded-t-card", "rounded-t-none")).toBe("rounded-t-none");
+    expect(cn("font-display", "font-sans")).toBe("font-sans");
+  });
+
   it("colors an avatar from a stable palette keyed by member id", () => {
     expect(avatarTone("same-id")).toEqual(avatarTone("same-id"));
     expect(palette).toContainEqual(avatarTone("same-id"));
