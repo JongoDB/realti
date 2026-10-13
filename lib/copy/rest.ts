@@ -62,6 +62,8 @@ export const offersCopy = {
   edit: "Edit",
   withdraw: "Withdraw",
   confirm: "Confirm",
+  // Send waits for a realtor to send to.
+  inviteBeforeSending: "Invite a realtor before sending.",
   confirmNote: (buyer: string) => `Confirming tells ${buyer} you saw it. Nothing is sent to the seller.`,
   withdrawDialog: {
     title: "Withdraw this request?",
@@ -98,6 +100,10 @@ export const offersCopy = {
     household: (realtor: RealtorRef) => `Open a home and choose Ask ${realtor.name} to write an offer.`,
     realtor: (buyer: string) => `When ${buyer} asks you to write an offer, it shows up here.`,
     toHomes: "Go to homes",
+    // No realtor in the search: the buyer invites one; anyone else is told who can.
+    noRealtor: "Invite your realtor to send offer requests.",
+    noRealtorOther: (buyer: string) => `${buyer} can invite your realtor from People.`,
+    inviteRealtor: "Invite realtor",
   },
 } as const;
 

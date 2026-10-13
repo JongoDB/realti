@@ -11,6 +11,7 @@ import { personName, realtorName } from "@/lib/names";
 import { formatMoney } from "@/lib/money";
 import { listSearchOffers } from "@/lib/offers/read";
 import { confirmedByName, draftReaderNames, offerChips, offerPill, offerSteps } from "@/lib/offers/status-view";
+import { inviteRealtorHref } from "@/lib/search-nav";
 import { OfferCard, type OfferCardView } from "./offer-card";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +43,8 @@ export default async function OffersPage({
   const buyer = people.find((member) => member.role === "buyer");
   const buyerName = buyer ? personName(buyer) : "the buyer";
   const waitingOn = realtorRef(realtorName(people), viewer === "realtor");
+  // With no realtor, a request can't go anywhere yet: the buyer is asked to invite one.
+  const hasRealtor = people.some((member) => member.role === "realtor");
   // A draft is for the buyer and the partners (docs/specs/shared-search.md § Roles).
   const draftReaders = draftReaderNames(people, session.user.id);
   const now = new Date();
@@ -111,21 +114,31 @@ export default async function OffersPage({
             variant="card"
             title={offersCopy.empty.title}
             action={
-              viewer === "realtor" ? null : (
+              viewer === "realtor" ? null : !hasRealtor && viewer === "buyer" ? (
+                <Button asChild>
+                  <Link href={inviteRealtorHref(searchId)}>{offersCopy.empty.inviteRealtor}</Link>
+                </Button>
+              ) : (
                 <Button asChild variant="secondary">
                   <Link href={`/s/${searchId}`}>{offersCopy.empty.toHomes}</Link>
                 </Button>
               )
             }
           >
-            {viewer === "realtor" ? offersCopy.empty.realtor(buyerName) : offersCopy.empty.household(waitingOn)}
+            {viewer === "realtor"
+              ? offersCopy.empty.realtor(buyerName)
+              : hasRealtor
+                ? offersCopy.empty.household(waitingOn)
+                : viewer === "buyer"
+                  ? offersCopy.empty.noRealtor
+                  : offersCopy.empty.noRealtorOther(buyerName)}
           </EmptyState>
         </div>
       ) : (
         <ul className="flex flex-col gap-3 px-4 pt-4 pb-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:px-0 lg:pt-6 lg:pb-0">
           {cards.map((card) => (
             <li key={card.id}>
-              <OfferCard searchId={searchId} card={card} waitingOn={waitingOn} />
+              <OfferCard searchId={searchId} card={card} waitingOn={waitingOn} hasRealtor={hasRealtor} />
             </li>
           ))}
         </ul>

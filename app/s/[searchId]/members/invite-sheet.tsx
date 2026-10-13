@@ -1,7 +1,7 @@
 "use client";
 
 import { UserPlus } from "lucide-react";
-import { useActionState, useState } from "react";
+import { useActionState, useLayoutEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,9 +38,9 @@ function isInviteRole(value: string): value is InviteRole {
 
 // The form's values and its last result. Kept above SheetContent by the sheet, so an error or a
 // phone rotation (which swaps the drawer for the dialog) keeps what was typed.
-function useInviteForm(onSent: (result: Sent) => void): InviteFormState {
+function useInviteForm(onSent: (result: Sent) => void, initialRole: InviteRole = "partner"): InviteFormState {
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<InviteRole>("partner");
+  const [role, setRole] = useState<InviteRole>(initialRole);
   const [result, action, pending] = useActionState(async (previous: InviteResult | null, formData: FormData) => {
     const next = await inviteAction(previous, formData);
     if (!next.ok) return next;
@@ -143,14 +143,32 @@ export function InviteForm({
   return form ? <InviteFields searchId={searchId} form={form} /> : <OwnInviteForm searchId={searchId} onSent={onSent} />;
 }
 
-// The buyer's Invite button and its sheet (docs/specs/ui-overhaul.md § People).
-export function InviteSheet({ searchId, searchName }: { searchId: string; searchName: string }) {
-  const [open, setOpen] = useState(false);
+// The buyer's Invite button and its sheet (docs/specs/ui-overhaul.md § People). openWith (from
+// ?invite=<role>) opens it on that role, and the param leaves the URL so a reload or Back doesn't
+// open it again.
+export function InviteSheet({
+  searchId,
+  searchName,
+  openWith = null,
+}: {
+  searchId: string;
+  searchName: string;
+  openWith?: InviteRole | null;
+}) {
+  const [open, setOpen] = useState(openWith != null);
   const { reportInvite } = usePeople();
   const form = useInviteForm((result) => {
     setOpen(false);
     reportInvite(result);
-  });
+  }, openWith ?? undefined);
+  // A layout effect, so the URL is clean before the open sheet adds its own history entry.
+  useLayoutEffect(() => {
+    if (!openWith) return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("invite")) return;
+    url.searchParams.delete("invite");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  }, [openWith]);
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>

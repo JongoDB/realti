@@ -17,6 +17,8 @@ type DetailState = {
   realtor: string;
   // The realtor is the viewer: copy that would name <realtor> speaks to everyone instead.
   viewerIsRealtor: boolean;
+  // The search has a realtor. Without one, a request can be drafted but not sent.
+  hasRealtor: boolean;
   vote: VoteValue | null;
   note: string | null;
   votePending: boolean;
@@ -45,6 +47,7 @@ export function DetailProvider({
   homeId,
   realtor,
   viewerIsRealtor,
+  hasRealtor,
   myVote,
   offerDraft: initialOfferDraft,
   children,
@@ -53,6 +56,7 @@ export function DetailProvider({
   homeId: string;
   realtor: string;
   viewerIsRealtor: boolean;
+  hasRealtor: boolean;
   myVote: MyVote;
   offerDraft: OfferDraft;
   children: ReactNode;
@@ -93,6 +97,7 @@ export function DetailProvider({
         homeId,
         realtor,
         viewerIsRealtor,
+        hasRealtor,
         vote: optimistic.vote,
         note: optimistic.note,
         votePending,

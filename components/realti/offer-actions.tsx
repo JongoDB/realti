@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useTransition } from "react";
+import { useId, useTransition } from "react";
 import { confirmOfferAction, sendOfferAction, withdrawOfferAction } from "@/app/s/[searchId]/offers/actions";
 import { ConfirmDialog } from "@/components/realti/confirm-dialog";
 import { DraftSheet, type DraftTerms } from "@/components/realti/offer-draft-sheet";
@@ -50,6 +50,7 @@ export function OfferActions({
   kind,
   message,
   waitingOn,
+  hasRealtor = true,
   draft,
 }: {
   searchId: string;
@@ -58,25 +59,37 @@ export function OfferActions({
   kind: OfferActionsKind;
   message: { label: string; href: string } | null;
   waitingOn: RealtorRef;
+  // With no realtor in the search, a draft can be edited but not sent.
+  hasRealtor?: boolean;
   draft: DraftTerms | null;
 }) {
   const [pending, startTransition] = useTransition();
+  const sendHelpId = useId();
 
   if (kind === "draft" && draft) {
     return (
-      <div className="mt-3.5 flex gap-2">
-        <Button
-          pending={pending}
-          className={`flex-1 font-[650] ${actionText}`}
-          onClick={() =>
-            startTransition(async () => {
-              reportOfferStep(await sendOfferAction(searchId, homeId), offersCopy.toast.sent(waitingOn));
-            })
-          }
-        >
-          {offersCopy.send(waitingOn)}
-        </Button>
-        <DraftSheet searchId={searchId} homeId={homeId} street={street} draft={draft} waitingOn={waitingOn} />
+      <div className="mt-3.5">
+        <div className="flex gap-2">
+          <Button
+            pending={pending}
+            disabled={!hasRealtor}
+            aria-describedby={hasRealtor ? undefined : sendHelpId}
+            className={`flex-1 font-[650] ${actionText}`}
+            onClick={() =>
+              startTransition(async () => {
+                reportOfferStep(await sendOfferAction(searchId, homeId), offersCopy.toast.sent(waitingOn));
+              })
+            }
+          >
+            {offersCopy.send(waitingOn)}
+          </Button>
+          <DraftSheet searchId={searchId} homeId={homeId} street={street} draft={draft} waitingOn={waitingOn} />
+        </div>
+        {hasRealtor ? null : (
+          <p id={sendHelpId} className="mt-2 text-[13px] text-muted">
+            {offersCopy.inviteBeforeSending}
+          </p>
+        )}
       </div>
     );
   }

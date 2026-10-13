@@ -180,6 +180,7 @@ export default async function HomeDetailPage({
       homeId={homeId}
       realtor={realtor}
       viewerIsRealtor={viewerIsRealtor}
+      hasRealtor={memberRows.some((member) => member.role === "realtor")}
       myVote={{ vote: home.myVote?.vote ?? null, note: home.myVote?.note ?? null }}
       offerDraft={offerDraftFrom(offer)}
     >

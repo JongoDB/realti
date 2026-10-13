@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useId, useState, type ReactElement } from "react";
 import { OfferActions, reportOfferStep } from "@/components/realti/offer-actions";
 import { OfferChips, OfferProgress, OfferStatusPill } from "@/components/realti/offer-status";
@@ -25,6 +26,7 @@ import type { HomeDetail } from "@/lib/homes/commands";
 import { formatMoney } from "@/lib/money";
 import type { OfferIntentView } from "@/lib/offers/read";
 import { offerChips, type OfferPill, type OfferStep } from "@/lib/offers/status-view";
+import { inviteRealtorHref } from "@/lib/search-nav";
 import { useDetail } from "./detail-state";
 import type { OfferDraft } from "./offer-draft";
 import { acknowledgeOfferRequestAction, saveOfferRequestAction, type OfferRequestState } from "./offer-actions";
@@ -36,9 +38,10 @@ const contingencies = (["inspection", "financing", "appraisal", "saleOfCurrentHo
 // The offer form in a sheet (docs/specs/ui-overhaul.md § Home detail): price, contingency chips,
 // a note, then Save draft or Send to <realtor>. The values live above the sheet (useDetail), so
 // they survive a resize and every trigger shares them. A draft, once saved, is edited the way
-// Offers edits it (OfferActions).
+// Offers edits it (OfferActions). With no realtor in the search it is Start a draft: Send waits.
 export function OfferSheet({ trigger }: { trigger: ReactElement }) {
-  const { searchId, homeId, realtor, offerDraft, setOfferDraft } = useDetail();
+  const { searchId, homeId, realtor, hasRealtor, offerDraft, setOfferDraft } = useDetail();
+  const sendHelpId = useId();
   const [open, setOpen] = useState(false);
   const [intent, setIntent] = useState<"save" | "send">("save");
   const priceId = useId();
@@ -64,7 +67,7 @@ export function OfferSheet({ trigger }: { trigger: ReactElement }) {
       <SheetTrigger asChild>{trigger}</SheetTrigger>
       <SheetContent>
         <SheetHeader>
-          <SheetTitle>{detailCopy.offerSheetTitle(realtor)}</SheetTitle>
+          <SheetTitle>{hasRealtor ? detailCopy.offerSheetTitle(realtor) : detailCopy.startDraft}</SheetTitle>
           <SheetDescription>{detailCopy.offerDisclaimer(realtor)}</SheetDescription>
         </SheetHeader>
         <form action={formAction} className="contents">
@@ -132,6 +135,11 @@ export function OfferSheet({ trigger }: { trigger: ReactElement }) {
               />
             </div>
             <p className="text-[13px] text-muted">{offerVisibilityDisclaimer}</p>
+            {hasRealtor ? null : (
+              <p id={sendHelpId} className="text-[13px] font-semibold text-ink">
+                {offersCopy.inviteBeforeSending}
+              </p>
+            )}
             {formError ? (
               <p role="alert" className="text-sm text-no-text">
                 {formError}
@@ -155,7 +163,8 @@ export function OfferSheet({ trigger }: { trigger: ReactElement }) {
               name="intent"
               value="send"
               pending={pending && intent === "send"}
-              disabled={pending && intent !== "send"}
+              disabled={!hasRealtor || (pending && intent !== "send")}
+              aria-describedby={hasRealtor ? undefined : sendHelpId}
               onClick={() => setIntent("send")}
             >
               {detailCopy.sendTo(realtor)}
@@ -168,28 +177,67 @@ export function OfferSheet({ trigger }: { trigger: ReactElement }) {
 }
 
 // Phone: the brand card under the conversation (Detail.dc.html). Desktop asks from the panel.
+// With no realtor in the search, both ask the buyer to invite one, and offer Start a draft.
 export function OfferAskCard() {
-  const { realtor } = useDetail();
+  const { searchId, realtor, hasRealtor } = useDetail();
   const titleId = useId();
   return (
     <section aria-labelledby={titleId} className="rounded-card bg-brand px-4 py-[18px] text-white lg:hidden">
       <h2 id={titleId} className="font-display text-[19px] font-bold tracking-[-0.02em]">
         {detailCopy.offerTitle}
       </h2>
-      <p className="mt-1.5 mb-3.5 text-sm leading-normal text-white/85">{detailCopy.offerBody(realtor)}</p>
-      <OfferSheet
-        trigger={
-          <Button variant="inverse" size="lg" className="w-full font-[650]">
-            {detailCopy.askToWrite(realtor)}
+      <p className="mt-1.5 mb-3.5 text-sm leading-normal text-white/85">
+        {hasRealtor ? detailCopy.offerBody(realtor) : detailCopy.inviteRealtorBody}
+      </p>
+      {hasRealtor ? (
+        <OfferSheet
+          trigger={
+            <Button variant="inverse" size="lg" className="w-full font-[650]">
+              {detailCopy.askToWrite(realtor)}
+            </Button>
+          }
+        />
+      ) : (
+        <div className="flex flex-col gap-2">
+          <Button asChild variant="inverse" size="lg" className="w-full font-[650]">
+            <Link href={inviteRealtorHref(searchId)}>{detailCopy.inviteRealtor}</Link>
           </Button>
-        }
-      />
+          <OfferSheet
+            trigger={
+              <Button
+                variant="ghost"
+                size="lg"
+                className="w-full border border-white/60 font-[650] text-white hover:bg-white/10 focus-visible:outline-white"
+              >
+                {detailCopy.startDraft}
+              </Button>
+            }
+          />
+        </div>
+      )}
     </section>
   );
 }
 
 export function OfferAskButton() {
-  const { realtor } = useDetail();
+  const { searchId, realtor, hasRealtor } = useDetail();
+  if (!hasRealtor) {
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="text-sm leading-normal text-muted">{detailCopy.inviteRealtorBody}</p>
+        <Button asChild size="lg" className="h-[50px] w-full font-[650]">
+          <Link href={inviteRealtorHref(searchId)}>{detailCopy.inviteRealtor}</Link>
+        </Button>
+        <OfferSheet
+          trigger={
+            <Button variant="secondary" size="lg" className="w-full font-[650]">
+              {detailCopy.startDraft}
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
   return (
     <OfferSheet
       trigger={
@@ -274,7 +322,7 @@ export function OfferStatusCard({
   household: boolean;
   street: string;
 }) {
-  const { searchId, homeId } = useDetail();
+  const { searchId, homeId, hasRealtor } = useDetail();
   const titleId = useId();
   const kind = can.sendOffer ? "draft" : can.withdrawOffer ? "withdraw" : "none";
 
@@ -308,6 +356,7 @@ export function OfferStatusCard({
         kind={kind}
         message={null}
         waitingOn={view.waitingOn}
+        hasRealtor={hasRealtor}
         draft={
           kind === "draft"
             ? {

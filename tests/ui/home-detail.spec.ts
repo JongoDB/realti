@@ -8,7 +8,7 @@ import { detailCopy } from "../../lib/copy/detail";
 import { offersCopy } from "../../lib/copy/rest";
 import { errorMessage } from "../../lib/errors";
 import { appOrigin } from "./env.mjs";
-import { clearOffers, fillCommentAllowance, seedPhotos } from "./seed-detail";
+import { clearOffers, fillCommentAllowance, removeRealtor, seedPhotos } from "./seed-detail";
 import { seedRichHousehold, type SessionCookie } from "./session";
 
 // The home detail page (docs/specs/ui-overhaul.md § Home detail) for every role, on phone and
@@ -537,6 +537,34 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       buffer: await sharp({ create: { width: 4, height: 4, channels: 3, background: "#cc3300" } }).png().toBuffer(),
     });
     await expect(viewer.getByRole("alert")).toHaveText(errorMessage("photo_cap"));
+  });
+
+  test("with no realtor, asks the buyer to invite one and lets them start a draft only", async ({ page, context }) => {
+    await removeRealtor(rich.searchId, rich.users.realtor);
+    await page.setViewportSize(phone);
+    await signInAs(context, rich.cookies.buyer);
+    await open(page, home("brantley"));
+    const offer = page.getByRole("region", { name: detailCopy.offerTitle });
+    await expect(offer).toContainText(detailCopy.inviteRealtorBody);
+    await offer.getByRole("button", { name: detailCopy.startDraft }).click();
+    const sheet = page.getByRole("dialog", { name: detailCopy.startDraft });
+    await expect(sheet).toBeVisible();
+    const send = sheet.getByRole("button", { name: detailCopy.sendTo("your realtor") });
+    await expect(send).toBeDisabled();
+    await expect(send).toHaveAccessibleDescription(offersCopy.inviteBeforeSending);
+    expect(await blockingViolations(page)).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+
+    // Invite realtor opens People with the invite sheet on Realtor.
+    await offer.getByRole("link", { name: detailCopy.inviteRealtor }).click();
+    const invite = page.getByRole("dialog", { name: "Invite someone" });
+    await expect(invite).toBeVisible();
+    await expect(invite.getByRole("radio", { name: "Realtor" })).toHaveAttribute("aria-checked", "true");
+    await expect(page).toHaveURL(`${appOrigin}/s/${rich.searchId}/members`);
+    await page.keyboard.press("Escape");
+    await expect(invite).toHaveCount(0);
+    await expect(page).toHaveURL(`${appOrigin}/s/${rich.searchId}/members`);
   });
 
   test("keeps the mockup's offer card for the buyer when a home has no request", async ({ page, context }) => {

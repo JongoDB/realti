@@ -30,7 +30,17 @@ export type OfferCardView = {
   draft: DraftTerms | null;
 };
 
-export function OfferCard({ searchId, card, waitingOn }: { searchId: string; card: OfferCardView; waitingOn: RealtorRef }) {
+export function OfferCard({
+  searchId,
+  card,
+  waitingOn,
+  hasRealtor,
+}: {
+  searchId: string;
+  card: OfferCardView;
+  waitingOn: RealtorRef;
+  hasRealtor: boolean;
+}) {
   return (
     <article className="rounded-card border border-line bg-surface px-4 pt-3.5 pb-4">
       <div className="flex items-center gap-3">
@@ -77,6 +87,7 @@ export function OfferCard({ searchId, card, waitingOn }: { searchId: string; car
         kind={card.actions}
         message={card.message}
         waitingOn={waitingOn}
+        hasRealtor={hasRealtor}
         draft={card.draft}
       />
     </article>

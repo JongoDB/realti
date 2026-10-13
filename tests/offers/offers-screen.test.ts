@@ -295,11 +295,17 @@ describe("docs/specs/ui-overhaul.md", () => {
     const realtor = textContent(await renderOffers(ids.searchId));
     expect(realtor).toContain("When Bea asks you to write an offer, it shows up here.");
 
+    // With no realtor, a request can't go anywhere: the buyer is asked to invite one.
     await getDb().delete(memberships).where(eq(memberships.userId, ids.realtor));
     await signIn("buyer@example.com", mailer);
-    const alone = textContent(await renderOffers(ids.searchId));
+    const aloneHtml = await renderOffers(ids.searchId);
+    const alone = textContent(aloneHtml);
     expect(alone).toContain("Requests for your realtor to write an offer.");
-    expect(alone).toContain("Open a home and choose Ask your realtor to write an offer.");
+    expect(alone).toContain("Invite your realtor to send offer requests.");
+    expect(alone).not.toContain("Open a home and choose");
+    expect(links(aloneHtml)).toContainEqual({ name: "Invite realtor", href: `/s/${ids.searchId}/members?invite=realtor` });
+    await signIn("partner@example.com", mailer);
+    expect(textContent(await renderOffers(ids.searchId))).toContain("Bea can invite your realtor from People.");
   });
 
   it("sends, confirms, and withdraws through actions that return results", async () => {

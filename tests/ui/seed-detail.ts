@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { getDb } from "../../lib/db/client";
 import { addComment } from "../../lib/homes/collaborate";
-import { offerIntentEvents, offerIntents, photos } from "../../lib/db/schema";
+import { memberships, offerIntentEvents, offerIntents, photos } from "../../lib/db/schema";
 
 // Extra seeding for the home detail specs, on top of seedRichHousehold() (tests/ui/session.ts).
 
@@ -42,4 +42,12 @@ export async function fillCommentAllowance(authorId: string, searchId: string, h
     const added = await addComment(authorId, searchId, homeId, `Earlier comment ${index + 1}`);
     if (!added.ok) return;
   }
+}
+
+// Takes the realtor out of the search, as for a household that hasn't invited one yet.
+export async function removeRealtor(searchId: string, realtorId: string) {
+  await getDb()
+    .update(memberships)
+    .set({ removedAt: new Date() })
+    .where(and(eq(memberships.searchId, searchId), eq(memberships.userId, realtorId)));
 }

@@ -25,6 +25,11 @@ export function isSubPage(searchId: string, path: string, rebuilt: readonly SubP
   return kind !== null && rebuilt.includes(kind);
 }
 
+// People with the invite sheet open on Realtor (app/s/[searchId]/members/page.tsx reads ?invite=).
+export function inviteRealtorHref(searchId: string) {
+  return `/s/${searchId}/members?invite=realtor`;
+}
+
 export type NavItem = {
   key: NavKey;
   label: string;

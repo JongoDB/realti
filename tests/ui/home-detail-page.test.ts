@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import HomeDetailPage from "../../app/s/[searchId]/homes/[homeId]/page";
@@ -11,7 +11,7 @@ import {
 import { detailCopy } from "../../lib/copy/detail";
 import { offersCopy } from "../../lib/copy/rest";
 import { getDb } from "../../lib/db/client";
-import { user } from "../../lib/db/schema";
+import { memberships, user } from "../../lib/db/schema";
 import { setMailerForTests } from "../../lib/email/mailer";
 import { MemoryMailer } from "../../lib/email/memory-mailer";
 import { errorMessage } from "../../lib/errors";
@@ -310,6 +310,32 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(realtorDraft).not.toContain("$475,000");
     expect(realtorDraft).not.toContain(offersCopy.status.draft);
     expect(realtorDraft).not.toContain(disclaimer);
+  });
+
+  // docs/specs/ui-overhaul.md § Home detail: with no realtor in the search, a request can't go
+  // anywhere, so the buyer is asked to invite one and can only start a draft.
+  it("asks the buyer to invite a realtor when the search has none", async () => {
+    await getDb()
+      .update(memberships)
+      .set({ removedAt: new Date() })
+      .where(and(eq(memberships.searchId, rich.searchId), eq(memberships.userId, rich.users.realtor)));
+    const brantley = await render("buyer", "brantley");
+    const text = textContent(brantley);
+    expect(text).toContain(detailCopy.inviteRealtorBody);
+    expect(text).not.toContain("Ask your realtor to write an offer");
+    const invite = { name: detailCopy.inviteRealtor, href: `/s/${rich.searchId}/members?invite=realtor` };
+    // The phone card and the desktop panel.
+    expect(links(brantley).filter((link) => link.name === invite.name)).toEqual([invite, invite]);
+    expect(buttonNames(brantley).filter((name) => name === detailCopy.startDraft)).toHaveLength(2);
+
+    // A saved draft can't be sent until there is a realtor.
+    const saddle = section(await render("buyer", "saddle"), detailCopy.requestTitle);
+    const send = elements(saddle.html, "button").find((button) => button.name === offersCopy.send({ name: "your realtor", you: false }));
+    expect(send?.attrs.disabled).toBeDefined();
+    expect(saddle.text).toContain(offersCopy.inviteBeforeSending);
+
+    // The partner can't invite, so the ask isn't theirs.
+    expect(textContent(await render("partner", "brantley"))).not.toContain(detailCopy.inviteRealtorBody);
   });
 
   it("gives a request the Offers screen's chips and actions", async () => {

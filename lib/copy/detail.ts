@@ -121,6 +121,10 @@ export const detailCopy = {
   offerBody: (realtor: string) =>
     `Tell ${realtor} your price and contingencies. ${sentenceStart(realtor)} writes the offer, and nothing goes to the seller from Realti.`,
   askToWrite: (realtor: string) => `Ask ${realtor} to write an offer`,
+  // With no realtor in the search, a request can't go anywhere yet.
+  inviteRealtorBody: "Invite your realtor to send offer requests.",
+  inviteRealtor: "Invite realtor",
+  startDraft: "Start a draft",
   offerDisclaimer: (realtor: string) =>
     `An offer request goes to ${realtor} only. It is not an offer, and nothing is sent to the seller.`,
   offerSheetTitle: (realtor: string) => `Ask ${realtor} to write an offer`,

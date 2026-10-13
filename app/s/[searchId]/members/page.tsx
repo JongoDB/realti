@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
-import { peopleCopy, roleNames, shortDate } from "@/lib/copy/rest";
+import { inviteRoles, peopleCopy, roleNames, shortDate, type InviteRole } from "@/lib/copy/rest";
 import { getSearchName, listMembers, listPendingInvites, shownName } from "@/lib/members";
 import { personName } from "@/lib/names";
 import { InviteSheet } from "./invite-sheet";
@@ -23,13 +23,21 @@ function roleName(role: string) {
 const sectionTitle = "font-display text-[19px] leading-tight font-bold tracking-[-0.02em] text-ink";
 const listCard = "mt-3 divide-y divide-line overflow-hidden rounded-card border border-line bg-surface";
 
+// ?invite=<role> opens the buyer's invite sheet on that role ("Invite realtor" on a home and on Offers).
+function inviteRole(value: string | string[] | undefined): InviteRole | null {
+  const text = Array.isArray(value) ? value[0] : value;
+  return text && (inviteRoles as readonly string[]).includes(text) ? (text as InviteRole) : null;
+}
+
 export default async function MembersPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ searchId: string }>;
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { searchId } = await params;
+  const query = (await searchParams) ?? {};
   const session = await getSession();
   if (!session) {
     const origin = process.env.BETTER_AUTH_URL || "http://localhost:3000";
@@ -70,7 +78,7 @@ export default async function MembersPage({
               {peopleCopy.subtitle(people.length, searchName)}
             </p>
           </div>
-          {isBuyer ? <InviteSheet searchId={searchId} searchName={searchName} /> : null}
+          {isBuyer ? <InviteSheet searchId={searchId} searchName={searchName} openWith={inviteRole(query.invite)} /> : null}
         </div>
 
         <div className="mt-4 grid gap-7 px-4 pb-6 lg:mt-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-6 lg:px-0 lg:pb-0">
