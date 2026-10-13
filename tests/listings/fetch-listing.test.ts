@@ -169,4 +169,83 @@ describe("docs/specs/ui-overhaul.md", () => {
       facts: { addressLine: "220 Ketner Farm Rd", city: "China Grove", state: "NC", zip: "28023" },
     });
   });
+
+  function tracked(status: number, headers: Record<string, string> = {}) {
+    const state = { cancelled: false };
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("<p>unused</p>"));
+      },
+      cancel() {
+        state.cancelled = true;
+      },
+    });
+    return { response: new Response(body, { status, headers }), state };
+  }
+
+  it("cancels the body of every response it does not read", async () => {
+    const cases: [number, Record<string, string>][] = [
+      [429, {}],
+      [403, {}],
+      [202, {}],
+      [404, {}],
+      [500, {}],
+      [302, {}],
+      [302, { location: "https://www.redfin.com/CA/Oakland/215/home/1" }],
+      [200, { "content-length": "1500001" }],
+    ];
+    for (const [status, headers] of cases) {
+      const { response, state } = tracked(status, headers);
+      const fetched = await fetchListingPage(zillow, async () => response);
+      expect(fetched.ok, `${status}`).toBe(false);
+      expect(state.cancelled, `${status} ${JSON.stringify(headers)}`).toBe(true);
+    }
+
+    const hop = tracked(301, { location: "https://www.zillow.com/homedetails/215-Valley-St/15067794_zpid/" });
+    const followed = await fetchListingPage(zillow, async (input) => {
+      const href = input instanceof URL ? input.href : String(input);
+      return href === zillow ? hop.response : htmlResponse("<p>ok</p>");
+    });
+    expect(followed.ok).toBe(true);
+    expect(hop.state.cancelled).toBe(true);
+  });
+
+  it("gives the whole redirect chain one deadline", async () => {
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const slowHop = (signal: AbortSignal | null | undefined) =>
+      new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, 40);
+        signal?.addEventListener("abort", () => {
+          clearTimeout(timer);
+          reject(signal.reason);
+        });
+      });
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      signals.push(init?.signal);
+      await slowHop(init?.signal);
+      const href = input instanceof URL ? input.href : String(input);
+      const hop = Number(new URL(href).searchParams.get("hop") ?? "0");
+      if (hop < 3) {
+        return new Response(null, { status: 302, headers: { location: `https://www.zillow.com/homedetails/215/?hop=${hop + 1}` } });
+      }
+      return htmlResponse("<p>ok</p>");
+    });
+    const fetched = await fetchListingPage(zillow, fetchImpl, 100);
+    expect(fetched.ok).toBe(false);
+    expect(fetchImpl.mock.calls.length).toBeLessThan(4);
+    expect(signals.length).toBeGreaterThan(1);
+    expect(new Set(signals).size).toBe(1);
+  });
+
+  it("ends the read as unavailable when the body stream fails", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.error(new Error("aborted"));
+      },
+    });
+    expect(await fetchListingPage(zillow, async () => new Response(body, { status: 200 }))).toEqual({
+      ok: false,
+      reason: "unavailable",
+    });
+  });
 });

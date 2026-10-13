@@ -39,9 +39,21 @@ function blockedPage(html: string) {
   return /access denied|captcha|are you a robot|unusual traffic|pardon our interruption|verify you are a human/.test(sample);
 }
 
+// Release a response Realti will not read, so its connection does not wait on an unread body.
+async function discard(response: Response) {
+  try {
+    await response.body?.cancel();
+  } catch {
+    // A body that is already closed or errored has nothing left to release.
+  }
+}
+
 async function readBody(response: Response) {
   const declared = Number(response.headers.get("content-length") ?? "");
-  if (Number.isFinite(declared) && declared > maxBytes) return null;
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await discard(response);
+    return null;
+  }
   if (!response.body) {
     const text = await response.text();
     return text.length > maxBytes ? null : text;
@@ -68,10 +80,6 @@ async function readBody(response: Response) {
   return new TextDecoder().decode(body);
 }
 
-function refusedStatus(status: number) {
-  return status === 403 || status === 202;
-}
-
 export async function fetchListingPage(
   input: string,
   fetchImpl: typeof fetch = globalThis.fetch,
@@ -82,6 +90,8 @@ export async function fetchListingPage(
   let page = start;
   const site = listingSite(page.hostname);
   let moved = false;
+  // One deadline covers every redirect hop and the body, so the whole read stops at timeoutMs.
+  const signal = AbortSignal.timeout(timeoutMs);
   const fail = (reason: "unavailable" | "blocked"): FetchListingResult =>
     moved ? { ok: false, reason, finalUrl: page.toString() } : { ok: false, reason };
   for (let redirect = 0; redirect <= maxRedirects; redirect += 1) {
@@ -90,7 +100,7 @@ export async function fetchListingPage(
       response = await fetchImpl(page, {
         method: "GET",
         redirect: "manual",
-        signal: AbortSignal.timeout(timeoutMs),
+        signal,
         headers: {
           accept: "text/html,application/xhtml+xml",
           "user-agent": identifiedUserAgent,
@@ -100,6 +110,7 @@ export async function fetchListingPage(
       return fail("unavailable");
     }
     if (response.status >= 300 && response.status < 400) {
+      await discard(response);
       const location = response.headers.get("location");
       if (!location || redirect === maxRedirects) return fail("unavailable");
       let next: URL;
@@ -115,13 +126,17 @@ export async function fetchListingPage(
       moved = true;
       continue;
     }
-    // A refusal or a block page ends the read. Realti does not ask again as a browser.
-    if (refusedStatus(response.status)) {
-      await response.body?.cancel();
+    // A 403, 202, 429, other non-200, or block page ends the read. Realti does not ask again as a browser.
+    if (response.status !== 200) {
+      await discard(response);
       return fail("unavailable");
     }
-    if (response.status !== 200) return fail("unavailable");
-    const html = await readBody(response);
+    let html: string | null;
+    try {
+      html = await readBody(response);
+    } catch {
+      return fail("unavailable");
+    }
     if (html == null) return fail("unavailable");
     if (blockedPage(html)) return fail("blocked");
     return { ok: true, html, finalUrl: page.toString() };
