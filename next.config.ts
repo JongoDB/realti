@@ -7,6 +7,9 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // The dev "N" badge covers the phone tab bar's Homes tab in e2e runs and screenshots. Compile
+  // and runtime errors still show.
+  devIndicators: false,
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];
   },
