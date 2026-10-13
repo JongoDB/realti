@@ -5,9 +5,11 @@ import HomeDetailPage from "../../app/s/[searchId]/homes/[homeId]/page";
 import SearchPage from "../../app/s/[searchId]/page";
 import { postalIdentity, samePostalHome } from "../../lib/listings/address-match";
 import { listCopy } from "../../lib/copy/list";
+import { detailCopy } from "../../lib/copy/detail";
 import { getDb } from "../../lib/db/client";
 import { homes, memberships, user } from "../../lib/db/schema";
 import { deleteHome, getHome, listHomes, saveHome, updateHome } from "../../lib/homes/commands";
+import { shortDate } from "../../lib/homes/detail-view";
 import { matchesHomeFilters } from "../../lib/homes/filter-list";
 import { addedLine, groupHomes, nyCalendarDate } from "../../lib/homes/group-list";
 import { importHomes, listAddedCopy } from "../../lib/homes/import-list";
@@ -290,7 +292,10 @@ describe("docs/specs/home-list.md", () => {
           searchParams: Promise.resolve({}),
         }),
       );
-      expect(detail).toContain(line);
+      // The home page says it in the header: "Added by <name> on <date>", in New York time.
+      const added = detailCopy.addedBy("Ada Buyer", shortDate(loaded.homes[0]?.createdAt ?? ""), false);
+      expect(added).toMatch(/^Added by Ada Buyer on Feb 28(, 2026)?$/);
+      expect(textContent(detail)).toContain(added);
 
       const missed = renderToStaticMarkup(
         await SearchPage({

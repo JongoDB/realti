@@ -12,9 +12,9 @@ import {
   notAnOfferDisclaimer,
   offerEmailFailed,
   offerVisibilityDisclaimer,
-  sendToRealtorLabel,
   waitingOnRealtorLabel,
 } from "../../lib/copy";
+import { detailCopy } from "../../lib/copy/detail";
 import { getDb } from "../../lib/db/client";
 import { memberships, offerIntents } from "../../lib/db/schema";
 import type { MemoryMailer } from "../../lib/email/memory-mailer";
@@ -25,10 +25,15 @@ import { applyOfferAction, type OfferActionResult } from "../../lib/offers/trans
 import { countSentIntents } from "../../lib/searches/counts";
 import { createSearch } from "../../lib/searches/create-search";
 import { insertUser, resetApp } from "../helpers/db";
+import { buttonNames, textContent } from "../helpers/html";
 import { redirectPath } from "../helpers/redirect";
 import { signIn } from "../helpers/session";
 
 const householdBody = "HOUSEHOLD-SECRET-NOTE-9f3a";
+// The home page's offer disclaimer and send label (docs/specs/ui-overhaul.md § Copy). This search's
+// realtor has no name, so the copy says "your realtor".
+const detailDisclaimer = detailCopy.offerDisclaimer("your realtor");
+const sendLabel = detailCopy.sendTo("your realtor");
 const offerNote = "OFFER-NOTE-FOR-REALTOR-9f3a";
 
 function flags(home: HomeDetail) {
@@ -170,25 +175,27 @@ describe("docs/specs/shared-search.md", () => {
       code: "not_found",
     });
 
+    // The form itself sits in a sheet behind Edit; the page shows the draft's status card.
     await signIn("buyer@example.com", mailer);
     const draftHtml = await renderDetail();
-    expect(draftHtml).toContain(notAnOfferDisclaimer);
-    expect(draftHtml).toContain(offerVisibilityDisclaimer);
-    expect(draftHtml).toContain(sendToRealtorLabel);
-    expect(draftHtml).toContain('name="offerPrice"');
+    expect(textContent(draftHtml)).toContain(detailDisclaimer);
+    expect(textContent(draftHtml)).toContain(offerVisibilityDisclaimer);
+    expect(buttonNames(draftHtml)).toEqual(expect.arrayContaining([sendLabel, detailCopy.editRequest]));
     await signIn("partner@example.com", mailer);
     const partnerHtml = await renderDetail();
-    expect(partnerHtml).toContain(notAnOfferDisclaimer);
+    expect(textContent(partnerHtml)).toContain(detailDisclaimer);
     expect(partnerHtml).toContain(offerNote);
     expect(partnerHtml).toContain("$900,000");
+    expect(buttonNames(partnerHtml)).not.toContain(detailCopy.editRequest);
+    expect(buttonNames(partnerHtml)).not.toContain(sendLabel);
     expect(partnerHtml).not.toContain('name="offerPrice"');
-    expect(partnerHtml).not.toContain(sendToRealtorLabel);
     expect(partnerHtml).not.toContain('type="checkbox"');
     await signIn("realtor@example.com", mailer);
     const realtorHtml = await renderDetail();
     expect(realtorHtml).not.toContain(offerNote);
-    expect(realtorHtml).not.toContain(notAnOfferDisclaimer);
-    expect(realtorHtml).not.toContain(sendToRealtorLabel);
+    expect(textContent(realtorHtml)).not.toContain(detailDisclaimer);
+    expect(textContent(realtorHtml)).not.toContain(sendLabel);
+    expect(realtorHtml).not.toContain("$900,000");
 
     assertOk(await applyOfferAction(buyerId, searchId, homeId, "send"));
     expect(flags(await detail(buyerId))).toEqual({
@@ -206,15 +213,15 @@ describe("docs/specs/shared-search.md", () => {
 
     await signIn("buyer@example.com", mailer);
     const sentHtml = await renderDetail();
-    expect(sentHtml).toContain(notAnOfferDisclaimer);
+    expect(textContent(sentHtml)).toContain(detailDisclaimer);
     expect(sentHtml).not.toContain(offerVisibilityDisclaimer);
-    expect(sentHtml).toContain("Withdraw");
-    expect(sentHtml).not.toContain('name="offerPrice"');
-    expect(sentHtml).not.toContain(sendToRealtorLabel);
+    expect(buttonNames(sentHtml)).toContain(detailCopy.withdraw);
+    expect(buttonNames(sentHtml)).not.toContain(detailCopy.editRequest);
+    expect(textContent(sentHtml)).not.toContain(sendLabel);
     await signIn("realtor@example.com", mailer);
     const ackHtml = await renderDetail();
-    expect(ackHtml).toContain(notAnOfferDisclaimer);
-    expect(ackHtml).toContain(acknowledgeLabel);
+    expect(textContent(ackHtml)).toContain(detailDisclaimer);
+    expect(buttonNames(ackHtml)).toContain(acknowledgeLabel);
     expect(ackHtml).toContain(acknowledgeDisclaimer);
     expect(ackHtml).toContain(offerNote);
 
@@ -223,7 +230,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(flags(await detail(realtorId)).acknowledgeOffer).toBe(false);
     await signIn("realtor@example.com", mailer);
     const acknowledgedHtml = await renderDetail();
-    expect(acknowledgedHtml).toContain(notAnOfferDisclaimer);
+    expect(textContent(acknowledgedHtml)).toContain(detailDisclaimer);
     expect(acknowledgedHtml).not.toContain(acknowledgeDisclaimer);
     expect(acknowledgedHtml).toContain("seen");
 
@@ -427,6 +434,6 @@ describe("docs/specs/shared-search.md", () => {
     expect((await detail(buyerId)).offerIntent?.status).toBe("sent");
     const failedHtml = await renderDetail({ offerEmail: "failed" });
     expect(failedHtml).toContain(offerEmailFailed);
-    expect(failedHtml).toContain(notAnOfferDisclaimer);
+    expect(textContent(failedHtml)).toContain(detailDisclaimer);
   });
 });

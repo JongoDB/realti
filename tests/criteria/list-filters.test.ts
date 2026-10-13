@@ -6,6 +6,7 @@ import CriteriaPage from "../../app/s/[searchId]/criteria/page";
 import HomeDetailPage from "../../app/s/[searchId]/homes/[homeId]/page";
 import SearchPage from "../../app/s/[searchId]/page";
 import { clearVoteLabel, criteriaEmpty } from "../../lib/copy";
+import { detailCopy } from "../../lib/copy/detail";
 import { createCriterion } from "../../lib/criteria/commands";
 import { getDb } from "../../lib/db/client";
 import { homes, memberships } from "../../lib/db/schema";
@@ -14,7 +15,7 @@ import type { MemoryMailer } from "../../lib/email/memory-mailer";
 import { createSearch } from "../../lib/searches/create-search";
 import { insertUser, resetApp } from "../helpers/db";
 import { redirectPath } from "../helpers/redirect";
-import { elements, textContent } from "../helpers/html";
+import { elements, links, textContent } from "../helpers/html";
 import { signIn } from "../helpers/session";
 
 describe("docs/specs/shared-search.md", () => {
@@ -323,10 +324,14 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(buyerDetail).toContain("Must have: beds ≥ 3");
-    expect(buyerDetail).toContain("unknown");
-    expect(buyerDetail).toContain("Enter this to score the home");
-    expect(buyerDetail).toContain(`/s/${searchId}/homes/${missing}/edit`);
+    // The home page shows the brief's rules, not the legacy criteria (docs/specs/ui-overhaul.md
+    // § Beyond the UI). An unknown rule links the household to Edit facts with that field.
+    expect(buyerDetail).not.toContain("Must have: beds ≥ 3");
+    expect(textContent(buyerDetail)).toContain(`Not known yet: 3 or more beds ${detailCopy.addFact}`);
+    expect(links(buyerDetail)).toContainEqual({
+      name: detailCopy.addFactLabel("3 or more beds"),
+      href: `/s/${searchId}/homes/${missing}/edit?focus=beds#beds`,
+    });
 
     await signIn("realtor@example.com", mailer);
     const realtorDetail = renderToStaticMarkup(
@@ -335,9 +340,9 @@ describe("docs/specs/shared-search.md", () => {
         searchParams: Promise.resolve({}),
       }),
     );
-    expect(realtorDetail).toContain("Must have: beds ≥ 3");
-    expect(realtorDetail).toContain("unknown");
-    expect(realtorDetail).not.toContain("Enter this to score the home");
+    expect(realtorDetail).not.toContain("Must have: beds ≥ 3");
+    expect(textContent(realtorDetail)).toContain(`Not known yet: 3 or more beds ${detailCopy.unknownFact}`);
+    expect(links(realtorDetail).map((link) => link.name)).not.toContain(detailCopy.addFactLabel("3 or more beds"));
     expect(realtorDetail).not.toContain(`/homes/${missing}/edit`);
 
     await signIn("buyer@example.com", mailer);

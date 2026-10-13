@@ -1,0 +1,463 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import sharp from "sharp";
+import { homeStaysCopy, photoHelper } from "../../lib/copy";
+import { detailCopy } from "../../lib/copy/detail";
+import { errorMessage } from "../../lib/errors";
+import { appOrigin } from "./env.mjs";
+import { clearOffers, fillCommentAllowance, seedPhotos } from "./seed-detail";
+import { seedRichHousehold, type SessionCookie } from "./session";
+
+// The home detail page (docs/specs/ui-overhaul.md § Home detail) for every role, on phone and
+// desktop, against the mockup household (tests/ui/session.ts seedRichHousehold).
+
+const phone = { width: 390, height: 844 };
+const desktop = { width: 1280, height: 800 };
+const roles = ["buyer", "partner", "family", "realtor"] as const;
+type Rich = Awaited<ReturnType<typeof seedRichHousehold>>;
+
+const notes = ["We could go to $505,000 if the inspection is clean.", "Let's hear what Rae finds out about the well first."];
+
+// The mockup's house drawings stand in for listing images and uploaded photos.
+const pictures = new Map<string, Promise<Buffer>>();
+function picture(name: string) {
+  let made = pictures.get(name);
+  if (!made) {
+    made = readFile(path.join("docs/mockups/assets", `house-${name}.svg`)).then((svg) =>
+      sharp(svg).resize(960, 600).jpeg().toBuffer(),
+    );
+    pictures.set(name, made);
+  }
+  return made;
+}
+
+function pictureFor(url: string) {
+  if (url.includes("dogwood")) return "farmhouse";
+  if (url.includes("saddle")) return "craftsman";
+  if (url.includes("brantley")) return "ranch";
+  if (url.includes("/api/photos/")) return "colonial";
+  return null;
+}
+
+// Serves images locally and records (and aborts) any other request that leaves the app's host.
+async function serveImages(page: Page) {
+  const outbound: string[] = [];
+  await page.route("**/*", async (route) => {
+    const url = route.request().url();
+    const host = new URL(url).hostname;
+    const local = host === "127.0.0.1" || host === "localhost";
+    if (local && !url.includes("/api/photos/")) return route.continue();
+    const name = pictureFor(url);
+    if (name) return route.fulfill({ status: 200, contentType: "image/jpeg", body: await picture(name) });
+    outbound.push(url);
+    return route.abort();
+  });
+  return outbound;
+}
+
+async function signInAs(context: BrowserContext, cookie: SessionCookie) {
+  await context.clearCookies();
+  await context.addCookies([{ ...cookie, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: false }]);
+}
+
+async function open(page: Page, url: string) {
+  await page.goto(url);
+  await page.waitForLoadState("networkidle");
+}
+
+async function blockingViolations(page: Page) {
+  // Let entering sheets and toasts settle, so axe reads their final colors.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  const results = await new AxeBuilder({ page }).analyze();
+  return results.violations
+    .filter((violation) => violation.impact === "serious" || violation.impact === "critical")
+    .map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`);
+}
+
+function card(page: Page, title: string) {
+  return page.getByRole("region", { name: title, exact: true });
+}
+
+test.describe("docs/specs/ui-overhaul.md", () => {
+  let rich: Rich;
+  let outbound: string[];
+
+  test.beforeEach(async ({ page }) => {
+    outbound = await serveImages(page);
+    rich = await seedRichHousehold();
+  });
+
+  test.afterEach(() => {
+    expect(outbound).toEqual([]);
+  });
+
+  function home(key: keyof Rich["homes"]) {
+    return `/s/${rich.searchId}/homes/${rich.homes[key]}`;
+  }
+
+  for (const [size, viewport] of [
+    ["phone", phone],
+    ["desktop", desktop],
+  ] as const) {
+    test(`gives each role its cards and tabs, and never household notes to the realtor or family (${size})`, async ({
+      page,
+      context,
+    }) => {
+      test.setTimeout(240_000);
+      await page.setViewportSize(viewport);
+      for (const role of roles) {
+        const household = role === "buyer" || role === "partner";
+        await signInAs(context, rich.cookies[role]);
+        await open(page, home("dogwood"));
+
+        await expect(page.getByRole("heading", { level: 1, name: "118 Dogwood Hollow Rd" })).toBeVisible();
+        for (const title of [detailCopy.verdictTitle, detailCopy.fitTitle, detailCopy.factsTitle]) {
+          await expect(card(page, title), `${role} ${title}`).toBeVisible();
+        }
+        await expect(card(page, detailCopy.verdictTitle).getByText(detailCopy.notVoted)).toBeVisible();
+        const conversation = page.getByRole("region", { name: detailCopy.conversation });
+        const tabs = conversation.getByRole("tab");
+        await expect(tabs).toHaveText(
+          household ? [detailCopy.commentsTab(4), detailCopy.notesTab(2)] : [detailCopy.commentsTab(4)],
+        );
+        if (household) {
+          await conversation.getByRole("tab", { name: detailCopy.notesTab(2) }).click();
+          for (const note of notes) await expect(conversation.getByText(note)).toBeVisible();
+          await expect(conversation.getByText(detailCopy.notesHelper("Rae"))).toBeVisible();
+        } else {
+          const markup = await page.content();
+          for (const note of notes) expect(markup, role).not.toContain(note.replaceAll("'", "&#x27;"));
+          for (const note of notes) expect(markup, role).not.toContain(note);
+          expect(markup, role).not.toContain(detailCopy.notesHelper("Rae"));
+        }
+        await expect(card(page, detailCopy.factsTitle).getByRole("link", { name: detailCopy.editFacts })).toHaveCount(
+          household ? 1 : 0,
+        );
+
+        // Dogwood's request was sent to Rae: family sees nothing of it.
+        const request = card(page, detailCopy.requestTitle);
+        await expect(request).toHaveCount(role === "family" ? 0 : 1);
+        await expect(request.getByRole("button", { name: detailCopy.withdraw })).toHaveCount(role === "buyer" ? 1 : 0);
+        await expect(request.getByRole("button", { name: "Acknowledge" })).toHaveCount(role === "realtor" ? 1 : 0);
+        // The phone and desktop layouts each hold the sentence; one shows at a time.
+        await expect(page.getByText(homeStaysCopy).filter({ visible: true })).toHaveCount(household ? 1 : 0);
+
+        const votes = page.getByRole("group", { name: detailCopy.yourVote });
+        await expect(votes).toHaveCount(1);
+        for (const choice of ["Yes", "Maybe", "No"]) {
+          const box = await votes.getByRole("button", { name: choice, exact: true }).boundingBox();
+          expect(box?.height ?? 0, `${role} ${choice}`).toBeGreaterThanOrEqual(size === "phone" ? 48 : 46);
+        }
+        if (size === "phone") {
+          // The vote bar replaces the tab bar here; the hero has the back control.
+          await expect(page.locator('[data-slot="tab-bar"]')).toHaveCount(0);
+          await expect(page.getByRole("navigation", { name: "Search sections" })).toHaveCount(0);
+          await expect(page.locator('[data-slot="vote-bar"]')).toBeVisible();
+          await expect(page.getByRole("link", { name: detailCopy.backToHomes })).toBeVisible();
+        } else {
+          await expect(page.getByRole("navigation", { name: "Search sections" })).toBeVisible();
+          await expect(page.getByRole("complementary", { name: detailCopy.decide })).toBeVisible();
+          await expect(page.getByRole("link", { name: detailCopy.allHomes })).toBeVisible();
+        }
+
+        expect(await blockingViolations(page), `${role} on ${size}`).toEqual([]);
+      }
+    });
+  }
+
+  test("votes from the phone bar, then Undo puts it back", async ({ page, context }) => {
+    await page.setViewportSize(phone);
+    await signInAs(context, rich.cookies.buyer);
+    await open(page, home("brantley"));
+    const bar = page.locator('[data-slot="vote-bar"]');
+    const yes = bar.getByRole("button", { name: "Yes", exact: true });
+    await expect(yes).toHaveAttribute("aria-pressed", "false");
+    await yes.click();
+    await expect(yes).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText(detailCopy.voted("yes"))).toBeVisible();
+    await expect(card(page, detailCopy.verdictTitle)).toContainText("Bea (you)Yes");
+    await expect(card(page, detailCopy.verdictTitle)).toContainText("1 yes");
+    await page.getByRole("button", { name: detailCopy.undo }).click();
+    await expect(yes).toHaveAttribute("aria-pressed", "false");
+    await expect(card(page, detailCopy.verdictTitle)).toContainText("No votes yet");
+    await page.reload();
+    await expect(bar.getByRole("button", { name: "Yes", exact: true })).toHaveAttribute("aria-pressed", "false");
+
+    // A vote that saves stays after a reload.
+    await bar.getByRole("button", { name: "Maybe", exact: true }).click();
+    await expect(page.getByText(detailCopy.voted("maybe"))).toBeVisible();
+    await page.reload();
+    await expect(bar.getByRole("button", { name: "Maybe", exact: true })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("votes from the desktop panel and edits the vote note in its sheet", async ({ page, context }) => {
+    await page.setViewportSize(desktop);
+    await signInAs(context, rich.cookies.buyer);
+    await open(page, home("dogwood"));
+    const panel = page.getByRole("complementary", { name: detailCopy.decide });
+    await expect(panel.getByRole("button", { name: "Yes", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await panel.getByRole("button", { name: detailCopy.editYourVoteNote }).click();
+    const sheet = page.getByRole("dialog", { name: detailCopy.voteNoteTitle });
+    await expect(sheet.getByText(detailCopy.voteNoteHelper("Rae"))).toBeVisible();
+    const note = sheet.getByLabel(detailCopy.voteNoteLabel);
+    await expect(note).toHaveValue("The barn could be Pat's shop. Porch faces west.");
+    expect(await blockingViolations(page)).toEqual([]);
+    await note.fill("Love the barn.");
+    await sheet.getByRole("button", { name: detailCopy.saveVoteNote }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByText(detailCopy.voteNoteSaved)).toBeVisible();
+    await expect(card(page, detailCopy.verdictTitle)).toContainText("Love the barn.");
+
+    // Clear vote deletes the vote and its note; Undo restores both.
+    await panel.getByRole("button", { name: detailCopy.editYourVoteNote }).click();
+    await page.getByRole("dialog").getByRole("button", { name: detailCopy.clearVote }).click();
+    await expect(panel.getByRole("button", { name: "Yes", exact: true })).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByText(detailCopy.voteCleared)).toBeVisible();
+    await page.getByRole("button", { name: detailCopy.undo }).click();
+    await expect(panel.getByRole("button", { name: "Yes", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await page.reload();
+    await expect(card(page, detailCopy.verdictTitle)).toContainText("Love the barn.");
+  });
+
+  test("keeps a comment that fails, says why, and posts one that works", async ({ page, context }) => {
+    await fillCommentAllowance(rich.users.buyer, rich.searchId, rich.homes.mill);
+    await page.setViewportSize(phone);
+    await signInAs(context, rich.cookies.buyer);
+    await open(page, home("brantley"));
+    const conversation = page.getByRole("region", { name: detailCopy.conversation });
+    const field = conversation.getByRole("textbox", { name: detailCopy.commentLabel("Rae") });
+    await expect(field).toHaveAttribute("placeholder", detailCopy.commentPlaceholder("Rae"));
+    await field.fill("Can we see it Saturday?");
+    await conversation.getByRole("button", { name: detailCopy.postComment }).click();
+    await expect(conversation.getByRole("alert")).toHaveText(errorMessage("comment_rate"));
+    await expect(field).toHaveValue("Can we see it Saturday?");
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+
+    // Someone with comments left posts the same text.
+    await signInAs(context, rich.cookies.partner);
+    await open(page, home("brantley"));
+    await field.fill("   ");
+    await conversation.getByRole("button", { name: detailCopy.postComment }).click();
+    await expect(conversation.getByRole("alert")).toHaveText(errorMessage("validation"));
+    await expect(field).toHaveValue("   ");
+    await field.fill("Can we see it Saturday?");
+    await conversation.getByRole("button", { name: detailCopy.postComment }).click();
+    await expect(page.getByText(detailCopy.commentPosted)).toBeVisible();
+    await expect(field).toHaveValue("");
+    await expect(conversation.getByText("Can we see it Saturday?")).toBeVisible();
+    await expect(conversation.getByRole("tab", { name: detailCopy.commentsTab(1) })).toBeVisible();
+
+    // Deleting asks nothing; it offers Undo instead, then deletes.
+    await conversation.getByRole("button", { name: detailCopy.threadActions("Pat") }).click();
+    await page.getByRole("menuitem", { name: detailCopy.deleteComment }).click();
+    await expect(conversation.getByText("Can we see it Saturday?")).toHaveCount(0);
+    await expect(conversation.getByRole("tab", { name: detailCopy.commentsTab(0) })).toBeVisible();
+    await page.getByRole("button", { name: detailCopy.undo }).click();
+    await expect(conversation.getByText("Can we see it Saturday?")).toBeVisible();
+    await conversation.getByRole("button", { name: detailCopy.threadActions("Pat") }).click();
+    await page.getByRole("menuitem", { name: detailCopy.deleteComment }).click();
+    await expect(page.getByText(detailCopy.commentDeleted)).toBeVisible();
+    await expect(page.getByText(detailCopy.commentDeleted)).toHaveCount(0, { timeout: 10_000 });
+    await page.reload();
+    await expect(conversation.getByText("Can we see it Saturday?")).toHaveCount(0);
+    await expect(conversation.getByRole("tab", { name: detailCopy.commentsTab(0) })).toBeVisible();
+  });
+
+  test("shares the page with the share sheet or copies its link, and copies the address", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: appOrigin });
+    await page.setViewportSize(phone);
+    await signInAs(context, rich.cookies.buyer);
+    await open(page, home("dogwood"));
+    // No share sheet here, so Share copies the link.
+    await page.evaluate(() => Object.defineProperty(navigator, "share", { value: undefined, configurable: true }));
+    await page.getByRole("button", { name: detailCopy.share }).click();
+    await expect(page.getByText(detailCopy.linkCopied)).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
+
+    await page.getByRole("button", { name: detailCopy.copyAddress }).click();
+    await expect(page.getByText(detailCopy.addressCopied)).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("118 Dogwood Hollow Rd, Mooresville, NC 28115");
+
+    // With a share sheet, Share hands it the page.
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        value: async (data: ShareData) => {
+          (window as unknown as { shared: ShareData }).shared = data;
+        },
+      });
+    });
+    await page.getByRole("button", { name: detailCopy.share }).click();
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { shared?: ShareData }).shared))
+      .toEqual({ title: "118 Dogwood Hollow Rd", url: page.url() });
+
+    const listing = page.getByRole("link", { name: "Open on Zillow" });
+    await expect(listing).toHaveAttribute("target", "_blank");
+    await expect(listing).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  test("fits from 320px to 1920px with no sideways scroll", async ({ page, context }) => {
+    await signInAs(context, rich.cookies.buyer);
+    for (const width of [320, 390, 768, 1024, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const key of ["dogwood", "mill"] as const) {
+        await open(page, home(key));
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        expect(overflow, `${key} at ${width}px`).toBeLessThanOrEqual(0);
+      }
+    }
+  });
+
+  test("opens the offer sheet, closes it with Back, then saves and sends the request", async ({ page, context }) => {
+    await page.setViewportSize(phone);
+    await signInAs(context, rich.cookies.buyer);
+    await open(page, home("brantley"));
+    const url = page.url();
+    await page.getByRole("button", { name: detailCopy.askToWrite("Rae") }).click();
+    const sheet = page.getByRole("dialog", { name: detailCopy.offerSheetTitle("Rae") });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByText(detailCopy.offerDisclaimer("Rae"))).toBeVisible();
+    expect(await blockingViolations(page)).toEqual([]);
+    await sheet.getByLabel(detailCopy.yourPrice).fill("10.999");
+    await page.goBack();
+    await expect(sheet).toHaveCount(0);
+    expect(page.url()).toBe(url);
+
+    // What was typed is still there, and a bad price stays put with its error.
+    await page.getByRole("button", { name: detailCopy.askToWrite("Rae") }).click();
+    const price = sheet.getByLabel(detailCopy.yourPrice);
+    await expect(price).toHaveValue("10.999");
+    await sheet.getByRole("button", { name: "Inspection" }).click();
+    await sheet.getByRole("button", { name: detailCopy.saveDraft }).click();
+    await expect(sheet.getByRole("alert")).toHaveText(errorMessage("validation"));
+    await expect(price).toHaveValue("10.999");
+    await expect(sheet.getByRole("button", { name: "Inspection" })).toHaveAttribute("aria-pressed", "true");
+
+    await price.fill("430,000");
+    await sheet.getByRole("button", { name: detailCopy.saveDraft }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByText(detailCopy.draftSaved)).toBeVisible();
+    const request = card(page, detailCopy.requestTitle);
+    await expect(request).toContainText(detailCopy.statusDraft);
+    await expect(request).toContainText("$430,000");
+    await expect(request).toContainText("Inspection");
+    await request.getByRole("button", { name: detailCopy.sendTo("Rae") }).click();
+    await expect(page.getByText(detailCopy.sentTo("Rae"))).toBeVisible();
+    await expect(request).toContainText(detailCopy.statusSent("Rae"));
+    // A sent request keeps the home.
+    await expect(page.getByText(homeStaysCopy).filter({ visible: true })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: detailCopy.removeThisHome })).toHaveCount(0);
+  });
+
+  test("removes a home only after the confirm dialog", async ({ page, context }) => {
+    await page.setViewportSize(phone);
+    await signInAs(context, rich.cookies.partner);
+    await open(page, home("brantley"));
+    await page.getByRole("button", { name: detailCopy.removeThisHome }).click();
+    const confirm = page.getByRole("alertdialog", { name: "Remove 2210 Brantley Rd?" });
+    await expect(confirm).toContainText("Votes, notes, and comments on it are deleted.");
+    expect(await blockingViolations(page)).toEqual([]);
+    await confirm.getByRole("button", { name: "Cancel" }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1, name: "2210 Brantley Rd" })).toBeVisible();
+
+    // The More menu has it too.
+    await page.getByRole("button", { name: detailCopy.moreActions, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Remove home" }).click();
+    await confirm.getByRole("button", { name: "Remove home" }).click();
+    await expect(page).toHaveURL(`${appOrigin}/s/${rich.searchId}`);
+    await expect(page.getByText(detailCopy.homeRemoved)).toBeVisible();
+    await open(page, home("brantley"));
+    await expect(page.getByRole("heading", { level: 1, name: "2210 Brantley Rd" })).toHaveCount(0);
+  });
+
+  test("counts photos as you swipe and opens them full screen, with delete where allowed", async ({ page, context }) => {
+    await seedPhotos(rich.homes.brantley, rich.users.partner, 2);
+    await page.setViewportSize(phone);
+    await signInAs(context, rich.cookies.buyer);
+    await open(page, home("brantley"));
+    const counter = page.locator('[data-slot="photo-count"]');
+    await expect(counter).toHaveText("1 of 3");
+    const strip = page.getByRole("button", { name: detailCopy.openPhoto(1, 3) }).locator("..");
+    await strip.evaluate((element) => element.scrollTo({ left: element.clientWidth, behavior: "instant" }));
+    await expect(counter).toHaveText("2 of 3");
+    await strip.evaluate((element) => element.scrollTo({ left: element.scrollWidth, behavior: "instant" }));
+    await expect(counter).toHaveText("3 of 3");
+    // The listing image, last, carries the credit.
+    await expect(page.getByText("Image via Zillow").first()).toBeVisible();
+
+    await page.getByRole("button", { name: detailCopy.openPhoto(3, 3) }).click();
+    const viewer = page.getByRole("dialog");
+    await expect(viewer).toContainText(`${detailCopy.photosTitle}, 3 of 3`);
+    await expect(viewer.getByRole("button", { name: detailCopy.deletePhoto })).toHaveCount(0);
+    await expect(viewer.getByText(photoHelper)).toBeVisible();
+    await expect(viewer.getByRole("button", { name: detailCopy.addPhotos })).toBeVisible();
+    expect(await blockingViolations(page)).toEqual([]);
+    await page.goBack();
+    await expect(viewer).toHaveCount(0);
+
+    await page.getByRole("button", { name: detailCopy.openPhoto(1, 3) }).click();
+    await expect(viewer).toContainText(`${detailCopy.photosTitle}, 1 of 3`);
+    await viewer.getByRole("button", { name: detailCopy.deletePhoto }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: detailCopy.deletePhoto }).click();
+    await expect(page.getByText(detailCopy.photoDeleted)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(counter).toHaveText("1 of 2");
+
+    for (const role of ["family", "realtor"] as const) {
+      await signInAs(context, rich.cookies[role]);
+      await open(page, home("brantley"));
+      await page.getByRole("button", { name: detailCopy.openPhoto(1, 2) }).click();
+      await expect(viewer.getByRole("button", { name: detailCopy.deletePhoto }), role).toHaveCount(0);
+      await expect(viewer.getByRole("button", { name: detailCopy.addPhotos }), role).toHaveCount(0);
+      await page.keyboard.press("Escape");
+    }
+
+    await page.setViewportSize(desktop);
+    await open(page, home("brantley"));
+    await page.getByRole("button", { name: detailCopy.allPhotos(2) }).click();
+    await expect(viewer).toContainText(`${detailCopy.photosTitle}, 1 of 2`);
+    expect(await blockingViolations(page)).toEqual([]);
+  });
+
+  // The upload's network is stubbed: the token route answers that the home is full, so nothing
+  // reaches Blob storage. tests/homes/photo-upload.test.ts and tests/homes/detail-actions.test.ts
+  // cover the full flow without a network.
+  test("says why a photo upload was refused", async ({ page, context }) => {
+    await page.route("**/api/photos/token", (route) =>
+      route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ ok: false, code: "photo_cap" }) }),
+    );
+    await page.setViewportSize(phone);
+    await signInAs(context, rich.cookies.partner);
+    await open(page, home("mill"));
+    await page.getByRole("button", { name: detailCopy.addPhotos }).click();
+    const viewer = page.getByRole("dialog");
+    await expect(viewer.getByText(photoHelper)).toBeVisible();
+    await viewer.locator('input[type="file"]').setInputFiles({
+      name: "porch.png",
+      mimeType: "image/png",
+      buffer: await sharp({ create: { width: 4, height: 4, channels: 3, background: "#cc3300" } }).png().toBuffer(),
+    });
+    await expect(viewer.getByRole("alert")).toHaveText(errorMessage("photo_cap"));
+  });
+
+  test("keeps the mockup's offer card for the buyer when a home has no request", async ({ page, context }) => {
+    await clearOffers(rich.homes.dogwood);
+    await page.setViewportSize(phone);
+    await signInAs(context, rich.cookies.buyer);
+    await open(page, home("dogwood"));
+    const offer = page.getByRole("region", { name: detailCopy.offerTitle });
+    await expect(offer).toContainText(detailCopy.offerBody("Rae"));
+    await expect(offer.getByRole("button", { name: detailCopy.askToWrite("Rae") })).toBeVisible();
+    await expect(page.getByRole("button", { name: detailCopy.removeThisHome })).toBeVisible();
+    await page.setViewportSize(desktop);
+    await expect(offer).toBeHidden();
+    const panel = page.getByRole("complementary", { name: detailCopy.decide });
+    await expect(panel.getByRole("button", { name: detailCopy.askToWrite("Rae") })).toBeVisible();
+    await expect(panel).toContainText(detailCopy.offerDisclaimer("Rae"));
+    await expect(panel).toContainText("$162 per sqft");
+  });
+});
