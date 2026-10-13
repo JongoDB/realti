@@ -85,15 +85,15 @@ Reference: `phone-addhome.jpg`.
 
 Reference: `phone-brief-1.png`, `phone-brief-2.png`.
 
-- [ ] Title "Brief" plus "What the household needs. Every home is scored against these rules."
-- [ ] Price card: Minimum and Maximum tiles. A set value gets a brand border and tint.
-- [ ] Rooms card: Bedrooms (Any, 1+ … 5+), Bathrooms (Any, 1+, 1.5+, 2+, 3+, 4+), Garage (Any, 1+, 2+, 3+). Segmented, with the selection in ink.
-- [ ] Size card: Living area and Lot as min/max tiles with "min" and "max" tags.
-- [ ] Home type: toggle chips. Selected = brand border, tint, and ✓. Helper: "Leave all off to consider any type."
-- [ ] Where: a tag input with removable chips and an "Add a city" placeholder.
-- [ ] Must have and Nice to have switch rows (spec), plus a "More rules" row with a summary, an "N set" pill, and a chevron that opens a sheet.
-- [ ] Unsaved bar: an ink floating bar, "N unsaved changes", Discard, and a white "Save brief" button, shown only when dirty.
-- [ ] Non-buyers see the brief as sentences plus "Only <buyer> can change the brief." No disabled controls.
+- [x] Title "Brief" plus "What the household needs. Every home is scored against these rules."
+- [x] Price card: Minimum and Maximum tiles. A set value gets a brand border and tint.
+- [x] Rooms card: Bedrooms (Any, 1+ … 5+), Bathrooms (Any, 1+, 1.5+, 2+, 3+, 4+), Garage (Any, 1+, 2+, 3+). Segmented, with the selection in ink.
+- [x] Size card: Living area and Lot as min/max tiles with "min" and "max" tags.
+- [x] Home type: toggle chips. Selected = brand border, tint, and ✓. Helper: "Leave all off to consider any type."
+- [x] Where: a tag input with removable chips and an "Add a city" placeholder.
+- [x] Must have and Nice to have switch rows (spec), plus a "More rules" row with a summary, an "N set" pill, and a chevron that opens a sheet.
+- [x] Unsaved bar: an ink floating bar, "N unsaved changes", Discard, and a white "Save brief" button, shown only when dirty.
+- [x] Non-buyers see the brief as sentences plus "Only <buyer> can change the brief." No disabled controls.
 
 ## Offers (PR 8): `Offers.dc.html`
 
