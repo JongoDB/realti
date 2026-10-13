@@ -73,7 +73,7 @@ export default async function MembersPage({
           {isBuyer ? <InviteSheet searchId={searchId} searchName={searchName} /> : null}
         </div>
 
-        <div className="mt-5 grid gap-7 px-4 pb-6 lg:mt-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-6 lg:px-0 lg:pb-0">
+        <div className="mt-4 grid gap-7 px-4 pb-6 lg:mt-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-6 lg:px-0 lg:pb-0">
           <div className="flex min-w-0 flex-col gap-7">
             <section aria-labelledby="people-members">
               <h2 id="people-members" className={sectionTitle}>

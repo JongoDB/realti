@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import CriteriaPage from "../../app/s/[searchId]/criteria/page";
 import MembersPage from "../../app/s/[searchId]/members/page";
 import OffersPage from "../../app/s/[searchId]/offers/page";
+import SettingsPage from "../../app/s/[searchId]/settings/page";
+import { elements } from "../helpers/html";
 import { resetApp } from "../helpers/db";
 import { setTestRequestHeaders } from "../helpers/request-headers";
 import { seedRichHousehold } from "./session";
@@ -32,6 +34,7 @@ describe("docs/specs/ui-overhaul.md § Design system: type", () => {
       offers: renderToStaticMarkup(await OffersPage({ params, searchParams: Promise.resolve({}) })),
       people: renderToStaticMarkup(await MembersPage({ params, searchParams: Promise.resolve({}) })),
       brief: renderToStaticMarkup(await CriteriaPage({ params, searchParams: Promise.resolve({}) })),
+      settings: renderToStaticMarkup(await SettingsPage({ params })),
     };
   }
 
@@ -41,5 +44,25 @@ describe("docs/specs/ui-overhaul.md § Design system: type", () => {
       const classes = subtitleClass(html).split(/\s+/);
       expect(classes, page).toEqual(expect.arrayContaining(["text-[15px]", "lg:text-base"]));
     }
+  });
+
+  it("frames Offers, People, Brief, and Settings the same way at 390 and 1280", async () => {
+    const rendered = await pages();
+    const mains = Object.values(rendered).map((html) => html.match(/<main class="([^"]*)"/)?.[1]);
+    expect(new Set(mains).size).toBe(1);
+    for (const [page, html] of Object.entries(rendered)) {
+      // The title block: 16px gutters and 8px above on phone, flush in the desktop container.
+      const header = html.match(/<div class="([^"]*)"><(?:div class="[^"]*"><)?h1/)?.[1] ?? "";
+      expect(header.split(/\s+/), page).toEqual(expect.arrayContaining(["px-4", "pt-2", "lg:px-0", "lg:pt-0"]));
+    }
+  });
+
+  it("gives Settings People's title area and a max-w-2xl column, not a lone narrow card", async () => {
+    const { settings, people } = await pages();
+    expect(subtitleClass(settings)).toBe(subtitleClass(people));
+    const section = elements(settings, "section")[0];
+    expect(section?.attrs.class.split(/\s+/)).toContain("lg:max-w-2xl");
+    // The section is titled above its card, as People's sections are.
+    expect(section?.html).toMatch(/^<h2[^>]*>Search name<\/h2><div class="[^"]*rounded-card/);
   });
 });

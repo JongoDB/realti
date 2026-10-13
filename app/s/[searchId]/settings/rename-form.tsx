@@ -19,13 +19,13 @@ export function RenameForm({ searchId, name, labelledBy }: { searchId: string; n
   }, null);
   const error = result && !result.ok ? errorMessage(result.code) : null;
   return (
-    <form action={action} noValidate className="mt-3 flex flex-col gap-3">
+    <form action={action} noValidate className="flex flex-col gap-3">
       <input type="hidden" name="searchId" value={searchId} />
       <div className="flex flex-col gap-1.5">
         <Input
           id="rename-search"
           name="name"
-          // The card's "Search name" heading is the field's visible label.
+          // The section's "Search name" heading is the field's visible label.
           aria-labelledby={labelledBy}
           value={value}
           onChange={(event) => setValue(event.target.value)}

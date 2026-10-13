@@ -12,7 +12,8 @@ export const dynamic = "force-dynamic";
 const sectionTitle = "font-display text-[19px] leading-tight font-bold tracking-[-0.02em] text-ink";
 
 // Search settings (docs/specs/ui-overhaul.md § People): the search name. The buyer renames it;
-// everyone else reads it.
+// everyone else reads it. The page is laid out as People is: the title area, then a section
+// titled above its card, in a max-w-2xl column.
 export default async function SettingsPage({ params }: { params: Promise<{ searchId: string }> }) {
   const { searchId } = await params;
   const session = await getSession();
@@ -33,22 +34,25 @@ export default async function SettingsPage({ params }: { params: Promise<{ searc
         <h1 className="font-display text-[34px] leading-[1.05] font-bold tracking-[-0.035em] text-ink lg:text-[40px]">
           {settingsCopy.title}
         </h1>
+        <p className="mt-1.5 text-[15px] leading-[1.45] text-muted lg:text-base">{settingsCopy.subtitle}</p>
       </div>
-      <div className="mt-5 px-4 pb-6 lg:mt-6 lg:max-w-[560px] lg:px-0 lg:pb-0">
-        <section aria-labelledby="settings-name" className="rounded-card border border-line bg-surface p-[18px]">
+      <div className="mt-4 px-4 pb-6 lg:mt-6 lg:px-0 lg:pb-0">
+        <section aria-labelledby="settings-name" className="lg:max-w-2xl">
           <h2 id="settings-name" className={sectionTitle}>
             {settingsCopy.nameTitle}
           </h2>
-          {access.role === "buyer" ? (
-            <RenameForm searchId={searchId} name={name} labelledBy="settings-name" />
-          ) : (
-            <>
-              <p className="mt-3 text-[17px] font-semibold break-words text-ink">{name}</p>
-              <p className="mt-1 text-sm text-muted">
-                {settingsCopy.readOnly(buyer ? personName(buyer) : "the buyer")}
-              </p>
-            </>
-          )}
+          <div className="mt-3 rounded-card border border-line bg-surface p-[18px]">
+            {access.role === "buyer" ? (
+              <RenameForm searchId={searchId} name={name} labelledBy="settings-name" />
+            ) : (
+              <>
+                <p className="text-[17px] font-semibold break-words text-ink">{name}</p>
+                <p className="mt-1 text-sm text-muted">
+                  {settingsCopy.readOnly(buyer ? personName(buyer) : "the buyer")}
+                </p>
+              </>
+            )}
+          </div>
         </section>
       </div>
     </main>

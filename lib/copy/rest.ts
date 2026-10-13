@@ -168,6 +168,7 @@ export const peopleCopy = {
 
 export const settingsCopy = {
   title: "Search settings",
+  subtitle: "Settings for everyone in this search.",
   nameTitle: "Search name",
   helper: "Everyone in the search sees this name.",
   save: "Rename search",

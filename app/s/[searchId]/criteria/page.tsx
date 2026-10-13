@@ -52,7 +52,7 @@ export default async function CriteriaPage({
   const buyerName = buyer ? null : await buyerFirstName(searchId);
 
   return (
-    <main className="mx-auto w-full max-w-[1280px] pb-4 lg:px-8 lg:pt-8 lg:pb-16">
+    <main className="mx-auto w-full max-w-[1280px] lg:px-8 lg:pt-8 lg:pb-16">
       <div className="px-4 pt-2 lg:px-0 lg:pt-0">
         <h1 className="font-display text-[34px] leading-[1.05] font-bold tracking-[-0.035em] text-ink lg:text-[40px]">
           {briefCopy.title}
@@ -65,7 +65,7 @@ export default async function CriteriaPage({
           </p>
         ) : null}
       </div>
-      <div className="px-4 pt-4 lg:px-0 lg:pt-6">
+      <div className="px-4 pt-4 pb-6 lg:px-0 lg:pt-6 lg:pb-0">
         {buyer ? (
           <BriefEditor searchId={searchId} initial={brief} saved={stored !== null} />
         ) : (
