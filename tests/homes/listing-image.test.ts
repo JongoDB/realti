@@ -284,8 +284,10 @@ describe("docs/specs/listing-gallery.md", () => {
       const empty = await saved(zillowUrl, { imageUrl: null, photoUrls: [] });
       expect(await storedOf(empty)).toEqual({ imageUrl: null, listingPhotoUrls: [] });
 
-      const refused = await saved(redfinUrl, { photoUrls: ["https://images.evil.com/a.jpg"] });
-      expect(await storedOf(refused)).toEqual({ imageUrl: null, listingPhotoUrls: [] });
+      // A posted list whose every URL is refused is no read, so the home stays a Get listing
+      // photos candidate instead of reading as a page with no photos.
+      const refused = await saved(redfinUrl, { photoUrls: ["https://images.evil.com/a.jpg", galleryPhoto(1)] });
+      expect(await storedOf(refused)).toEqual({ imageUrl: null, listingPhotoUrls: null });
 
       const unread = await saved("https://www.zillow.com/homedetails/1-Elm-St-Austin-TX-78701/9_zpid/", { imageUrl: zillowPhoto });
       expect(await storedOf(unread)).toEqual({ imageUrl: zillowPhoto, listingPhotoUrls: null });
@@ -356,6 +358,12 @@ describe("docs/specs/listing-gallery.md", () => {
       ).toEqual({ ok: true, homeId });
       expect(await storedOf(homeId)).toEqual({ imageUrl: galleryPhoto(5), listingPhotoUrls: gallery(2, 5) });
 
+      // A re-read whose every posted URL is refused counts as no read: the gallery and cover stay.
+      expect(
+        await updateHome(partnerId, searchId, homeId, {}, { imageUrl: null, photoUrls: ["https://images.evil.com/a.jpg"] }),
+      ).toEqual({ ok: true, homeId });
+      expect(await storedOf(homeId)).toEqual({ imageUrl: galleryPhoto(5), listingPhotoUrls: gallery(2, 5) });
+
       // A fresh read with no photos stores {} and keeps the cover.
       expect(await updateHome(partnerId, searchId, homeId, {}, { imageUrl: null, photoUrls: [] })).toEqual({ ok: true, homeId });
       expect(await storedOf(homeId)).toEqual({ imageUrl: galleryPhoto(5), listingPhotoUrls: [] });
@@ -422,7 +430,8 @@ describe("docs/specs/listing-gallery.md", () => {
       if (!saved?.ok) throw new Error("save failed");
       expect(await storedOf(saved.homeId)).toEqual({ imageUrl: galleryPhoto(1), listingPhotoUrls: gallery(2) });
 
-      for (const [n, raw] of [[9, "{not json"], [8, JSON.stringify({ 0: galleryPhoto(1) })], [7, ""]] as const) {
+      const refused = JSON.stringify(["https://images.evil.com/a.jpg", "http://photos.zillowstatic.com/fp/a.jpg"]);
+      for (const [n, raw] of [[9, "{not json"], [8, JSON.stringify({ 0: galleryPhoto(1) })], [7, ""], [6, refused]] as const) {
         const odd = new FormData();
         odd.set("searchId", searchId);
         odd.set("url", `https://www.zillow.com/homedetails/${n}-Elm-St-Austin-TX-78701/${n}_zpid/`);

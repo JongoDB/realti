@@ -434,6 +434,11 @@ describe("docs/specs/listing-gallery.md", () => {
       expect(acceptListingPhotoUrls([], "zillow")).toEqual([]);
     });
 
+    it("is no gallery for a non-empty list whose every URL is refused, so it never stores as {}", () => {
+      expect(acceptListingPhotoUrls(["https://images.example.com/a.jpg", redfinPhoto(1), 42, null], "zillow")).toBeNull();
+      expect(acceptListingPhotoUrls(["https://images.example.com/a.jpg", zillowPhoto(1)], "zillow")).toEqual([zillowPhoto(1)]);
+    });
+
     it("is no gallery at all for anything but a list, or a link that is not a listing site", () => {
       for (const raw of [undefined, null, "", zillowPhoto(1), { 0: zillowPhoto(1) }, 7]) {
         expect(acceptListingPhotoUrls(raw, "zillow")).toBeNull();
