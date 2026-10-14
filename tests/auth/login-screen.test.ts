@@ -49,7 +49,8 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(links(html)).toContainEqual({ name: "Realti, home", href: "/" });
     expect(elements(html, "h1")[0]?.text).toBe("Sign in to Realti");
     expect(elements(html, "label").map((label) => label.text)).toContain("Email");
-    expect(buttonNames(html)).toEqual(["Email me a sign-in link"]);
+    // docs/specs/sign-in-and-account.md adds the passkey button, hidden until the browser can use it.
+    expect(buttonNames(html)).toEqual(["Email me a sign-in link", "Sign in with a passkey"]);
     expect(html).toContain('<input type="hidden" name="callbackUrl" value="/s/abc/offers"/>');
     expect(html).not.toContain('role="alert"');
 
@@ -138,6 +139,36 @@ describe("docs/specs/sign-in-and-account.md", () => {
     expect(html).toMatch(/<label[^>]*for="sign-in-code"/);
     expect(buttonNames(html)).toEqual(["Sign in", "Use a different email", "Send a new email"]);
     // No error until a code is tried.
+    expect(html).not.toContain('role="alert"');
+  });
+});
+
+describe("docs/specs/sign-in-and-account.md: passkeys on sign in", () => {
+  beforeEach(async () => {
+    await resetApp();
+  });
+
+  it("offers passkeys in the email field's autofill", async () => {
+    const html = await renderLogin();
+    const [field] = [...html.matchAll(/<input\b[^>]*id="email"[^>]*>/g)].map((match) => match[0]);
+    expect(field).toMatch(/\sautocomplete="email webauthn"/i);
+  });
+
+  it("renders the passkey button under an or divider, hidden until the browser supports passkeys", async () => {
+    const html = await renderLogin({ callbackUrl: "/s/abc/offers" });
+    const group = html.match(/<div\b[^>]*data-slot="passkey-sign-in"[^>]*>/)?.[0];
+    expect(group).toBeDefined();
+    expect(group).toMatch(/\shidden=""/);
+    const rest = html.slice(html.indexOf(group ?? ""));
+    expect(textContent(rest)).toMatch(/^or Sign in with a passkey/);
+    const [button] = elements(rest, "button");
+    expect(button?.name).toBe("Sign in with a passkey");
+    expect(button?.attrs.type).toBe("button");
+    // The key icon is decoration.
+    expect(button?.html).toMatch(/<svg[^>]*aria-hidden="true"/);
+    // The page never hands the browser a raw callbackUrl: only the accepted one is on the page.
+    const unsafe = await renderLogin({ callbackUrl: "//evil.example" });
+    expect(unsafe).not.toContain("evil.example");
     expect(html).not.toContain('role="alert"');
   });
 });

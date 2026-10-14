@@ -47,6 +47,8 @@ export const errorCodes = [
   "comment_rate",
   "code_invalid",
   "code_expired",
+  "passkey_unknown",
+  "passkey_failed",
 ] as const;
 
 export type ErrorCode = (typeof errorCodes)[number];
@@ -84,6 +86,8 @@ const messages: Record<ErrorCode, string> = {
   owner_already_has_search: "You already have your own search. You can still join others when you're invited.",
   code_invalid: "That code isn't right. Check the email and try again.",
   code_expired: "That code expired. Send a new email.",
+  passkey_unknown: "That passkey isn't set up for Realti here. Email yourself a sign-in link instead.",
+  passkey_failed: "Your passkey didn't work. Try again, or email yourself a sign-in link.",
 };
 
 export function isErrorCode(code: string): code is ErrorCode {

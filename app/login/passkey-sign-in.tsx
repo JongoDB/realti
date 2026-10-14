@@ -1,0 +1,134 @@
+"use client";
+
+import { browserSupportsWebAuthnAutofill, WebAuthnAbortService } from "@simplewebauthn/browser";
+import { KeyRound } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useWebAuthnSupport } from "@/components/realti/use-webauthn";
+import { Button } from "@/components/ui/button";
+import { authClient } from "@/lib/auth-client";
+import { signInCopy } from "@/lib/copy/rest";
+import { errorMessage } from "@/lib/errors";
+import { passkeyFailure } from "@/lib/passkey-rules";
+
+// The server keeps a sign-in challenge for 300 s, so a waiting autofill asks for a new one first.
+const rearmMs = 4 * 60 * 1000;
+
+type Failure = ReturnType<typeof passkeyFailure>;
+
+// Passkey sign-in under the email form (docs/specs/sign-in-and-account.md § Sign in): an "or"
+// divider and "Sign in with a passkey", hidden until the browser can use passkeys. Where the
+// browser offers passkeys in the email field's autofill, a sign-in waits there from the start.
+// Either way success goes to the callback the server accepted, never to a raw callbackUrl.
+export function PasskeySignIn({ callbackUrl }: { callbackUrl: string }) {
+  const router = useRouter();
+  const supported = useWebAuthnSupport();
+  const [failure, setFailure] = useState<Failure>(null);
+  const [pending, setPending] = useState(false);
+  // True while the button's sign-in runs. Starting it aborts the waiting autofill sign-in, whose
+  // error is then ignored, and nothing re-arms autofill until the button's sign-in is done.
+  const buttonBusy = useRef(false);
+  const rearm = useRef<() => void>(() => {});
+
+  function goToCallback() {
+    router.replace(callbackUrl);
+    router.refresh();
+  }
+  // So the autofill effect runs once, not again when the router or the callback changes.
+  const autofillSignedIn = useEffectEvent(goToCallback);
+
+  useEffect(() => {
+    let stopped = false;
+    let run = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Failures in a row, so a sign-in that keeps failing at once waits longer each time.
+    let failures = 0;
+
+    function schedule(ms: number) {
+      clearTimeout(timer);
+      timer = setTimeout(() => void arm(), ms);
+    }
+
+    async function arm() {
+      if (stopped || buttonBusy.current) return;
+      const mine = ++run;
+      // Re-arming starts a new sign-in, which aborts this one.
+      schedule(rearmMs);
+      const result = await authClient.signIn.passkey({ autoFill: true });
+      // Aborted by a newer autofill sign-in or by the button, or the form went away.
+      if (stopped || mine !== run || buttonBusy.current) return;
+      if (!result.error) {
+        stopped = true;
+        clearTimeout(timer);
+        autofillSignedIn();
+        return;
+      }
+      const next = passkeyFailure(result.error);
+      if (next) setFailure(next);
+      failures += 1;
+      schedule(Math.min(rearmMs, 1000 * 2 ** (failures - 1)));
+    }
+
+    rearm.current = () => {
+      failures = 0;
+      void arm();
+    };
+    // Started a tick late, so Strict Mode's mount, unmount, and mount starts one sign-in, not two.
+    const start = setTimeout(() => {
+      void browserSupportsWebAuthnAutofill().then((autofill) => {
+        if (autofill) void arm();
+      });
+    }, 0);
+    return () => {
+      stopped = true;
+      clearTimeout(start);
+      clearTimeout(timer);
+      rearm.current = () => {};
+      // Ends a waiting autofill sign-in: its email field is going away.
+      if (!buttonBusy.current) WebAuthnAbortService.cancelCeremony();
+    };
+  }, []);
+
+  async function signInWithPasskey() {
+    if (buttonBusy.current) return;
+    buttonBusy.current = true;
+    setPending(true);
+    setFailure(null);
+    const result = await authClient.signIn.passkey();
+    buttonBusy.current = false;
+    if (!result.error) {
+      goToCallback();
+      return;
+    }
+    setPending(false);
+    setFailure(passkeyFailure(result.error));
+    rearm.current();
+  }
+
+  return (
+    <div data-slot="passkey-sign-in" hidden={supported !== true} className="mt-5">
+      <div className="flex items-center gap-3 text-sm text-muted">
+        <span aria-hidden="true" className="h-px flex-1 bg-line" />
+        {signInCopy.or}
+        <span aria-hidden="true" className="h-px flex-1 bg-line" />
+      </div>
+      <Button
+        type="button"
+        variant="secondary"
+        size="lg"
+        pending={pending}
+        onClick={() => void signInWithPasskey()}
+        aria-describedby={failure ? "passkey-error" : undefined}
+        className="mt-5 w-full"
+      >
+        {pending ? null : <KeyRound aria-hidden="true" className="size-[18px]" />}
+        {signInCopy.passkey}
+      </Button>
+      {failure ? (
+        <p id="passkey-error" role="alert" className="mt-2 text-sm text-no-text">
+          {errorMessage(failure)}
+        </p>
+      ) : null}
+    </div>
+  );
+}

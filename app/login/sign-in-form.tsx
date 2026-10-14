@@ -10,6 +10,7 @@ import { toast } from "@/components/ui/toaster";
 import { signInCopy } from "@/lib/copy/rest";
 import { errorMessage } from "@/lib/errors";
 import { signInAction, verifySignInCodeAction, type SignInResult } from "./actions";
+import { PasskeySignIn } from "./passkey-sign-in";
 
 export const pageTitle = "font-display text-[34px] leading-[1.05] font-bold tracking-[-0.035em] text-ink lg:text-[40px]";
 
@@ -120,7 +121,8 @@ export function SignInForm({ callbackUrl, linkError }: { callbackUrl: string; li
             name="email"
             type="email"
             inputMode="email"
-            autoComplete="email"
+            // "webauthn" lets the browser offer this site's passkeys in the field's autofill.
+            autoComplete="email webauthn"
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
@@ -142,6 +144,7 @@ export function SignInForm({ callbackUrl, linkError }: { callbackUrl: string; li
           {signInCopy.submit}
         </Button>
       </form>
+      <PasskeySignIn callbackUrl={callbackUrl} />
     </div>
   );
 }

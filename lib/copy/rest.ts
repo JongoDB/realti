@@ -205,6 +205,42 @@ export const accountCopy = {
     saved: "Name saved",
     email: "Email",
   },
+  // Passkeys (docs/specs/sign-in-and-account.md § Account page › Passkeys).
+  passkeys: {
+    title: "Passkeys",
+    helper: "Sign in with your face, fingerprint, or screen lock. Removing one here doesn't delete it from your device.",
+    // A passkey with no name and an authenticator Better Auth can't name.
+    unnamed: "Passkey",
+    added: (date: string) => `Added ${date}`,
+    synced: "Syncs across your devices",
+    more: (label: string) => `More for ${label}`,
+    rename: "Rename",
+    renameTitle: "Rename passkey",
+    nameLabel: "Name",
+    save: "Save",
+    renamed: "Passkey renamed",
+    remove: "Remove",
+    removeTitle: "Remove this passkey?",
+    removeBody: "You can still sign in with an email link.",
+    removed: "Passkey removed",
+    empty: "No passkeys yet.",
+    add: "Add a passkey",
+    addedToast: "Passkey added",
+    unsupported: "This browser can't create passkeys.",
+    confirmTitle: "Confirm it's you",
+    confirmBody: "We'll email you a code first.",
+    sendCode: "Email me a code",
+  },
+  // The sheet offering a passkey after an email sign-in (docs/specs/sign-in-and-account.md
+  // § Passkey offer).
+  offer: {
+    title: "Sign in faster next time",
+    body: "Use your face, fingerprint, or screen lock instead of waiting for an email.",
+    setUp: "Set up a passkey",
+    notNow: "Not now",
+    added: "Passkey added",
+    failed: "Couldn't add a passkey. Try again from your Account page.",
+  },
   devices: {
     title: "Devices",
     thisDevice: "This device",
@@ -251,6 +287,10 @@ export const signInCopy = {
   codeSubmit: "Sign in",
   sendNew: "Send a new email",
   sentNew: "Sent a new email",
+  // Under the email form, when the browser can use passkeys (docs/specs/sign-in-and-account.md
+  // § Sign in).
+  or: "or",
+  passkey: "Sign in with a passkey",
   ...linkErrors,
   // The sign-in message for Better Auth's ?error=, or null when there is none.
   linkError: (code: string | null | undefined) =>
