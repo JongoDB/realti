@@ -289,6 +289,28 @@ test.describe("docs/specs/sign-in-and-account.md", () => {
     await expect(offerSheet(page)).toHaveCount(0);
   });
 
+  test("a browser without passkey autofill asks for a challenge only when the button is used", async ({ page }) => {
+    await page.setViewportSize(phone);
+    await page.addInitScript(() => {
+      PublicKeyCredential.isConditionalMediationAvailable = async () => false;
+    });
+    await addAuthenticator(page);
+    let challenges = 0;
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/auth/passkey/generate-authenticate-options") challenges += 1;
+    });
+    await page.goto("/login");
+    const button = page.getByRole("button", { name: "Sign in with a passkey" });
+    await expect(button).toBeVisible();
+    // The device has no passkey for Realti, so the browser's prompt ends as cancelled.
+    await button.click();
+    await expect.poll(() => challenges).toBe(1);
+    await expect(button).not.toHaveAttribute("aria-busy", "true");
+    await page.waitForTimeout(2500);
+    expect(challenges).toBe(1);
+    await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+  });
+
   test("sign in shows the passkey button with an or divider, and stays accessible", async ({ page }) => {
     await page.setViewportSize(phone);
     // Chromium offers passkeys in autofill, so a sign-in waits on the email field from the start,

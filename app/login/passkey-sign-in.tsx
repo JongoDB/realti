@@ -69,14 +69,16 @@ export function PasskeySignIn({ callbackUrl }: { callbackUrl: string }) {
       schedule(Math.min(rearmMs, 1000 * 2 ** (failures - 1)));
     }
 
-    rearm.current = () => {
-      failures = 0;
-      void arm();
-    };
     // Started a tick late, so Strict Mode's mount, unmount, and mount starts one sign-in, not two.
+    // A browser without passkey autofill never arms it, after a button sign-in either.
     const start = setTimeout(() => {
       void browserSupportsWebAuthnAutofill().then((autofill) => {
-        if (autofill) void arm();
+        if (!autofill || stopped) return;
+        rearm.current = () => {
+          failures = 0;
+          void arm();
+        };
+        void arm();
       });
     }, 0);
     return () => {
