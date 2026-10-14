@@ -1,0 +1,51 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { toast } from "@/components/ui/toaster";
+import { accountCopy } from "@/lib/copy/rest";
+import { errorMessage } from "@/lib/errors";
+import { setDisplayNameAction, type DisplayNameResult } from "./actions";
+
+// Profile's display name (docs/specs/sign-in-and-account.md § Account page). The field keeps what
+// was typed when saving fails.
+export function ProfileForm({ name }: { name: string }) {
+  const copy = accountCopy.profile;
+  const [value, setValue] = useState(name);
+  const [result, action, pending] = useActionState(async (previous: DisplayNameResult | null, formData: FormData) => {
+    const next = await setDisplayNameAction(previous, formData);
+    if (!next.ok) return next;
+    toast(copy.saved);
+    return null;
+  }, null);
+  const error = result && !result.ok ? errorMessage(result.code) : null;
+  return (
+    <form action={action} noValidate className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="display-name">{copy.label}</Label>
+        <Input
+          id="display-name"
+          name="name"
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          autoComplete="name"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "display-name-error display-name-help" : "display-name-help"}
+        />
+        {error ? (
+          <p id="display-name-error" className="text-sm text-no-text">
+            {error}
+          </p>
+        ) : null}
+        <p id="display-name-help" className="text-[13px] text-muted">
+          {copy.helper}
+        </p>
+      </div>
+      <Button type="submit" pending={pending} className="self-start">
+        {copy.save}
+      </Button>
+    </form>
+  );
+}

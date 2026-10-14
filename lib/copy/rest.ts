@@ -176,6 +176,45 @@ export const peopleCopy = {
   },
 } as const;
 
+const minuteMs = 60_000;
+
+// "Active now" under 5 minutes; then "Active 12 minutes ago", "Active 3 hours ago" the same day,
+// "Active yesterday", and "Active Oct 9" before that. Days read in the household's time zone.
+function activity(lastActiveAt: Date, now: Date) {
+  const minutes = Math.floor((now.getTime() - lastActiveAt.getTime()) / minuteMs);
+  if (minutes < 5) return "Active now";
+  if (minutes < 60) return `Active ${minutes} minutes ago`;
+  const day = shortDate(lastActiveAt, now);
+  if (day === shortDate(now, now)) {
+    const hours = Math.floor(minutes / 60);
+    return `Active ${hours === 1 ? "1 hour" : `${hours} hours`} ago`;
+  }
+  if (day === shortDate(new Date(now.getTime() - 24 * 60 * minuteMs), now)) return "Active yesterday";
+  return `Active ${day}`;
+}
+
+// The Account page (docs/specs/sign-in-and-account.md § Account page).
+export const accountCopy = {
+  title: "Account",
+  profile: {
+    title: "Profile",
+    label: "Display name",
+    helper: "Everyone in your searches sees this name. Leave it blank to show your email.",
+    save: "Save name",
+    saved: "Name saved",
+    email: "Email",
+  },
+  devices: {
+    title: "Devices",
+    thisDevice: "This device",
+    activity,
+    signOut: "Sign out",
+    signOutOthers: "Sign out of all other devices",
+    signedOut: (label: string) => `Signed out of ${label}`,
+    signedOutOthers: (count: number) => `Signed out of ${count === 1 ? "1 device" : `${count} devices`}`,
+  },
+} as const;
+
 export const settingsCopy = {
   title: "Search settings",
   subtitle: "Settings for everyone in this search.",
