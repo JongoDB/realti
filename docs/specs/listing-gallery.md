@@ -90,7 +90,7 @@ Replaces `ui-overhaul.md` § Listing image › Backfill.
 
 All listing-photo `<img>` elements keep `referrerpolicy="no-referrer"`, `decoding="async"`, and the credit rule. A photo that fails to load is removed from the gallery it is in for that page view: counts and dots update, and the next photo moves up. When every photo fails, the placeholder from `ui-overhaul.md` shows.
 
-**Credit and captions.** Each slide credits its own source.
+**Credit and captions.** Each slide credits its own source. On the desktop mosaic, only the cover's tile shows its credit, plus any tile whose credit differs from the cover's (such as "Added by Kaja"), so one site isn't credited five times. The viewer credits every photo.
 - Listing photo: "Image via Zillow" (or Redfin, Realtor.com), from `homeCopy.imageCredit`.
 - Household photo: "Added by <name>", or "Added by you" for the viewer, using `personName`.
 

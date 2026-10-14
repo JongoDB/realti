@@ -142,13 +142,14 @@ The HTML part comes from the text through `htmlForText`, as today. The code is p
 - `PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()` resolves true
 - `localStorage["realti.passkeyOffer"]` is neither `"added"` nor a "Not now" timestamp from the last 30 days (reads and writes are wrapped in try/catch, and failure means "show")
 - no other dialog or sheet is open
+- the session is younger than `freshAge`, because adding a passkey would otherwise fail with `SESSION_NOT_FRESH`
 
 **Contents**
 - Title: "Sign in faster next time".
 - Body: "Use your face, fingerprint, or screen lock instead of waiting for an email."
 - Buttons: "Set up a passkey" (primary) and "Not now".
 
-**Set up a passkey** calls `authClient.passkey.addPasskey({ name: deviceLabel(navigator.userAgent) })`.
+**Set up a passkey** calls `authClient.passkey.addPasskey()` with no `name`. The client would also send a `name` as the WebAuthn `user.name`, so the phone's own passkey list would show "Chrome on Mac" instead of the email. The server names the new passkey instead, with `deviceLabel` of the request's User-Agent in `registration.afterVerification`.
 - **Success:**
   - Stores `"added"`.
   - Toasts "Passkey added".
@@ -156,7 +157,7 @@ The HTML part comes from the text through `htmlForText`, as today. The code is p
 - **Cancel:** closes the sheet and stores nothing, so the sheet comes back on the next page load.
 - **Failure:** toasts "Couldn't add a passkey. Try again from your Account page." and stores a "Not now" timestamp.
 
-**Not now** stores the current timestamp. The sheet shows at most once per page load.
+**Not now** stores the current timestamp. Closing the sheet with Escape, a swipe, or the overlay counts as Not now. The sheet shows at most once per page load.
 
 ### Account page (`/account`)
 
@@ -185,7 +186,7 @@ Reached from the account menu's new **Account** item, which sits above the separ
 - **Empty:** "No passkeys yet."
 - **Add a passkey**
   - Shown when `browserSupportsWebAuthn()`. Otherwise: "This browser can't create passkeys."
-  - With a session younger than `freshAge`, it calls `addPasskey` as the offer does, then refreshes the list.
+  - With a session younger than `freshAge`, it calls `addPasskey` as the offer does, then refreshes the list. Success also stores the offer's `"added"`, so this device isn't offered a passkey it already has.
   - With an older session, the section first shows "Confirm it's you" with "We'll email you a code first." and **Email me a code**. That sends the normal sign-in email through `requestMagicLink` with `callbackUrl=/account`, and shows the code field.
   - `confirmWithCodeAction(code)` signs in again with `signInEmailOTP` for the session's own email, which gives a fresh session cookie. It then deletes the session row it replaced, and the page shows **Add a passkey** enabled.
   - WebAuthn needs a fresh click, so registration never starts by itself.

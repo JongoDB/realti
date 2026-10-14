@@ -503,7 +503,10 @@ export function HomeGallery(props: GalleryProps) {
       >
         {total > 0
           ? shown.slice(0, mosaic.tiles).map((slide, position) => {
+              // The cover carries the credit. Another tile repeats one only when it differs, such as
+              // a household photo's "Added by Kaja"; the viewer credits every photo.
               const tileCredit = slideCredit(slide, site);
+              const showTileCredit = position === 0 || tileCredit !== slideCredit(shown[0], site);
               return (
                 <div
                   key={slide.id}
@@ -523,7 +526,7 @@ export function HomeGallery(props: GalleryProps) {
                       className="pointer-events-none absolute inset-0 hidden shadow-[inset_0_0_0_3px_var(--color-brand),inset_0_0_0_5px_white] group-focus-visible/tile:block"
                     />
                   </button>
-                  {tileCredit ? (
+                  {tileCredit && showTileCredit ? (
                     <span className={cn(credit, "absolute top-3 right-3 h-[22px] px-2 text-[11px] font-medium")}>{tileCredit}</span>
                   ) : null}
                 </div>

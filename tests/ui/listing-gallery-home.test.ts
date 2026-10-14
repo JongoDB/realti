@@ -120,12 +120,13 @@ describe("docs/specs/listing-gallery.md", () => {
       expect(buttonNames(none)).toContain(detailCopy.addPhotos);
     });
 
-    it("credits each tile: the listing site for listing photos, and who added a household photo", async () => {
+    it("credits the cover, and a tile only when its credit differs, such as who added a household photo", async () => {
       await getDb().update(homes).set({ listingPhotoUrls: rich.galleries.dogwood.slice(0, 2) }).where(eq(homes.id, rich.homes.dogwood));
       await seedPhotos(rich.homes.dogwood, rich.users.partner, 1);
       await seedPhotos(rich.homes.dogwood, rich.users.buyer, 1, 1);
       const buyer = textContent(mosaic(await renderHome("dogwood", "buyer")));
-      expect(buyer.match(/Image via Zillow/g)).toHaveLength(2);
+      // Two Zillow tiles, but the second doesn't repeat the cover's credit.
+      expect(buyer.match(/Image via Zillow/g)).toHaveLength(1);
       expect(buyer).toContain("Added by Pat");
       const partner = textContent(mosaic(await renderHome("dogwood", "partner")));
       expect(partner).toContain("Added by you");
