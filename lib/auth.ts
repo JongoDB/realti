@@ -1,11 +1,13 @@
+import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { isAPIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
-import { emailOTP, magicLink } from "better-auth/plugins";
+import { emailOTP, lastLoginMethod, magicLink } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { z } from "zod";
+import { deviceLabel } from "./account/device-label";
 import { acceptedCallbackUrl, isSafeCallbackUrl, loginErrorCallback } from "./callback-url";
 import { getDb, type AppDatabase } from "./db/client";
 import { authSchema, session as sessionTable } from "./db/schema";
@@ -19,6 +21,21 @@ export { isSafeCallbackUrl, sessionCookieName };
 const sessionSeconds = 60 * 60 * 24 * 30;
 const updateAgeSeconds = 60 * 60 * 24;
 const freshAgeSeconds = 60 * 60 * 24;
+
+// Adding a passkey needs a session from the last 24 hours (docs/specs/sign-in-and-account.md
+// § Decisions), measured the way Better Auth's freshSessionMiddleware does: from when the session
+// was created, not from its last use.
+export function isFreshSession(createdAt: Date, now: Date = new Date()) {
+  return now.getTime() - createdAt.getTime() < freshAgeSeconds * 1000;
+}
+
+// Passkeys belong to the host in BETTER_AUTH_URL, so beta and production keep separate ones. The
+// origin is pinned too, so the one a passkey is checked against never comes from a request header
+// (docs/specs/sign-in-and-account.md § Auth configuration). Unit tests run without the variable.
+export function passkeyRelyingParty(baseUrl: string | undefined) {
+  const url = new URL(baseUrl || "http://localhost:3000");
+  return { rpID: url.hostname, origin: url.origin };
+}
 
 // Every HTTP path emailOTP adds except POST /sign-in/email-otp (docs/specs/sign-in-and-account.md
 // § Auth configuration). They would send or check codes outside the allowlist and the 5-per-hour
@@ -89,6 +106,19 @@ function createAuth(database: AppDatabase) {
           throw new Error("email OTP is sent only inside the magic-link email");
         },
       }),
+      passkey({
+        ...passkeyRelyingParty(process.env.BETTER_AUTH_URL),
+        rpName: "Realti",
+        registration: {
+          // A new passkey is named for the browser that made it, such as "Safari on iPhone". The
+          // name isn't sent with the request: the client would also hand it to the browser as the
+          // passkey's account name, which the device's passkey list and autofill show in place of
+          // the email.
+          afterVerification: ({ ctx }) => ({ name: deviceLabel(ctx.headers?.get("user-agent")) }),
+        },
+      }),
+      // The last_used_login_method cookie, which PasskeyOffer reads after an email sign-in.
+      lastLoginMethod(),
       // Last, so auth.api calls in server actions set their cookies on the response.
       nextCookies(),
     ],

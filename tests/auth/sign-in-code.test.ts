@@ -196,7 +196,14 @@ describe("docs/specs/sign-in-and-account.md", () => {
   describe("the auth configuration", () => {
     it("adds emailOTP after the magic link and nextCookies last", () => {
       const { options } = getAuth();
-      expect(options.plugins?.map((plugin) => plugin.id)).toEqual(["magic-link", "email-otp", "next-cookies"]);
+      // tests/auth/passkey-config.test.ts covers the passkey and lastLoginMethod plugins between them.
+      expect(options.plugins?.map((plugin) => plugin.id)).toEqual([
+        "magic-link",
+        "email-otp",
+        "passkey",
+        "last-login-method",
+        "next-cookies",
+      ]);
       expect(options.session?.freshAge).toBe(60 * 60 * 24);
     });
 
