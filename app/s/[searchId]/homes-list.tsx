@@ -177,6 +177,9 @@ export function HomesList(props: HomesListProps) {
   const piles = listPiles.filter((key) => briefActive || key === "all" || key === "turn");
   const narrowed = state.q.trim() !== "" || JSON.stringify(state.filters) !== JSON.stringify(emptyFilters);
   const groups = state.group ? groupHomes(shown, state.group) : null;
+  // The first two cards on screen load their cover at once (docs/specs/listing-gallery.md § Homes
+  // list cards, Loading).
+  const first = new Set((groups ? groups.flatMap((group) => group.homes) : shown).slice(0, 2).map((home) => home.id));
 
   function countFor(draft: FilterDraft) {
     return visibleHomes(homes, { ...state, filters: draft.filters }, briefActive).length;
@@ -189,7 +192,15 @@ export function HomesList(props: HomesListProps) {
   const cards = (list: HomeListItem[]) => (
     <div className={gridClass}>
       {list.map((home) => (
-        <HomeCard key={home.id} home={home} searchId={searchId} onVote={vote} />
+        <HomeCard
+          key={home.id}
+          home={home}
+          searchId={searchId}
+          onVote={vote}
+          priority={first.has(home.id)}
+          // A re-sort or a filter shows each card from its cover again.
+          resetKey={query}
+        />
       ))}
     </div>
   );

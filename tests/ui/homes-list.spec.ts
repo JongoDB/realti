@@ -87,8 +87,8 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       await expect(dogwood.getByText("118 Dogwood Hollow Rd, Mooresville, NC 28115")).toBeVisible();
       await expect(dogwood.locator('[data-slot="stat-line"]')).toHaveText("4 bd3 ba3,180 sqft2.1 ac");
       await expect(dogwood.getByText("4 comments")).toBeAttached();
-      // The listing image draws, at the mockup's 356 by 206 inside the card's border.
-      const image = dogwood.locator("img");
+      // The listing's cover draws, at the mockup's 356 by 206 inside the card's border.
+      const image = dogwood.locator("img").first();
       await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
       const box = await dogwood.locator('[data-slot="home-image"]').boundingBox();
       expect(Math.round(box?.width ?? 0)).toBe(356);

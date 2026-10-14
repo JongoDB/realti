@@ -20,9 +20,18 @@ export const detailCopy = {
   share: "Share",
   moreActions: "More actions",
   linkCopied: "Link copied",
-  photoCount: (index: number, total: number) => `${index} of ${total}`,
+  // The hero's count pill and the viewer's header (docs/specs/listing-gallery.md § Home page).
+  photoCount: (index: number, total: number) => `${index} / ${total}`,
+  // The same position as a screen reader reads it.
+  photoPosition: (index: number, total: number) => `${index} of ${total}`,
   openPhoto: (index: number, total: number) => `Open photo ${index} of ${total}`,
-  allPhotos: (total: number) => (total === 1 ? "View photo" : `All ${total} photos`),
+  // A viewer thumbnail.
+  showPhoto: (index: number, total: number) => `Show photo ${index} of ${total}`,
+  allPhotos: (total: number) => (total === 1 ? "View photo" : `See all ${total} photos`),
+  // A listing photo's link to the listing, in the viewer.
+  viewOnSite: (site: string) => `View on ${site}`,
+  // A household photo's credit. name is "you" for the viewer's own photo.
+  addedBy: (name: string) => `Added by ${name}`,
   photosTitle: "Photos",
   addPhotos: "Add photos",
   uploading: "Uploading",
