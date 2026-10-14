@@ -50,34 +50,50 @@ export function PasskeySignIn({ callbackUrl }: { callbackUrl: string }) {
     }
 
     async function arm() {
-      if (stopped || buttonBusy.current) return;
+      // A hidden tab waits: its new challenge would replace the cookie that a sign-in in another
+      // tab is using. It arms again when it's shown.
+      if (stopped || buttonBusy.current || document.visibilityState === "hidden") return;
       const mine = ++run;
       // Re-arming starts a new sign-in, which aborts this one.
       schedule(rearmMs);
       const result = await authClient.signIn.passkey({ autoFill: true });
-      // Aborted by a newer autofill sign-in or by the button, or the form went away.
-      if (stopped || mine !== run || buttonBusy.current) return;
+      // Signed in: the session cookie is set, so go even if a newer sign-in has started since.
       if (!result.error) {
         stopped = true;
         clearTimeout(timer);
         autofillSignedIn();
         return;
       }
+      // Aborted by a newer autofill sign-in or by the button, or the form went away.
+      if (stopped || mine !== run || buttonBusy.current) return;
       const next = passkeyFailure(result.error);
       if (next) setFailure(next);
       failures += 1;
       schedule(Math.min(rearmMs, 1000 * 2 ** (failures - 1)));
     }
 
+    function rearmNow() {
+      failures = 0;
+      void arm();
+    }
+
+    // Back in view, or back from the back-forward cache: the waiting challenge may have expired
+    // while timers slept, or another tab may have replaced it.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") rearm.current();
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) rearm.current();
+    };
+
     // Started a tick late, so Strict Mode's mount, unmount, and mount starts one sign-in, not two.
     // A browser without passkey autofill never arms it, after a button sign-in either.
     const start = setTimeout(() => {
       void browserSupportsWebAuthnAutofill().then((autofill) => {
         if (!autofill || stopped) return;
-        rearm.current = () => {
-          failures = 0;
-          void arm();
-        };
+        rearm.current = rearmNow;
+        document.addEventListener("visibilitychange", onVisible);
+        window.addEventListener("pageshow", onPageShow);
         void arm();
       });
     }, 0);
@@ -86,6 +102,8 @@ export function PasskeySignIn({ callbackUrl }: { callbackUrl: string }) {
       clearTimeout(start);
       clearTimeout(timer);
       rearm.current = () => {};
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("pageshow", onPageShow);
       // Ends a waiting autofill sign-in: its email field is going away.
       if (!buttonBusy.current) WebAuthnAbortService.cancelCeremony();
     };
@@ -96,7 +114,12 @@ export function PasskeySignIn({ callbackUrl }: { callbackUrl: string }) {
     buttonBusy.current = true;
     setPending(true);
     setFailure(null);
-    const result = await authClient.signIn.passkey();
+    let result = await authClient.signIn.passkey();
+    // An autofill sign-in whose challenge was still on its way when the button was used starts
+    // late and aborts the button's. Nothing else aborts it, so try once more.
+    if (result.error && "code" in result.error && result.error.code === "ERROR_CEREMONY_ABORTED") {
+      result = await authClient.signIn.passkey();
+    }
     buttonBusy.current = false;
     if (!result.error) {
       goToCallback();
