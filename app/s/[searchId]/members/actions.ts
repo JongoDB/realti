@@ -5,7 +5,7 @@ import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
 import type { ErrorCode } from "@/lib/errors";
 import { inviteMember, revokeInvite } from "@/lib/invites";
-import { listPendingInvites, removeMember, setDisplayName } from "@/lib/members";
+import { listPendingInvites, removeMember } from "@/lib/members";
 
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -15,8 +15,6 @@ export type InviteResult =
   | { ok: true; invitationId: string; email: string; emailDelivered: boolean }
   // The form shows the message under its field and keeps what was typed.
   | { ok: false; code: ErrorCode; field?: "email" | "role"; email?: string; role?: string };
-
-export type DisplayNameResult = { ok: true } | { ok: false; code: ErrorCode; field?: "name"; name?: string };
 
 function text(formData: FormData, name: string) {
   const value = formData.get(name);
@@ -82,22 +80,5 @@ export async function removeMemberAction(searchId: string, userId: string): Prom
   const result = await removeMember(await actor(), searchId, userId);
   if (!result.ok) return { ok: false, code: result.code };
   refresh(searchId);
-  return { ok: true };
-}
-
-// Your profile's Save name. The name shows across the search, so refresh all of it.
-export async function setDisplayNameAction(
-  _previous: DisplayNameResult | null,
-  formData: FormData,
-): Promise<DisplayNameResult> {
-  const searchId = text(formData, "searchId");
-  const name = text(formData, "name");
-  const result = await setDisplayName(await actor(), name);
-  if (!result.ok) {
-    return result.code === "validation"
-      ? { ok: false, code: "validation", field: "name", name }
-      : { ok: false, code: result.code };
-  }
-  if (idPattern.test(searchId)) revalidatePath(`/s/${searchId}`, "layout");
   return { ok: true };
 }

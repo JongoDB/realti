@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +11,6 @@ import { personName } from "@/lib/names";
 import { InviteSheet } from "./invite-sheet";
 import { MemberMenu, PendingInviteRow } from "./people-rows";
 import { PeopleProvider } from "./people-state";
-import { ProfileForm } from "./profile-form";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +22,36 @@ function roleName(role: string) {
 
 const sectionTitle = "font-display text-[19px] leading-tight font-bold tracking-[-0.02em] text-ink";
 const listCard = "mt-3 divide-y divide-line overflow-hidden rounded-card border border-line bg-surface";
+
+// Your profile: the viewer's name with a link to change it on /account, or, without one, a line
+// asking for it (docs/specs/sign-in-and-account.md § People).
+function ProfileRow({ name }: { name: string }) {
+  const copy = peopleCopy.profile;
+  return (
+    <section
+      aria-label={copy.title}
+      className="flex min-h-16 items-center justify-between gap-3 rounded-card border border-line bg-surface py-2.5 pr-2 pl-4"
+    >
+      <p id="people-profile" className="min-w-0 text-[15px] leading-[1.35] text-ink">
+        {name ? (
+          <>
+            {copy.yourName}{" "}
+            <span className="font-semibold break-words">{name}</span>
+          </>
+        ) : (
+          copy.nudge
+        )}
+      </p>
+      <Link
+        href="/account"
+        aria-describedby="people-profile"
+        className="inline-flex min-h-11 shrink-0 items-center rounded-control px-3 text-[15px] font-semibold text-brand transition-colors duration-150 hover:bg-brand-tint"
+      >
+        {name ? copy.change : copy.addName}
+      </Link>
+    </section>
+  );
+}
 
 // ?invite=<role> opens the buyer's invite sheet on that role ("Invite realtor" on a home and on Offers).
 function inviteRole(value: string | string[] | undefined): InviteRole | null {
@@ -139,12 +169,7 @@ export default async function MembersPage({
             ) : null}
           </div>
 
-          <section aria-labelledby="people-profile" className="rounded-card border border-line bg-surface p-[18px]">
-            <h2 id="people-profile" className={sectionTitle}>
-              {peopleCopy.profile.title}
-            </h2>
-            <ProfileForm searchId={searchId} name={me?.name?.trim() ?? ""} />
-          </section>
+          <ProfileRow name={me?.name?.trim() ?? ""} />
         </div>
       </main>
     </PeopleProvider>

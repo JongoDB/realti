@@ -165,14 +165,15 @@ export const peopleCopy = {
     family: "Sees homes, votes, and comments. Not household notes or offers.",
     realtor: "Sees homes, votes, comments, and the requests you send. Not household notes.",
   } satisfies Record<InviteRole, string>,
+  // A row that sends the viewer to /account to set their name (docs/specs/sign-in-and-account.md
+  // § People).
   profile: {
     title: "Your profile",
-    label: "Display name",
-    // Above the field while the viewer has no display name.
+    // "Your name: <name>", with the name set in bold.
+    yourName: "Your name:",
+    change: "Change",
     nudge: "Add your name so people see it instead of your email.",
-    helper: "Everyone in this search sees this name. Leave it blank to show your email.",
-    save: "Save name",
-    saved: "Name saved",
+    addName: "Add your name",
   },
 } as const;
 

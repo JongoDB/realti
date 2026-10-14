@@ -7,19 +7,18 @@ import {
   removeMemberAction,
   resendInviteAction,
   revokeInviteAction,
-  setDisplayNameAction,
 } from "../../app/s/[searchId]/members/actions";
 import { InviteForm } from "../../app/s/[searchId]/members/invite-sheet";
 import MembersPage from "../../app/s/[searchId]/members/page";
 import { renameSearchAction } from "../../app/s/[searchId]/settings/actions";
 import SettingsPage from "../../app/s/[searchId]/settings/page";
 import { getDb } from "../../lib/db/client";
-import { invitations, memberships, searches, user } from "../../lib/db/schema";
+import { invitations, memberships, searches } from "../../lib/db/schema";
 import type { MemoryMailer } from "../../lib/email/memory-mailer";
 import { inviteMember } from "../../lib/invites";
 import { setDisplayName } from "../../lib/members";
 import { createSearch } from "../../lib/searches/create-search";
-import { buttonNames, elements, textContent } from "../helpers/html";
+import { buttonNames, elements, links, textContent } from "../helpers/html";
 import { insertUser, resetApp } from "../helpers/db";
 import { signIn } from "../helpers/session";
 
@@ -99,22 +98,7 @@ describe("docs/specs/ui-overhaul.md", () => {
       "More for sam@example.com",
     ]);
     expect(html).not.toContain('id="rename-search"');
-    expect(textContent(html)).toContain("Your profile");
-    const [displayName] = elements(html, "label").filter((label) => label.text === "Display name");
-    expect(displayName).toBeDefined();
-    expect(html).toMatch(/<input[^>]*name="name"[^>]*value="Bea Lane"/);
-  });
-
-  it("nudges someone with no display name to add one, and only them", async () => {
-    const nudge = "Add your name so people see it instead of your email.";
-    await signIn("gran@example.com", mailer);
-    const gran = await renderPeople(home.searchId);
-    const profile = elements(gran, "section").find((section) => section.text.startsWith("Your profile"));
-    expect(profile?.text).toContain(nudge);
-    // Above the field.
-    expect(profile?.text.indexOf(nudge)).toBeLessThan(profile?.text.indexOf("Display name") ?? -1);
-    await signIn("buyer@example.com", mailer);
-    expect(textContent(await renderPeople(home.searchId))).not.toContain(nudge);
+    expect(textContent(html)).toContain("Your name: Bea Lane");
   });
 
   it("gives the partner the roster and invites with no admin controls", async () => {
@@ -125,7 +109,7 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(text).toContain("Pat (you)");
     expect(text).toContain("sam@example.com");
     expect(text).toContain("Only Bea can invite or remove people.");
-    expect(buttonNames(html).filter((name) => name !== "Save name")).toEqual([]);
+    expect(buttonNames(html)).toEqual([]);
     expect(html).not.toContain('id="invite-email"');
   });
 
@@ -200,20 +184,6 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(await removeMemberAction(home.searchId, home.buyer)).toEqual({ ok: false, code: "forbidden" });
   });
 
-  it("saves the display name and keeps a too-long name", async () => {
-    await signIn("partner@example.com", mailer);
-    expect(await setDisplayNameAction(null, form({ searchId: home.searchId, name: "  Pat Kim " }))).toEqual({ ok: true });
-    const [named] = await getDb().select().from(user).where(eq(user.id, home.partner));
-    expect(named?.name).toBe("Pat Kim");
-    const long = "a".repeat(81);
-    expect(await setDisplayNameAction(null, form({ searchId: home.searchId, name: long }))).toEqual({
-      ok: false,
-      code: "validation",
-      field: "name",
-      name: long,
-    });
-  });
-
   it("moves the search name to Search settings, where only the buyer renames", async () => {
     await signIn("buyer@example.com", mailer);
     const buyerHtml = await renderSettings(home.searchId);
@@ -251,5 +221,40 @@ describe("docs/specs/ui-overhaul.md", () => {
     await signIn("stranger@example.com", mailer);
     await expect(renderPeople(home.searchId)).rejects.toThrow("NEXT_NOT_FOUND");
     await expect(renderSettings(home.searchId)).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+});
+
+describe("docs/specs/sign-in-and-account.md: People", () => {
+  let mailer: MemoryMailer;
+  let home: Household;
+
+  beforeEach(async () => {
+    ({ mailer } = await resetApp());
+    home = await seed();
+  });
+
+  // Your profile is a row that links to /account, where the name is edited.
+  function profileRow(html: string) {
+    const profile = elements(html, "section").find((section) => section.attrs["aria-label"] === "Your profile");
+    if (!profile) throw new Error("no profile row");
+    return profile;
+  }
+
+  it("shows the viewer's name with a Change link to /account", async () => {
+    await signIn("buyer@example.com", mailer);
+    const html = await renderPeople(home.searchId);
+    const profile = profileRow(html);
+    expect(profile.text).toBe("Your name: Bea Lane Change");
+    expect(links(profile.html)).toEqual([{ name: "Change", href: "/account" }]);
+    // People no longer posts a name.
+    expect(html).not.toMatch(/<input[^>]*name="name"/);
+    expect(buttonNames(html)).not.toContain("Save name");
+  });
+
+  it("asks someone with no name to add one, with an Add your name link to /account", async () => {
+    await signIn("gran@example.com", mailer);
+    const profile = profileRow(await renderPeople(home.searchId));
+    expect(profile.text).toBe("Add your name so people see it instead of your email. Add your name");
+    expect(links(profile.html)).toEqual([{ name: "Add your name", href: "/account" }]);
   });
 });

@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { appOrigin } from "./env.mjs";
+import { clearName } from "./seed-account";
 import { countRows, seedInvites } from "./seed-rest";
 import type { SessionCookie } from "./session";
 
@@ -76,7 +77,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       await expect(page.getByText("ray@example.com")).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Invite", exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: /^More for / })).toHaveCount(6);
-      await expect(region(page, "Your profile").getByLabel("Display name")).toHaveValue("Bea");
+      await expect(region(page, "Your profile")).toHaveText(/^Your name:\s*Bea\s*Change$/);
       await expect(page.getByRole("textbox", { name: "Search name" })).toHaveCount(0);
       for (const target of await page.getByRole("main").getByRole("button").all()) {
         expect((await target.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -200,27 +201,10 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       await expect(page.getByRole("button", { name: /^More for / })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Resend" })).toHaveCount(0);
       await expect(page.getByText("sam@example.com")).toBeVisible();
-      await expect(page.getByRole("main").getByRole("button")).toHaveText(["Save name"]);
+      await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
       expect(await blockingViolations(page)).toEqual([]);
     });
   }
-
-  test("the profile saves a display name and keeps a too-long one", async ({ page, context }) => {
-    await page.setViewportSize(phone);
-    await signInAs(context, seeded.cookies.partner);
-    await page.goto(`/s/${seeded.searchId}/members`);
-    const name = region(page, "Your profile").getByLabel("Display name");
-    const long = "P".repeat(81);
-    await name.fill(long);
-    await page.getByRole("button", { name: "Save name" }).click();
-    await expect(page.getByText("Check the highlighted fields and try again.")).toBeVisible();
-    await expect(name).toHaveValue(long);
-    await name.fill("Pat Kim");
-    await page.getByRole("button", { name: "Save name" }).click();
-    await expect(page.getByText("Name saved")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Your account, Pat" })).toBeVisible();
-    await expect(region(page, "In this search").getByText("Pat Kim (you)")).toBeVisible();
-  });
 
   for (const [label, viewport] of viewports) {
     test(`Search settings renames the search for the buyer on ${label}`, async ({ page, context }) => {
@@ -263,4 +247,38 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     }
     expect(await blockingViolations(page)).toEqual([]);
   });
+});
+
+test.describe("docs/specs/sign-in-and-account.md", () => {
+  let seeded: Seeded;
+
+  test.beforeEach(async ({ page }) => {
+    await blockOffHost(page);
+    seeded = await seedInvites();
+  });
+
+  for (const [label, viewport] of viewports) {
+    test(`Your profile links to the Account page to change or add a name on ${label}`, async ({ page, context }) => {
+      await page.setViewportSize(viewport);
+      await signInAs(context, seeded.cookies.partner);
+      await page.goto(`/s/${seeded.searchId}/members`);
+      const profile = region(page, "Your profile");
+      await expect(profile).toHaveText(/^Your name:\s*Pat\s*Change$/);
+      await expect(profile.getByRole("textbox")).toHaveCount(0);
+      const change = profile.getByRole("link", { name: "Change" });
+      expect((await change.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+      expect(await blockingViolations(page)).toEqual([]);
+      await change.click();
+      await expect(page).toHaveURL(`${appOrigin}/account`);
+      await expect(page.getByRole("region", { name: "Profile" }).getByLabel("Display name")).toHaveValue("Pat");
+
+      await clearName("partner@example.com");
+      await page.goto(`/s/${seeded.searchId}/members`);
+      await expect(profile).toHaveText(/^Add your name so people see it instead of your email\.\s*Add your name$/);
+      expect(await blockingViolations(page)).toEqual([]);
+      await profile.getByRole("link", { name: "Add your name" }).click();
+      await expect(page).toHaveURL(`${appOrigin}/account`);
+      await expect(page.getByRole("region", { name: "Profile" }).getByLabel("Display name")).toHaveValue("");
+    });
+  }
 });
