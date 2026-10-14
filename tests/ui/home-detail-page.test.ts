@@ -81,7 +81,7 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(names).toEqual(expect.arrayContaining([detailCopy.share, detailCopy.moreActions, detailCopy.copyAddress]));
     expect(names).toContain(detailCopy.allPhotos(1));
     const text = textContent(html);
-    expect(text).toContain(`For sale ${detailCopy.addedBy("Pat", shortDate(home.home.added.createdAt), false)}`);
+    expect(text).toContain(`For sale ${detailCopy.addedOn("Pat", shortDate(home.home.added.createdAt), false)}`);
     expect(text).toContain("Mooresville, NC 28115");
     expect(text).toContain("$515,000");
     expect(text).toContain("$162 per sqft");

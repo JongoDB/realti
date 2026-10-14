@@ -295,7 +295,7 @@ describe("docs/specs/home-list.md", () => {
       );
       // The home page says it in the header: "Added by <name> on <date>", in New York time. Ada
       // added it, so she reads it as "you" (docs/specs/ui-overhaul.md § Copy).
-      const added = detailCopy.addedBy("you", shortDate(loaded.homes[0]?.createdAt ?? ""), false);
+      const added = detailCopy.addedOn("you", shortDate(loaded.homes[0]?.createdAt ?? ""), false);
       expect(added).toMatch(/^Added by you on Feb 28(, 2026)?$/);
       expect(textContent(detail)).toContain(added);
 

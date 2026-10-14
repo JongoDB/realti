@@ -234,7 +234,7 @@ describe("docs/specs/ui-overhaul.md", () => {
       // 2am UTC on Oct 12 is still Oct 11 in New York.
       expect(shortDate("2026-10-12T02:00:00Z", now)).toBe("Oct 11");
       expect(shortDate("2025-12-30T15:00:00Z", now)).toBe("Dec 30, 2025");
-      expect(detailCopy.addedBy("Pat", "Oct 11", false)).toBe("Added by Pat on Oct 11");
+      expect(detailCopy.addedOn("Pat", "Oct 11", false)).toBe("Added by Pat on Oct 11");
     });
 
     it("says how long ago a message was posted", () => {

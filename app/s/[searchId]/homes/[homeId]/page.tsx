@@ -208,7 +208,7 @@ export default async function HomeDetailPage({
               <div className="order-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-muted">
                 <StatusPill status={facts.status} variant="tinted" />
                 <span>
-                  {detailCopy.addedBy(
+                  {detailCopy.addedOn(
                     home.added.userId === session.user.id ? "you" : home.added.name,
                     shortDate(home.added.createdAt, now),
                     home.added.formerMember,

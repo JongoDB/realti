@@ -36,8 +36,8 @@ export const detailCopy = {
 
   // Header
   untitledHome: "Saved home",
-  // name is "you" when the viewer added it.
-  addedBy: (name: string, date: string, formerMember: boolean) =>
+  // Who saved the home, and when. name is "you" when the viewer added it.
+  addedOn: (name: string, date: string, formerMember: boolean) =>
     formerMember ? `Added by ${name}, former member, on ${date}` : `Added by ${name} on ${date}`,
   openOn: (site: string) => `Open on ${site}`,
   copyAddress: "Copy address",
