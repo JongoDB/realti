@@ -1,9 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { redirect, RedirectType } from "next/navigation";
 import { signOutDevice, signOutOtherDevices, type Viewer } from "@/lib/account/devices";
+import { confirmWithCode, removePasskey, renamePasskey, sendConfirmCode } from "@/lib/account/passkeys";
 import { getSession } from "@/lib/auth";
 import type { ErrorCode } from "@/lib/errors";
+import { logEvent } from "@/lib/log";
 import { setDisplayName } from "@/lib/members";
 
 type Fail = { ok: false; code: ErrorCode };
@@ -49,4 +53,41 @@ export async function signOutOtherDevicesAction(): Promise<{ ok: true; count: nu
   if (!result.ok) return result;
   revalidatePath("/account");
   return result;
+}
+
+// A passkey row's Rename (docs/specs/sign-in-and-account.md § Account page › Passkeys).
+export async function renamePasskeyAction(id: string, name: string): Promise<{ ok: true } | Fail> {
+  const result = await renamePasskey(await headers(), id, typeof name === "string" ? name : "");
+  if (!result.ok) return result;
+  revalidatePath("/account");
+  return { ok: true };
+}
+
+// A passkey row's Remove.
+export async function removePasskeyAction(id: string): Promise<{ ok: true } | Fail> {
+  const result = await removePasskey(await headers(), id);
+  if (!result.ok) return result;
+  revalidatePath("/account");
+  return { ok: true };
+}
+
+// Confirm it's you's Email me a code.
+export async function sendConfirmCodeAction(): Promise<{ ok: true } | Fail> {
+  const origin = process.env.BETTER_AUTH_URL || "http://localhost:3000";
+  return sendConfirmCode(await headers(), origin);
+}
+
+// The emailed code, entered under Confirm it's you. Success comes back to /account with a fresh
+// session, where Add a passkey waits for a click: the browser starts WebAuthn only on one. A null
+// code is a failure that isn't the code's fault.
+export async function confirmWithCodeAction(code: string): Promise<{ ok: false; code: ErrorCode | null }> {
+  let result: Awaited<ReturnType<typeof confirmWithCode>>;
+  try {
+    result = await confirmWithCode(await headers(), typeof code === "string" ? code : "");
+  } catch {
+    logEvent({ level: "error", msg: "confirm code failed", event: "auth.code_failed" });
+    return { ok: false, code: null };
+  }
+  if (!result.ok) return result;
+  redirect("/account", RedirectType.replace);
 }

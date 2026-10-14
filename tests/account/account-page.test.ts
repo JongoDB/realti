@@ -77,7 +77,7 @@ describe("docs/specs/sign-in-and-account.md: Account page", () => {
   it("renders the frame, the title, and the Profile and Devices sections on the server", async () => {
     const html = await renderAccount();
     expect(elements(html, "h1").map((heading) => heading.text)).toEqual(["Account"]);
-    expect(elements(html, "h2").map((heading) => heading.text)).toEqual(["Profile", "Devices"]);
+    expect(elements(html, "h2").map((heading) => heading.text)).toEqual(["Profile", "Passkeys", "Devices"]);
     // The switcher's frame: the wordmark, the account menu, and a way back. No tab bar.
     expect(links(html)).toEqual(expect.arrayContaining([{ name: "Realti, home", href: "/" }, { name: "All searches", href: "/" }]));
     expect(buttonNames(html)).toContain("Your account, Bea");

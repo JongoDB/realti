@@ -38,9 +38,10 @@ vi.mock("next/navigation", () => ({
   // Client components rendered on the server in tests (the home page, Add home, Edit facts) read the
   // router to navigate after an action; a server render never navigates.
   useRouter: () => ({ push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} }),
-  redirect: (url: string) => {
+  RedirectType: { push: "push", replace: "replace" },
+  redirect: (url: string, type: string = "replace") => {
     const error = new Error("NEXT_REDIRECT");
-    (error as Error & { digest: string }).digest = `NEXT_REDIRECT;replace;${url};307;`;
+    (error as Error & { digest: string }).digest = `NEXT_REDIRECT;${type};${url};307;`;
     throw error;
   },
   notFound: () => {

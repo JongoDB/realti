@@ -1,12 +1,15 @@
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { SiteHeader } from "@/components/realti/site-header";
 import { listDevices } from "@/lib/account/devices";
-import { getSession } from "@/lib/auth";
+import { listPasskeys } from "@/lib/account/passkeys";
+import { getSession, isFreshSession } from "@/lib/auth";
 import { frameCopy } from "@/lib/copy";
-import { accountCopy } from "@/lib/copy/rest";
+import { accountCopy, shortDate } from "@/lib/copy/rest";
 import { DeviceList, type DeviceRow } from "./device-list";
+import { PasskeyList, type PasskeyRow } from "./passkey-list";
 import { ProfileForm } from "./profile-form";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +32,12 @@ export default async function AccountPage() {
     current: device.current,
     // This device is the one asking, so it's active now.
     activity: accountCopy.devices.activity(device.current ? now : device.lastActiveAt, now),
+  }));
+  const passkeys: PasskeyRow[] = (await listPasskeys(await headers())).map((passkey) => ({
+    id: passkey.id,
+    label: passkey.label,
+    added: passkey.createdAt ? accountCopy.passkeys.added(shortDate(passkey.createdAt, now)) : null,
+    synced: passkey.backedUp,
   }));
   const user = { id: session.user.id, name: session.user.name, email: session.user.email };
   const copy = accountCopy.profile;
@@ -61,7 +70,11 @@ export default async function AccountPage() {
               </div>
             </section>
 
-            {/* Passkeys goes here, between Profile and Devices (docs/specs/sign-in-and-account.md PR 3). */}
+            <PasskeyList
+              passkeys={passkeys}
+              fresh={isFreshSession(session.session.createdAt, now)}
+              email={session.user.email}
+            />
 
             <DeviceList devices={rows} />
           </div>

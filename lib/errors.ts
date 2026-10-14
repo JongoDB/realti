@@ -2,6 +2,7 @@
 // Screens show errorMessage(code) and never the raw code (docs/specs/ui-overhaul.md).
 
 import type * as accountDevices from "./account/devices";
+import type * as accountPasskeys from "./account/passkeys";
 import type * as auth from "./auth";
 import type * as authz from "./authz";
 import type * as briefCommands from "./brief/commands";
@@ -113,6 +114,7 @@ type ModuleCodes<M> = { [K in keyof M]: CodeOf<ResultOf<M[K]>> }[keyof M];
 
 export type CommandCode =
   | ModuleCodes<typeof accountDevices>
+  | ModuleCodes<typeof accountPasskeys>
   | ModuleCodes<typeof auth>
   | ModuleCodes<typeof authz>
   | ModuleCodes<typeof briefCommands>
