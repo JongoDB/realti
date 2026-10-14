@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { appOrigin } from "./env.mjs";
 import { countRows, seedInvites } from "./seed-rest";
-import type { SessionCookie } from "./session";
+import { seedSignInCode, type SessionCookie } from "./session";
 
 const phone = { width: 390, height: 844 };
 const desktop = { width: 1280, height: 800 };
@@ -123,6 +123,43 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       await page.getByRole("button", { name: "Accept" }).click();
       await expect(page).toHaveURL(`${appOrigin}/s/${seeded.searchId}`);
       expect(await countRows("memberships_active", seeded.searchId)).toBe(before + 1);
+    });
+  }
+});
+
+test.describe("docs/specs/sign-in-and-account.md", () => {
+  let seeded: Seeded;
+
+  test.beforeEach(async ({ context }) => {
+    await context.clearCookies();
+    seeded = await seedInvites();
+  });
+
+  for (const [label, viewport] of viewports) {
+    test(`the invite's emailed code signs the guest in and brings them back to Accept on ${label}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`/invite/${seeded.invites.open.token}`);
+      await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Check your email" })).toBeVisible();
+      const code = page.getByLabel("Code");
+      await expect(code).toHaveAttribute("inputmode", "numeric");
+      await expect(code).toHaveAttribute("autocomplete", "one-time-code");
+      await expect(page.getByRole("link", { name: "Send another link" })).toBeVisible();
+      expect(await blockingViolations(page)).toEqual([]);
+
+      await seedSignInCode("sam@example.com", "482913");
+      await code.pressSequentially("000000");
+      await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+        "That code isn't right. Check the email and try again.",
+      );
+      await expect(code).toHaveValue("000000");
+      expect(await blockingViolations(page)).toEqual([]);
+
+      await code.fill("");
+      await code.pressSequentially("482913");
+      await expect(page).toHaveURL(`${appOrigin}/invite/${seeded.invites.open.token}`);
+      await expect(page.getByText("Signed in as sam@example.com")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Accept" })).toBeVisible();
     });
   }
 });

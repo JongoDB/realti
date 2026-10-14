@@ -1,10 +1,10 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { makeSignature } from "better-auth/crypto";
-import { eq, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { saveBrief } from "../../lib/brief/commands";
 import { blankBrief } from "../../lib/brief/model";
 import { getDb } from "../../lib/db/client";
-import { comments, homes, memberships, session, user } from "../../lib/db/schema";
+import { comments, homes, memberships, session, user, verification } from "../../lib/db/schema";
 import { setMailerForTests } from "../../lib/email/mailer";
 import { MemoryMailer } from "../../lib/email/memory-mailer";
 import { addComment, addHouseholdNote, setVote } from "../../lib/homes/collaborate";
@@ -12,6 +12,7 @@ import { saveHome, type HomeFactsInput } from "../../lib/homes/commands";
 import { applyOfferAction } from "../../lib/offers/transition";
 import { createSearch } from "../../lib/searches/create-search";
 import { sessionCookieName } from "../../lib/session-cookie";
+import { storeSignInCode } from "../../lib/sign-in-code";
 import { authSecret, databaseUrl } from "./env.mjs";
 
 process.env.DATABASE_URL = databaseUrl;
@@ -37,6 +38,24 @@ async function insertSession(userId: string) {
 async function sessionCookie(userId: string): Promise<SessionCookie> {
   const token = await insertSession(userId);
   return { name: sessionCookieName, value: `${token}.${await makeSignature(token, authSecret)}` };
+}
+
+// The code a sign-in email would carry (docs/specs/sign-in-and-account.md § Testing). The dev
+// server sends no mail, so specs write the row themselves: "sign-in-otp-<email>", hashed the way
+// Better Auth's emailOTP plugin stores it, and newer than any code a request already made.
+export async function seedSignInCode(email: string, code: string) {
+  await storeSignInCode(getDb(), email.trim().toLowerCase(), code);
+}
+
+// How many tries the newest code for an address has used, or null when it has none.
+export async function signInCodeTries(email: string) {
+  const [row] = await getDb()
+    .select({ value: verification.value })
+    .from(verification)
+    .where(eq(verification.identifier, `sign-in-otp-${email.trim().toLowerCase()}`))
+    .orderBy(desc(verification.createdAt))
+    .limit(1);
+  return row ? Number(row.value.slice(row.value.lastIndexOf(":") + 1)) : null;
 }
 
 async function resetTables() {
