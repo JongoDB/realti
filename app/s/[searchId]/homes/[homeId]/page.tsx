@@ -15,6 +15,7 @@ import { detailCopy, sentenceStart } from "@/lib/copy/detail";
 import { offersCopy, realtorRef } from "@/lib/copy/rest";
 import { errorMessage } from "@/lib/errors";
 import { getHome } from "@/lib/homes/commands";
+import { gallerySlides, listingPhotos } from "@/lib/homes/gallery";
 import {
   cityLine,
   extrasHits,
@@ -145,10 +146,8 @@ export default async function HomeDetailPage({
       })()
     : null;
 
-  const slides: Slide[] = [
-    ...home.photos.map((photo) => ({ id: photo.id, kind: "photo" as const, url: photo.url, canDelete: photo.canDelete })),
-    ...(home.imageUrl ? [{ id: "listing", kind: "listing" as const, url: home.imageUrl, canDelete: false }] : []),
-  ];
+  // The listing's photos in the site's order, then the household's (docs/specs/listing-gallery.md).
+  const slides: Slide[] = gallerySlides(listingPhotos(home), home.photos);
 
   // getHome scores the starter brief until the buyer saves one, as the list does.
   const brief = effectiveBrief(savedBrief);

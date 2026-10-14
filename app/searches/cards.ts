@@ -12,7 +12,8 @@ export type SearchCard = {
   homeCount: number;
   // Offer requests waiting on the realtor (status sent), the same count for every role.
   sentIntentCount: number;
-  // The newest home with a picture, else the newest home; null when the search has none.
+  // The newest home with a picture, else the newest home; null when the search has none. Its
+  // picture is the listing's first photo, else the first uploaded one (HomeImage).
   home: { street: string; source: Source; imageUrl: string | null; cover: string | null } | null;
   // The search's realtors, for realtorName (lib/names.ts).
   realtors: { name: string | null; email: string; role: string }[];
@@ -73,7 +74,7 @@ export async function loadSearchCards(rows: readonly { searchId: string; name: s
         role: row.role,
         homeCount,
         sentIntentCount,
-        home: shown.find((home) => home.cover || home.imageUrl) ?? shown[0] ?? null,
+        home: shown.find((home) => home.imageUrl || home.cover) ?? shown[0] ?? null,
         realtors,
       };
     }),

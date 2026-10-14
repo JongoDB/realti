@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { saveHomeAction, updateHomeAction } from "../../app/s/[searchId]/homes/actions";
 import { getDb } from "../../lib/db/client";
-import { homes, memberships } from "../../lib/db/schema";
+import { homes, memberships, photos } from "../../lib/db/schema";
 import { getHome, listHomes, saveHome, updateHome } from "../../lib/homes/commands";
 import { importHomes } from "../../lib/homes/import-list";
 import { createSearch } from "../../lib/searches/create-search";
@@ -341,6 +341,34 @@ describe("docs/specs/listing-gallery.md", () => {
         expect(item(unread)).toMatchObject({ listingPhotoUrls: [], listingPhotoCount: 0, missingListingPhotos: true });
         expect(item(link)).toMatchObject({ listingPhotoUrls: [], listingPhotoCount: 0, missingListingPhotos: false });
       }
+    });
+
+    // The card's gallery is listing photos first, then uploads, 12 in all (§ Homes list cards).
+    it("sends a card only the uploads that fit after the listing photos, each with who added it", async () => {
+      const full = await saved(zillowUrl, { photoUrls: gallery(12) });
+      const short = await saved(redfinUrl);
+      const upload = (homeId: string, position: number, uploadedByUserId: string) =>
+        getDb()
+          .insert(photos)
+          .values({ homeId, storageKey: `homes/${homeId}/${position}`, contentType: "image/webp", byteSize: 10, position, uploadedByUserId })
+          .returning({ id: photos.id });
+      await upload(full, 0, partnerId);
+      const [pats] = await upload(short, 0, partnerId);
+      const [beas] = await upload(short, 1, buyerId);
+      const listed = await listHomes(buyerId, searchId);
+      if (!listed.ok) throw new Error(listed.code);
+      const item = (id: string) => listed.homes.find((home) => home.id === id);
+      expect(item(full)).toMatchObject({ uploadedPhotos: [], uploadedPhotoCount: 1, listingPhotoCount: 12 });
+      expect(item(short)?.uploadedPhotos).toEqual([
+        { id: pats?.id, url: `/api/photos/${pats?.id}`, addedBy: "partner-gallery", mine: false },
+        { id: beas?.id, url: `/api/photos/${beas?.id}`, addedBy: "buyer-gallery", mine: true },
+      ]);
+      const detail = await getHome(buyerId, searchId, short);
+      if (!detail.ok) throw new Error(detail.code);
+      expect(detail.home.photos.map((photo) => [photo.addedBy, photo.mine])).toEqual([
+        ["partner-gallery", false],
+        ["buyer-gallery", true],
+      ]);
     });
 
     it("replaces the gallery and cover only on a re-read", async () => {

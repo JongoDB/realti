@@ -30,12 +30,11 @@ import {
 } from "./collaborate";
 import { readHomeOffers, type OfferIntentView } from "../offers/read";
 import { listingImageUrl, listingPhotoUrls, mapHomeFacts, userProvenance } from "./dto";
+import { cardPhotoCap, listingPhotos, type UploadedPhoto } from "./gallery";
 import { listingSources } from "./listing-photos";
 
 export { homeCap };
 
-// The most photos a home's card shows (docs/specs/listing-gallery.md § Homes list cards).
-const cardPhotoCap = 12;
 const readSources: readonly string[] = listingSources;
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -137,7 +136,9 @@ export type HomeDetail = {
   provenance: Record<string, "user">;
   attribution: null;
   added: { userId: string; name: string; formerMember: boolean; createdAt: string };
-  photos: { id: string; url: string; position: number; canDelete: boolean }[];
+  // The household's uploads in position order, after the listing photos in the gallery
+  // (docs/specs/listing-gallery.md). addedBy is the uploader's personName; mine is the viewer's own.
+  photos: { id: string; url: string; position: number; canDelete: boolean; addedBy: string; mine: boolean }[];
   match: {
     overall: OverallMatch;
     criteria: {
@@ -192,6 +193,11 @@ export type HomeListItem = {
   listingPhotoCount: number;
   // A listing-site home whose gallery was never read: what Get listing photos tries.
   missingListingPhotos: boolean;
+  // The household's uploads that fit on the card after the listing photos (12 in all), and how many
+  // the home has. The card's gallery is lib/homes/gallery.ts cardGallery.
+  uploadedPhotos: UploadedPhoto[];
+  uploadedPhotoCount: number;
+  // The first uploaded photo.
   coverPhotoUrl: string | null;
   matchOverall: OverallMatch;
   firstFailLabel: string | null;
@@ -791,8 +797,15 @@ export async function getHome(actorUserId: string | null, searchId: string, home
   const row = await loadHome(searchId, homeId);
   if (!row) return { ok: false as const, code: "not_found" as const };
   const photoRows = await getDb()
-    .select()
+    .select({
+      id: photos.id,
+      position: photos.position,
+      uploadedByUserId: photos.uploadedByUserId,
+      uploaderName: user.name,
+      uploaderEmail: user.email,
+    })
     .from(photos)
+    .innerJoin(user, eq(user.id, photos.uploadedByUserId))
     .where(eq(photos.homeId, row.id))
     .orderBy(asc(photos.position));
   const collaboration = await readHomeCollaboration({
@@ -825,6 +838,8 @@ export async function getHome(actorUserId: string | null, searchId: string, home
       url: photoUrl(photo.id),
       position: photo.position,
       canDelete: canDeletePhoto(access.role, access.userId, photo.uploadedByUserId),
+      addedBy: personName({ name: photo.uploaderName, email: photo.uploaderEmail }),
+      mine: photo.uploadedByUserId === access.userId,
     })),
     match: scoreHome(await readCriteria(searchId), facts),
     brief: scoreBrief(effectiveBrief(savedBrief), { ...facts, traits }),
@@ -855,9 +870,11 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
           .from(photos)
           .where(inArray(photos.homeId, ids))
           .orderBy(asc(photos.position));
-  const cover = new Map<string, string>();
+  const uploadsByHome = new Map<string, (typeof photoRows)[number][]>();
   for (const photo of photoRows) {
-    if (!cover.has(photo.homeId)) cover.set(photo.homeId, photoUrl(photo.id));
+    const list = uploadsByHome.get(photo.homeId);
+    if (list) list.push(photo);
+    else uploadsByHome.set(photo.homeId, [photo]);
   }
   const waiting = new Set<string>();
   const blocked = new Set<string>();
@@ -886,13 +903,14 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
   const brief = effectiveBrief(await readBrief(searchId));
   const chosen = normalized.filters;
   const saverIds = [...new Set(rows.map((row) => row.savedByUserId))];
+  const personIds = [...new Set([...saverIds, ...photoRows.map((photo) => photo.uploadedByUserId)])];
   const peopleRows =
-    saverIds.length === 0
+    personIds.length === 0
       ? []
       : await getDb()
           .select({ id: user.id, name: user.name, email: user.email })
           .from(user)
-          .where(inArray(user.id, saverIds));
+          .where(inArray(user.id, personIds));
   const memberRows =
     saverIds.length === 0
       ? []
@@ -933,6 +951,19 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
     const person = people.get(row.savedByUserId);
     const membership = memberByUser.get(row.savedByUserId);
     const gallery = listingPhotoUrls(row);
+    const imageUrl = listingImageUrl(row);
+    // The card shows 12 photos, listing photos first, so only the uploads that fit are sent.
+    const uploads = uploadsByHome.get(row.id) ?? [];
+    const room = Math.max(0, cardPhotoCap - listingPhotos({ imageUrl, listingPhotoUrls: gallery }).length);
+    const uploadedPhotos = uploads.slice(0, room).map((photo) => {
+      const uploader = people.get(photo.uploadedByUserId);
+      return {
+        id: photo.id,
+        url: photoUrl(photo.id),
+        addedBy: uploader ? personName(uploader) : "Former member",
+        mine: photo.uploadedByUserId === access.userId,
+      };
+    });
     const item = {
       id: row.id,
       city: row.city,
@@ -948,11 +979,13 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
       source: row.source as Source,
       canonicalUrl: row.canonicalUrl,
       displayHost: displayHostFor(row.source as Source, row.canonicalUrl),
-      imageUrl: listingImageUrl(row),
+      imageUrl,
       listingPhotoUrls: gallery.slice(0, cardPhotoCap),
       listingPhotoCount: gallery.length,
       missingListingPhotos: row.listingPhotoUrls == null && readSources.includes(row.source),
-      coverPhotoUrl: cover.get(row.id) ?? null,
+      uploadedPhotos,
+      uploadedPhotoCount: uploads.length,
+      coverPhotoUrl: uploads[0] ? photoUrl(uploads[0].id) : null,
       matchOverall: scored.overall,
       firstFailLabel: scored.firstFailLabel,
       pile: briefScore.pile,

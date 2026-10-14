@@ -6,9 +6,9 @@ import type { Source } from "@/lib/listings/parse-url";
 import { cn } from "@/lib/utils";
 
 export type HomeImageProps = {
-  // The first uploaded photo. It wins over the listing image.
+  // The first uploaded photo. It shows only when the home has no listing photo.
   cover?: string | null;
-  // The listing site's own image (homes.image_url), hotlinked and credited.
+  // The listing's first photo (homes.image_url), hotlinked and credited. It is the cover.
   imageUrl?: string | null;
   source: Source;
   // Shown on the placeholder.
@@ -25,7 +25,7 @@ export type HomeImageProps = {
   children?: ReactNode;
 };
 
-function HouseGlyph({ className }: { className?: string }) {
+export function HouseGlyph({ className }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -43,10 +43,10 @@ function HouseGlyph({ className }: { className?: string }) {
   );
 }
 
-// An image for a home (docs/specs/ui-overhaul.md § Listing image): the uploaded cover, else the
-// listing image, else a placeholder with the street. A plain <img>, never next/image, so Realti
-// doesn't re-host the listing site's photo. An image that fails to load falls through to the next.
-// The box takes its size from className (a card passes aspect-[16/10]).
+// A home's cover (docs/specs/listing-gallery.md § Decisions): the listing's first photo, else the
+// household's first uploaded photo, else a placeholder with the street. A plain <img>, never
+// next/image, so Realti doesn't re-host the listing site's photo. An image that fails to load falls
+// through to the next. The box takes its size from className (a card passes aspect-[16/10]).
 export function HomeImage({
   cover,
   imageUrl,
@@ -59,9 +59,9 @@ export function HomeImage({
   children,
 }: HomeImageProps) {
   const [failed, setFailed] = useState<readonly string[]>([]);
-  const src = [cover, imageUrl].find((url): url is string => Boolean(url) && !failed.includes(url as string)) ?? null;
+  const src = [imageUrl, cover].find((url): url is string => Boolean(url) && !failed.includes(url as string)) ?? null;
   const site = listingSiteName(source);
-  const credited = showCredit && src != null && src === imageUrl && src !== cover && site != null;
+  const credited = showCredit && src != null && src === imageUrl && site != null;
 
   const fail = (url: string) => setFailed((list) => (list.includes(url) ? list : [...list, url]));
 

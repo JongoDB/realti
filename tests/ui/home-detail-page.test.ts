@@ -79,7 +79,7 @@ describe("docs/specs/ui-overhaul.md", () => {
     );
     const names = buttonNames(html);
     expect(names).toEqual(expect.arrayContaining([detailCopy.share, detailCopy.moreActions, detailCopy.copyAddress]));
-    expect(names).toContain(detailCopy.allPhotos(1));
+    expect(names).toContain(detailCopy.allPhotos(6));
     const text = textContent(html);
     expect(text).toContain(`For sale ${detailCopy.addedOn("Pat", shortDate(home.home.added.createdAt), false)}`);
     expect(text).toContain("Mooresville, NC 28115");
@@ -87,8 +87,8 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(text).toContain("$162 per sqft");
     // StatGrid puts each label before its number in the markup and shows the number on top.
     expect(text).toContain("beds 4 baths 3 sqft 3,180 acres 2.1 built 1962");
-    // The listing image: a counter on the phone hero and the credit.
-    expect(text).toContain("1 of 1");
+    // The listing's six photos: a counter on the phone hero and the credit.
+    expect(text).toContain(detailCopy.photoCount(1, 6));
     expect(text).toContain("Image via Zillow");
     const open = elements(html, "a").filter((link) => link.name === "Open on Zillow");
     expect(open.length).toBeGreaterThan(0);
@@ -111,11 +111,13 @@ describe("docs/specs/ui-overhaul.md", () => {
     }
   });
 
-  it("counts uploaded photos first, then the listing image", async () => {
+  // docs/specs/listing-gallery.md: the listing's photos come first, then the household's.
+  it("counts the listing photos, then uploaded photos", async () => {
     await seedPhotos(rich.homes.dogwood, rich.users.partner, 3);
-    const text = textContent(await render("family", "dogwood"));
-    expect(text).toContain("1 of 4");
-    expect(text).toContain(detailCopy.allPhotos(4));
+    const html = await render("family", "dogwood");
+    expect(textContent(html)).toContain(detailCopy.photoCount(1, 9));
+    expect(buttonNames(html)).toContain(detailCopy.allPhotos(9));
+    expect(buttonNames(html)).toContain(detailCopy.openPhoto(9, 9));
   });
 
   it("lists the household verdict, with who hasn't voted", async () => {
