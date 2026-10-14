@@ -555,4 +555,14 @@ test.describe("docs/specs/listing-gallery.md", () => {
       listingPhotoUrls: [...e2eListings.readPhotos],
     });
   });
+
+  test("Edit facts keeps the gallery when the listing site refuses the re-read", async ({ page }) => {
+    const homeId = await seedListedHome(household.searchId, e2eListings.blocked, staleImage);
+    await openEditFacts(page, household.searchId, homeId);
+    await page.getByRole("button", { name: "Read this listing again" }).click();
+    await expect(page.getByText("The listing site did not return the page. The address is from the link.")).toBeVisible();
+    await page.getByRole("button", { name: "Save home" }).click();
+    await expect(page).toHaveURL(new RegExp(`/s/${household.searchId}/homes/${homeId}$`));
+    expect(await homeById(homeId)).toMatchObject({ imageUrl: staleImage, listingPhotoUrls: [staleImage] });
+  });
 });
