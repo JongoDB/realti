@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { makeSignature } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../lib/db/client";
-import { session, user } from "../../lib/db/schema";
+import { passkey, session, user } from "../../lib/db/schema";
 import { sessionCookieName } from "../../lib/session-cookie";
 import { authSecret } from "./env.mjs";
 import { seedHousehold, type SessionCookie } from "./session";
@@ -74,4 +74,40 @@ export async function countSessions(id: string) {
 // Clears a user's display name, as Save name with a blank field does.
 export async function clearName(email: string) {
   await getDb().update(user).set({ name: null }).where(eq(user.email, email));
+}
+
+// Makes the session behind a browser's cookie `ms` old, as if it signed in that long ago. Adding a
+// passkey needs one from the last 24 hours (docs/specs/sign-in-and-account.md § Decisions).
+export async function ageSession(cookie: SessionCookie, ms: number) {
+  const token = cookie.value.slice(0, cookie.value.indexOf("."));
+  await getDb()
+    .update(session)
+    .set({ createdAt: new Date(Date.now() - ms) })
+    .where(eq(session.token, token));
+}
+
+// A user's passkey rows, newest first, as the plugin stored them.
+export async function passkeysOf(id: string) {
+  const rows = await getDb().select().from(passkey).where(eq(passkey.userId, id));
+  return rows.sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
+}
+
+// A stored passkey that no browser holds, for screens that only list them.
+export async function insertPasskey(userId: string, fields: Partial<typeof passkey.$inferInsert> = {}) {
+  const id = randomUUID();
+  await getDb()
+    .insert(passkey)
+    .values({
+      id,
+      userId,
+      publicKey: `public-key-${id}`,
+      credentialID: `credential-${id}`,
+      counter: 0,
+      deviceType: "singleDevice",
+      backedUp: false,
+      transports: "internal",
+      createdAt: new Date(),
+      ...fields,
+    });
+  return id;
 }

@@ -50,7 +50,7 @@ test.describe("docs/specs/sign-in-and-account.md", () => {
   });
 
   for (const [label, viewport] of viewports) {
-    test(`the Account page shows Profile and Devices on ${label}`, async ({ page, context }) => {
+    test(`the Account page shows Profile, Passkeys, and Devices on ${label}`, async ({ page, context }) => {
       await page.setViewportSize(viewport);
       await signInAs(context, seeded.devices.current);
       await page.goto("/account");
@@ -59,7 +59,7 @@ test.describe("docs/specs/sign-in-and-account.md", () => {
       await expect(page.getByRole("main").getByRole("link", { name: "All searches" })).toHaveAttribute("href", "/");
       await expect(page.getByRole("button", { name: "Your account, Bea" })).toBeVisible();
       await expect(page.getByRole("navigation", { name: "Search sections" })).toHaveCount(0);
-      await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Profile", "Devices"]);
+      await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Profile", "Passkeys", "Devices"]);
 
       const profile = region(page, "Profile");
       await expect(profile.getByLabel("Display name")).toHaveValue("Bea");

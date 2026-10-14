@@ -149,6 +149,10 @@ test.describe("docs/specs/sign-in-and-account.md", () => {
       }
       await expect(page).toHaveURL(`${appOrigin}/s/${household.searchId}`);
       await expect(page.getByRole("button", { name: "Your account, Bea" })).toBeVisible();
+      // The page can tell it was an email sign-in, for the passkey offer.
+      const lastLogin = (await context.cookies(appOrigin)).find((cookie) => cookie.name === "better-auth.last_used_login_method");
+      expect(lastLogin?.value).toBe("email-otp");
+      expect(lastLogin?.httpOnly).toBe(false);
 
       // Sign out still ends the session the code started.
       await page.getByRole("button", { name: "Your account, Bea" }).click();
