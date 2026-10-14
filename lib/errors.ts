@@ -1,6 +1,7 @@
 // Plain-language messages for the codes server commands return.
 // Screens show errorMessage(code) and never the raw code (docs/specs/ui-overhaul.md).
 
+import type * as accountDevices from "./account/devices";
 import type * as auth from "./auth";
 import type * as authz from "./authz";
 import type * as briefCommands from "./brief/commands";
@@ -107,6 +108,7 @@ type CodeOf<T> = T extends { code: infer C } ? C : never;
 type ModuleCodes<M> = { [K in keyof M]: CodeOf<ResultOf<M[K]>> }[keyof M];
 
 export type CommandCode =
+  | ModuleCodes<typeof accountDevices>
   | ModuleCodes<typeof auth>
   | ModuleCodes<typeof authz>
   | ModuleCodes<typeof briefCommands>
