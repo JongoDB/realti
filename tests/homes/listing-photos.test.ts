@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchListingPhotosAction } from "../../app/s/[searchId]/homes/actions";
+import { listCopy } from "../../lib/copy/list";
 import { getDb } from "../../lib/db/client";
 import { homes, memberships, photos } from "../../lib/db/schema";
 import type { MemoryMailer } from "../../lib/email/memory-mailer";
@@ -179,5 +180,15 @@ describe("docs/specs/ui-overhaul.md § Listing image: getting photos for homes s
       }
       expect(matchingFetch).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("the Get listing photos toast", () => {
+  it("says what it found, and to try again later when a listing site held some back", () => {
+    expect(listCopy.photos.found(4, 4)).toBe("Found photos for 4 homes.");
+    expect(listCopy.photos.found(1, 1)).toBe("Found photos for 1 home.");
+    expect(listCopy.photos.found(0, 2)).toBe(
+      "Found photos for 0 of 2 homes. Listing sites limit how often Realti can read them, so try again in a few minutes.",
+    );
   });
 });

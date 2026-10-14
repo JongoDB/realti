@@ -158,7 +158,12 @@ export const listCopy = {
   photos: {
     missing: (count: number) => (count === 1 ? "1 home doesn't have a photo yet." : `${count} homes don't have photos yet.`),
     get: "Get listing photos",
-    found: (found: number, tried: number) => `Found photos for ${found} of ${tried} ${tried === 1 ? "home" : "homes"}`,
+    // A miss is usually the listing site limiting reads, so a short wait and another run fills it in.
+    found: (found: number, tried: number) => {
+      const homes = tried === 1 ? "home" : "homes";
+      if (found === tried) return `Found photos for ${tried} ${homes}.`;
+      return `Found photos for ${found} of ${tried} ${homes}. Listing sites limit how often Realti can read them, so try again in a few minutes.`;
+    },
   },
   getStarted: {
     title: "Get started",
