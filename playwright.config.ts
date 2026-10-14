@@ -1,5 +1,5 @@
 import { defineConfig } from "@playwright/test";
-import { appOrigin, appPort, authSecret, databaseUrl, dbPort } from "./tests/ui/env.mjs";
+import { appOrigin, appPort, authSecret, databaseUrl, dbPort, listenOrigin } from "./tests/ui/env.mjs";
 
 // Seeding must reach the same PGlite socket the dev server uses, so the
 // port-derived values win over anything already in the shell.
@@ -20,7 +20,7 @@ export default defineConfig({
     command: "node tests/ui/dev-server.mjs",
     // E2E=1 serves the test-only primitives harness (app/%5F_e2e/primitives).
     env: { E2E_APP_PORT: String(appPort), E2E_DB_PORT: String(dbPort), E2E: "1" },
-    url: `${appOrigin}/login`,
+    url: `${listenOrigin}/login`,
     reuseExistingServer: false,
     timeout: 180_000,
   },
