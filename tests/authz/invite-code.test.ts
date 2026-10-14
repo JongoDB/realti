@@ -94,7 +94,7 @@ describe("docs/specs/sign-in-and-account.md", () => {
       await InvitePage({ params: Promise.resolve({ token }), searchParams: Promise.resolve({ sent: "1" }) }),
     );
     expect(elements(html, "h1")[0]?.text).toBe("Check your email");
-    expect(textContent(html)).toContain("We sent a sign-in link to sam@example.com.");
+    expect(textContent(html)).toContain("We sent a sign-in link and a code to sam@example.com.");
     expect(elements(html, "label").map((label) => label.text)).toContain("Code");
     const [field] = [...html.matchAll(/<input\b[^>]*name="code"[^>]*>/g)].map((match) => match[0]);
     expect(field).toBeDefined();

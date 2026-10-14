@@ -81,7 +81,7 @@ describe("docs/specs/ui-overhaul.md", () => {
 
     const sent = textContent(await renderInvite(token, { sent: "1" }));
     expect(sent).toContain("Check your email");
-    expect(sent).toContain("We sent a sign-in link to sam@example.com.");
+    expect(sent).toContain("We sent a sign-in link and a code to sam@example.com.");
   });
 
   it("gives the invited person Accept, and an error sentence if accepting fails", async () => {

@@ -57,7 +57,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
 
       await page.getByRole("button", { name: "Email me a sign-in link" }).click();
       await expect(page.getByRole("heading", { level: 1, name: "Check your email" })).toBeVisible();
-      await expect(page.getByText("We sent a sign-in link to sam@example.com.")).toBeVisible();
+      await expect(page.getByText("We sent a sign-in link and a code to sam@example.com.")).toBeVisible();
       await page.getByRole("link", { name: "Send another link" }).click();
       await expect(page.getByRole("button", { name: "Email me a sign-in link" })).toBeVisible();
     });

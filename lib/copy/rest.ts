@@ -240,7 +240,7 @@ export const inviteCopy = {
   expires: (date: string) => `This invite expires ${date}.`,
   accept: "Accept",
   signedInAs: (email: string) => `Signed in as ${email}`,
-  sentBody: (email: string) => `We sent a sign-in link to ${email}.`,
+  sentBody: (email: string) => `We sent a sign-in link and a code to ${email}.`,
   sentHint: "Open it on any device to accept the invite.",
   sendAgain: "Send another link",
   mismatch: {
