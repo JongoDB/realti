@@ -7,7 +7,6 @@ import { effectiveBrief } from "@/lib/brief/model";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
 import { briefChips } from "@/lib/copy/list";
 import { listHomes } from "@/lib/homes/commands";
-import { listingSources } from "@/lib/homes/listing-photos";
 import { getSearchName, listActiveMemberships, listMembers, listPendingInvites } from "@/lib/members";
 import { personName } from "@/lib/names";
 import { findOwnedSearch } from "@/lib/searches/create-search";
@@ -76,13 +75,10 @@ export default async function SearchPage({
   const shownBrief = effectiveBrief(brief);
   const briefActive = describeBrief(shownBrief).required.length > 0;
 
-  // Homes whose card shows the placeholder though their listing site may have a photo: what Get
-  // listing photos reads (lib/homes/listing-photos.ts homesWithoutPhotos). Buyer and partner only.
+  // Listing-site homes whose gallery was never read: what Get listing photos reads
+  // (lib/homes/listing-photos.ts homesMissingListingPhotos). Buyer and partner only.
   const household = access.role === "buyer" || access.role === "partner";
-  const sites: readonly string[] = listingSources;
-  const missingPhotos = household
-    ? listed.homes.filter((home) => !home.imageUrl && !home.coverPhotoUrl && sites.includes(home.source)).length
-    : 0;
+  const missingPhotos = household ? listed.homes.filter((home) => home.missingListingPhotos).length : 0;
 
   let getStarted = null;
   if (access.role === "buyer") {
