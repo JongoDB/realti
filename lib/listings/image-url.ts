@@ -29,3 +29,20 @@ export function acceptListingImageUrl(raw: unknown, source: Source): string | nu
   const normalized = url.href;
   return normalized.length > maxLength ? null : normalized;
 }
+
+// The most listing photos a home keeps (docs/specs/listing-gallery.md). Observed listings carry 50.
+export const maxListingPhotos = 100;
+
+// A gallery from a read, a form, or a stored row: every URL through the same allowlist, refusals
+// and repeats dropped, at most 100, in the order given. Anything but a list is no gallery (null),
+// and so is a link that is not a listing site.
+export function acceptListingPhotoUrls(raw: unknown, source: Source): string[] | null {
+  if (!Array.isArray(raw) || !Object.hasOwn(imageHosts, source)) return null;
+  const kept = new Set<string>();
+  for (const item of raw) {
+    const accepted = acceptListingImageUrl(item, source);
+    if (accepted) kept.add(accepted);
+    if (kept.size === maxListingPhotos) break;
+  }
+  return [...kept];
+}

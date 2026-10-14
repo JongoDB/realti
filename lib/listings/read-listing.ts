@@ -34,6 +34,8 @@ function addressFromLink(url: string): ReadListingResult | null {
     missing: ["Price", "Beds", "Baths", "Living area", "Lot"],
     matched: true,
     imageUrl: null,
+    // No page was read, so there is no gallery to store (docs/specs/listing-gallery.md § Store).
+    photoUrls: [],
   };
 }
 

@@ -1,6 +1,6 @@
 import { acreSqft, type TraitFacts } from "../brief/model";
 import { addressFromListingUrl, addressMatches, normalizeCity, parseStreetLine, type ListingSubject } from "./address-match";
-import { acceptListingImageUrl } from "./image-url";
+import { acceptListingImageUrl, maxListingPhotos } from "./image-url";
 import { parseListingUrl, type Source } from "./parse-url";
 
 export type ExtractedFacts = {
@@ -29,6 +29,9 @@ export type ListingExtract = {
   missing: string[];
   matched: boolean;
   imageUrl: string | null;
+  // This home's listing photos in site order (docs/specs/listing-gallery.md § Capture). imageUrl is
+  // always the first. Without a gallery of its own it is the single image, or empty with none.
+  photoUrls: string[];
 };
 
 const states = new Set([
@@ -359,10 +362,11 @@ function blankExtract(): ListingExtract {
     missing: ["Address", "Price", "Beds", "Baths", "Living area", "Lot"],
     matched: false,
     imageUrl: null,
+    photoUrls: [],
   };
 }
 
-function finishDraft(draft: Draft, matched: boolean, imageUrl: string | null): ListingExtract {
+function finishDraft(draft: Draft, matched: boolean, imageUrl: string | null, gallery: string[]): ListingExtract {
   const before = JSON.stringify({ facts: draft.facts, traits: draft.traits });
   const uncertain = new Set<string>();
   const description = draft.descriptions.join("\n");
@@ -376,7 +380,16 @@ function finishDraft(draft: Draft, matched: boolean, imageUrl: string | null): L
   if (draft.facts.baths == null) missing.push("Baths");
   if (draft.facts.sqft == null) missing.push("Living area");
   if (draft.facts.lotSqft == null) missing.push("Lot");
-  return { facts: draft.facts, traits: draft.traits, uncertain: [...uncertain], missing, matched, imageUrl };
+  const photoUrls = gallery.length > 0 ? gallery : imageUrl ? [imageUrl] : [];
+  return {
+    facts: draft.facts,
+    traits: draft.traits,
+    uncertain: [...uncertain],
+    missing,
+    matched,
+    imageUrl: photoUrls[0] ?? null,
+    photoUrls,
+  };
 }
 
 function textField(record: Record<string, unknown> | null, key: string) {
@@ -785,6 +798,130 @@ function fillEmbedded(html: string, subject: ListingSubject, draft: Draft) {
   for (const root of embeddedRoots(html)) visitEmbedded(root, subject, draft, seen);
 }
 
+// The listing's own photos (docs/specs/listing-gallery.md § Capture), taken only from the record the
+// read matched to this home, so nearby and similar homes' photos stay out. Each site keeps them in
+// its own shape; an empty list means the single image stands in.
+
+function nextDataRoot(html: string): unknown {
+  const script = html.match(/<script\b[^>]*\bid=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i);
+  return script ? parseLoose(script[1] ?? "") : null;
+}
+
+function pathIn(value: unknown, keys: string[]): unknown {
+  let current = value;
+  for (const key of keys) {
+    const record = asRecord(current);
+    if (!record) return null;
+    current = record[key];
+  }
+  return current;
+}
+
+// In site order, one URL per photo (the first form seen), each on the site's photo host, at most 100.
+function galleryOf(candidates: unknown[], source: Source, identity: (url: string) => string) {
+  const byIdentity = new Map<string, string>();
+  for (const candidate of candidates) {
+    const accepted = acceptListingImageUrl(candidate, source);
+    if (!accepted) continue;
+    const key = identity(accepted);
+    if (!byIdentity.has(key)) byIdentity.set(key, accepted);
+    if (byIdentity.size === maxListingPhotos) break;
+  }
+  return [...byIdentity.values()];
+}
+
+// The widest jpeg at most 1536px wide, or the photo's own url when none is.
+function zillowPhotoUrl(photo: Record<string, unknown>): unknown {
+  const jpeg = asRecord(photo.mixedSources)?.jpeg;
+  let best: { url: string; width: number } | null = null;
+  for (const entry of Array.isArray(jpeg) ? jpeg : []) {
+    const record = asRecord(entry);
+    const width = record?.width;
+    if (!record || typeof record.url !== "string" || typeof width !== "number" || !Number.isFinite(width)) continue;
+    if (width <= 1536 && (!best || width > best.width)) best = { url: record.url, width };
+  }
+  return best ? best.url : photo.url;
+}
+
+// gdpClientCache (a JSON string) holds a record per query. This home's is the one with the link's
+// zpid and its street and city, and its responsivePhotos are the gallery.
+function zillowGallery(html: string, subject: ListingSubject, zpid: string | null) {
+  if (!zpid) return [];
+  const raw = pathIn(nextDataRoot(html), ["props", "pageProps", "componentProps", "gdpClientCache"]);
+  const cache = asRecord(typeof raw === "string" ? parseLoose(raw) : raw);
+  for (const entry of Object.values(cache ?? {})) {
+    const property = asRecord(asRecord(entry)?.property);
+    if (!property || !Array.isArray(property.responsivePhotos)) continue;
+    if (typeof property.zpid !== "number" && typeof property.zpid !== "string") continue;
+    if (String(property.zpid) !== zpid) continue;
+    if (!addressMatches(subject, textField(property, "streetAddress"), textField(property, "city"))) continue;
+    const urls = property.responsivePhotos.map((photo) => {
+      const record = asRecord(photo);
+      return record ? zillowPhotoUrl(record) : null;
+    });
+    return galleryOf(urls, "zillow", (url) => url.match(/\/fp\/([0-9a-f]{32})/i)?.[1]?.toLowerCase() ?? url);
+  }
+  return [];
+}
+
+const redfinBigphoto = /^\/photo\/([A-Za-z0-9]+)\/bigphoto\/([A-Za-z0-9]+)\/([A-Za-z0-9]+)_(\d+)(?:_\d+)?\.jpg$/;
+
+function escapeRegExp(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// The cover names the listing's photo directory and MLS number. Every bigphoto in the page with both
+// is this listing's, once per photo number, in number order. Another cover shape stands alone.
+function redfinGallery(html: string, cover: string | null) {
+  if (!cover) return [];
+  const shape = new URL(cover).pathname.match(redfinBigphoto);
+  if (!shape) return [cover];
+  const [, dir, group, mls, number] = shape;
+  const prefix = `https://ssl.cdn-redfin.com/photo/${dir}/bigphoto/${group}/${mls}_`;
+  const pattern = new RegExp(`${escapeRegExp(prefix)}(\\d+)(?:_\\d+)?\\.jpg`, "g");
+  const byNumber = new Map<string, string>([[number ?? "", cover]]);
+  for (const match of html.replaceAll("\\/", "/").matchAll(pattern)) {
+    const n = match[1] ?? "";
+    if (byNumber.has(n)) continue;
+    const accepted = acceptListingImageUrl(match[0], "redfin");
+    if (accepted) byNumber.set(n, accepted);
+  }
+  return [...byNumber.entries()]
+    .sort((left, right) => Number(left[0]) - Number(right[0]))
+    .slice(0, maxListingPhotos)
+    .map(([, url]) => url);
+}
+
+// propertyDetails names this home by property_id (the link's M<5>-<5> id without the dash), or by
+// address when it has none. An s.jpg thumbnail becomes the original, at most 1280x960.
+function realtorGallery(html: string, subject: ListingSubject, listingId: string | null) {
+  const details = asRecord(pathIn(nextDataRoot(html), ["props", "pageProps", "initialReduxState", "propertyDetails"]));
+  if (!details || !Array.isArray(details.photos)) return [];
+  if (details.property_id != null) {
+    const id = listingId?.match(/^M(\d{5})-(\d{5})$/);
+    if (!id || String(details.property_id) !== `${id[1]}${id[2]}`) return [];
+  } else {
+    const parts = addressParts(details);
+    if (!parts || !addressMatches(subject, parts.line, parts.city)) return [];
+  }
+  const hrefs = details.photos.map((photo) => {
+    const href = asRecord(photo)?.href;
+    return typeof href === "string" && href.endsWith("s.jpg") ? `${href.slice(0, -5)}rd-w1280_h960.jpg` : href;
+  });
+  return galleryOf(hrefs, "realtor", (url) => url.match(/^(.*?l-m\d+)/)?.[1] ?? url);
+}
+
+function siteGallery(html: string, subject: ListingSubject, source: Source, listingId: string | null, residence: unknown[]) {
+  try {
+    if (source === "zillow") return zillowGallery(html, subject, listingId);
+    if (source === "redfin") return redfinGallery(html, pickImage(html, residence, source, false));
+    if (source === "realtor") return realtorGallery(html, subject, listingId);
+  } catch {
+    // A page shaped in a way these rules don't expect never fails the read. The single image stands in.
+  }
+  return [];
+}
+
 function draftHasHome(draft: Draft) {
   return Boolean(draft.facts.addressLine || draft.facts.priceCents != null || draft.facts.sqft != null);
 }
@@ -792,8 +929,10 @@ function draftHasHome(draft: Draft) {
 function extractMatched(html: string, subject: ListingSubject, pageUrl: string): ListingExtract {
   const parsed = parseListingUrl(pageUrl);
   const source: Source = parsed.ok ? parsed.source : "other";
+  const listingId = parsed.ok ? parsed.sourceListingId : null;
   const image = (residence: unknown[]) =>
     pickImage(html, residence, source, pageNamesSubject(html, pageUrl, subject, source));
+  const gallery = (residence: unknown[]) => siteGallery(html, subject, source, listingId, residence);
   let best: Draft | null = null;
   let bestScore = -1;
   let bestImages: unknown[] = [];
@@ -828,10 +967,10 @@ function extractMatched(html: string, subject: ListingSubject, pageUrl: string):
     const draft: Draft = { facts: {}, traits: {}, descriptions: [] };
     fillEmbedded(html, subject, draft);
     if (!draftHasHome(draft)) return blankExtract();
-    return finishDraft(draft, true, image([]));
+    return finishDraft(draft, true, image([]), gallery([]));
   }
   fillEmbedded(html, subject, best);
-  return finishDraft(best, true, image(bestImages));
+  return finishDraft(best, true, image(bestImages), gallery(bestImages));
 }
 
 function addressFromTitle(title: string, draft: Draft) {
@@ -888,5 +1027,6 @@ export function extractListing(html: string, pageUrl?: string): ListingExtract {
     missing,
     matched: true,
     imageUrl: null,
+    photoUrls: [],
   };
 }
