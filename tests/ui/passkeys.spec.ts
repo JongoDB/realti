@@ -137,6 +137,13 @@ test.describe("docs/specs/sign-in-and-account.md", () => {
     await expect(sheet).toHaveCount(0);
     await expect(passkeyRows(page)).toHaveText([/^Work laptop\s*Added /]);
     await expect(row.getByRole("button", { name: "More for Work laptop" })).toBeFocused();
+    // Opened again, it starts from the saved name.
+    await row.getByRole("button", { name: "More for Work laptop" }).click();
+    await page.getByRole("menuitem", { name: "Rename" }).click();
+    await expect(sheet.getByLabel("Name")).toHaveValue("Work laptop");
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(row.getByRole("button", { name: "More for Work laptop" })).toBeFocused();
 
     // Remove it.
     await row.getByRole("button", { name: "More for Work laptop" }).click();

@@ -39,7 +39,8 @@ const menuRow = "h-11";
 const dangerRow = "h-11 text-no-text data-[highlighted]:bg-no-tint";
 
 // Rename: one field, 1 to 60 characters once trimmed. It keeps what was typed when that doesn't
-// pass, and closes with a toast when it does.
+// pass, and closes with a toast when it does. Each opening mounts it afresh (see PasskeyItem), so
+// the field starts from the passkey's current name.
 function RenameSheet({
   passkey,
   open,
@@ -73,16 +74,7 @@ function RenameSheet({
   };
 
   return (
-    <Sheet
-      open={open}
-      onOpenChange={(next) => {
-        if (next) {
-          setName(passkey.label);
-          setInvalid(false);
-        }
-        onOpenChange(next);
-      }}
-    >
+    <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="md:max-w-md" aria-describedby={undefined}>
         <SheetHeader>
           <SheetTitle>{copy.renameTitle}</SheetTitle>
@@ -118,10 +110,10 @@ function RenameSheet({
 
 function PasskeyItem({ passkey, onRemoved }: { passkey: PasskeyRow; onRemoved: () => void }) {
   const [renaming, setRenaming] = useState(false);
+  const [renames, setRenames] = useState(0);
   const [removing, setRemoving] = useState(false);
   const removed = useRef(false);
   const more = useRef<HTMLButtonElement>(null);
-  const meta = [passkey.added, passkey.synced ? copy.synced : null].filter(Boolean).join(" · ");
 
   // The sheet and the confirm open from a menu item, so they have no trigger to hand focus back
   // to: send it to the row's More button once they've let go of it.
@@ -137,7 +129,14 @@ function PasskeyItem({ passkey, onRemoved }: { passkey: PasskeyRow; onRemoved: (
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-[15px] leading-[1.3] font-semibold break-words text-ink">{passkey.label}</p>
-        {meta ? <p className="mt-0.5 text-[13px] leading-[1.3] text-muted">{meta}</p> : null}
+        {passkey.added || passkey.synced ? (
+          // Each part wraps whole: "Added Oct 2 ·" over "Syncs across your devices" on a phone.
+          <p className="mt-0.5 text-[13px] leading-[1.3] text-muted">
+            {passkey.added ? <span className="whitespace-nowrap">{passkey.added}</span> : null}
+            {passkey.added && passkey.synced ? " · " : null}
+            {passkey.synced ? <span className="whitespace-nowrap">{copy.synced}</span> : null}
+          </p>
+        ) : null}
       </div>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
@@ -146,7 +145,13 @@ function PasskeyItem({ passkey, onRemoved }: { passkey: PasskeyRow; onRemoved: (
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" collisionPadding={8}>
-          <DropdownMenuItem className={menuRow} onSelect={() => setRenaming(true)}>
+          <DropdownMenuItem
+            className={menuRow}
+            onSelect={() => {
+              setRenames((count) => count + 1);
+              setRenaming(true);
+            }}
+          >
             <Pencil aria-hidden="true" />
             {copy.rename}
           </DropdownMenuItem>
@@ -156,7 +161,7 @@ function PasskeyItem({ passkey, onRemoved }: { passkey: PasskeyRow; onRemoved: (
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <RenameSheet passkey={passkey} open={renaming} onOpenChange={renameOpenChange} />
+      <RenameSheet key={renames} passkey={passkey} open={renaming} onOpenChange={renameOpenChange} />
       <ConfirmDialog
         open={removing}
         onOpenChange={(open) => {
