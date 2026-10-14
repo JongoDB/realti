@@ -7,9 +7,9 @@ import { listCopy } from "@/lib/copy/list";
 import { errorMessage } from "@/lib/errors";
 import { fetchListingPhotosAction } from "./homes/actions";
 
-// For the household (buyer and partner): homes saved before Realti kept listing photos show the
-// placeholder. Get listing photos reads their listings once each, up to 12 at a time, and stores
-// only the photos (docs/specs/ui-overhaul.md § Listing image). The list refreshes when it's done.
+// For the household (buyer and partner): homes saved before Realti kept the listing's gallery. Get
+// listing photos reads their listings once each, up to 12 at a time, and stores only the photos
+// (docs/specs/listing-gallery.md § Backfill). The list refreshes when it's done.
 export function ListingPhotosNotice({ searchId, count }: { searchId: string; count: number }) {
   const [pending, startTransition] = useTransition();
 

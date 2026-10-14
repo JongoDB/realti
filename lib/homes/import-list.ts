@@ -125,12 +125,16 @@ function factsFromPostal(url: string): HomeFactsInput | undefined {
 }
 
 function fromRead(read: ReadListingResult) {
-  if (!read.ok) return { facts: undefined, imageUrl: null, fromLink: false, unread: true, skip: true };
-  if (!read.fetched) return { facts: undefined, imageUrl: null, fromLink: false, unread: true, skip: false };
+  const none = { facts: undefined, imageUrl: null, photoUrls: undefined, fromLink: false, unread: true };
+  if (!read.ok) return { ...none, skip: true };
+  if (!read.fetched) return { ...none, skip: false };
   const unread = typeof read.notice === "string" && read.notice.includes("did not return the page");
   return {
     facts: factsFromExtract(read.facts, read.traits),
     imageUrl: read.imageUrl,
+    // A refused page whose address came from the link has no gallery, so the home stays a
+    // Get listing photos candidate (docs/specs/listing-gallery.md § Store).
+    photoUrls: unread ? undefined : read.photoUrls,
     fromLink: unread,
     unread,
     skip: false,
@@ -169,6 +173,7 @@ export async function importHomes(
     }
     let facts: HomeFactsInput | undefined;
     let imageUrl: string | null = null;
+    let photoUrls: string[] | undefined;
     let fromLink = false;
     if (parsed.source === "other") {
       facts = undefined;
@@ -183,14 +188,15 @@ export async function importHomes(
       }
       facts = taken.facts;
       imageUrl = taken.imageUrl;
+      photoUrls = taken.photoUrls;
       fromLink = taken.fromLink;
       if (taken.unread) counts.unread = true;
     } else {
       facts = factsFromPostal(url);
       fromLink = Boolean(facts);
     }
-    // saveHome checks the image against this link's site again before storing it.
-    const saved = await saveHome(actorUserId, searchId, { url, facts, imageUrl });
+    // saveHome checks the image and gallery against this link's site again before storing them.
+    const saved = await saveHome(actorUserId, searchId, { url, facts, imageUrl, photoUrls });
     if (!saved.ok && saved.code === "duplicate_home") {
       counts.already += 1;
       continue;

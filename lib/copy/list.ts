@@ -154,9 +154,10 @@ export const listCopy = {
     caughtUpBody: "Every home has your vote. New homes the household adds show up here.",
     clear: "Clear filters",
   },
-  // Homes saved before Realti kept listing photos (docs/specs/ui-overhaul.md § Listing image).
+  // Homes saved before Realti kept the listing's photos (docs/specs/listing-gallery.md § Backfill).
   photos: {
-    missing: (count: number) => (count === 1 ? "1 home doesn't have a photo yet." : `${count} homes don't have photos yet.`),
+    missing: (count: number) =>
+      count === 1 ? "1 home is missing listing photos." : `${count} homes are missing listing photos.`,
     get: "Get listing photos",
     // A miss is usually the listing site limiting reads, so a short wait and another run fills it in.
     found: (found: number, tried: number) => {

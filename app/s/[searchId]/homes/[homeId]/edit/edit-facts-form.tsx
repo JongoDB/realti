@@ -68,9 +68,11 @@ export function EditFactsForm({
   const [navigating, startNavigation] = useTransition();
   const [facts, setFacts] = useState<Facts>({ values: initial, read: noFields, uncertain: noFields });
   const [read, setRead] = useState<Read>({ kind: "idle" });
-  // null until the listing is read again. Only a re-read posts the image (updateHomeAction), so a
-  // plain save keeps the stored one.
+  // null until the listing is read again. Only a re-read posts the image and gallery
+  // (updateHomeAction), so a plain save keeps the stored ones. A refused page whose address came
+  // from the link has no gallery to post.
   const [rereadImage, setRereadImage] = useState<string | null>(null);
+  const [rereadPhotos, setRereadPhotos] = useState<string[] | null>(null);
   const readSeq = useRef(0);
   const site = listingSiteName(source);
   const home = `/s/${searchId}/homes/${homeId}`;
@@ -109,6 +111,7 @@ export function EditFactsForm({
       return;
     }
     setRereadImage(result.imageUrl ?? "");
+    setRereadPhotos(result.notice ? null : result.photoUrls);
     const incoming = factsFromRead(result.facts, result.traits);
     const uncertain = uncertainFields(result.uncertain);
     setFacts((current) => replaceWithRead(current, incoming, uncertain));
@@ -137,6 +140,7 @@ export function EditFactsForm({
         <input type="hidden" name="searchId" value={searchId} />
         <input type="hidden" name="homeId" value={homeId} />
         {rereadImage !== null ? <input type="hidden" name="imageUrl" value={rereadImage} /> : null}
+        {rereadPhotos !== null ? <input type="hidden" name="photoUrls" value={JSON.stringify(rereadPhotos)} /> : null}
         <div className={cn(pageColumn, "flex-1")}>
           <SubPageHeader title={addCopy.editTitle} closeHref={home} />
           <div className="flex flex-col gap-3.5 px-4 pt-2.5 pb-2">

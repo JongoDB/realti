@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import HomeDetailPage from "../../app/s/[searchId]/homes/[homeId]/page";
 import SearchPage from "../../app/s/[searchId]/page";
 import { getDb } from "../../lib/db/client";
-import { memberships, user } from "../../lib/db/schema";
+import { homes, memberships, photos, user } from "../../lib/db/schema";
 import { saveHome } from "../../lib/homes/commands";
 import { createSearch } from "../../lib/searches/create-search";
 import { resetApp, insertUser } from "../helpers/db";
@@ -214,25 +214,6 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(html).not.toContain("@example.com");
     });
 
-    // Old Mill was saved before Realti kept listing photos, so its card shows the placeholder.
-    it("offers the household Get listing photos for homes still showing the placeholder", async () => {
-      // useCookie reads as a React hook to the linter, so a loop sets the headers directly.
-      const as = (cookie: SessionCookie) =>
-        setTestRequestHeaders(new Headers({ cookie: `${cookie.name}=${cookie.value}` }));
-      for (const role of ["buyer", "partner"] as const) {
-        as(rich.cookies[role]);
-        const html = await renderList(rich.searchId);
-        expect(main(html).text, role).toContain("1 home doesn't have a photo yet.");
-        expect(buttons(html).map((button) => button.name), role).toContain("Get listing photos");
-      }
-      for (const role of ["realtor", "family"] as const) {
-        as(rich.cookies[role]);
-        const html = await renderList(rich.searchId);
-        expect(main(html).text, role).not.toContain("have a photo yet");
-        expect(buttons(html).map((button) => button.name), role).not.toContain("Get listing photos");
-      }
-    });
-
     it("gives the realtor the same list without the buyer's tools", async () => {
       useCookie(rich.cookies.realtor);
       const html = await renderList(rich.searchId);
@@ -386,5 +367,53 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(rail?.text).not.toContain("No brief yet.");
       expect(links(rail?.html ?? "")).toContainEqual({ name: "Review brief", href: `/s/${searchId}/criteria` });
     });
+  });
+});
+
+describe("docs/specs/listing-gallery.md § Backfill", () => {
+  let rich: Rich;
+
+  // useCookie reads as a React hook to the linter, so these set the headers directly.
+  const as = (cookie: SessionCookie) => setTestRequestHeaders(new Headers({ cookie: `${cookie.name}=${cookie.value}` }));
+
+  beforeEach(async () => {
+    await resetApp();
+    rich = await seedRichHousehold();
+  });
+
+  // Old Mill was saved before Realti kept listing photos; the other three were read with theirs.
+  it("offers the household Get listing photos for homes whose gallery was never read", async () => {
+    for (const role of ["buyer", "partner"] as const) {
+      as(rich.cookies[role]);
+      const html = await renderList(rich.searchId);
+      expect(main(html).text, role).toContain("1 home is missing listing photos.");
+      expect(buttons(html).map((button) => button.name), role).toContain("Get listing photos");
+    }
+    for (const role of ["realtor", "family"] as const) {
+      as(rich.cookies[role]);
+      const html = await renderList(rich.searchId);
+      expect(main(html).text, role).not.toContain("missing listing photos");
+      expect(buttons(html).map((button) => button.name), role).not.toContain("Get listing photos");
+    }
+  });
+
+  it("counts a home with the household's own photo, and not one read with no photos", async () => {
+    await getDb().insert(photos).values({
+      homeId: rich.homes.mill,
+      storageKey: "photos/mill.webp",
+      contentType: "image/webp",
+      byteSize: 10,
+      position: 0,
+      uploadedByUserId: rich.users.buyer,
+    });
+    await getDb().update(homes).set({ listingPhotoUrls: null }).where(eq(homes.id, rich.homes.dogwood));
+    as(rich.cookies.buyer);
+    expect(main(await renderList(rich.searchId)).text).toContain("2 homes are missing listing photos.");
+
+    await getDb().update(homes).set({ listingPhotoUrls: [] }).where(eq(homes.id, rich.homes.mill));
+    await getDb().update(homes).set({ listingPhotoUrls: [rich.images.dogwood] }).where(eq(homes.id, rich.homes.dogwood));
+    const html = await renderList(rich.searchId);
+    expect(main(html).text).not.toContain("missing listing photos");
+    expect(buttons(html).map((button) => button.name)).not.toContain("Get listing photos");
   });
 });

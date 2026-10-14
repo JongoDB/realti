@@ -64,6 +64,13 @@
       "when": 1791901842052,
       "tag": "0008_listing_image",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1791953646975,
+      "tag": "0009_listing_photos",
+      "breakpoints": true
     }
   ]
 }

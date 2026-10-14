@@ -71,7 +71,7 @@ export type HomesListProps = {
   homes: HomeListItem[];
   savers: HomeSaver[];
   viewer: Viewer;
-  // Homes still showing the placeholder that Get listing photos can try; 0 hides the notice.
+  // Listing-site homes whose gallery Get listing photos can still read; 0 hides the notice.
   missingPhotos: number;
   briefActive: boolean;
   briefChips: string[];

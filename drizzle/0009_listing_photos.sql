@@ -1,0 +1,2 @@
+ALTER TABLE "homes" ADD COLUMN "listing_photo_urls" text[];--> statement-breakpoint
+ALTER TABLE "homes" ADD CONSTRAINT "homes_listing_photo_urls_chk" CHECK ("homes"."listing_photo_urls" is null or cardinality("homes"."listing_photo_urls") <= 100);

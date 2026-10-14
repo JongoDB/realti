@@ -1,4 +1,4 @@
-import { acceptListingImageUrl } from "../listings/image-url";
+import { acceptListingImageUrl, acceptListingPhotoUrls } from "../listings/image-url";
 import type { Source } from "../listings/parse-url";
 
 export function mapInt8(value: string | number | bigint | null | undefined): number | null {
@@ -69,4 +69,10 @@ export function userProvenance(value: unknown): Record<string, "user"> {
 // Stored images passed the allowlist on save. Checking again keeps any other write off the page.
 export function listingImageUrl(row: { source: string; imageUrl: string | null }): string | null {
   return acceptListingImageUrl(row.imageUrl, row.source as Source);
+}
+
+// The stored gallery, every element checked again the same way (docs/specs/listing-gallery.md
+// § Store). A gallery never read and one read with no photos both show as none.
+export function listingPhotoUrls(row: { source: string; listingPhotoUrls: string[] | null }): string[] {
+  return acceptListingPhotoUrls(row.listingPhotoUrls, row.source as Source) ?? [];
 }

@@ -491,3 +491,78 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     });
   }
 });
+
+// The form carries the read's gallery to the server (docs/specs/listing-gallery.md § Store). Only the
+// cover shows in PR 1, so the other photos are never requested (afterEach: no outbound requests).
+test.describe("docs/specs/listing-gallery.md", () => {
+  let household: Household;
+  let outbound: string[];
+
+  test.beforeEach(async ({ page, context }) => {
+    outbound = await guardNetwork(page);
+    household = await seedHousehold();
+    await signInAs(context, household.cookies.buyer);
+    await page.setViewportSize(phone);
+  });
+
+  test.afterEach(() => {
+    expect(outbound).toEqual([]);
+  });
+
+  async function addedHomeId(page: Page) {
+    await addButton(page).click();
+    await expect(page).toHaveURL(new RegExp(`/s/${household.searchId}/homes/[0-9a-f-]{36}$`));
+    return new URL(page.url()).pathname.split("/").pop() ?? "";
+  }
+
+  test("Add home stores the read's gallery, with its first photo as the cover", async ({ page }) => {
+    await openAddHome(page, household.searchId);
+    await readListingInto(page, e2eListings.read);
+    await expect(page.getByText("Read from Zillow. Check the facts below.")).toBeVisible();
+    const homeId = await addedHomeId(page);
+    expect(await homeById(homeId)).toMatchObject({
+      imageUrl: e2eListings.readImage,
+      listingPhotoUrls: [...e2eListings.readPhotos],
+    });
+  });
+
+  test("a refused read stores no gallery, so the home stays a Get listing photos candidate", async ({ page }) => {
+    await openAddHome(page, household.searchId);
+    await readListingInto(page, e2eListings.blocked);
+    await expect(page.getByText("The listing site did not return the page. The address is from the link.")).toBeVisible();
+    const homeId = await addedHomeId(page);
+    expect(await homeById(homeId)).toMatchObject({ addressLine: "220 Ketner Farm Rd", imageUrl: null, listingPhotoUrls: null });
+  });
+
+  test("Edit facts replaces the gallery only when the listing is read again", async ({ page }) => {
+    const homeId = await seedListedHome(household.searchId, e2eListings.read, staleImage);
+    await openEditFacts(page, household.searchId, homeId);
+    await row(page, "Beds").click();
+    await page.getByLabel("Beds", { exact: true }).fill("4");
+    await page.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "Save home" }).click();
+    await expect(page).toHaveURL(new RegExp(`/s/${household.searchId}/homes/${homeId}$`));
+    expect(await homeById(homeId)).toMatchObject({ beds: 4, imageUrl: staleImage, listingPhotoUrls: [staleImage] });
+
+    await openEditFacts(page, household.searchId, homeId);
+    await page.getByRole("button", { name: "Read this listing again" }).click();
+    await expect(page.getByText("Read from Zillow. Check the facts below.")).toBeVisible();
+    await page.getByRole("button", { name: "Save home" }).click();
+    await expect(page).toHaveURL(new RegExp(`/s/${household.searchId}/homes/${homeId}$`));
+    await expect(page.getByText("Home saved")).toBeVisible();
+    expect(await homeById(homeId)).toMatchObject({
+      imageUrl: e2eListings.readImage,
+      listingPhotoUrls: [...e2eListings.readPhotos],
+    });
+  });
+
+  test("Edit facts keeps the gallery when the listing site refuses the re-read", async ({ page }) => {
+    const homeId = await seedListedHome(household.searchId, e2eListings.blocked, staleImage);
+    await openEditFacts(page, household.searchId, homeId);
+    await page.getByRole("button", { name: "Read this listing again" }).click();
+    await expect(page.getByText("The listing site did not return the page. The address is from the link.")).toBeVisible();
+    await page.getByRole("button", { name: "Save home" }).click();
+    await expect(page).toHaveURL(new RegExp(`/s/${household.searchId}/homes/${homeId}$`));
+    expect(await homeById(homeId)).toMatchObject({ imageUrl: staleImage, listingPhotoUrls: [staleImage] });
+  });
+});

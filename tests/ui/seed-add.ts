@@ -16,12 +16,13 @@ async function buyerOf(searchId: string) {
   return row.userId;
 }
 
-// A home saved from a listing link, with older facts and image than the listing page now has,
-// so Read this listing again has something to change.
+// A home saved from a listing link, with older facts and image (its one-photo gallery) than the
+// listing page now has, so Read this listing again has something to change.
 export async function seedListedHome(searchId: string, url: string, imageUrl: string) {
   const saved = await saveHome(await buyerOf(searchId), searchId, {
     url,
     imageUrl,
+    photoUrls: [imageUrl],
     facts: {
       addressLine: "2210 Brantley Rd",
       city: "China Grove",
