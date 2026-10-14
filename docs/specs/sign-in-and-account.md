@@ -40,7 +40,7 @@ There is also no place to see or manage how you sign in or where you're signed i
 3. `passkey({ rpID: new URL(BETTER_AUTH_URL).hostname, rpName: "Realti", origin: new URL(BETTER_AUTH_URL).origin })` from `@better-auth/passkey`.
    - Pin `@better-auth/passkey` at 1.7.7 (the same version as `better-auth`). It brings `@simplewebauthn/browser` and `@simplewebauthn/server` 13.
    - `origin` is pinned so the expected origin never comes from a request header.
-   - In dev and Playwright, `BETTER_AUTH_URL` is `http://localhost:<port>`, so `rpID` is `localhost`, which WebAuthn allows over http.
+   - WebAuthn rejects an IP address as the RP ID. Playwright's harness (`tests/ui/env.mjs` `appOrigin`) therefore moves from `http://127.0.0.1:<port>` to `http://localhost:<port>`. `rpID` is then `localhost`, which WebAuthn allows over http.
    - When `BETTER_AUTH_URL` is unset (unit tests), use `rpID: "localhost"` and `origin: "http://localhost:3000"`.
 4. `lastLoginMethod()`, cookie only, with its defaults: cookie `better-auth.last_used_login_method`, 30 days, not httpOnly.
 5. `nextCookies()` from `better-auth/next-js`, last, so `auth.api` calls in server actions set cookies.
@@ -211,7 +211,8 @@ Reached from the account menu's new **Account** item, which sits above the separ
 **`deviceLabel(userAgent)`** lives in `lib/account/device-label.ts`. It returns "<browser> on <platform>".
 - Browser, first match wins: Edge (`Edg/`), Samsung Internet, Firefox (`Firefox/` or `FxiOS`), Chrome (`Chrome/` or `CriOS`), Safari (`Safari/` with `Version/`).
 - Platform: iPhone, iPad, Android, Mac, Windows, ChromeOS, Linux.
-- Unknown parts read "Unknown browser" and "unknown device". A missing user agent gives "Unknown device".
+- Unknown parts read "Unknown browser" and "unknown device". When both are unknown, or the user agent is missing, the label is "Unknown device".
+- Matching is by substring, never by version number. Precedence matters because Edge, Samsung Internet, Android Chrome, and Chrome on iOS all also claim Chrome or Safari.
 
 ### People
 
