@@ -71,6 +71,13 @@
       "when": 1791953646975,
       "tag": "0009_listing_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1791956456934,
+      "tag": "0010_passkeys",
+      "breakpoints": true
     }
   ]
 }
