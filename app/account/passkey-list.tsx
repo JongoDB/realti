@@ -4,6 +4,7 @@ import { KeyRound, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { CodeForm } from "@/components/realti/code-form";
+import { rememberPasskeyAdded } from "@/components/realti/passkey-offer";
 import { ConfirmDialog } from "@/components/realti/confirm-dialog";
 import { useWebAuthnSupport } from "@/components/realti/use-webauthn";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,7 @@ import { toast } from "@/components/ui/toaster";
 import { authClient } from "@/lib/auth-client";
 import { accountCopy, signInCopy } from "@/lib/copy/rest";
 import { errorMessage, fallbackErrorMessage } from "@/lib/errors";
-import { passkeyCancelled } from "@/lib/passkey-rules";
+import { passkeyAlreadyAdded, passkeyCancelled } from "@/lib/passkey-rules";
 import {
   confirmWithCodeAction,
   removePasskeyAction,
@@ -248,11 +249,14 @@ function AddPasskey({ fresh, email }: { fresh: boolean; email: string }) {
     const result = await authClient.passkey.addPasskey();
     setAdding(false);
     if (!result.error) {
+      // So the offer after an email sign-in doesn't ask this device again.
+      rememberPasskeyAdded();
       toast(copy.addedToast);
       router.refresh();
       return;
     }
-    if (passkeyCancelled(result.error)) return;
+    // Cancelled, or this device already has one: the browser's prompt said so.
+    if (passkeyCancelled(result.error) || passkeyAlreadyAdded(result.error)) return;
     // The session turned 24 hours old since the page loaded: show Confirm it's you.
     if ("code" in result.error && result.error.code === "SESSION_NOT_FRESH") {
       router.refresh();

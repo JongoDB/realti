@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { HomeImage } from "@/components/realti/home-image";
 import { PasskeyOffer } from "@/components/realti/passkey-offer";
 import { SiteHeader } from "@/components/realti/site-header";
-import { getSession } from "@/lib/auth";
+import { getSession, isFreshSession } from "@/lib/auth";
 import { realtorRef, roleNames, switcherCopy } from "@/lib/copy/rest";
 import { listActiveMemberships } from "@/lib/members";
 import { realtorName } from "@/lib/names";
@@ -110,7 +110,7 @@ export default async function HomePage({
           </ul>
         ) : null}
       </main>
-      <PasskeyOffer />
+      <PasskeyOffer fresh={isFreshSession(session.session.createdAt)} />
     </div>
   );
 }

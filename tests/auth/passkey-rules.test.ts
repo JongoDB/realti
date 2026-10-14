@@ -5,6 +5,7 @@ import {
   lastLoginMethodCookie,
   offerAfterSignIn,
   offerDue,
+  passkeyAlreadyAdded,
   passkeyCancelled,
   passkeyFailure,
   passkeyOfferKey,
@@ -30,6 +31,12 @@ describe("docs/specs/sign-in-and-account.md: passkey rules", () => {
       "That passkey isn't set up for Realti here. Email yourself a sign-in link instead.",
     );
     expect(errorMessage("passkey_failed")).toBe("Your passkey didn't work. Try again, or email yourself a sign-in link.");
+  });
+
+  it("knows a passkey this device already holds", () => {
+    expect(passkeyAlreadyAdded({ code: "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED" })).toBe(true);
+    expect(passkeyAlreadyAdded({ code: "ERROR_CEREMONY_ABORTED" })).toBe(false);
+    expect(passkeyAlreadyAdded({ status: 500 })).toBe(false);
   });
 
   it("reads the last login method from the page's cookies under one name in every environment", () => {

@@ -1,6 +1,6 @@
 import { PasskeyOffer } from "@/components/realti/passkey-offer";
 import { SearchChrome } from "@/components/realti/search-chrome";
-import { getSession } from "@/lib/auth";
+import { getSession, isFreshSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
 import { getSearchName, listActiveMemberships } from "@/lib/members";
 import { countSentIntents } from "@/lib/searches/counts";
@@ -45,7 +45,7 @@ export default async function SearchLayout({
         {children}
       </SearchChrome>
       {/* Mounted here once for every /s page, so it stays put across their navigations. */}
-      <PasskeyOffer />
+      <PasskeyOffer fresh={isFreshSession(session.session.createdAt)} />
     </>
   );
 }

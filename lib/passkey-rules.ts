@@ -15,6 +15,12 @@ export function passkeyCancelled(error: PasskeyError) {
   return error.code !== undefined && cancelled.has(error.code);
 }
 
+// Adding one that this device already holds for the account: the browser says so in its own
+// prompt (the registration lists the account's passkeys to exclude).
+export function passkeyAlreadyAdded(error: PasskeyError) {
+  return error.code === "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED";
+}
+
 // What a failed passkey sign-in says: nothing for a cancel, passkey_unknown for a passkey Realti
 // doesn't have (removed here, or made for another host), and passkey_failed otherwise.
 export function passkeyFailure(error: PasskeyError): "passkey_unknown" | "passkey_failed" | null {

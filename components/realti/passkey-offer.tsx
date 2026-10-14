@@ -11,6 +11,7 @@ import {
   lastLoginMethod,
   offerAfterSignIn,
   offerDue,
+  passkeyAlreadyAdded,
   passkeyCancelled,
   passkeyOfferAdded,
   passkeyOfferKey,
@@ -37,6 +38,11 @@ function store(value: string) {
   } catch {}
 }
 
+// This device has a passkey now, from the offer or the Account page: stop offering one.
+export function rememberPasskeyAdded() {
+  store(passkeyOfferAdded);
+}
+
 // A built-in authenticator that checks who's there: Face ID, Touch ID, Windows Hello, or a
 // phone's screen lock.
 async function platformAuthenticator() {
@@ -57,13 +63,15 @@ function anotherSheetOpen() {
 // The passkey offer after an email sign-in (docs/specs/sign-in-and-account.md § Passkey offer),
 // mounted once in the app frame: the switcher and every /s page. It opens when the last sign-in
 // was by email link or code, this device has a built-in authenticator, it wasn't added or put off
-// in the last 30 days, and no other sheet or dialog is open.
-export function PasskeyOffer() {
+// in the last 30 days, and no other sheet or dialog is open. It also waits for a session from the
+// last 24 hours (`fresh`): an older one can't add a passkey until it confirms on /account, and the
+// last-login cookie outlives it by weeks.
+export function PasskeyOffer({ fresh }: { fresh: boolean }) {
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
 
   useEffect(() => {
-    if (offeredThisLoad) return;
+    if (offeredThisLoad || !fresh) return;
     let cancelled = false;
     void (async () => {
       if (!offerAfterSignIn(lastLoginMethod(document.cookie))) return;
@@ -76,7 +84,7 @@ export function PasskeyOffer() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [fresh]);
 
   // Not now, and closing the sheet any other way: ask again in 30 days.
   function notNow() {
@@ -89,8 +97,14 @@ export function PasskeyOffer() {
     const result = await authClient.passkey.addPasskey();
     setAdding(false);
     if (!result.error) {
-      store(passkeyOfferAdded);
+      rememberPasskeyAdded();
       toast(copy.added);
+      setOpen(false);
+      return;
+    }
+    // The browser said this device already has one for Realti.
+    if (passkeyAlreadyAdded(result.error)) {
+      rememberPasskeyAdded();
       setOpen(false);
       return;
     }
