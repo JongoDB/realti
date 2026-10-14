@@ -191,6 +191,7 @@ export default async function HomeDetailPage({
           street={street}
           source={home.source}
           site={site}
+          sourceUrl={home.sourceUrl}
           slides={slides}
           canManage={can.editFacts}
           canRemove={canRemove}
