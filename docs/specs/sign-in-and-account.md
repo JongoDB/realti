@@ -209,7 +209,7 @@ Reached from the account menu's new **Account** item, which sits above the separ
 - **Tokens** never reach the browser. Rows are addressed by `session.id`.
 
 **`deviceLabel(userAgent)`** lives in `lib/account/device-label.ts`. It returns "<browser> on <platform>".
-- Browser, first match wins: Edge (`Edg/`), Samsung Internet, Firefox (`Firefox/` or `FxiOS`), Chrome (`Chrome/` or `CriOS`), Safari (`Safari/` with `Version/`).
+- Browser, first match wins: Edge (`Edg/`, `EdgA/`, or `EdgiOS/`), Samsung Internet, Firefox (`Firefox/` or `FxiOS`), Chrome (`Chrome/` or `CriOS`), Safari (`Safari/` with `Version/`).
 - Platform: iPhone, iPad, Android, Mac, Windows, ChromeOS, Linux.
 - Unknown parts read "Unknown browser" and "unknown device". When both are unknown, or the user agent is missing, the label is "Unknown device".
 - Matching is by substring, never by version number. Precedence matters because Edge, Samsung Internet, Android Chrome, and Chrome on iOS all also claim Chrome or Safari.

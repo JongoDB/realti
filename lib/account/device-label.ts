@@ -10,10 +10,12 @@
 export const unknownDevice = "Unknown device";
 
 // First match wins, and the order is the point: Edge and Samsung Internet also say "Chrome/",
-// Chrome on iOS (CriOS) and Firefox on iOS (FxiOS) also say "Safari/", and every Chromium
-// browser says "Safari/" too. Only Safari pairs "Safari/" with "Version/".
+// Chrome on iOS (CriOS), Firefox on iOS (FxiOS), and Edge on iOS (EdgiOS) also say "Safari/",
+// and every Chromium browser says "Safari/" too. Only Safari pairs "Safari/" with "Version/",
+// apart from Edge on iOS, which Edge's place first already catches.
 const browsers: readonly [string, (agent: string) => boolean][] = [
-  ["Edge", (agent) => agent.includes("Edg/")],
+  // Edge on Windows and Mac says "Edg/", on Android "EdgA/", and on iOS "EdgiOS/".
+  ["Edge", (agent) => agent.includes("Edg/") || agent.includes("EdgA/") || agent.includes("EdgiOS/")],
   ["Samsung Internet", (agent) => agent.includes("SamsungBrowser/")],
   ["Firefox", (agent) => agent.includes("Firefox/") || agent.includes("FxiOS")],
   ["Chrome", (agent) => agent.includes("Chrome/") || agent.includes("CriOS")],
