@@ -274,13 +274,13 @@ const linkErrors = {
 
 export const signInCopy = {
   title: "Sign in to Realti",
-  lede: "We'll email you a link. There's no password.",
+  lede: "We'll email you a link and a code. There's no password.",
   email: "Email",
   emailPlaceholder: "you@example.com",
   submit: "Email me a sign-in link",
   checkTitle: "Check your email",
   checkBody: (email: string) => `We sent a sign-in link and a code to ${email}.`,
-  checkHint: "The link works for 15 minutes. Open the newest one.",
+  checkHint: "Both work for 15 minutes. Use the newest email.",
   differentEmail: "Use a different email",
   // The 6-digit code from the same email (docs/specs/sign-in-and-account.md § Check your email).
   code: "Code",
