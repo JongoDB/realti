@@ -2,6 +2,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isSafeCallbackUrl } from "./lib/callback-url";
 import { sessionCookieName } from "./lib/session-cookie";
 
+// Signed-out visits come back here after sign in: a search, or the Account page
+// (docs/specs/sign-in-and-account.md § Account page).
+const protectedPrefixes = ["/s", "/account"];
+
 function hasSessionCookie(request: NextRequest) {
   const value = request.cookies.get(sessionCookieName)?.value;
   return Boolean(value);
@@ -16,7 +20,7 @@ export function middleware(request: NextRequest) {
 
   if (pathname === "/") return NextResponse.redirect(new URL("/login", request.url));
 
-  if (pathname === "/s" || pathname.startsWith("/s/")) {
+  if (protectedPrefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) {
     const relative = `${pathname}${search}`;
     const login = new URL("/login", request.url);
     if (isSafeCallbackUrl(relative, request.nextUrl.origin)) {

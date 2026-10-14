@@ -161,3 +161,15 @@ describe("docs/specs/shared-search.md", () => {
     );
   });
 });
+
+describe("docs/specs/sign-in-and-account.md: Account page", () => {
+  it("redirects /account with no session cookie to sign in, coming back to /account", async () => {
+    const response = await middleware(new NextRequest("http://localhost:3000/account"));
+    expect(response.headers.get("location")).toBe("http://localhost:3000/login?callbackUrl=%2Faccount");
+
+    const signedIn = new NextRequest("http://localhost:3000/account", {
+      headers: { cookie: `${sessionCookieName}=anything` },
+    });
+    expect((await middleware(signedIn)).headers.get("location")).toBeNull();
+  });
+});
