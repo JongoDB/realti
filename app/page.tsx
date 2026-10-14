@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { HomeImage } from "@/components/realti/home-image";
+import { PasskeyOffer } from "@/components/realti/passkey-offer";
 import { SiteHeader } from "@/components/realti/site-header";
 import { getSession } from "@/lib/auth";
 import { realtorRef, roleNames, switcherCopy } from "@/lib/copy/rest";
@@ -109,6 +110,7 @@ export default async function HomePage({
           </ul>
         ) : null}
       </main>
+      <PasskeyOffer />
     </div>
   );
 }

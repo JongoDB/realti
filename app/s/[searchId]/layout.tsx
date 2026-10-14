@@ -1,3 +1,4 @@
+import { PasskeyOffer } from "@/components/realti/passkey-offer";
 import { SearchChrome } from "@/components/realti/search-chrome";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
@@ -32,15 +33,19 @@ export default async function SearchLayout({
   const allSearches = !owned || activeMemberships.some((row) => row.searchId !== owned.id);
 
   return (
-    <SearchChrome
-      searchId={searchId}
-      searchName={searchName}
-      offers={offers}
-      offersBadge={offersBadge}
-      user={user}
-      allSearches={allSearches}
-    >
-      {children}
-    </SearchChrome>
+    <>
+      <SearchChrome
+        searchId={searchId}
+        searchName={searchName}
+        offers={offers}
+        offersBadge={offersBadge}
+        user={user}
+        allSearches={allSearches}
+      >
+        {children}
+      </SearchChrome>
+      {/* Mounted here once for every /s page, so it stays put across their navigations. */}
+      <PasskeyOffer />
+    </>
   );
 }
