@@ -203,9 +203,14 @@ export const signInCopy = {
   emailPlaceholder: "you@example.com",
   submit: "Email me a sign-in link",
   checkTitle: "Check your email",
-  checkBody: (email: string) => `We sent a sign-in link to ${email}.`,
+  checkBody: (email: string) => `We sent a sign-in link and a code to ${email}.`,
   checkHint: "The link works for 15 minutes. Open the newest one.",
   differentEmail: "Use a different email",
+  // The 6-digit code from the same email (docs/specs/sign-in-and-account.md § Check your email).
+  code: "Code",
+  codeSubmit: "Sign in",
+  sendNew: "Send a new email",
+  sentNew: "Sent a new email",
   ...linkErrors,
   // The sign-in message for Better Auth's ?error=, or null when there is none.
   linkError: (code: string | null | undefined) =>

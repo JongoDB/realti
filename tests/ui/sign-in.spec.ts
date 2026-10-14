@@ -42,7 +42,8 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       const title = page.getByRole("heading", { level: 1, name: "Check your email" });
       await expect(title).toBeVisible();
       await expect(title).toBeFocused();
-      await expect(page.getByText("We sent a sign-in link to bea@example.com.")).toBeVisible();
+      // docs/specs/sign-in-and-account.md adds the code to this sentence.
+      await expect(page.getByText("We sent a sign-in link and a code to bea@example.com.")).toBeVisible();
       expect(await blockingViolations(page)).toEqual([]);
 
       await page.getByRole("button", { name: "Use a different email" }).click();

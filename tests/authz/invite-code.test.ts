@@ -1,12 +1,15 @@
 import { eq } from "drizzle-orm";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import { sendInviteMagicLinkAction, verifyInviteCodeAction } from "../../app/invite/[token]/actions";
+import InvitePage from "../../app/invite/[token]/page";
 import { requestMagicLink } from "../../lib/auth";
 import { getDb } from "../../lib/db/client";
 import { invitations, session, user } from "../../lib/db/schema";
 import type { MemoryMailer } from "../../lib/email/memory-mailer";
 import { inviteMember } from "../../lib/invites";
 import { createSearch } from "../../lib/searches/create-search";
+import { buttonNames, elements, links, textContent } from "../helpers/html";
 import { insertUser, resetApp } from "../helpers/db";
 import { redirectPath } from "../helpers/redirect";
 import { setTestRequestHeaders } from "../helpers/request-headers";
@@ -84,5 +87,24 @@ describe("docs/specs/sign-in-and-account.md", () => {
     expect(await redirectPath(() => verifyInviteCodeAction(token, code))).toBe(`/invite/${token}`);
     expect(await sessionsFor("sam@example.com")).toHaveLength(0);
     expect(await redirectPath(() => verifyInviteCodeAction("not-a-token", code))).toBe("/login");
+  });
+
+  it("gives the sent state a code field and keeps Send another link", async () => {
+    const html = renderToStaticMarkup(
+      await InvitePage({ params: Promise.resolve({ token }), searchParams: Promise.resolve({ sent: "1" }) }),
+    );
+    expect(elements(html, "h1")[0]?.text).toBe("Check your email");
+    expect(textContent(html)).toContain("We sent a sign-in link to sam@example.com.");
+    expect(elements(html, "label").map((label) => label.text)).toContain("Code");
+    const [field] = [...html.matchAll(/<input\b[^>]*name="code"[^>]*>/g)].map((match) => match[0]);
+    expect(field).toBeDefined();
+    // Attribute names are case-insensitive in HTML; React writes them camelCased.
+    expect(field).toMatch(/\sinputmode="numeric"/i);
+    expect(field).toMatch(/\sautocomplete="one-time-code"/i);
+    expect(field).toMatch(/\smaxlength="6"/i);
+    // The invite's email comes from the token on the server, so the form carries none.
+    expect(html).not.toMatch(/<input[^>]*name="email"/);
+    expect(buttonNames(html)).toEqual(["Sign in"]);
+    expect(links(html)).toContainEqual({ name: "Send another link", href: `/invite/${token}` });
   });
 });

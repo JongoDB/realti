@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { getSession } from "@/lib/auth";
 import { inviteCopy, roleNames, shortDate, signInCopy } from "@/lib/copy/rest";
 import { loadInvite, normalizeInviteToken } from "@/lib/invites";
-import { AcceptForm, SendLinkForm, SignOutForm } from "./invite-forms";
+import { AcceptForm, InviteCodeForm, SendLinkForm, SignOutForm } from "./invite-forms";
 
 export const dynamic = "force-dynamic";
 
@@ -94,9 +94,12 @@ export default async function InvitePage({
           <h1 className={`mt-5 ${title}`}>{signInCopy.checkTitle}</h1>
           <p className="mt-2 text-[15px] leading-[1.45] text-ink lg:text-base">{inviteCopy.sentBody(invite.email)}</p>
           <p className="mt-1 text-[15px] leading-[1.45] text-muted lg:text-base">{inviteCopy.sentHint}</p>
-          <Button asChild variant="secondary" size="lg" className="mt-6 w-full sm:w-auto">
-            <Link href={`/invite/${normalized}`}>{inviteCopy.sendAgain}</Link>
-          </Button>
+          <InviteCodeForm token={normalized} className="mt-6" />
+          <div className="mt-6 border-t border-line pt-6">
+            <Button asChild variant="secondary" size="lg" className="w-full sm:w-auto">
+              <Link href={`/invite/${normalized}`}>{inviteCopy.sendAgain}</Link>
+            </Button>
+          </div>
         </section>
       </AuthShell>
     );

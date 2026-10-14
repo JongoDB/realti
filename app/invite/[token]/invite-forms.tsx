@@ -2,10 +2,17 @@
 
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
+import { CodeForm } from "@/components/realti/code-form";
 import { Button } from "@/components/ui/button";
 import { inviteCopy } from "@/lib/copy/rest";
 import { errorMessage } from "@/lib/errors";
-import { acceptInviteAction, sendInviteMagicLinkAction, signOutOfInviteAction, type AcceptResult } from "./actions";
+import {
+  acceptInviteAction,
+  sendInviteMagicLinkAction,
+  signOutOfInviteAction,
+  verifyInviteCodeAction,
+  type AcceptResult,
+} from "./actions";
 
 function Submit({ children, variant = "primary" }: { children: string; variant?: "primary" | "secondary" }) {
   const { pending } = useFormStatus();
@@ -42,6 +49,12 @@ export function SendLinkForm({ token }: { token: string }) {
       <Submit>{inviteCopy.sendLink}</Submit>
     </form>
   );
+}
+
+// The code from the invite's sign-in email (docs/specs/sign-in-and-account.md § Invite). Only the
+// token goes to the server, which signs in the invitation's own address.
+export function InviteCodeForm({ token, className }: { token: string; className?: string }) {
+  return <CodeForm verify={(code) => verifyInviteCodeAction(token, code)} className={className} />;
 }
 
 // Sign out, back to this invite with no session (docs/specs/shared-search.md § Auth and invites).

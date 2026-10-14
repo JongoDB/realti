@@ -87,10 +87,13 @@ describe("docs/specs/ui-overhaul.md", () => {
   });
 
   it("shows where the link went and lets them use a different email", () => {
-    const html = renderToStaticMarkup(createElement(CheckEmail, { email: "bea@example.com", onBack: () => {} }));
+    const html = renderToStaticMarkup(
+      createElement(CheckEmail, { email: "bea@example.com", callbackUrl: "/", onBack: () => {} }),
+    );
     expect(elements(html, "h1")[0]?.text).toBe("Check your email");
-    expect(textContent(html)).toContain("We sent a sign-in link to bea@example.com.");
-    expect(buttonNames(html)).toEqual(["Use a different email"]);
+    // docs/specs/sign-in-and-account.md adds the code to this sentence.
+    expect(textContent(html)).toContain("We sent a sign-in link and a code to bea@example.com.");
+    expect(buttonNames(html)).toContain("Use a different email");
   });
 
   it("sends a used or expired link back to sign in with the error, keeping the callback", async () => {
@@ -115,5 +118,26 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(landed.pathname).toBe("/login");
     expect(landed.searchParams.get("error")).toBe("INVALID_TOKEN");
     expect(landed.searchParams.has("callbackUrl")).toBe(false);
+  });
+});
+
+describe("docs/specs/sign-in-and-account.md", () => {
+  it("asks for the emailed code under the sentence, with a way to send a new email", () => {
+    const html = renderToStaticMarkup(
+      createElement(CheckEmail, { email: "bea@example.com", callbackUrl: "/s/abc/offers", onBack: () => {} }),
+    );
+    expect(textContent(html)).toContain("We sent a sign-in link and a code to bea@example.com.");
+    expect(elements(html, "label").map((label) => label.text)).toContain("Code");
+    const [field] = [...html.matchAll(/<input\b[^>]*name="code"[^>]*>/g)].map((match) => match[0]);
+    expect(field).toBeDefined();
+    // Attribute names are case-insensitive in HTML; React writes them camelCased.
+    expect(field).toMatch(/\sinputmode="numeric"/i);
+    expect(field).toMatch(/\sautocomplete="one-time-code"/i);
+    expect(field).toMatch(/\smaxlength="6"/i);
+    expect(field).toContain('id="sign-in-code"');
+    expect(html).toMatch(/<label[^>]*for="sign-in-code"/);
+    expect(buttonNames(html)).toEqual(["Sign in", "Use a different email", "Send a new email"]);
+    // No error until a code is tried.
+    expect(html).not.toContain('role="alert"');
   });
 });

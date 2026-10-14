@@ -12,7 +12,7 @@ describe("docs/specs/buyer-brief.md", () => {
     expect(signIn).not.toContain("How to use Realti");
 
     // Check your email is the form's own state after it sends (docs/specs/ui-overhaul.md § Sign in).
-    const sent = renderToStaticMarkup(createElement(CheckEmail, { email: "bea@example.com", onBack: () => {} }));
+    const sent = renderToStaticMarkup(createElement(CheckEmail, { email: "bea@example.com", callbackUrl: "/", onBack: () => {} }));
     expect(sent).toContain("Check your email");
     expect(sent).not.toContain("How to use Realti");
     expect(sent).not.toContain("Guide");
