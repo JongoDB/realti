@@ -53,10 +53,10 @@ function walk(node: ReactNode, found: ReactElement[] = []): ReactElement[] {
 
 describe("docs/specs/ui-overhaul.md", () => {
   describe("HomeImage", () => {
-    it("shows the uploaded cover first, with no listing credit", () => {
-      const html = render(
-        createElement(HomeImage, { cover, imageUrl: zillowPhoto, source: "zillow", street: "118 Dogwood Hollow Rd" }),
-      );
+    // docs/specs/listing-gallery.md reverses "uploaded photos take precedence": the listing's first
+    // photo is the cover, and an upload shows only on a home with no listing photo.
+    it("shows the uploaded cover, with no listing credit, when there is no listing image", () => {
+      const html = render(createElement(HomeImage, { cover, imageUrl: null, source: "zillow", street: "118 Dogwood Hollow Rd" }));
       const img = openingTag(html, "img");
       expect(img.src).toBe(cover);
       expect(img.alt).toBe("");
@@ -65,6 +65,10 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(img.referrerpolicy).toBe("no-referrer");
       expect(textContent(html)).not.toContain("Image via");
       expect(textContent(html)).not.toContain(homeCopy.noPhoto);
+
+      const both = render(createElement(HomeImage, { cover, imageUrl: zillowPhoto, source: "zillow", street: "118 Dogwood Hollow Rd" }));
+      expect(openingTag(both, "img").src).toBe(zillowPhoto);
+      expect(textContent(both)).toContain("Image via Zillow");
     });
 
     it("shows the listing image with an Image via <site> credit, never through next/image", () => {

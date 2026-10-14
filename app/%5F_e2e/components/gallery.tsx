@@ -2,6 +2,7 @@
 
 import { MessageCircle, MoreHorizontal, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { CardPhotos } from "@/components/realti/card-photos";
 import { ConfirmDialog } from "@/components/realti/confirm-dialog";
 import { FitMeter } from "@/components/realti/fit-meter";
 import { HomeImage } from "@/components/realti/home-image";
@@ -21,6 +22,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import type { Fit } from "@/lib/brief/score";
 import { homeCopy } from "@/lib/copy";
 import type { ListVoter, VoteValue } from "@/lib/homes/collaborate";
+import { gallerySlides } from "@/lib/homes/gallery";
 import type { Source } from "@/lib/listings/parse-url";
 
 // Off-host images: Playwright routes these to local pictures (tests/ui/components-gallery.spec.ts).
@@ -32,6 +34,38 @@ const images = {
   missing: "https://photos.zillowstatic.com/fp/realti-gallery-missing-cc_ft_960.jpg",
   cover: "/api/photos/00000000-0000-4000-8000-000000000001",
 };
+
+// A seeded listing gallery: the cover, then ".../realti-seed-<home>-<n>-cc_ft_960.jpg".
+const seeded = (home: string, count: number) =>
+  Array.from({ length: count }, (_, index) =>
+    index === 0
+      ? `https://photos.zillowstatic.com/fp/realti-seed-${home}-cc_ft_960.jpg`
+      : `https://photos.zillowstatic.com/fp/realti-seed-${home}-${index + 1}-cc_ft_960.jpg`,
+  );
+
+// docs/specs/listing-gallery.md § Homes list cards, one state each.
+const cardGalleries = [
+  { label: "13 photos: 12, then the See all panel", street: "2210 Brantley Rd", slides: gallerySlides(seeded("brantley", 12), []), total: 13 },
+  {
+    label: "listing photos, then a household photo",
+    street: "118 Dogwood Hollow Rd",
+    slides: gallerySlides(seeded("dogwood", 2), [{ id: "pat-porch", url: images.cover, addedBy: "Pat", mine: false }]),
+    total: 3,
+  },
+  {
+    label: "a photo that fails to load is skipped",
+    street: "23 Loose Shingle Ln",
+    slides: gallerySlides([seeded("dogwood", 1)[0] ?? "", images.missing, ...seeded("dogwood", 3).slice(1)], []),
+    total: 4,
+  },
+  { label: "one photo: no dots or buttons", street: "42 Saddle Creek Ln", slides: gallerySlides([images.saddle], []), total: 1 },
+  {
+    label: "every photo fails: the placeholder",
+    street: "40 Empty Lot Rd",
+    slides: gallerySlides([images.missing, images.missing.replace("missing", "missing-2")], []),
+    total: 2,
+  },
+];
 
 // Ids chosen so the avatar tints match the mockup's Bea, Pat, and Rae.
 const bea = { userId: "member-a", name: "Bea", role: "buyer" } as const;
@@ -384,8 +418,11 @@ export function ComponentsGallery() {
 
       <Section id="home-image" title="HomeImage">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <State label="cover wins over the listing image, no credit">
+          <State label="listing photo wins over the uploaded cover, credited">
             <HomeImage cover={images.cover} imageUrl={images.dogwood} source="zillow" street="118 Dogwood Hollow Rd" className="aspect-[16/10] rounded-control" />
+          </State>
+          <State label="uploaded cover, no listing photo: no credit">
+            <HomeImage cover={images.cover} source="zillow" street="118 Dogwood Hollow Rd" className="aspect-[16/10] rounded-control" />
           </State>
           <State label="listing image, Image via Zillow">
             <HomeImage imageUrl={images.dogwood} source="zillow" street="118 Dogwood Hollow Rd" className="aspect-[16/10] rounded-control" />
@@ -414,6 +451,29 @@ export function ComponentsGallery() {
               <HomeImage source="other" street="907 Old Mill Ct" className="size-24 rounded-control" />
             </div>
           </State>
+        </div>
+      </Section>
+
+      <Section id="card-photos" title="CardPhotos">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {cardGalleries.map((state) => (
+            <State key={state.label} label={state.label}>
+              <article aria-label={state.street} className="group/card overflow-hidden rounded-card border border-line bg-surface">
+                <CardPhotos
+                  slides={state.slides}
+                  total={state.total}
+                  street={state.street}
+                  source="zillow"
+                  href="#card-photos"
+                  onOpen={() => undefined}
+                  className="aspect-[16/10]"
+                >
+                  <StatusPill status="active" className="absolute top-3 left-3" />
+                </CardPhotos>
+                <p className="px-4 py-3 text-sm text-muted">{state.street}</p>
+              </article>
+            </State>
+          ))}
         </div>
       </Section>
 

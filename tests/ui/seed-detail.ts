@@ -7,8 +7,8 @@ import { memberships, offerIntentEvents, offerIntents, photos } from "../../lib/
 // Extra seeding for the home detail specs, on top of seedRichHousehold() (tests/ui/session.ts).
 
 // Ready photo rows, as completePhoto leaves them, without bytes. Specs serve /api/photos/<id> from a
-// local file, so nothing reads the blob store. Returns the ids in position order.
-export async function seedPhotos(homeId: string, uploaderId: string, count: number) {
+// local file, so nothing reads the blob store. Returns the ids in position order, from position `from`.
+export async function seedPhotos(homeId: string, uploaderId: string, count: number, from = 0) {
   const ids = Array.from({ length: count }, () => randomUUID());
   await getDb()
     .insert(photos)
@@ -19,7 +19,7 @@ export async function seedPhotos(homeId: string, uploaderId: string, count: numb
         storageKey: `homes/${homeId}/${id}`,
         contentType: "image/webp",
         byteSize: 1024,
-        position,
+        position: from + position,
         uploadedByUserId: uploaderId,
       })),
     );

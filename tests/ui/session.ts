@@ -158,11 +158,26 @@ export const richImages = {
   brantley: "https://photos.zillowstatic.com/fp/realti-seed-brantley-cc_ft_960.jpg",
 } as const;
 
+// "https://photos.zillowstatic.com/fp/realti-seed-<home>-<n>-cc_ft_960.jpg" for photo n after the cover.
+function zillowGallery(home: string, count: number, cover: string) {
+  return [cover, ...Array.from({ length: count - 1 }, (_, index) => `https://photos.zillowstatic.com/fp/realti-seed-${home}-${index + 2}-cc_ft_960.jpg`)];
+}
+
+// The listing galleries the rich seed stores (docs/specs/listing-gallery.md § Testing): Dogwood has
+// 6 photos and Brantley 13, one more than a card shows, each led by its cover above. Saddle Creek's
+// listing had the one photo.
+export const richGalleries = {
+  dogwood: zillowGallery("dogwood", 6, richImages.dogwood),
+  saddle: [richImages.saddle],
+  brantley: zillowGallery("brantley", 13, richImages.brantley),
+} as const;
+
 const hourMs = 60 * 60 * 1000;
 
 type RichHome = {
   url: string;
   imageUrl?: string;
+  photoUrls?: readonly string[];
   facts: HomeFactsInput;
   // How long ago it was added, so Newest has an order and dates read naturally.
   addedHoursAgo: number;
@@ -174,6 +189,7 @@ const richHomes = {
   dogwood: {
     url: "https://www.zillow.com/homedetails/118-Dogwood-Hollow-Rd-Mooresville-NC-28115/54112233_zpid/",
     imageUrl: richImages.dogwood,
+    photoUrls: richGalleries.dogwood,
     addedHoursAgo: 48,
     facts: {
       addressLine: "118 Dogwood Hollow Rd",
@@ -200,6 +216,7 @@ const richHomes = {
   saddle: {
     url: "https://www.redfin.com/NC/Salisbury/42-Saddle-Creek-Ln-28146/home/98765432",
     imageUrl: richImages.saddle,
+    photoUrls: richGalleries.saddle,
     addedHoursAgo: 24,
     facts: {
       addressLine: "42 Saddle Creek Ln",
@@ -221,6 +238,7 @@ const richHomes = {
   brantley: {
     url: "https://www.zillow.com/homedetails/2210-Brantley-Rd-China-Grove-NC-28023/54998877_zpid/",
     imageUrl: richImages.brantley,
+    photoUrls: richGalleries.brantley,
     addedHoursAgo: 3,
     facts: {
       addressLine: "2210 Brantley Rd",
@@ -309,11 +327,14 @@ export async function seedRichHousehold() {
   const now = Date.now();
   const ids = {} as Record<keyof typeof richHomes, string>;
   for (const [key, home] of Object.entries(richHomes) as [keyof typeof richHomes, RichHome][]) {
-    // A home with an image was read with it as its one-photo gallery; Old Mill was saved before
-    // Realti kept listing photos (docs/specs/listing-gallery.md § Backfill).
-    const photoUrls = home.imageUrl ? [home.imageUrl] : undefined;
+    // Old Mill was saved before Realti kept listing photos (docs/specs/listing-gallery.md § Backfill).
     const saved = must(
-      await saveHome(savers[key], searchId, { url: home.url, facts: home.facts, imageUrl: home.imageUrl, photoUrls }),
+      await saveHome(savers[key], searchId, {
+        url: home.url,
+        facts: home.facts,
+        imageUrl: home.imageUrl,
+        photoUrls: home.photoUrls ? [...home.photoUrls] : undefined,
+      }),
       `home ${key}`,
     );
     ids[key] = saved.homeId;
@@ -399,6 +420,7 @@ export async function seedRichHousehold() {
     searchId,
     homes: ids,
     images: richImages,
+    galleries: richGalleries,
     offers,
     users: { buyer: buyerId, partner: partnerId, family: familyId, realtor: realtorId },
     cookies: {

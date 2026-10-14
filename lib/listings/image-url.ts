@@ -35,7 +35,9 @@ export const maxListingPhotos = 100;
 
 // A gallery from a read, a form, or a stored row: every URL through the same allowlist, refusals
 // and repeats dropped, at most 100, in the order given. Anything but a list is no gallery (null),
-// and so is a link that is not a listing site.
+// and so is a link that is not a listing site. So is a list with URLs of which none passes: that
+// was no read of this home's photos, so it must never store as {} (a read with none) and take the
+// home off Get listing photos. Only an empty list is a read with no photos.
 export function acceptListingPhotoUrls(raw: unknown, source: Source): string[] | null {
   if (!Array.isArray(raw) || !Object.hasOwn(imageHosts, source)) return null;
   const kept = new Set<string>();
@@ -44,5 +46,6 @@ export function acceptListingPhotoUrls(raw: unknown, source: Source): string[] |
     if (accepted) kept.add(accepted);
     if (kept.size === maxListingPhotos) break;
   }
+  if (raw.length > 0 && kept.size === 0) return null;
   return [...kept];
 }

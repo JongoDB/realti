@@ -37,14 +37,17 @@ function picture(name: string) {
   return made;
 }
 
-// Serves the two listing images locally and aborts (and records) anything else off the app's host.
+// Serves the listing images locally and aborts (and records) anything else off the app's host. The
+// read's whole gallery is served, since the home page loads the photo after the cover too
+// (docs/specs/listing-gallery.md § Show).
 async function guardNetwork(page: Page) {
   const outbound: string[] = [];
+  const readPhotos: readonly string[] = e2eListings.readPhotos;
   await page.route("**/*", async (route) => {
     const url = route.request().url();
     const host = new URL(url).hostname;
     if (host === "127.0.0.1" || host === "localhost") return route.continue();
-    if (url === e2eListings.readImage) {
+    if (url === e2eListings.readImage || readPhotos.includes(url)) {
       return route.fulfill({ status: 200, contentType: "image/jpeg", body: await picture("ranch") });
     }
     if (url === e2eListings.secondImage) {

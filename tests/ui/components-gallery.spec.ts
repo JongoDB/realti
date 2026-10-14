@@ -1,8 +1,6 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import sharp from "sharp";
+import { housePicture } from "./pictures";
 
 // app/%5F_e2e/components: every shared home component in every state, served only with E2E=1.
 const gallery = "/__e2e/components";
@@ -10,38 +8,17 @@ const gallery = "/__e2e/components";
 const phone = { width: 390, height: 844 };
 const desktop = { width: 1280, height: 800 };
 
-// The mockup's house drawings (docs/mockups/assets) as JPEGs, standing in for listing photos.
-const pictures = new Map<string, Promise<Buffer>>();
-function picture(name: string) {
-  let made = pictures.get(name);
-  if (!made) {
-    made = readFile(path.join("docs/mockups/assets", `house-${name}.svg`)).then((svg) =>
-      sharp(svg).resize(960, 600).jpeg().toBuffer(),
-    );
-    pictures.set(name, made);
-  }
-  return made;
-}
-
-function pictureFor(url: string) {
-  if (url.includes("dogwood")) return "farmhouse";
-  if (url.includes("saddle")) return "craftsman";
-  if (url.includes("brantley") || url.includes("rdcpix")) return "ranch";
-  if (url.includes("/api/photos/")) return "colonial";
-  return null;
-}
-
-// Serves the gallery's images locally. Anything else off the app's host, and the gallery's
-// deliberately missing image, fails, as a listing site's photo can.
+// Serves the gallery's images locally (tests/ui/pictures.ts). Anything else off the app's host, and
+// the gallery's deliberately missing images, fail, as a listing site's photo can.
 async function serveImages(page: Page) {
   await page.route("**/*", async (route) => {
     const url = route.request().url();
     const host = new URL(url).hostname;
     const local = host === "127.0.0.1" || host === "localhost";
     if (local && !url.includes("/api/photos/")) return route.continue();
-    const name = pictureFor(url);
-    if (!name) return route.fulfill({ status: 404, body: "" });
-    return route.fulfill({ status: 200, contentType: "image/jpeg", body: await picture(name) });
+    const picture = url.includes("missing") ? null : housePicture(url);
+    if (!picture) return route.fulfill({ status: 404, body: "" });
+    return route.fulfill({ status: 200, contentType: "image/jpeg", body: await picture });
   });
 }
 
@@ -91,13 +68,19 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     });
   }
 
-  test("a home image shows the cover, then the credited listing image, then the placeholder", async ({ page }) => {
+  // docs/specs/listing-gallery.md reverses the cover rule: the listing's first photo, credited,
+  // then the household's first upload, then the placeholder.
+  test("a home image shows the credited listing photo, then the uploaded cover, then the placeholder", async ({ page }) => {
     await page.setViewportSize(desktop);
     await serveImages(page);
     await page.goto(gallery);
     const images = section(page, "HomeImage");
 
-    const cover = images.getByRole("figure").filter({ hasText: "cover wins" });
+    const both = images.getByRole("figure").filter({ hasText: "listing photo wins" });
+    await expect(both.locator("img")).toHaveAttribute("src", /zillowstatic/);
+    await expect(both.getByText("Image via Zillow", { exact: true })).toBeVisible();
+
+    const cover = images.getByRole("figure").filter({ hasText: "uploaded cover, no listing photo" });
     await expect(cover.locator("img")).toHaveAttribute("src", /\/api\/photos\//);
     await expect(cover).not.toContainText("Image via");
 
@@ -112,6 +95,37 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await expect(broken.getByText("No photo yet. Add a photo you took.")).toBeVisible();
     await expect(broken.locator("img")).toHaveCount(0);
     await expect(broken).not.toContainText("Image via");
+  });
+
+  test("card photos: the See all panel, credits per photo, and failed photos skipped (docs/specs/listing-gallery.md)", async ({ page }) => {
+    await page.setViewportSize(desktop);
+    await serveImages(page);
+    await page.goto(gallery);
+    const photos = section(page, "CardPhotos");
+    const state = (label: string) => photos.getByRole("figure").filter({ hasText: label });
+
+    const many = state("13 photos");
+    await expect(many.getByRole("img")).toHaveCount(12);
+    await expect(many.getByRole("link", { name: "See all 13 photos of 2210 Brantley Rd" })).toBeAttached();
+
+    const mixed = state("then a household photo");
+    await expect(mixed.getByText("Image via Zillow", { exact: true })).toBeVisible();
+    await mixed.locator('[data-slot="home-image"]').hover();
+    await mixed.getByRole("button", { name: "Next photo" }).click();
+    await mixed.getByRole("button", { name: "Next photo" }).click();
+    await expect(mixed.getByText("Added by Pat", { exact: true })).toBeVisible();
+
+    const skipped = state("fails to load is skipped");
+    await expect(skipped.getByRole("img", { name: "23 Loose Shingle Ln, photo 1 of 3" })).toBeVisible();
+    await expect(skipped.getByRole("img")).toHaveCount(3);
+
+    const single = state("one photo");
+    await expect(single.getByRole("button")).toHaveCount(0);
+    await expect(single.locator('[data-slot="photo-dots"]')).toHaveCount(0);
+
+    const none = state("every photo fails");
+    await expect(none.getByText("No photo yet.", { exact: true })).toBeVisible();
+    await expect(none.locator("img")).toHaveCount(0);
   });
 
   test("with listing hosts unreachable, every listing image falls back to its placeholder", async ({ page }) => {

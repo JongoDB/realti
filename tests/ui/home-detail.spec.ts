@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import sharp from "sharp";
@@ -8,6 +6,7 @@ import { detailCopy } from "../../lib/copy/detail";
 import { offersCopy } from "../../lib/copy/rest";
 import { errorMessage } from "../../lib/errors";
 import { appOrigin } from "./env.mjs";
+import { housePicture } from "./pictures";
 import { clearOffers, fillCommentAllowance, removeRealtor, seedPhotos } from "./seed-detail";
 import { seedRichHousehold, type SessionCookie } from "./session";
 
@@ -21,28 +20,8 @@ type Rich = Awaited<ReturnType<typeof seedRichHousehold>>;
 
 const notes = ["We could go to $505,000 if the inspection is clean.", "Let's hear what Rae finds out about the well first."];
 
-// The mockup's house drawings stand in for listing images and uploaded photos.
-const pictures = new Map<string, Promise<Buffer>>();
-function picture(name: string) {
-  let made = pictures.get(name);
-  if (!made) {
-    made = readFile(path.join("docs/mockups/assets", `house-${name}.svg`)).then((svg) =>
-      sharp(svg).resize(960, 600).jpeg().toBuffer(),
-    );
-    pictures.set(name, made);
-  }
-  return made;
-}
-
-function pictureFor(url: string) {
-  if (url.includes("dogwood")) return "farmhouse";
-  if (url.includes("saddle")) return "craftsman";
-  if (url.includes("brantley")) return "ranch";
-  if (url.includes("/api/photos/")) return "colonial";
-  return null;
-}
-
-// Serves images locally and records (and aborts) any other request that leaves the app's host.
+// Serves images locally (the mockup's house drawings, tests/ui/pictures.ts) and records (and
+// aborts) any other request that leaves the app's host.
 async function serveImages(page: Page) {
   const outbound: string[] = [];
   await page.route("**/*", async (route) => {
@@ -50,8 +29,8 @@ async function serveImages(page: Page) {
     const host = new URL(url).hostname;
     const local = host === "127.0.0.1" || host === "localhost";
     if (local && !url.includes("/api/photos/")) return route.continue();
-    const name = pictureFor(url);
-    if (name) return route.fulfill({ status: 200, contentType: "image/jpeg", body: await picture(name) });
+    const picture = housePicture(url);
+    if (picture) return route.fulfill({ status: 200, contentType: "image/jpeg", body: await picture });
     outbound.push(url);
     return route.abort();
   });
@@ -469,24 +448,44 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await expect(page.getByRole("heading", { level: 1, name: "2210 Brantley Rd" })).toHaveCount(0);
   });
 
+  // Brantley's 13 listing photos come first, then Pat's 2 (docs/specs/listing-gallery.md).
   test("counts photos as you swipe and opens them full screen, with delete where allowed", async ({ page, context }) => {
     await seedPhotos(rich.homes.brantley, rich.users.partner, 2);
     await page.setViewportSize(phone);
     await signInAs(context, rich.cookies.buyer);
     await open(page, home("brantley"));
     const counter = page.locator('[data-slot="photo-count"]');
-    await expect(counter).toHaveText("1 of 3");
-    const strip = page.getByRole("button", { name: detailCopy.openPhoto(1, 3) }).locator("..");
+    const credit = page.locator('[data-slot="photo-credit"]');
+    await expect(counter).toHaveText("1 / 15");
+    await expect(credit).toHaveText("Image via Zillow");
+    const strip = page.getByRole("button", { name: /^Open photo 1 of / }).locator("..");
     await strip.evaluate((element) => element.scrollTo({ left: element.clientWidth, behavior: "instant" }));
-    await expect(counter).toHaveText("2 of 3");
+    await expect(counter).toHaveText("2 / 15");
     await strip.evaluate((element) => element.scrollTo({ left: element.scrollWidth, behavior: "instant" }));
-    await expect(counter).toHaveText("3 of 3");
-    // The listing image, last, carries the credit.
-    await expect(page.getByText("Image via Zillow").first()).toBeVisible();
+    await expect(counter).toHaveText("15 / 15");
+    // A household photo, last, credits who added it.
+    await expect(credit).toHaveText("Added by Pat");
 
-    await page.getByRole("button", { name: detailCopy.openPhoto(3, 3) }).click();
+    await page.getByRole("button", { name: detailCopy.openPhoto(15, 15) }).click();
+    await expect(page.getByRole("dialog", { name: `${detailCopy.photosTitle}, 15 of 15` })).toBeVisible();
     const viewer = page.getByRole("dialog");
-    await expect(viewer).toContainText(`${detailCopy.photosTitle}, 3 of 3`);
+    await expect(viewer.getByText("Added by Pat")).toBeVisible();
+    await expect(viewer.getByRole("link", { name: "View on Zillow" })).toHaveCount(0);
+    await viewer.getByRole("button", { name: detailCopy.deletePhoto }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: detailCopy.deletePhoto }).click();
+    await expect(page.getByText(detailCopy.photoDeleted)).toBeVisible();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    // The viewer moved to Pat's other photo.
+    await expect(page.getByRole("dialog", { name: `${detailCopy.photosTitle}, 14 of 14` })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(viewer).toHaveCount(0);
+    await expect(counter).toHaveText("14 / 14");
+
+    await strip.evaluate((element) => element.scrollTo({ left: 0, behavior: "instant" }));
+    await page.getByRole("button", { name: detailCopy.openPhoto(1, 14) }).click();
+    await expect(page.getByRole("dialog", { name: `${detailCopy.photosTitle}, 1 of 14` })).toBeVisible();
+    // A listing photo: credited, linked to the listing, and never deletable.
+    await expect(viewer.getByText("Image via Zillow")).toBeVisible();
     await expect(viewer.getByRole("button", { name: detailCopy.deletePhoto })).toHaveCount(0);
     await expect(viewer.getByText(photoHelper)).toBeVisible();
     await expect(viewer.getByRole("button", { name: detailCopy.addPhotos })).toBeVisible();
@@ -494,27 +493,23 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await page.goBack();
     await expect(viewer).toHaveCount(0);
 
-    await page.getByRole("button", { name: detailCopy.openPhoto(1, 3) }).click();
-    await expect(viewer).toContainText(`${detailCopy.photosTitle}, 1 of 3`);
-    await viewer.getByRole("button", { name: detailCopy.deletePhoto }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: detailCopy.deletePhoto }).click();
-    await expect(page.getByText(detailCopy.photoDeleted)).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(counter).toHaveText("1 of 2");
-
     for (const role of ["family", "realtor"] as const) {
       await signInAs(context, rich.cookies[role]);
       await open(page, home("brantley"));
-      await page.getByRole("button", { name: detailCopy.openPhoto(1, 2) }).click();
-      await expect(viewer.getByRole("button", { name: detailCopy.deletePhoto }), role).toHaveCount(0);
+      await page.getByRole("button", { name: detailCopy.openPhoto(1, 14) }).click();
       await expect(viewer.getByRole("button", { name: detailCopy.addPhotos }), role).toHaveCount(0);
+      await viewer.getByRole("region", { name: detailCopy.photosTitle }).evaluate((element) =>
+        element.scrollTo({ left: element.scrollWidth, behavior: "instant" }),
+      );
+      await expect(viewer.getByText("Added by Pat"), role).toBeVisible();
+      await expect(viewer.getByRole("button", { name: detailCopy.deletePhoto }), role).toHaveCount(0);
       await page.keyboard.press("Escape");
     }
 
     await page.setViewportSize(desktop);
     await open(page, home("brantley"));
-    await page.getByRole("button", { name: detailCopy.allPhotos(2) }).click();
-    await expect(viewer).toContainText(`${detailCopy.photosTitle}, 1 of 2`);
+    await page.getByRole("button", { name: detailCopy.allPhotos(14) }).click();
+    await expect(page.getByRole("dialog", { name: `${detailCopy.photosTitle}, 1 of 14` })).toBeVisible();
     expect(await blockingViolations(page)).toEqual([]);
   });
 

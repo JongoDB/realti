@@ -76,6 +76,15 @@ function afterColon(sentence: string) {
 // The shared home components (components/realti): image, price, stats, fit, and votes.
 export const homeCopy = {
   imageCredit: (site: string) => `Image via ${site}`,
+  // A home's photos (docs/specs/listing-gallery.md § Homes list cards).
+  photoAlt: (street: string, index: number, total: number) => `${street}, photo ${index} of ${total}`,
+  previousPhoto: "Previous photo",
+  nextPhoto: "Next photo",
+  seeAllPhotos: (count: number) => `See all ${count} photos`,
+  // A card's photo strip, a group a keyboard can step through.
+  photosOf: (street: string) => `Photos of ${street}`,
+  // The card's last panel, as a link.
+  seeAllPhotosOf: (count: number, street: string) => `See all ${count} photos of ${street}`,
   // Realti doesn't record whether a home's link was ever read, so the placeholder says only this.
   noPhoto: "No photo yet.",
   // Only where the viewer can add one (the home page's Add photos), for buyer and partner.

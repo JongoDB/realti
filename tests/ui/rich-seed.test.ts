@@ -60,6 +60,26 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(dogwood).toMatchObject({ priceCents: 51_500_000, beds: 4, baths: 3, sqft: 3180, lotSqft: 91_476 });
   });
 
+  // docs/specs/listing-gallery.md § Testing: rich galleries for the cards, the mosaic, and the viewer.
+  it("seeds listing galleries: Dogwood with 6 photos, Brantley with 13, Saddle Creek with 1", async () => {
+    const listed = await listHomes(rich.users.buyer, rich.searchId);
+    if (!listed.ok) throw new Error(listed.code);
+    const homes = byStreet(listed.homes);
+    expect(homes["118 Dogwood Hollow Rd"]).toMatchObject({ listingPhotoCount: 6, listingPhotoUrls: rich.galleries.dogwood });
+    expect(homes["2210 Brantley Rd"]).toMatchObject({
+      listingPhotoCount: 13,
+      listingPhotoUrls: rich.galleries.brantley.slice(0, 12),
+    });
+    expect(homes["42 Saddle Creek Ln"]).toMatchObject({ listingPhotoCount: 1, listingPhotoUrls: [rich.images.saddle] });
+    expect(homes["907 Old Mill Ct"]).toMatchObject({ listingPhotoCount: 0, missingListingPhotos: true });
+    expect(rich.galleries.dogwood[0]).toBe(rich.images.dogwood);
+    expect(rich.galleries.brantley[0]).toBe(rich.images.brantley);
+    expect(new Set(rich.galleries.brantley).size).toBe(13);
+    const detail = await getHome(rich.users.buyer, rich.searchId, rich.homes.brantley);
+    if (!detail.ok) throw new Error(detail.code);
+    expect(detail.home.listingPhotoUrls).toEqual(rich.galleries.brantley);
+  });
+
   it("matches the mockup votes, comments, and turns", async () => {
     const listed = await listHomes(rich.users.buyer, rich.searchId);
     if (!listed.ok) throw new Error(listed.code);

@@ -129,8 +129,13 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(dogwood.text).toContain("Image via Zillow");
       expect(dogwood.text).toContain("4 comments");
       expect(dogwood.text).not.toContain("Your turn");
-      expect(buttons(dogwood.html).map((button) => button.name)).toEqual(["More actions for 118 Dogwood Hollow Rd"]);
-      expect(buttons(dogwood.html)[0]?.attrs["aria-haspopup"]).toBe("menu");
+      // Dogwood has six listing photos to step through (docs/specs/listing-gallery.md).
+      expect(buttons(dogwood.html).map((button) => button.name)).toEqual([
+        "Previous photo",
+        "Next photo",
+        "More actions for 118 Dogwood Hollow Rd",
+      ]);
+      expect(buttons(dogwood.html)[2]?.attrs["aria-haspopup"]).toBe("menu");
 
       const saddle = card(html, "42 Saddle Creek Ln");
       expect(saddle.text).toContain("6 of 7 fit");
@@ -146,7 +151,9 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(brantley.text).toContain("No votes yet");
       // The desktop card says so with a pill instead of buttons.
       expect(brantley.text).toContain("Your turn");
-      expect(brantley.html.match(/role="group" aria-label="([^"]*)"/)?.[1]).toBe("Vote on 2210 Brantley Rd");
+      const groups = [...brantley.html.matchAll(/role="group" aria-label="([^"]*)"/g)].map((group) => group[1]);
+      // The card's photos are a group too (docs/specs/listing-gallery.md); the vote buttons follow.
+      expect(groups).toEqual(["Photos of 2210 Brantley Rd", "Vote on 2210 Brantley Rd"]);
       const votes = buttons(brantley.html).filter((button) => button.attrs["aria-pressed"] !== undefined);
       expect(votes.map((button) => [button.name, button.attrs["aria-pressed"]])).toEqual([
         ["Yes", "false"],

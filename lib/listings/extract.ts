@@ -893,7 +893,10 @@ function redfinGallery(html: string, cover: string | null) {
 }
 
 // propertyDetails names this home by property_id (the link's M<5>-<5> id without the dash), or by
-// address when it has none. An s.jpg thumbnail becomes the original, at most 1280x960.
+// address when it has none. A listing photo's s.jpg thumbnail (l-m<digits>s.jpg) becomes the
+// original, at most 1280x960; any other href is kept as it is.
+const realtorThumbnail = /l-m\d+s\.jpg$/;
+
 function realtorGallery(html: string, subject: ListingSubject, listingId: string | null) {
   const details = asRecord(pathIn(nextDataRoot(html), ["props", "pageProps", "initialReduxState", "propertyDetails"]));
   if (!details || !Array.isArray(details.photos)) return [];
@@ -906,7 +909,7 @@ function realtorGallery(html: string, subject: ListingSubject, listingId: string
   }
   const hrefs = details.photos.map((photo) => {
     const href = asRecord(photo)?.href;
-    return typeof href === "string" && href.endsWith("s.jpg") ? `${href.slice(0, -5)}rd-w1280_h960.jpg` : href;
+    return typeof href === "string" && realtorThumbnail.test(href) ? `${href.slice(0, -5)}rd-w1280_h960.jpg` : href;
   });
   return galleryOf(hrefs, "realtor", (url) => url.match(/^(.*?l-m\d+)/)?.[1] ?? url);
 }

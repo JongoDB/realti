@@ -2,11 +2,11 @@
 
 import { Copy, ExternalLink, House, MessageCircle, MoreHorizontal, Trash2, X } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef, useState, type MouseEvent } from "react";
 import { deleteHomeAction } from "@/app/s/[searchId]/homes/actions";
+import { CardPhotos } from "@/components/realti/card-photos";
 import { ConfirmDialog } from "@/components/realti/confirm-dialog";
 import { FitMeter } from "@/components/realti/fit-meter";
-import { HomeImage } from "@/components/realti/home-image";
 import { PriceText } from "@/components/realti/price-text";
 import { StatLine } from "@/components/realti/stat-line";
 import { StatusPill } from "@/components/realti/status-pill";
@@ -26,6 +26,7 @@ import { homeCopy, listingSiteName } from "@/lib/copy";
 import { listCopy } from "@/lib/copy/list";
 import type { VoteValue } from "@/lib/homes/collaborate";
 import type { HomeListItem } from "@/lib/homes/commands";
+import { cardGallery } from "@/lib/homes/gallery";
 import { cn } from "@/lib/utils";
 
 const copy = listCopy.card;
@@ -51,7 +52,10 @@ export type CardHome = Pick<
   | "canonicalUrl"
   | "displayHost"
   | "imageUrl"
-  | "coverPhotoUrl"
+  | "listingPhotoUrls"
+  | "listingPhotoCount"
+  | "uploadedPhotos"
+  | "uploadedPhotoCount"
   | "fit"
   | "missLabel"
   | "myVote"
@@ -145,34 +149,56 @@ function MoreMenu({ home, searchId }: { home: CardHome; searchId: string }) {
 
 // A home on the list (docs/mockups/Main.dc.html and DesktopHomes.dc.html). The whole card is one
 // link: the address link stretches over it, and the menu, the vote buttons, and the avatars sit
-// above it so they never navigate. Below lg it is the phone card, from lg the desktop one.
+// above it so they never navigate. The photos sit above it too, so they can swipe, and a tap on
+// one follows the link. Below lg it is the phone card, from lg the desktop one.
 export function HomeCard({
   home,
   searchId,
   onVote,
+  priority = false,
+  resetKey,
 }: {
   home: CardHome;
   searchId: string;
   onVote: (home: CardHome, vote: VoteValue | null) => void;
+  // The first two cards on the list load their cover at once.
+  priority?: boolean;
+  // The list's sort and filters (docs/specs/listing-gallery.md § Homes list cards, State).
+  resetKey?: string;
 }) {
   const street = streetOf(home);
   const address = formatPostalAddress(home) || home.displayHost;
   const unvoted = home.myVote == null;
   const link = useRef<HTMLAnchorElement>(null);
+  const href = `/s/${searchId}/homes/${home.id}`;
+  const gallery = cardGallery(home);
+
+  // A tap on a photo does what a click on the card's link does, new tab included.
+  function openHome(event: MouseEvent) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button === 1) {
+      window.open(href, "_blank", "noopener");
+      return;
+    }
+    link.current?.click();
+  }
   return (
     <article
       aria-label={street}
       className="group/card relative flex min-w-0 flex-col overflow-hidden rounded-card border border-line bg-surface has-[[data-slot=card-link]:focus-visible]:outline-2 has-[[data-slot=card-link]:focus-visible]:outline-offset-2 has-[[data-slot=card-link]:focus-visible]:outline-brand"
     >
-      <HomeImage
-        cover={home.coverPhotoUrl}
-        imageUrl={home.imageUrl}
-        source={home.source}
+      <CardPhotos
+        slides={gallery.slides}
+        total={gallery.total}
         street={street}
+        source={home.source}
+        href={href}
+        onOpen={openHome}
+        priority={priority}
+        resetKey={resetKey}
         className="aspect-[356/206] lg:aspect-[16/10]"
       >
         <StatusPill status={home.status} className="absolute top-3 left-3" />
-      </HomeImage>
+      </CardPhotos>
       <MoreMenu home={home} searchId={searchId} />
       <div className="px-4 pt-3.5 pb-4">
         <div className="flex items-start justify-between gap-3">
@@ -183,7 +209,7 @@ export function HomeCard({
         <p className="mt-1 truncate text-sm text-muted">
           <Link
             ref={link}
-            href={`/s/${searchId}/homes/${home.id}`}
+            href={href}
             data-slot="card-link"
             className="text-muted no-underline after:absolute after:inset-0 after:content-[''] hover:text-muted focus-visible:outline-none"
           >
