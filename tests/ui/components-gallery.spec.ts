@@ -1,8 +1,6 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import sharp from "sharp";
+import { housePicture } from "./pictures";
 
 // app/%5F_e2e/components: every shared home component in every state, served only with E2E=1.
 const gallery = "/__e2e/components";
@@ -10,38 +8,17 @@ const gallery = "/__e2e/components";
 const phone = { width: 390, height: 844 };
 const desktop = { width: 1280, height: 800 };
 
-// The mockup's house drawings (docs/mockups/assets) as JPEGs, standing in for listing photos.
-const pictures = new Map<string, Promise<Buffer>>();
-function picture(name: string) {
-  let made = pictures.get(name);
-  if (!made) {
-    made = readFile(path.join("docs/mockups/assets", `house-${name}.svg`)).then((svg) =>
-      sharp(svg).resize(960, 600).jpeg().toBuffer(),
-    );
-    pictures.set(name, made);
-  }
-  return made;
-}
-
-function pictureFor(url: string) {
-  if (url.includes("dogwood")) return "farmhouse";
-  if (url.includes("saddle")) return "craftsman";
-  if (url.includes("brantley") || url.includes("rdcpix")) return "ranch";
-  if (url.includes("/api/photos/")) return "colonial";
-  return null;
-}
-
-// Serves the gallery's images locally. Anything else off the app's host, and the gallery's
-// deliberately missing image, fails, as a listing site's photo can.
+// Serves the gallery's images locally (tests/ui/pictures.ts). Anything else off the app's host, and
+// the gallery's deliberately missing images, fail, as a listing site's photo can.
 async function serveImages(page: Page) {
   await page.route("**/*", async (route) => {
     const url = route.request().url();
     const host = new URL(url).hostname;
     const local = host === "127.0.0.1" || host === "localhost";
     if (local && !url.includes("/api/photos/")) return route.continue();
-    const name = pictureFor(url);
-    if (!name) return route.fulfill({ status: 404, body: "" });
-    return route.fulfill({ status: 200, contentType: "image/jpeg", body: await picture(name) });
+    const picture = url.includes("missing") ? null : housePicture(url);
+    if (!picture) return route.fulfill({ status: 404, body: "" });
+    return route.fulfill({ status: 200, contentType: "image/jpeg", body: await picture });
   });
 }
 

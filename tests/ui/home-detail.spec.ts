@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import sharp from "sharp";
@@ -8,6 +6,7 @@ import { detailCopy } from "../../lib/copy/detail";
 import { offersCopy } from "../../lib/copy/rest";
 import { errorMessage } from "../../lib/errors";
 import { appOrigin } from "./env.mjs";
+import { housePicture } from "./pictures";
 import { clearOffers, fillCommentAllowance, removeRealtor, seedPhotos } from "./seed-detail";
 import { seedRichHousehold, type SessionCookie } from "./session";
 
@@ -21,28 +20,8 @@ type Rich = Awaited<ReturnType<typeof seedRichHousehold>>;
 
 const notes = ["We could go to $505,000 if the inspection is clean.", "Let's hear what Rae finds out about the well first."];
 
-// The mockup's house drawings stand in for listing images and uploaded photos.
-const pictures = new Map<string, Promise<Buffer>>();
-function picture(name: string) {
-  let made = pictures.get(name);
-  if (!made) {
-    made = readFile(path.join("docs/mockups/assets", `house-${name}.svg`)).then((svg) =>
-      sharp(svg).resize(960, 600).jpeg().toBuffer(),
-    );
-    pictures.set(name, made);
-  }
-  return made;
-}
-
-function pictureFor(url: string) {
-  if (url.includes("dogwood")) return "farmhouse";
-  if (url.includes("saddle")) return "craftsman";
-  if (url.includes("brantley")) return "ranch";
-  if (url.includes("/api/photos/")) return "colonial";
-  return null;
-}
-
-// Serves images locally and records (and aborts) any other request that leaves the app's host.
+// Serves images locally (the mockup's house drawings, tests/ui/pictures.ts) and records (and
+// aborts) any other request that leaves the app's host.
 async function serveImages(page: Page) {
   const outbound: string[] = [];
   await page.route("**/*", async (route) => {
@@ -50,8 +29,8 @@ async function serveImages(page: Page) {
     const host = new URL(url).hostname;
     const local = host === "127.0.0.1" || host === "localhost";
     if (local && !url.includes("/api/photos/")) return route.continue();
-    const name = pictureFor(url);
-    if (name) return route.fulfill({ status: 200, contentType: "image/jpeg", body: await picture(name) });
+    const picture = housePicture(url);
+    if (picture) return route.fulfill({ status: 200, contentType: "image/jpeg", body: await picture });
     outbound.push(url);
     return route.abort();
   });
