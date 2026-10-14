@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutGrid, Loader2, LogOut, Settings } from "lucide-react";
+import { CircleUser, LayoutGrid, Loader2, LogOut, Settings } from "lucide-react";
 import Link from "next/link";
 import { useFormStatus } from "react-dom";
 import { signOutAction } from "@/app/actions/session";
@@ -59,7 +59,7 @@ export function AccountMenu({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label={frameCopy.account(personName(user))}
+          aria-label={frameCopy.accountMenu(personName(user))}
           className={cn(
             "inline-flex size-11 shrink-0 items-center justify-center rounded-full transition-colors duration-150 hover:bg-chip data-[state=open]:bg-chip",
             className,
@@ -89,6 +89,12 @@ export function AccountMenu({
             </Link>
           </DropdownMenuItem>
         ) : null}
+        <DropdownMenuItem asChild className={row}>
+          <Link href="/account">
+            <CircleUser aria-hidden="true" />
+            {frameCopy.account}
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <form action={signOutAction}>
           <SignOutItem />

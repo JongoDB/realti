@@ -249,10 +249,11 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       await expect(menu.getByText("buyer@example.com", { exact: true })).toBeVisible();
       const settings = menu.getByRole("menuitem", { name: "Search settings" });
       await expect(settings).toHaveAttribute("href", `/s/${household.searchId}/settings`);
+      await expect(menu.getByRole("menuitem", { name: "Account" })).toHaveAttribute("href", "/account");
       await expect(menu.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
       // Bea owns this search and is in no other, so "/" would send her straight back here.
       await expect(menu.getByRole("menuitem", { name: "All searches" })).toHaveCount(0);
-      await expect(menu.getByRole("menuitem")).toHaveCount(2);
+      await expect(menu.getByRole("menuitem")).toHaveText(["Search settings", "Account", "Sign out"]);
 
       // Let the menu finish fading in: mid-fade, its text is genuinely low contrast.
       await menu.evaluate((element) =>
@@ -272,8 +273,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       await page.getByRole("button", { name: "Your account, Pat" }).click();
       await expect(menu.getByText("partner@example.com", { exact: true })).toBeVisible();
       await expect(menu.getByRole("menuitem", { name: "All searches" })).toHaveAttribute("href", "/");
-      await expect(menu.getByRole("menuitem", { name: "Search settings" })).toBeVisible();
-      await expect(menu.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+      await expect(menu.getByRole("menuitem")).toHaveText(["All searches", "Search settings", "Account", "Sign out"]);
     });
   }
 
@@ -302,6 +302,8 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await page.keyboard.press("Enter");
     const menu = page.getByRole("menu");
     await expect(menu.getByRole("menuitem", { name: "Search settings" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(menu.getByRole("menuitem", { name: "Account" })).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await expect(menu.getByRole("menuitem", { name: "Sign out" })).toBeFocused();
     await page.keyboard.press("Enter");
@@ -346,4 +348,38 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       expect(loaded, family).toBe(true);
     }
   });
+});
+
+test.describe("docs/specs/sign-in-and-account.md", () => {
+  let household: Household;
+
+  test.beforeEach(async ({ page }) => {
+    await blockOffHost(page);
+    household = await seedHousehold();
+  });
+
+  for (const [label, viewport] of [
+    ["phone", phone],
+    ["desktop", desktop],
+  ] as const) {
+    test(`the account menu's Account item opens the Account page on ${label}`, async ({ page, context }) => {
+      await page.setViewportSize(viewport);
+      await signInAs(context, household.cookies.buyer);
+      await page.goto(`/s/${household.searchId}`);
+      await page.getByRole("button", { name: "Your account, Bea" }).click();
+      await page.getByRole("menu").getByRole("menuitem", { name: "Account" }).click();
+      await expect(page).toHaveURL(`${appOrigin}/account`);
+      await expect(page.getByRole("heading", { level: 1, name: "Account" })).toBeVisible();
+
+      // The switcher's menu has it too, above Sign out.
+      await signInAs(context, household.cookies.partner);
+      await page.goto("/");
+      await page.getByRole("button", { name: "Your account, Pat" }).click();
+      const menu = page.getByRole("menu");
+      await expect(menu.getByRole("menuitem")).toHaveText(["Account", "Sign out"]);
+      await menu.getByRole("menuitem", { name: "Account" }).click();
+      await expect(page).toHaveURL(`${appOrigin}/account`);
+      await expect(page.getByRole("button", { name: "Your account, Pat" })).toBeVisible();
+    });
+  }
 });

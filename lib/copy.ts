@@ -111,9 +111,12 @@ export const frameCopy = {
   tabs: { homes: "Homes", offers: "Offers", add: addHomeLabel, brief: "Brief", people: "People" },
   sectionsNav: "Search sections",
   home: "Realti, home",
-  account: (who: string) => `Your account, ${who}`,
+  // The account menu's button, named for whose menu it is.
+  accountMenu: (who: string) => `Your account, ${who}`,
   allSearches: "All searches",
   searchSettings: "Search settings",
+  // The menu item that opens /account (docs/specs/sign-in-and-account.md § Account page).
+  account: "Account",
   signOut: signOutLabel,
   switchSearch: (searchName: string) => `Switch search, current: ${searchName}`,
   // A tab's name when it carries a count badge.
