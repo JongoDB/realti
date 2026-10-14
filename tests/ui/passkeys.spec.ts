@@ -108,6 +108,16 @@ test.describe("docs/specs/sign-in-and-account.md", () => {
     await expect(passkeys.getByText("No passkeys yet.")).toHaveCount(0);
     expect(await blockingViolations(page)).toEqual([]);
 
+    // This device has one now, so the offer after an email sign-in doesn't ask for another.
+    expect(await page.evaluate(() => window.localStorage.getItem("realti.passkeyOffer"))).toBe("added");
+    await context.addCookies([
+      { name: "better-auth.last_used_login_method", value: "magic-link", url: appOrigin, sameSite: "Lax", secure: false },
+    ]);
+    await page.goto(`/s/${seeded.searchId}`);
+    await expect(page.getByRole("button", { name: "Your account, Bea" })).toBeVisible();
+    await page.waitForTimeout(1000);
+    await expect(offerSheet(page)).toHaveCount(0);
+
     // Signed out, the passkey signs in and lands on the callback.
     await signOut(page);
     await page.goto(`/login?callbackUrl=${encodeURIComponent(`/s/${seeded.searchId}`)}`);
@@ -287,6 +297,37 @@ test.describe("docs/specs/sign-in-and-account.md", () => {
     await expect(page.getByRole("button", { name: "Your account, Bea" })).toBeVisible();
     await page.waitForTimeout(1000);
     await expect(offerSheet(page)).toHaveCount(0);
+
+    // An email sign-in more than 24 hours ago can't add a passkey without confirming on /account.
+    await ageSession(seeded.devices.current, 25 * hourMs);
+    await context.addCookies([
+      { name: "better-auth.last_used_login_method", value: "magic-link", url: appOrigin, sameSite: "Lax", secure: false },
+    ]);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Your account, Bea" })).toBeVisible();
+    await page.waitForTimeout(1000);
+    await expect(offerSheet(page)).toHaveCount(0);
+  });
+
+  test("the offer stops asking when this device already has a passkey for Realti", async ({ page, context }) => {
+    await page.setViewportSize(phone);
+    await addAuthenticator(page);
+    await signInAs(context, seeded.devices.current);
+    await page.goto("/account");
+    await region(page, "Passkeys").getByRole("button", { name: "Add a passkey" }).click();
+    await expect(passkeyRows(page)).toHaveCount(1);
+
+    // Storage was cleared since, so the offer asks; the browser refuses a second passkey.
+    await page.evaluate(() => window.localStorage.clear());
+    await context.addCookies([
+      { name: "better-auth.last_used_login_method", value: "email-otp", url: appOrigin, sameSite: "Lax", secure: false },
+    ]);
+    await page.goto(`/s/${seeded.searchId}`);
+    await offerSheet(page).getByRole("button", { name: "Set up a passkey" }).click();
+    await expect(offerSheet(page)).toHaveCount(0);
+    await expect(page.getByText("Couldn't add a passkey. Try again from your Account page.")).toHaveCount(0);
+    expect(await page.evaluate(() => window.localStorage.getItem("realti.passkeyOffer"))).toBe("added");
+    expect(await passkeysOf(seeded.bea)).toHaveLength(1);
   });
 
   test("a browser without passkey autofill asks for a challenge only when the button is used", async ({ page }) => {
@@ -316,14 +357,26 @@ test.describe("docs/specs/sign-in-and-account.md", () => {
     // Chromium offers passkeys in autofill, so a sign-in waits on the email field from the start,
     // and asks for a new challenge every 4 minutes, before the server's 5-minute one expires.
     await page.clock.install();
-    const challenge = () =>
-      page.waitForRequest((request) => new URL(request.url()).pathname === "/api/auth/passkey/generate-authenticate-options");
-    const armed = challenge();
+    let challenges = 0;
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/auth/passkey/generate-authenticate-options") challenges += 1;
+    });
     await page.goto("/login");
-    await armed;
-    const rearmed = challenge();
+    await expect.poll(() => challenges).toBe(1);
     await page.clock.fastForward("04:01");
-    await rearmed;
+    await expect.poll(() => challenges).toBe(2);
+    // A hidden tab doesn't replace the challenge another tab may be using; shown again, it asks.
+    const setVisibility = (state: string) =>
+      page.evaluate((value) => {
+        Object.defineProperty(document, "visibilityState", { value, configurable: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, state);
+    await setVisibility("hidden");
+    await page.clock.fastForward("04:01");
+    await page.waitForTimeout(500);
+    expect(challenges).toBe(2);
+    await setVisibility("visible");
+    await expect.poll(() => challenges).toBe(3);
     await expect(page.getByText("or", { exact: true })).toBeVisible();
     const button = page.getByRole("button", { name: "Sign in with a passkey" });
     await expect(button).toBeVisible();
