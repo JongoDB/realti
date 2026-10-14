@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AccountMenu } from "@/components/realti/account-menu";
 import { HomeImage } from "@/components/realti/home-image";
-import { Wordmark } from "@/components/realti/wordmark";
+import { SiteHeader } from "@/components/realti/site-header";
 import { getSession } from "@/lib/auth";
 import { realtorRef, roleNames, switcherCopy } from "@/lib/copy/rest";
 import { listActiveMemberships } from "@/lib/members";
@@ -89,12 +88,7 @@ export default async function HomePage({
 
   return (
     <div className="min-h-dvh">
-      <header className="h-14 bg-ground lg:h-16 lg:border-b lg:border-line lg:bg-surface">
-        <div className="mx-auto flex h-full max-w-[1280px] items-center justify-between pr-[max(0.5rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] lg:px-8">
-          <Wordmark />
-          <AccountMenu user={user} />
-        </div>
-      </header>
+      <SiteHeader user={user} />
       <main className="mx-auto w-full max-w-[1280px] px-4 pt-2 pb-10 lg:px-8 lg:pt-8 lg:pb-16">
         <h1 className={pageTitle}>{fresh ? switcherCopy.titleNew : switcherCopy.title}</h1>
         <p className="mt-1.5 text-[15px] leading-[1.45] text-muted lg:text-base">
