@@ -290,8 +290,11 @@ export async function seedRichHousehold() {
   const now = Date.now();
   const ids = {} as Record<keyof typeof richHomes, string>;
   for (const [key, home] of Object.entries(richHomes) as [keyof typeof richHomes, RichHome][]) {
+    // A home with an image was read with it as its one-photo gallery; Old Mill was saved before
+    // Realti kept listing photos (docs/specs/listing-gallery.md § Backfill).
+    const photoUrls = home.imageUrl ? [home.imageUrl] : undefined;
     const saved = must(
-      await saveHome(savers[key], searchId, { url: home.url, facts: home.facts, imageUrl: home.imageUrl }),
+      await saveHome(savers[key], searchId, { url: home.url, facts: home.facts, imageUrl: home.imageUrl, photoUrls }),
       `home ${key}`,
     );
     ids[key] = saved.homeId;

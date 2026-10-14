@@ -198,6 +198,9 @@ export const homes = pgTable(
     garage: boolean("garage"),
     summary: text("summary"),
     imageUrl: text("image_url"),
+    // The listing's photos in site order (docs/specs/listing-gallery.md § Store). null until a read
+    // of the listing page stored them, and {} when that page had none.
+    listingPhotoUrls: text("listing_photo_urls").array(),
     traitFacts: jsonb("trait_facts").$type<TraitFacts>().notNull().default({}),
     fieldProvenance: jsonb("field_provenance").$type<Record<string, "user">>().notNull().default({}),
     savedByUserId: text("saved_by_user_id")
@@ -258,6 +261,10 @@ export const homes = pgTable(
     check(
       "homes_image_url_chk",
       sql`${table.imageUrl} is null or (char_length(${table.imageUrl}) <= 2000 and ${table.imageUrl} like 'https://%')`,
+    ),
+    check(
+      "homes_listing_photo_urls_chk",
+      sql`${table.listingPhotoUrls} is null or cardinality(${table.listingPhotoUrls}) <= 100`,
     ),
   ],
 );

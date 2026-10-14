@@ -6,6 +6,12 @@ export const e2eListings = {
   // A matching page with a price, stats, and a listing image: the mockup's home.
   read: "https://www.zillow.com/homedetails/2210-Brantley-Rd-China-Grove-NC-28023/54998877_zpid/",
   readImage: "https://photos.zillowstatic.com/fp/realti-e2e-brantley-cc_ft_960.jpg",
+  // Its gallery (docs/specs/listing-gallery.md § Capture), cover first.
+  readPhotos: [
+    "https://photos.zillowstatic.com/fp/realti-e2e-brantley-cc_ft_960.jpg",
+    "https://photos.zillowstatic.com/fp/realti-e2e-brantley-2-cc_ft_960.jpg",
+    "https://photos.zillowstatic.com/fp/realti-e2e-brantley-3-cc_ft_960.jpg",
+  ],
   // A second matching page on another site, with its own image.
   second: "https://www.redfin.com/NC/Salisbury/42-Saddle-Creek-Ln-28146/home/98765432",
   secondImage: "https://ssl.cdn-redfin.com/photo/realti-e2e/saddle-creek.jpg",
@@ -18,11 +24,19 @@ export const e2eListings = {
 // Long enough for a spec to see the skeleton, and to change the link while a read is running.
 const readDelayMs = 900;
 
-// A JSON-LD residence, plus the same-home property record a listing page embeds (it carries the status).
-function page(url: string, residence: Record<string, unknown>, image: string | null, record?: Record<string, unknown>) {
+// A JSON-LD residence, plus the same-home property record a listing page embeds (it carries the status)
+// and, on Zillow, the photo record its gallery comes from.
+function page(
+  url: string,
+  residence: Record<string, unknown>,
+  image: string | null,
+  record?: Record<string, unknown>,
+  photoCache?: Record<string, unknown>,
+) {
   const head = [`<meta property="og:url" content="${url}">`, image ? `<meta property="og:image" content="${image}">` : ""];
+  const pageProps = photoCache ? { componentProps: { gdpClientCache: JSON.stringify(photoCache) } } : undefined;
   const embedded = record
-    ? `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { property: record } })}</script>`
+    ? `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { property: record, pageProps } })}</script>`
     : "";
   return `<!doctype html><html><head>${head.join("")}</head><body><script type="application/ld+json">${JSON.stringify(
     residence,
@@ -50,6 +64,16 @@ const pages: Record<string, () => string> = {
       },
       e2eListings.readImage,
       { address: { streetAddress: "2210 Brantley Rd", city: "China Grove" }, homeStatus: "FOR_SALE" },
+      {
+        'ForSalePriorityQuery{"zpid":54998877}': {
+          property: {
+            zpid: 54998877,
+            streetAddress: "2210 Brantley Rd",
+            city: "China Grove",
+            responsivePhotos: e2eListings.readPhotos.map((url) => ({ url, mixedSources: { jpeg: [{ url, width: 960 }] } })),
+          },
+        },
+      },
     ),
   [e2eListings.second]: () =>
     page(

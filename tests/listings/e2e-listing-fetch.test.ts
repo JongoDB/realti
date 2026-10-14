@@ -16,6 +16,7 @@ describe("docs/specs/ui-overhaul.md", () => {
       ok: true,
       fetched: true,
       imageUrl: e2eListings.readImage,
+      photoUrls: e2eListings.readPhotos,
       facts: {
         addressLine: "2210 Brantley Rd",
         city: "China Grove",
@@ -30,12 +31,13 @@ describe("docs/specs/ui-overhaul.md", () => {
         status: "active",
       },
     });
-    expect(second).toMatchObject({ ok: true, fetched: true, imageUrl: e2eListings.secondImage });
+    expect(second).toMatchObject({ ok: true, fetched: true, imageUrl: e2eListings.secondImage, photoUrls: [e2eListings.secondImage] });
     expect(blocked).toMatchObject({
       ok: true,
       fetched: true,
       notice: "The listing site did not return the page. The address is from the link.",
       facts: { addressLine: "220 Ketner Farm Rd", city: "China Grove" },
+      photoUrls: [],
     });
     expect(different).toEqual({ ok: true, fetched: false, message: "The listing site did not return the page." });
   });

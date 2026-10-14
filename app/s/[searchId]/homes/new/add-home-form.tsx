@@ -79,8 +79,11 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
   const [facts, setFacts] = useState<Facts>({ values: emptyFacts, read: noFields, uncertain: noFields });
   const [read, setRead] = useState<Read>({ kind: "idle" });
   const [source, setSource] = useState<Source>("other");
-  // The listing image from the last read. Editing the link drops it, so it never lands on another home.
+  // The listing image and gallery from the last read. Editing the link drops them, so they never land
+  // on another home. The gallery stays null unless the page itself was read (a refused page whose
+  // address came from the link has none), so the home stays a Get listing photos candidate.
   const [imageUrl, setImageUrl] = useState("");
+  const [photoUrls, setPhotoUrls] = useState<string[] | null>(null);
   const [revealed, setRevealed] = useState(false);
   // A save result stops showing once the link it was about changes.
   const [dismissed, setDismissed] = useState<HomeFormState>(null);
@@ -166,6 +169,7 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
       return;
     }
     setImageUrl(result.imageUrl ?? "");
+    setPhotoUrls(result.notice ? null : result.photoUrls);
     const incoming = factsFromRead(result.facts, result.traits);
     const uncertain = uncertainFields(result.uncertain);
     setFacts((current) => applyRead(current, incoming, uncertain));
@@ -199,6 +203,7 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
     setLink(value);
     linkNow.current = value;
     setImageUrl("");
+    setPhotoUrls(null);
     setFacts(dropRead);
     setDismissed(state);
     cancelPending();
@@ -273,6 +278,7 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
           <input type="hidden" name="searchId" value={searchId} />
           <input type="hidden" name="url" value={link.trim()} />
           <input type="hidden" name="imageUrl" value={imageUrl} />
+          {photoUrls ? <input type="hidden" name="photoUrls" value={JSON.stringify(photoUrls)} /> : null}
           <div className={cn(pageColumn, "flex-1")}>
             <SubPageHeader title={addCopy.title} closeHref={`/s/${searchId}`} />
             <div className="flex flex-col gap-3.5 px-4 pt-2.5 pb-2">

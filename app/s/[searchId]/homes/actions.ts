@@ -202,6 +202,18 @@ function readFacts(form: FormData): { ok: true; facts: HomeFactsInput } | { ok: 
   return { ok: true, facts };
 }
 
+// The read's gallery, posted as a JSON list (docs/specs/listing-gallery.md § Store). Only a read of
+// the listing page posts it; anything unreadable counts as no read. The command checks every URL.
+function postedPhotoUrls(form: FormData): unknown {
+  const raw = form.get("photoUrls");
+  if (typeof raw !== "string") return undefined;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
 // The Playwright dev server runs with E2E=1, and then a listing read gets local test pages
 // (e2e-listing-fetch.ts) instead of the network, so no spec reaches the listing sites.
 async function listingFetch(): Promise<typeof fetch | undefined> {
@@ -274,6 +286,7 @@ export async function saveHomeAction(_previous: HomeFormState, formData: FormDat
     url: String(formData.get("url") ?? ""),
     facts: facts.facts,
     imageUrl: textOrNull(formData, "imageUrl"),
+    photoUrls: postedPhotoUrls(formData),
   });
   if (!result.ok && result.code === "unauthenticated") redirect("/login");
   if (!result.ok && result.code === "not_found") notFound();
@@ -291,8 +304,11 @@ export async function updateHomeAction(_previous: HomeFormState, formData: FormD
   if (!session) redirect("/login");
   const facts = readFacts(formData);
   if (!facts.ok) return { ok: false, code: "validation", field: facts.field };
-  // The image field is present only after a re-read of the listing.
-  const reread = formData.has("imageUrl") ? { imageUrl: textOrNull(formData, "imageUrl") } : undefined;
+  // The image and gallery fields are present only after a re-read of the listing.
+  const reread =
+    formData.has("imageUrl") || formData.has("photoUrls")
+      ? { imageUrl: textOrNull(formData, "imageUrl"), photoUrls: postedPhotoUrls(formData) }
+      : undefined;
   const result = await updateHome(session.user.id, searchId, homeId, facts.facts, reread);
   if (!result.ok && result.code === "unauthenticated") redirect("/login");
   if (!result.ok && result.code === "not_found") notFound();
