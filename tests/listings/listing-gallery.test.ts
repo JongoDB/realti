@@ -351,6 +351,13 @@ describe("docs/specs/listing-gallery.md", () => {
       expect(elsewhere.photoUrls).toEqual([og]);
     });
 
+    it("rewrites only a listing photo's s.jpg thumbnail, not any href that ends in s.jpg", () => {
+      const sized = `https://ap.rdcpix.com/${realtorHash(5)}l-m3700000005od-w480_h360s.jpg`;
+      const other = "https://ap.rdcpix.com/agents/photos.jpg";
+      const extracted = extractListing(realtorPage(propertyDetails({}, [realtorPhoto(1), sized, other])), millUrl);
+      expect(extracted.photoUrls).toEqual([realtorLarge(1), sized, other]);
+    });
+
     it("keeps one photo per l-m id", () => {
       const hrefs = [realtorPhoto(1), realtorPhoto(1, "od-w640_h480"), realtorPhoto(2), realtorPhoto(2)];
       expect(extractListing(realtorPage(propertyDetails({}, hrefs)), millUrl).photoUrls).toEqual([realtorLarge(1), realtorLarge(2)]);
