@@ -41,6 +41,7 @@ type LogEventName =
   | "brief.saved"
   | "authz.denied"
   | "auth.signup_blocked"
+  | "auth.code_failed"
   | "email.failed"
   | "blob.failed";
 

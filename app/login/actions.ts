@@ -1,8 +1,10 @@
 "use server";
 
 import { headers } from "next/headers";
-import { requestMagicLink } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { requestMagicLink, signInWithCode, type SignInCodeError } from "@/lib/auth";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
+import { logEvent } from "@/lib/log";
 
 export type SignInResult = { ok: true; email: string } | { ok: false; code: "validation"; email: string };
 
@@ -21,4 +23,23 @@ export async function signInAction(_previous: SignInResult | null, formData: For
   });
   if (!result.ok) return { ok: false, code: "validation", email: typed };
   return { ok: true, email: typed.trim().toLowerCase() };
+}
+
+// null is a failure that isn't the code's fault; the form shows the generic sentence for it.
+export type CodeResult = { ok: false; code: SignInCodeError | null };
+
+// Sign in with the code from the email, on this device (docs/specs/sign-in-and-account.md
+// § Entering the code). Success goes to the accepted callback with the session cookie set; a
+// wrong or used-up code comes back to the form, which keeps what was typed.
+export async function verifySignInCodeAction(email: string, code: string, callbackUrl: string): Promise<CodeResult> {
+  const origin = process.env.BETTER_AUTH_URL || "http://localhost:3000";
+  let result: Awaited<ReturnType<typeof signInWithCode>>;
+  try {
+    result = await signInWithCode({ email: String(email), code: String(code), headers: await headers() });
+  } catch {
+    logEvent({ level: "error", msg: "sign-in code failed", event: "auth.code_failed" });
+    return { ok: false, code: null };
+  }
+  if (!result.ok) return result;
+  redirect(acceptedCallbackUrl(typeof callbackUrl === "string" ? callbackUrl : null, origin));
 }

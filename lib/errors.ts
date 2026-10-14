@@ -44,6 +44,8 @@ export const errorCodes = [
   "offer_history_exists",
   "criterion_cap",
   "comment_rate",
+  "code_invalid",
+  "code_expired",
 ] as const;
 
 export type ErrorCode = (typeof errorCodes)[number];
@@ -79,6 +81,8 @@ const messages: Record<ErrorCode, string> = {
   invite_email_mismatch:
     "This invite went to a different email. Sign out, then sign in with the email the invite was sent to.",
   owner_already_has_search: "You already have your own search. You can still join others when you're invited.",
+  code_invalid: "That code isn't right. Check the email and try again.",
+  code_expired: "That code expired. Send a new email.",
 };
 
 export function isErrorCode(code: string): code is ErrorCode {

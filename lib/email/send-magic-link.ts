@@ -1,7 +1,8 @@
 import { and, count, eq, gt, isNull, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { emailDispatches, invitations, memberships, user } from "../db/schema";
+import { emailDispatches, invitations, memberships, user, verification } from "../db/schema";
 import { logEvent } from "../log";
+import { newSignInCode, storeSignInCode } from "../sign-in-code";
 import { getMailer } from "./mailer";
 
 const hourMs = 60 * 60 * 1000;
@@ -55,6 +56,23 @@ async function allowlistBlocks(email: string) {
   return true;
 }
 
+// The plain text part; the HTML part is made from it (lib/email/html-part.ts). The code stands
+// alone as digits so mail apps offer it for one-time-code autofill.
+function signInText(url: string, code: string) {
+  return [
+    "Sign in to Realti with this link:",
+    url,
+    "",
+    `Or enter this code: ${code}`,
+    "",
+    "The link and the code work once and expire in 15 minutes. If you didn't ask to sign in, you can ignore this email.",
+    "",
+  ].join("\n");
+}
+
+// One email carries the link and a 6-digit code (docs/specs/sign-in-and-account.md § Email code).
+// A blocked, capped, or undelivered address gets no code row, so a request that sends nothing
+// never replaces the code from the last email that did go out.
 export async function deliverMagicLink(input: { email: string; url: string; token: string }) {
   const email = input.email.trim().toLowerCase();
   if (await allowlistBlocks(email)) return;
@@ -72,11 +90,13 @@ export async function deliverMagicLink(input: { email: string; url: string; toke
         ),
       );
     if (Number(row?.n ?? 0) >= 5) return;
+    const code = newSignInCode();
+    const codeId = await storeSignInCode(tx, email, code);
     try {
       await getMailer().send({
         to: email,
         subject: "Sign in to Realti",
-        text: `${input.url}\n\nThis link expires in 15 minutes.\n`,
+        text: signInText(input.url, code),
       });
     } catch {
       logEvent({
@@ -84,6 +104,7 @@ export async function deliverMagicLink(input: { email: string; url: string; toke
         msg: "magic link email failed",
         event: "email.failed",
       });
+      await tx.delete(verification).where(eq(verification.id, codeId));
       return;
     }
     await tx.insert(emailDispatches).values({

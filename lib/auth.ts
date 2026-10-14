@@ -1,6 +1,8 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { magicLink } from "better-auth/plugins";
+import { isAPIError } from "better-auth/api";
+import { nextCookies } from "better-auth/next-js";
+import { emailOTP, magicLink } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { z } from "zod";
@@ -10,11 +12,28 @@ import { authSchema, session as sessionTable } from "./db/schema";
 import { deliverMagicLink } from "./email/send-magic-link";
 import { redactForLog } from "./log";
 import { sessionCookieName } from "./session-cookie";
+import { signInCodeLength, signInCodeSeconds } from "./sign-in-code";
 
 export { isSafeCallbackUrl, sessionCookieName };
 
 const sessionSeconds = 60 * 60 * 24 * 30;
 const updateAgeSeconds = 60 * 60 * 24;
+const freshAgeSeconds = 60 * 60 * 24;
+
+// Every HTTP path emailOTP adds except POST /sign-in/email-otp (docs/specs/sign-in-and-account.md
+// § Auth configuration). They would send or check codes outside the allowlist and the 5-per-hour
+// cap. Taken from the plugin's endpoints in better-auth 1.7.7; tests/auth/sign-in-code.test.ts
+// fails when an upgrade adds one.
+export const disabledEmailOtpPaths = [
+  "/email-otp/send-verification-otp",
+  "/email-otp/check-verification-otp",
+  "/email-otp/verify-email",
+  "/email-otp/request-password-reset",
+  "/forget-password/email-otp",
+  "/email-otp/reset-password",
+  "/email-otp/request-email-change",
+  "/email-otp/change-email",
+] as const;
 
 function createAuth(database: AppDatabase) {
   const secure = process.env.NODE_ENV === "production";
@@ -28,7 +47,9 @@ function createAuth(database: AppDatabase) {
     session: {
       expiresIn: sessionSeconds,
       updateAge: updateAgeSeconds,
+      freshAge: freshAgeSeconds,
     },
+    disabledPaths: [...disabledEmailOtpPaths],
     advanced: {
       useSecureCookies: secure,
       defaultCookieAttributes: {
@@ -56,6 +77,20 @@ function createAuth(database: AppDatabase) {
           await deliverMagicLink({ email, url, token });
         },
       }),
+      // Checks the code from the sign-in email. deliverMagicLink writes the codes, so this
+      // plugin never sends one.
+      emailOTP({
+        otpLength: signInCodeLength,
+        expiresIn: signInCodeSeconds,
+        allowedAttempts: 3,
+        storeOTP: "hashed",
+        disableSignUp: false,
+        sendVerificationOTP: async () => {
+          throw new Error("email OTP is sent only inside the magic-link email");
+        },
+      }),
+      // Last, so auth.api calls in server actions set their cookies on the response.
+      nextCookies(),
     ],
   });
 }
@@ -113,4 +148,30 @@ export async function requestMagicLink(input: {
     headers: requestHeaders,
   });
   return { ok: true, code: "check_email" };
+}
+
+export type SignInCodeError = "code_invalid" | "code_expired";
+
+// Signs in with the 6-digit code from the sign-in email, on the device where it's typed
+// (docs/specs/sign-in-and-account.md § Entering the code). Anything but digits is dropped first;
+// a code that isn't six digits never reaches Better Auth, so it costs no try. The session cookie
+// is set through nextCookies(). Errors other than a wrong or used-up code throw.
+export async function signInWithCode(input: {
+  email: string;
+  code: string;
+  headers?: Headers;
+}): Promise<{ ok: true } | { ok: false; code: SignInCodeError }> {
+  const email = input.email.trim().toLowerCase();
+  const otp = input.code.replace(/\D/g, "");
+  if (otp.length !== signInCodeLength || !z.email().safeParse(email).success) return { ok: false, code: "code_invalid" };
+  try {
+    await getAuth().api.signInEmailOTP({ body: { email, otp }, headers: input.headers ?? (await headers()) });
+  } catch (error) {
+    const code = isAPIError(error) ? error.body?.code : undefined;
+    if (code === "INVALID_OTP") return { ok: false, code: "code_invalid" };
+    // Better Auth may report an expired code as INVALID_OTP once its lookup has purged the row.
+    if (code === "OTP_EXPIRED" || code === "TOO_MANY_ATTEMPTS") return { ok: false, code: "code_expired" };
+    throw error;
+  }
+  return { ok: true };
 }
