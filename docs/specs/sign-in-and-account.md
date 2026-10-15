@@ -98,6 +98,7 @@ The HTML part comes from the text through `htmlForText`, as today. The code is p
 
 - **Email field.** Label Email, `autocomplete="email webauthn"`.
 - **Primary button.** Email me a sign-in link (unchanged).
+- **No access.** When `SIGNUP_ALLOWLIST` keeps the address out (it isn't on the list and has no account, no active membership, and no pending invitation), nothing is sent and the form stays, showing `no_access` under the field. Decided in chat on 2026-10-14, after two people waited on an email that was never sent: Realti is a private household app, so saying so beats a "Check your email" that never arrives. The cost is that anyone can learn whether an address has access. A capped or failed send still ends on Check your email.
 - **Passkey button.** Under an "or" divider, a secondary "Sign in with a passkey" button with a key icon.
   - Rendered only when `browserSupportsWebAuthn()`. It calls `authClient.signIn.passkey()`.
 - **Autofill.** When `browserSupportsWebAuthnAutofill()`, the page calls `authClient.signIn.passkey({ autoFill: true })` on mount.
@@ -121,7 +122,7 @@ The HTML part comes from the text through `htmlForText`, as today. The code is p
   - `code_invalid`: "That code isn't right. Check the email and try again."
   - `code_expired`: "That code expired. Send a new email."
 - **Use a different email** (unchanged).
-- **Send a new email.** A text button that re-sends to the same address through the existing `signInAction` (cap and allowlist apply, and it always reports `check_email`). It shows the toast "Sent a new email" and clears the field.
+- **Send a new email.** A text button that re-sends to the same address through the existing `signInAction` (cap and allowlist apply; the address already has access, so it reports `check_email`). It shows the toast "Sent a new email" and clears the field.
 
 ### Invite (`/invite/[token]`)
 
@@ -257,6 +258,7 @@ The "Your profile" card becomes a row:
 | `code_expired` | "That code expired. Send a new email." |
 | `passkey_unknown` | "That passkey isn't set up for Realti here. Email yourself a sign-in link instead." |
 | `passkey_failed` | "Your passkey didn't work. Try again, or email yourself a sign-in link." |
+| `no_access` | "This email doesn't have access yet. Ask someone in your search to invite you." |
 
 **Other copy**
 - Copy lives in `lib/copy/rest.ts`: `signInCopy` for the code and passkey strings, and a new `accountCopy` for the account page, the offer, and toasts.

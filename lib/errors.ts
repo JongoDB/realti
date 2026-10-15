@@ -50,6 +50,7 @@ export const errorCodes = [
   "code_expired",
   "passkey_unknown",
   "passkey_failed",
+  "no_access",
 ] as const;
 
 export type ErrorCode = (typeof errorCodes)[number];
@@ -89,6 +90,7 @@ const messages: Record<ErrorCode, string> = {
   code_expired: "That code expired. Send a new email.",
   passkey_unknown: "That passkey isn't set up for Realti here. Email yourself a sign-in link instead.",
   passkey_failed: "Your passkey didn't work. Try again, or email yourself a sign-in link.",
+  no_access: "This email doesn't have access yet. Ask someone in your search to invite you.",
 };
 
 export function isErrorCode(code: string): code is ErrorCode {

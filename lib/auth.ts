@@ -11,7 +11,7 @@ import { deviceLabel } from "./account/device-label";
 import { acceptedCallbackUrl, isSafeCallbackUrl, loginErrorCallback } from "./callback-url";
 import { getDb, type AppDatabase } from "./db/client";
 import { authSchema, session as sessionTable } from "./db/schema";
-import { deliverMagicLink } from "./email/send-magic-link";
+import { allowlistBlocks, deliverMagicLink } from "./email/send-magic-link";
 import { redactForLog } from "./log";
 import { sessionCookieName } from "./session-cookie";
 import { signInCodeLength, signInCodeSeconds } from "./sign-in-code";
@@ -163,9 +163,10 @@ export async function requestMagicLink(input: {
   // (docs/specs/ui-overhaul.md § Sign in). Without it the error lands on the callback, as the
   // invite page's links do, so the raw invite token never goes into a query string.
   errorToLogin?: boolean;
-}): Promise<{ ok: true; code: "check_email" } | { ok: false; code: "validation" }> {
+}): Promise<{ ok: true; code: "check_email" } | { ok: false; code: "validation" | "no_access" }> {
   const email = input.email.trim().toLowerCase();
   if (!z.email().safeParse(email).success) return { ok: false, code: "validation" };
+  if (await allowlistBlocks(email)) return { ok: false, code: "no_access" };
   const callbackURL = acceptedCallbackUrl(input.callbackUrl, input.origin);
   const requestHeaders = new Headers(input.headers);
   if (!requestHeaders.has("origin") && !requestHeaders.has("referer")) {

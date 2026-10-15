@@ -6,10 +6,11 @@ import { requestMagicLink, signInWithCode, type SignInCodeError } from "@/lib/au
 import { acceptedCallbackUrl } from "@/lib/callback-url";
 import { logEvent } from "@/lib/log";
 
-export type SignInResult = { ok: true; email: string } | { ok: false; code: "validation"; email: string };
+export type SignInResult = { ok: true; email: string } | { ok: false; code: "validation" | "no_access"; email: string };
 
-// Email me a sign-in link. Any valid address ends on "Check your email", whether or not a link was
-// sent (docs/specs/shared-search.md § Auth and invites). A bad address keeps what was typed.
+// Email me a sign-in link. A valid address ends on "Check your email", whether or not the cap let a
+// link go out, unless the allowlist keeps it out: then it says no_access
+// (docs/specs/sign-in-and-account.md § Sign in). A bad or refused address keeps what was typed.
 export async function signInAction(_previous: SignInResult | null, formData: FormData): Promise<SignInResult> {
   const origin = process.env.BETTER_AUTH_URL || "http://localhost:3000";
   const typed = String(formData.get("email") ?? "");
@@ -21,7 +22,7 @@ export async function signInAction(_previous: SignInResult | null, formData: For
     headers: await headers(),
     errorToLogin: true,
   });
-  if (!result.ok) return { ok: false, code: "validation", email: typed };
+  if (!result.ok) return { ok: false, code: result.code, email: typed };
   return { ok: true, email: typed.trim().toLowerCase() };
 }
 

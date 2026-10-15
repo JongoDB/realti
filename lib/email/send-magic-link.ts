@@ -18,7 +18,11 @@ function allowlistAllows(email: string) {
   return emails.includes(email);
 }
 
-async function allowlistBlocks(email: string) {
+// true when SIGNUP_ALLOWLIST keeps this address out: it isn't on the list and has no account, no
+// active membership, and no pending invitation. requestMagicLink asks first so sign in can say
+// no_access (docs/specs/sign-in-and-account.md § Sign in); deliverMagicLink asks again in case
+// Better Auth's endpoint is reached some other way.
+export async function allowlistBlocks(email: string) {
   if (allowlistAllows(email)) return false;
   const db = getDb();
   const [existingUser] = await db

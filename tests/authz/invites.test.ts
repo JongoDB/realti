@@ -585,7 +585,8 @@ describe("docs/specs/shared-search.md", () => {
       origin,
       callbackUrl: "/",
     });
-    expect(stranger).toEqual({ ok: true, code: "check_email" });
+    // docs/specs/sign-in-and-account.md § Sign in: a stranger hears no_access.
+    expect(stranger).toEqual({ ok: false, code: "no_access" });
     expect(mailer.sent.length).toBe(strangerBefore);
     expect(await dispatchCount("stranger@example.com")).toBe(0);
 

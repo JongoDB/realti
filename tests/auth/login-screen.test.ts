@@ -5,6 +5,7 @@ import { signInAction } from "../../app/login/actions";
 import LoginPage from "../../app/login/page";
 import { CheckEmail } from "../../app/login/sign-in-form";
 import { getAuth } from "../../lib/auth";
+import { errorMessage } from "../../lib/errors";
 import type { MemoryMailer } from "../../lib/email/memory-mailer";
 import { buttonNames, elements, links, textContent } from "../helpers/html";
 import { resetApp } from "../helpers/db";
@@ -123,6 +124,25 @@ describe("docs/specs/ui-overhaul.md", () => {
 });
 
 describe("docs/specs/sign-in-and-account.md", () => {
+  it("tells an address without access to ask for an invite, and sends it nothing", async () => {
+    const { mailer } = await resetApp();
+    process.env.SIGNUP_ALLOWLIST = "buyer@example.com";
+    expect(await signInAction(null, form({ email: " Jordan@Example.com ", callbackUrl: "/" }))).toEqual({
+      ok: false,
+      code: "no_access",
+      email: " Jordan@Example.com ",
+    });
+    expect(mailer.sent).toHaveLength(0);
+    expect(errorMessage("no_access")).toBe("This email doesn't have access yet. Ask someone in your search to invite you.");
+
+    // An address the allowlist admits still ends on Check your email.
+    expect(await signInAction(null, form({ email: "buyer@example.com", callbackUrl: "/" }))).toEqual({
+      ok: true,
+      email: "buyer@example.com",
+    });
+    expect(mailer.sent.map((message) => message.to)).toEqual(["buyer@example.com"]);
+  });
+
   it("asks for the emailed code under the sentence, with a way to send a new email", () => {
     const html = renderToStaticMarkup(
       createElement(CheckEmail, { email: "bea@example.com", callbackUrl: "/s/abc/offers", onBack: () => {} }),

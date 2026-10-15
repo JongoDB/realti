@@ -48,7 +48,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(await dispatchCount(email)).toBe(5);
   });
 
-  it("inserts no email_dispatches row when the allowlist suppresses a stranger", async () => {
+  it("inserts no email_dispatches row when the allowlist suppresses a stranger, and says no_access", async () => {
     const { mailer } = await resetApp();
     process.env.SIGNUP_ALLOWLIST = "buyer@example.com";
     const member = await insertUser("member@example.com");
@@ -69,7 +69,8 @@ describe("docs/specs/shared-search.md", () => {
       origin,
       callbackUrl: "/",
     });
-    expect(blocked).toEqual({ ok: true, code: "check_email" });
+    // docs/specs/sign-in-and-account.md § Sign in: a stranger hears no_access instead of check_email.
+    expect(blocked).toEqual({ ok: false, code: "no_access" });
     expect(mailer.sent.map((message) => message.to)).not.toContain("stranger@example.com");
     expect(await dispatchCount("stranger@example.com")).toBe(0);
 
