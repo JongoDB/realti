@@ -20,7 +20,11 @@ async function blockOffHost(page: Page) {
 
 async function signInAs(context: BrowserContext, cookie: SessionCookie) {
   await context.clearCookies();
-  await context.addCookies([{ ...cookie, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: false }]);
+  // A production server's cookie is __Secure-, which a browser keeps only when it's marked Secure.
+  const where = cookie.name.startsWith("__Secure-")
+    ? { domain: new URL(appOrigin).hostname, path: "/", secure: true }
+    : { url: appOrigin, secure: false };
+  await context.addCookies([{ ...cookie, ...where, httpOnly: true, sameSite: "Lax" }]);
 }
 
 // A built-in authenticator that always passes user verification, like Touch ID on a Mac
@@ -179,6 +183,36 @@ test.describe("docs/specs/sign-in-and-account.md", () => {
     await expect(page).toHaveURL(`${appOrigin}/login`);
     // The button's sign-in, then autofill waiting again after the failure.
     await expect.poll(() => challenges).toBeGreaterThanOrEqual(2);
+  });
+
+  // The logo links to "/", which a production build prefetches; signed out, that's a redirect to
+  // /login. A passkey sign-in that moved on inside the app replayed it and stayed on /login until a
+  // reload. Only E2E_NEXT=start prefetches, so under next dev this checks the plain sign-in.
+  test("a passkey sign-in from plain /login lands on the home page", async ({ page, context }) => {
+    await page.setViewportSize(desktop);
+    // The button's sign-in, as the owner used it. This authenticator would also answer the email
+    // field's autofill at once, signing in before the button is pressed; both end in goToCallback.
+    await page.addInitScript(() => {
+      PublicKeyCredential.isConditionalMediationAvailable = async () => false;
+    });
+    await addAuthenticator(page);
+    await signInAs(context, seeded.devices.current);
+    await page.goto("/account");
+    await region(page, "Passkeys").getByRole("button", { name: "Add a passkey" }).click();
+    await expect(page.getByText("Passkey added")).toBeVisible();
+    await signOut(page);
+
+    const prefetchedHome = page
+      .waitForRequest((request) => new URL(request.url()).pathname === "/" && request.headers()["rsc"] === "1", {
+        timeout: 10_000,
+      })
+      .catch(() => null);
+    await page.goto("/login");
+    await prefetchedHome;
+    await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+    // Home is her one search.
+    await expect(page).toHaveURL(`${appOrigin}/s/${seeded.searchId}`);
+    expect((await lastLoginCookie(context))?.value).toBe("passkey");
   });
 
   test("a session older than 24 hours confirms with the emailed code before adding a passkey", async ({ page, context }) => {

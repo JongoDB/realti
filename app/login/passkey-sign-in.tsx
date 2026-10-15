@@ -2,7 +2,6 @@
 
 import { browserSupportsWebAuthnAutofill, WebAuthnAbortService } from "@simplewebauthn/browser";
 import { KeyRound } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useWebAuthnSupport } from "@/components/realti/use-webauthn";
 import { Button } from "@/components/ui/button";
@@ -21,7 +20,6 @@ type Failure = ReturnType<typeof passkeyFailure>;
 // browser offers passkeys in the email field's autofill, a sign-in waits there from the start.
 // Either way success goes to the callback the server accepted, never to a raw callbackUrl.
 export function PasskeySignIn({ callbackUrl }: { callbackUrl: string }) {
-  const router = useRouter();
   const supported = useWebAuthnSupport();
   const [failure, setFailure] = useState<Failure>(null);
   const [pending, setPending] = useState(false);
@@ -30,11 +28,13 @@ export function PasskeySignIn({ callbackUrl }: { callbackUrl: string }) {
   const buttonBusy = useRef(false);
   const rearm = useRef<() => void>(() => {});
 
+  // A full page load, as an email link gives. The session cookie came from a fetch the router never
+  // saw, so a client navigation could replay what it prefetched while signed out: the logo's "/"
+  // is a redirect to /login, which left the button spinning until a reload.
   function goToCallback() {
-    router.replace(callbackUrl);
-    router.refresh();
+    window.location.replace(callbackUrl);
   }
-  // So the autofill effect runs once, not again when the router or the callback changes.
+  // So the autofill effect runs once, not again when the callback changes.
   const autofillSignedIn = useEffectEvent(goToCallback);
 
   useEffect(() => {

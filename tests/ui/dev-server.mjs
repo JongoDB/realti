@@ -16,20 +16,33 @@ const socket = new PGLiteSocketServer({
 });
 await socket.start();
 
+// E2E_NEXT=start serves a production build instead of next dev, for what only a build does, such as
+// <Link> prefetching. Run Playwright with NODE_ENV=production as well, so seeded session cookies
+// carry the __Secure- name a production server reads (lib/session-cookie.ts).
+const mode = process.env.E2E_NEXT === "start" ? "start" : "dev";
+const env = {
+  ...process.env,
+  DATABASE_URL: databaseUrl,
+  AUTH_SECRET: authSecret,
+  BETTER_AUTH_URL: appOrigin,
+  EMAIL_FROM: "Realti <noreply@example.com>",
+  NODE_ENV: mode === "start" ? "production" : "development",
+};
+
+if (mode === "start") {
+  const built = await new Promise((resolve) => {
+    spawn(process.execPath, ["node_modules/next/dist/bin/next", "build"], { stdio: "inherit", env }).on("exit", resolve);
+  });
+  if (built !== 0) {
+    await socket.stop();
+    process.exit(typeof built === "number" ? built : 1);
+  }
+}
+
 const child = spawn(
   process.execPath,
-  ["node_modules/next/dist/bin/next", "dev", "--hostname", "127.0.0.1", "--port", String(appPort)],
-  {
-    stdio: "inherit",
-    env: {
-      ...process.env,
-      DATABASE_URL: databaseUrl,
-      AUTH_SECRET: authSecret,
-      BETTER_AUTH_URL: appOrigin,
-      EMAIL_FROM: "Realti <noreply@example.com>",
-      NODE_ENV: "development",
-    },
-  },
+  ["node_modules/next/dist/bin/next", mode, "--hostname", "127.0.0.1", "--port", String(appPort)],
+  { stdio: "inherit", env },
 );
 
 let stopping = false;

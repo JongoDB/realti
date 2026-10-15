@@ -104,7 +104,7 @@ The HTML part comes from the text through `htmlForText`, as today. The code is p
 - **Autofill.** When `browserSupportsWebAuthnAutofill()`, the page calls `authClient.signIn.passkey({ autoFill: true })` on mount.
   - It re-arms after 4 minutes and after any failure, because the challenge lasts 300 s.
   - A button-started sign-in aborts the waiting autofill call, and that call's error is ignored.
-- **After a passkey sign-in.** `router.replace(acceptedCallback)` then `router.refresh()`. The page passes the server-accepted callback (`acceptedCallbackUrl`) to the form as a prop. The browser never evaluates a raw `callbackUrl`.
+- **After a passkey sign-in.** A full page load to the accepted callback (`window.location.replace`), as an email link gives. The session cookie comes from Better Auth's fetch, which the Next router never sees, so a client navigation replayed what it had prefetched while signed out: the logo's `/` is a redirect to /login, and the first passkey sign-in stayed on /login with the button spinning until a reload (fixed 2026-10-14; `tests/ui/passkeys.spec.ts` checks it under `E2E_NEXT=start`). The page passes the server-accepted callback (`acceptedCallbackUrl`) to the form as a prop. The browser never evaluates a raw `callbackUrl`.
 - **Passkey errors**, in a `role="alert"` line:
   - A cancelled or aborted ceremony shows nothing.
   - A passkey the server doesn't know shows `passkey_unknown`.
