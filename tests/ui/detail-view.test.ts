@@ -160,7 +160,7 @@ describe("docs/specs/ui-overhaul.md", () => {
         ["Garage", "2 stalls", false],
         ["Days on market", "12", false],
         ["Price per sqft", "$162", true],
-        ["Lot", "91,476 sqft", false],
+        ["Lot", "2.1 acres", false],
       ]);
     });
 

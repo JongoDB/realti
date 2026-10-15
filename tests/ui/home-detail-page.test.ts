@@ -207,7 +207,7 @@ describe("docs/specs/ui-overhaul.md", () => {
       ["Garage", "2 stalls"],
       ["Days on market", "12"],
       ["Price per sqft", "$162"],
-      ["Lot", "91,476 sqft"],
+      ["Lot", "2.1 acres"],
       ["Outbuilding", "Yes"],
       ["Summary", "Farmhouse on two acres with a barn and a west-facing porch."],
     ]);

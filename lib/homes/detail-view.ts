@@ -2,7 +2,7 @@
 // (docs/specs/ui-overhaul.md § Home detail). Pure functions, so the page and its tests share them.
 
 import type { Role } from "../authz";
-import { acrePhrase } from "../brief/format";
+import { acrePhrase, acresNumber } from "../brief/format";
 import type { BuyerBrief, TraitFacts } from "../brief/model";
 import { propertyTypeValues } from "../brief/model";
 import type { BriefHome, BriefRule, BriefScore } from "../brief/score";
@@ -333,7 +333,7 @@ export function factRows(facts: FactInput, traits: TraitFacts): FactRow[] {
         : null,
     facts.daysOnMarket != null ? { key: "daysOnMarket", label: "Days on market", value: statNumber(facts.daysOnMarket) } : null,
     perSqft != null ? { key: "pricePerSqft", label: "Price per sqft", value: formatMoney(perSqft), phoneOnly: true } : null,
-    facts.lotSqft != null ? { key: "lotSqft", label: "Lot", value: `${statNumber(facts.lotSqft)} sqft` } : null,
+    facts.lotSqft != null ? { key: "lotSqft", label: "Lot", value: acrePhrase(acresNumber(facts.lotSqft)) } : null,
     facts.parkingSpaces != null
       ? { key: "parkingSpaces", label: "Parking", value: counted(facts.parkingSpaces, "space", "spaces") }
       : null,
