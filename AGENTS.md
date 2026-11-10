@@ -12,6 +12,10 @@ For a new feature or a behavior change:
 
 A spec is done when an engineer can implement it without inventing behavior.
 
+## Roadmap
+
+`docs/specs/product-vision.md` is the source of truth for direction, principles, and the roadmap. Linear team Realti (`RLT`) mirrors it, one project per roadmap item. Check new work against its Principles. Each project's first issue is its spec.
+
 ## Worktrees
 
 Worktree directory: `.worktrees/` (project-local, hidden).
@@ -31,6 +35,14 @@ A behavior change starts with a failing test that names the spec. The change is 
 ## Git
 
 Commit messages use conventional commits. Feature commits land on the feature branch, in its worktree.
+
+## Database
+
+Production and the beta share one Neon database, and it has no drizzle migrations table. Never run `npm run db:migrate` against it: drizzle would replay every migration from `0000`. Write the migration with `npm run db:generate` as usual, then apply only the new statements with a reviewed one-off script, and only with the owner's OK.
+
+## Deploys
+
+Vercel is not linked to GitHub, so merging to `main` deploys nothing. The owner deploys production by hand. Never deploy production yourself.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
