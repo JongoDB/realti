@@ -7,6 +7,7 @@
 | **Product** | realti |
 | **Depends on** | `docs/specs/shared-search.md`, `docs/specs/buyer-brief.md`, `docs/specs/home-list.md`, `docs/specs/decision-room.md`, `docs/specs/family-role.md` |
 | **Supersedes** | All of `docs/specs/ui-facelift.md`. The layout, control, and copy rules in `shared-search.md` § Screens, `home-list.md` § card body, and `decision-room.md` § Home and § List. "The listing sites keep the photos" in `decision-room.md`. Where this spec and an earlier one disagree about how a screen looks or reads, this spec wins. |
+| **Superseded in part by** | `docs/specs/product-vision.md` lifts the notifications and activity feed non-goal. |
 | **Mockups** | https://claude.ai/artifact/JfbmUWZt4gfT9fJLpxrfBV (phone and desktop). Mockup data is invented. |
 
 Product rules stay as the earlier specs define them: roles and permissions, brief scoring and piles, offer states, the listing read's hosts, caps, and address matching, invites, and mail. This spec changes how those rules look, read, and respond, and adds one stored field (the listing image URL).
@@ -37,7 +38,7 @@ A walkthrough of production on 2026-10-13, signed in as the buyer, found:
 
 These stay out of this spec. Follow-ups are listed under Beyond the UI.
 
-- Compare view, map, activity feed, notifications, swipe-to-vote deck.
+- Compare view, map, activity feed, notifications, swipe-to-vote deck. Superseded by `docs/specs/product-vision.md`: notifications and the activity feed become the P1 weekly digest. Compare view, map, and the swipe deck stay out of this spec.
 - Dark mode. The app stays light (`color-scheme: light`).
 - Changes to roles, scoring, piles, offer states, or mail content.
 
