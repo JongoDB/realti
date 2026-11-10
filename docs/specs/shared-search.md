@@ -8,6 +8,7 @@
 | **Spec path** | `docs/specs/shared-search.md` (lands in PR 1; not present in the repo today) |
 | **Product** | realti |
 | **Audience** | One engineer implementing from this document |
+| **Superseded in part by** | `docs/specs/product-vision.md` lifts some v1 non-goals. Each lifted bullet below says so. |
 
 This document is the spec. An engineer must be able to implement it without inventing behavior. Sections marked **Normative** are the contract. "Must" and "must not" are requirements. Test-vector tables are requirements, not examples to reinterpret.
 
@@ -62,20 +63,20 @@ Today there is no product code. There is nothing to migrate. Users do not get an
 
 These must not be designed in passing, and must not ship behind a flag "just in case":
 
-- Native iOS or Android apps.
+- Native iOS or Android apps. Superseded by `docs/specs/product-vision.md`: Expo apps in P4.
 - Any fetch, scrape, headless browser, unofficial API, stored portal cookie, or credential for Zillow, Redfin, Realtor.com, Homes.com, or any other listing site.
-- A licensed MLS / RESO feed implementation. The interface is specified so a later phase does not invent it. No feed client ships in v1.
-- MLS write-back, e-sign, offer PDFs, wiring instructions, earnest money, or a transaction platform.
-- Mortgage pre-approval.
-- Tour scheduling or calendar sync.
+- A licensed MLS / RESO feed implementation. The interface is specified so a later phase does not invent it. No feed client ships in v1. Superseded by `docs/specs/product-vision.md`: a licensed feed in P3.
+- MLS write-back, e-sign, offer PDFs, wiring instructions, earnest money, or a transaction platform. Superseded by `docs/specs/product-vision.md`: realti becomes the household's deal workspace. E-sign, money movement, and MLS write-back stay out. Wiring becomes fraud prevention only.
+- Mortgage pre-approval. Superseded by `docs/specs/product-vision.md`: a Plan step and a lender role. Realti does not underwrite.
+- Tour scheduling or calendar sync. Superseded by `docs/specs/product-vision.md`: not decided; a later spec decides.
 - Multi-search portfolios. A user owns at most one search.
-- A realtor CRM or a cross-search inbox. A realtor who belongs to two searches gets a search switcher, not an inbox product.
-- Payments, billing, and subscriptions.
-- Live updates, websockets, push notifications, or presence.
-- Map view, school ratings, flood data, commute isochrones, automated valuations.
+- A realtor CRM or a cross-search inbox. A realtor who belongs to two searches gets a search switcher, not an inbox product. Superseded by `docs/specs/product-vision.md`: the pro tier's cross-client dashboard in P4. Not a CRM.
+- Payments, billing, and subscriptions. Superseded by `docs/specs/product-vision.md`: pro tier billing in P4.
+- Live updates, websockets, push notifications, or presence. Superseded by `docs/specs/product-vision.md`: email in P1, web push in P3, text in P4. Presence stays out.
+- Map view, school ratings, flood data, commute isochrones, automated valuations. Superseded by `docs/specs/product-vision.md`: flood data and assigned schools ship in P1. Ratings and automated valuations stay out. Map and commute wait for a later spec.
 - Public share links, guest access without an account, SEO pages, or a listing directory.
 - International address forms. Postal addresses are US states and DC. An arbitrary `https` URL may still be saved as the bookmark.
-- Comment email notifications.
+- Comment email notifications. Superseded by `docs/specs/product-vision.md`: covered by the weekly digest.
 - Editing a comment after it is posted.
 - Automated import of Zillow favorites.
 
