@@ -7,17 +7,31 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # This tag must match @playwright/test in package-lock.json; the check below enforces it.
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.0-noble
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: npm
+      - name: Check Playwright image matches the lockfile
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+          const image = JSON.parse(readFileSync("/ms-playwright/.docker-info", "utf8"));
+          const lock = JSON.parse(readFileSync("package-lock.json", "utf8"));
+          const expected = lock.packages["node_modules/@playwright/test"].version;
+          if (image.driverVersion !== expected) {
+            throw new Error(`Playwright image ${image.dockerImageName} provides ${image.driverVersion}, but package-lock.json requires @playwright/test ${expected}. Update the container image tag to match the lockfile.`);
+          }
+          console.log(`Playwright image matches locked @playwright/test ${expected}`);
+          NODE
       - run: npm ci
       - run: npm test
       - run: npm run typecheck
       - run: npm run lint
-      - run: npx playwright install --with-deps chromium
       - run: npx playwright test
       - uses: actions/upload-artifact@v4
         if: failure()
