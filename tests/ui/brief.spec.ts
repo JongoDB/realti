@@ -29,14 +29,22 @@ const rooms = (page: Page, name: string) => page.getByRole("radiogroup", { name,
 const chip = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const sections = (page: Page) => page.getByRole("navigation", { name: "Search sections" });
 
-// The server's HTML shows before React takes it over; a click before then does nothing. React tags
-// each node it hydrates, so wait for the title to carry that tag.
-async function openBrief(page: Page, rich: Rich) {
+// The server heading hydrates before the editor is interactive. Wait for the range trigger's
+// actual React click handler, rather than treating a fiber on the heading as editor readiness.
+async function openBrief(page: Page, rich: Rich, { editor = true } = {}) {
   await page.goto(`/s/${rich.searchId}/criteria`);
   const title = page.getByRole("heading", { level: 1, name: "Brief" });
   await expect(title).toBeVisible();
+  if (!editor) return;
+  const maximum = page.getByRole("button", { name: /^Maximum / });
+  const desktopSheet = (page.viewportSize()?.width ?? 0) >= 768;
+  await expect(maximum).toHaveAttribute("data-sheet-mode", desktopSheet ? "dialog" : "drawer");
   await expect
-    .poll(() => title.evaluate((node) => Object.keys(node).some((key) => key.startsWith("__reactFiber"))))
+    .poll(() => maximum.evaluate((node) => {
+      const propsKey = Object.keys(node).find((key) => key.startsWith("__reactProps"));
+      const props = propsKey ? (node as unknown as Record<string, { onClick?: unknown }>)[propsKey] : undefined;
+      return typeof props?.onClick === "function";
+    }))
     .toBe(true);
 }
 
@@ -265,7 +273,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
         test(`the ${role} reads the brief as sentences with no controls`, async ({ page, context }) => {
           const rich = await seedRichHousehold();
           await signInAs(context, rich.cookies[role]);
-          await openBrief(page, rich);
+          await openBrief(page, rich, { editor: false });
           await expect(page.getByText("Only Bea can change the brief.")).toBeVisible();
           const main = page.getByRole("main");
           for (const sentence of ["Price at most $600,000", "Beds at least 3", "Lot at least 1 acre", "Home type is Single family"]) {

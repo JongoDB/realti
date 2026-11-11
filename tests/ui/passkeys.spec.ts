@@ -92,6 +92,11 @@ test.describe("docs/specs/sign-in-and-account.md", () => {
 
   test("adds a passkey on /account, signs in with it, then renames and removes it", async ({ page, context }) => {
     await page.setViewportSize(phone);
+    // Exercise the button sign-in. An always-successful virtual authenticator otherwise also
+    // answers conditional autofill on /login immediately, signing back in during sign out.
+    await page.addInitScript(() => {
+      PublicKeyCredential.isConditionalMediationAvailable = async () => false;
+    });
     await addAuthenticator(page);
     await signInAs(context, seeded.devices.current);
     await page.goto("/account");
@@ -128,6 +133,10 @@ test.describe("docs/specs/sign-in-and-account.md", () => {
     await expect(page.getByLabel("Email")).toHaveAttribute("autocomplete", "email webauthn");
     await page.getByRole("button", { name: "Sign in with a passkey" }).click();
     await expect(page).toHaveURL(`${appOrigin}/s/${seeded.searchId}`);
+    // Passkey sign-in replaces the document. The URL changes before its responsive CSS loads;
+    // without it both server-rendered account buttons are briefly exposed to role locators.
+    await page.waitForLoadState("load");
+    await expect(page.getByRole("button", { name: "Your account, Bea" })).toHaveCount(1);
     await expect(page.getByRole("button", { name: "Your account, Bea" })).toBeVisible();
     expect((await lastLoginCookie(context))?.value).toBe("passkey");
     // A passkey sign-in doesn't offer another passkey.
@@ -171,6 +180,11 @@ test.describe("docs/specs/sign-in-and-account.md", () => {
     expect(await passkeysOf(seeded.bea)).toHaveLength(0);
 
     // The device still holds it, but Realti no longer accepts it.
+    // Restore conditional autofill for the rejected-key/rearming check below. Sign out is a
+    // client navigation, so this stays in effect on /login without changing the button test.
+    await page.evaluate(() => {
+      PublicKeyCredential.isConditionalMediationAvailable = async () => true;
+    });
     await signOut(page);
     let challenges = 0;
     page.on("request", (request) => {

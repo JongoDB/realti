@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { appOrigin } from "./env.mjs";
 import { housePicture } from "./pictures";
+import { drag } from "./touch";
 import { seedMockupList, signInAs, type RichHousehold } from "./seed-list";
 
 // Listing galleries on the homes list cards (docs/specs/listing-gallery.md § Homes list cards),
@@ -51,22 +52,6 @@ function slideOf(container: Locator) {
     const at = element.scrollLeft / element.clientWidth;
     return Math.abs(at - Math.round(at)) < 0.01 ? Math.round(at) : at;
   });
-}
-
-// A finger drag across an element, from its middle, through Chrome's touch input.
-async function drag(page: Page, target: Locator, dx: number, dy: number) {
-  const box = await target.boundingBox();
-  if (!box) throw new Error("no box");
-  const client = await page.context().newCDPSession(page);
-  await client.send("Input.synthesizeScrollGesture", {
-    x: Math.round(box.x + box.width / 2),
-    y: Math.round(box.y + box.height / 2),
-    xDistance: dx,
-    yDistance: dy,
-    gestureSourceType: "touch",
-    speed: 900,
-  });
-  await client.detach();
 }
 
 async function openList(page: Page, rich: RichHousehold) {
