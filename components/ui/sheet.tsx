@@ -173,8 +173,9 @@ function Sheet({ open: openProp, defaultOpen = false, onOpenChange, modal, child
 }
 
 function SheetTrigger(props: ComponentProps<typeof DialogTrigger>) {
-  const Trigger = useContext(SheetModeContext) ? DialogTrigger : DrawerTrigger;
-  return <Trigger {...props} />;
+  const isDesktop = useContext(SheetModeContext);
+  const Trigger = isDesktop ? DialogTrigger : DrawerTrigger;
+  return <Trigger data-sheet-mode={isDesktop ? "dialog" : "drawer"} {...props} />;
 }
 
 // Always render a SheetTitle inside; hide it with className="sr-only" when the design has no visible title.

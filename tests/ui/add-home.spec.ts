@@ -232,8 +232,9 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await expect(row(page, "Garage")).toContainText("Yes");
 
     await addButton(page).click();
-    await expect(page).toHaveURL(new RegExp(`/s/${household.searchId}/homes/[0-9a-f-]{36}$`));
+    // The toast is emitted before navigation; cold route compilation can outlast its lifetime.
     await expect(page.getByText("Home added")).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/s/${household.searchId}/homes/[0-9a-f-]{36}$`));
     const homeId = new URL(page.url()).pathname.split("/").pop() ?? "";
     const saved = await homeById(homeId);
     expect(saved).toMatchObject({
@@ -356,6 +357,9 @@ test.describe("docs/specs/ui-overhaul.md", () => {
 
       await links.fill("https://example.com/listing/one\nhttps://example.com/listing/two");
       await sheet.getByRole("button", { name: "Add these homes" }).click();
+      // Import redirects to the list. On a cold runner the sheet can still be pending when a
+      // visibility assertion's budget expires, so wait for navigation before checking its UI.
+      await page.waitForURL((url) => url.pathname === `/s/${household.searchId}`);
       // The list shows the counts sentence it was sent as ?list=, then drops it from the URL.
       await expect(page.getByRole("status").filter({ hasText: /^2 added\. 0 already saved\./ })).toBeVisible();
       await expect(page).toHaveURL(`${appOrigin}/s/${household.searchId}`);

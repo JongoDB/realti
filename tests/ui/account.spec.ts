@@ -113,6 +113,9 @@ test.describe("docs/specs/sign-in-and-account.md", () => {
       await page.goto("/account");
 
       const mac = deviceRows(page).filter({ hasText: "Chrome on Mac" });
+      // Hidden in server HTML, this control appears only after the Account page hydrates.
+      // A click on a device's already-visible server HTML can otherwise be lost entirely.
+      await expect(region(page, "Passkeys").getByRole("button", { name: "Add a passkey" })).toBeVisible();
       await mac.getByRole("button", { name: "Sign out" }).click();
       await expect(page.getByText("Signed out of Chrome on Mac")).toBeVisible();
       await expect(deviceRows(page)).toHaveCount(2);
@@ -131,6 +134,7 @@ test.describe("docs/specs/sign-in-and-account.md", () => {
       await signInAs(context, seeded.devices.current);
       await page.goto("/account");
 
+      await expect(region(page, "Passkeys").getByRole("button", { name: "Add a passkey" })).toBeVisible();
       await page.getByRole("button", { name: "Sign out of all other devices" }).click();
       await expect(page.getByText("Signed out of 2 devices")).toBeVisible();
       await expect(deviceRows(page)).toHaveText([/^Safari on iPhone\s*This device\s*Active now$/]);

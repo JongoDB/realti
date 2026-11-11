@@ -27,6 +27,15 @@ async function signInAs(context: BrowserContext, cookie: SessionCookie) {
   await context.addCookies([{ ...cookie, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: false }]);
 }
 
+// Reach the trigger as a keyboard user does. Focusing server HTML directly and immediately
+// sending Enter can hydrate the menu during that key event, before Radix's document listener
+// can record keyboard modality. Tab's focus event hydrates it before the activation key.
+async function tabToAccount(page: Page) {
+  await page.getByRole("link", { name: "Realti, home" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Your account, Bea" })).toBeFocused();
+}
+
 function sectionNav(page: Page) {
   return page.getByRole("navigation", { name: "Search sections" });
 }
@@ -204,7 +213,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await signInAs(context, household.cookies.buyer);
     await page.goto(`/s/${household.searchId}`);
 
-    await page.getByRole("button", { name: "Your account, Bea" }).focus();
+    await tabToAccount(page);
     await page.keyboard.press("Enter");
     const settings = page.getByRole("menu").getByRole("menuitem", { name: "Search settings" });
     await expect(settings).toBeFocused();
@@ -298,7 +307,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await signInAs(context, household.cookies.buyer);
     await page.goto(`/s/${household.searchId}`);
 
-    await page.getByRole("button", { name: "Your account, Bea" }).focus();
+    await tabToAccount(page);
     await page.keyboard.press("Enter");
     const menu = page.getByRole("menu");
     await expect(menu.getByRole("menuitem", { name: "Search settings" })).toBeFocused();

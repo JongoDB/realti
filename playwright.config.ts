@@ -12,9 +12,12 @@ export default defineConfig({
   testMatch: "**/*.spec.ts",
   workers: 1,
   timeout: 120_000,
+  reporter: [["list"], ["html", { open: "never" }]],
   use: {
     baseURL: appOrigin,
     viewport: { width: 390, height: 844 },
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
   },
   webServer: {
     command: "node tests/ui/dev-server.mjs",
