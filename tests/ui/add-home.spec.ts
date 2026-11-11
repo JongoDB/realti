@@ -234,7 +234,8 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await addButton(page).click();
     // The toast is emitted before navigation; cold route compilation can outlast its lifetime.
     await expect(page.getByText("Home added")).toBeVisible();
-    await expect(page).toHaveURL(new RegExp(`/s/${household.searchId}/homes/[0-9a-f-]{36}$`));
+    // The destination's RSC response can remain pending after the save and toast succeed.
+    await page.waitForURL(new RegExp(`/s/${household.searchId}/homes/[0-9a-f-]{36}$`));
     const homeId = new URL(page.url()).pathname.split("/").pop() ?? "";
     const saved = await homeById(homeId);
     expect(saved).toMatchObject({
