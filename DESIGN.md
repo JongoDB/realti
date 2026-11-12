@@ -17,3 +17,8 @@ Input, Label, and Textarea own their behavior. Rights choices are native radios.
 
 Keyboard, non-admin denial, validation feedback and axe evidence live in
 `tests/ui/state-rules.spec.ts`. The domain contract is `docs/specs/state-rules.md`.
+
+Uncertain provider usage has a 24-hour retry cooldown. The owner can enter actual
+Firecrawl dashboard credits through Settle, even while live ingestion is disabled.
+Successful settlement releases the reservation and cooldown; the job displays the
+recorded credits. Native number input owns this simple nonnegative integer entry.

@@ -6,8 +6,9 @@ import { Client } from "pg";
 import { getSession } from "../auth";
 import { getDb } from "../db/client";
 import { ruleJobs, ruleSourceSnapshots, ruleSources, ruleUsage } from "../db/schema";
-import { desc, sql } from "drizzle-orm";
-import { liveFirecrawl } from "./jobs";
+import { desc, inArray, sql } from "drizzle-orm";
+import {pageNumbers} from "./source-text";
+import { settleReservation, liveFirecrawl } from "./jobs";
 import { FirecrawlSourceIngestor } from "./providers/firecrawl";
 import { createPreflight } from "./source-preflight";
 import { IngestionError } from "./source-types";
@@ -32,7 +33,7 @@ async function withDb<T>(work: (db:RulesConnection) => Promise<T>) {
 }
 const registration=z.strictObject({
   sourceId:z.string(),canonicalUrl:z.url(),publisher:z.string(),permissionNotes:z.string(),
-  rights:z.enum(["public_government","permitted_public"]),maxPdfPages:z.number().int().min(1).max(10000).nullable(),intervalDays:z.number().int().min(1).max(365),
+  rights:z.enum(["public_government","permitted_public"]),maxPdfPages:z.number().int().min(1).max(50).nullable(),intervalDays:z.number().int().min(1).max(365),
 });
 export async function registerPublicSource(input:unknown) {
   await requireRulesAdmin();await requireRulesOrigin();
@@ -56,5 +57,12 @@ export async function rulesOverview() {
   const jobs=await db.select().from(ruleJobs).orderBy(desc(ruleJobs.createdAt)).limit(30);
   const snapshots=await db.select({sourceId:ruleSourceSnapshots.sourceId,hash:ruleSourceSnapshots.hash,text:ruleSourceSnapshots.normalizedText,fetchedAt:ruleSourceSnapshots.fetchedAt,pages:ruleSourceSnapshots.pageMap}).from(ruleSourceSnapshots).orderBy(desc(ruleSourceSnapshots.fetchedAt)).limit(30);
   const [usage]=await db.select({used:sql<number>`coalesce(sum(case when ${ruleUsage.settledAt} is null then ${ruleUsage.reservedCredits} else ${ruleUsage.actualCredits} end),0)::integer`}).from(ruleUsage).where(sql`${ruleUsage.provider}='firecrawl' AND ${ruleUsage.period}=${period}`);
-  return {sources,jobs,snapshots,usage:usage.used,cap:live.cap,enabled:live.enabled,period};
+  const reservations=jobs.length?await db.select().from(ruleUsage).where(inArray(ruleUsage.jobId,jobs.map(j=>j.id))):[];
+  return {sources,jobs,reservations,snapshots:snapshots.map(s=>({...s,pages:pageNumbers(s.pages)})),usage:usage.used,cap:live.cap,enabled:live.enabled,period};
+}
+
+export async function settlePublicReservation(input:unknown) {
+  await requireRulesAdmin();await requireRulesOrigin();
+  const value=z.strictObject({jobId:z.uuid(),credits:z.number().int().min(0).max(2147483647)}).parse(input);
+  await withDb(db=>settleReservation(db,value.jobId,value.credits,new Date()));
 }

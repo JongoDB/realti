@@ -1,8 +1,8 @@
 import { afterEach,describe,expect,it,vi } from "vitest";
 const session=vi.hoisted(() => ({current:null as null|{user:{id:string;email:string;name:string};session:{id:string}}}));
 vi.mock("../../lib/auth",() => ({getSession:async () => session.current}));
-import { requireRulesAdmin, registerPublicSource, ingestPublicSource, rulesOverview, requireRulesOrigin } from "../../lib/state-rules/admin";
-import AdminPage from "../../app/admin/state-rules/page";
+import { requireRulesAdmin, registerPublicSource, ingestPublicSource, rulesOverview, requireRulesOrigin, settlePublicReservation } from "../../lib/state-rules/admin";
+import AdminPage, {maxDuration} from "../../app/admin/state-rules/page";
 import { setTestRequestHeaders } from "../helpers/request-headers";
 
 describe("docs/specs/state-rules.md: owner-only ingestion administration",() => {
@@ -17,7 +17,7 @@ describe("docs/specs/state-rules.md: owner-only ingestion administration",() => 
   });
   it("denies non-admin page, query, registration and ingestion before DB or network",async () => {
     vi.stubEnv("RULES_ADMIN_EMAIL","owner@example.com");session.current={user:{id:"buyer",email:"buyer@example.com",name:"Buyer"},session:{id:"session"}};
-    for(const operation of [() => AdminPage(),() => rulesOverview(),() => registerPublicSource({}),() => ingestPublicSource({})]) await expect(operation()).rejects.toThrow("NEXT_NOT_FOUND");
+    for(const operation of [() => AdminPage(),() => rulesOverview(),() => registerPublicSource({}),() => ingestPublicSource({}),() => settlePublicReservation({})]) await expect(operation()).rejects.toThrow("NEXT_NOT_FOUND");
   });
   it("signed-out requests follow login with the admin callback",async () => {
     await expect(requireRulesAdmin()).rejects.toThrow("NEXT_REDIRECT");
@@ -35,5 +35,7 @@ describe("docs/specs/state-rules.md: owner-only ingestion administration",() => 
     setTestRequestHeaders(new Headers({origin:"https://realti.example.com"}));
     expect(await ingestPublicSource({sourceId:"public-pdf",requestId:crypto.randomUUID(),expectedLastAttemptAt:null})).toMatchObject({status:"disabled",code:"live_disabled"});
   });
+
+  it("reserves a bounded admin runtime for preflight and provider work",()=>{expect(maxDuration).toBe(180);});
 
 });
