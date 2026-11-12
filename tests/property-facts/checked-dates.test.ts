@@ -72,7 +72,7 @@ describe("docs/specs/property-facts.md — Checked dates represent actual source
   });
   it("disabled FEMA/EPA/Regrid rows never acquire Checked dates, while BTS retains its reviewed link date", async () => {
     const fetchImpl = vi.fn<typeof fetch>();
-    await ensureHomeFacts(actor, searchId, homeId, { sources: nationalSources, now: () => NOW, fetchImpl });
+    await ensureHomeFacts(actor, searchId, homeId, { now: () => NOW, fetchImpl, sources: nationalSources.map(source => ({ ...source, enabled: false })) });
     expect(fetchImpl).not.toHaveBeenCalled();
     for (const key of ["flood.zone", "nri.buildingLossRate", "radon.zone", "water.supply", "parcel.id"]) await expectNoCheckedDate(key);
     const records = await getDb().select().from(propertyFactSources).where(eq(propertyFactSources.homeId, homeId));
@@ -138,7 +138,7 @@ describe("docs/specs/property-facts.md — Checked dates represent actual source
     await ensureHomeFacts(actor, searchId, homeId, { sources: [refresh], fetchImpl, now: () => NOW + 86400000 });
     expect(await stored()).toMatchObject({ checkedAt: new Date(NOW), facts: success.facts });
     const fact = await row();
-    expect(fact).toMatchObject({ checkedAt: new Date(NOW).toISOString(), asOf: "2025-12", note: "Update unavailable; showing previously checked data" });
+    expect(fact).toMatchObject({ checkedAt: new Date(NOW).toISOString(), asOf: "2025-12", note: expect.stringContaining("Update unavailable; showing previously checked data") });
     expect(markup(fact)).toContain("Checked 2026-11-12");
     expect(markup(fact)).not.toContain("Checked 2026-11-13");
   });

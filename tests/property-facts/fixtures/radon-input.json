@@ -1,0 +1,56 @@
+{
+  "source": "https://www.epa.gov/system/files/other-files/2024-06/radon-zones-202406.json",
+  "recordedAt": "2026-11-12",
+  "terms": "Public federal EPA data; attribution retained.",
+  "data": [
+    {
+      "County,State": "UNITED STATES",
+      "COUNTY LABEL": "no data",
+      "STATE": "no data",
+      "Region": ".",
+      "Zone": "."
+    },
+    {
+      "County,State": "ALABAMA",
+      "COUNTY LABEL": "no data",
+      "STATE": "no data",
+      "Region": ".",
+      "Zone": "."
+    },
+    {
+      "County,State": "Autauga, AL",
+      "COUNTY LABEL": "Autauga County",
+      "STATE": "Alabama",
+      "Region": "4",
+      "Zone": "2"
+    },
+    {
+      "County,State": "Baldwin, AL",
+      "COUNTY LABEL": "Baldwin County",
+      "STATE": "Alabama",
+      "Region": "4",
+      "Zone": "3"
+    },
+    {
+      "County,State": "Valdez-Cordova, AK",
+      "COUNTY LABEL": "Valdez-Cordova Census Area",
+      "STATE": "Alaska",
+      "Region": "10",
+      "Zone": "3"
+    },
+    {
+      "County,State": "Fairfield, CT",
+      "COUNTY LABEL": "Fairfield County",
+      "STATE": "Connecticut",
+      "Region": "1",
+      "Zone": "1"
+    },
+    {
+      "County,State": "Philadelphia, PA",
+      "COUNTY LABEL": "Philadelphia County",
+      "STATE": "Pennsylvania",
+      "Region": "3",
+      "Zone": "3"
+    }
+  ]
+}

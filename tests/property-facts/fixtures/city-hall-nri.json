@@ -1,0 +1,16 @@
+{
+  "source": "https://services.arcgis.com/XG15cJAlne2vxtgt/arcgis/rest/services/National_Risk_Index_Census_Tracts/FeatureServer/0",
+  "recordedAt": "2026-11-12",
+  "terms": "Public federal FEMA facts; attribution retained; not endorsed by FEMA.",
+  "response": {
+    "features": [
+      {
+        "attributes": {
+          "TRACTFIPS": "42101000500",
+          "NRI_VER": "December 2025",
+          "ALR_VALB": 0.00042639338781984775
+        }
+      }
+    ]
+  }
+}
