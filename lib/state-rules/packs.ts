@@ -21,7 +21,16 @@ export function importedEnvelope(rule: Rule): Rule {
   };
 }
 export function immutablePack(pack: StatePack): StatePack {
-  return { ...pack, rules: pack.rules.map(importedEnvelope) };
+  return {
+    ...pack,
+    rules: pack.rules.map(importedEnvelope),
+    readiness: pack.readiness.map((entry) => ({
+      ...entry,
+      status: "pending",
+      reviewer: null,
+      reviewedAt: null,
+    })),
+  };
 }
 const digest = (value: unknown) =>
   createHash("sha256").update(canonicalJson(value)).digest("hex");
