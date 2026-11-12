@@ -49,6 +49,9 @@ describe("docs/specs/state-rules.md: review regressions", () => {
     const tax = p.rules[0].effect; if (tax.kind !== "tax") throw new Error("Expected tax");
     expect(readiness(p, f, p.rules, [calculateTax(p, tax, f)]).ready).toBe(true);
     expect(toCoreSource(p.rules[0], p).source_quote).toBe(citation.quote);
+    p.rules.push({ ...p.rules[0], ruleId: "PA.conditional.task", appliesWhen: { eq: ["home.hoa", true] }, effectiveAt: "as_of", effect: { kind: "task", label: "Confirm HOA terms", requiredDocumentCode: null } });
+    const unrelatedCondition = { ...f, "home.hoa": confirmed(false), "events.closing": confirmed({ on: "2026-11-12", at: null, zone: null }) };
+    expect(createRuleEngine(p, pass(p)).evaluateRules(unrelatedCondition, "2026-11-12").readiness?.ready).toBe(true);
   });
 });
 

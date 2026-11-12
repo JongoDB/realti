@@ -68,4 +68,8 @@ describe("docs/specs/state-rules.md: schema, facts and three-valued conditions",
     expect(() => statePackSchema.parse(q)).toThrow();
     q.readiness.pop(); expect(() => statePackSchema.parse(q)).toThrow();
   });
+  it("USPS state validation rejects object prototype names", () => {
+    for (const state of ["constructor", "toString", "ZZ"]) expect(statePackSchema.safeParse(basePack(state)).success).toBe(false);
+  });
+
 });

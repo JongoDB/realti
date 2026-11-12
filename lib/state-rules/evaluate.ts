@@ -17,7 +17,8 @@ function topicGaps(pack: StatePack, facts: Facts): string[] {
 export function readiness(pack: StatePack, facts: Facts, currentRules: Rule[], taxLines: ReturnType<typeof calculateTax>[] = []) {
   const gaps = [...topicGaps(pack, facts), ...taxCoverageGaps(pack, facts, taxLines)];
   const entriesReady = pack.readiness.every(entry => (entry.status === "ready" || entry.key === "enrichment" && entry.status === "not-applicable") && entry.reviewer && entry.reviewedAt && entry.source);
-  const rulesReady = pack.rules.length > 0 && [...new Set(pack.rules.map(rule => rule.ruleId))].every(id => currentRules.some(rule => rule.ruleId === id && rule.status === "Confirmed"));
+  const relevantRules = pack.rules.filter(rule => evaluateScope(rule.scope, facts).value !== false);
+  const rulesReady = pack.rules.length > 0 && [...new Set(relevantRules.map(rule => rule.ruleId))].every(id => currentRules.some(rule => rule.ruleId === id && rule.status === "Confirmed"));
   return { ready: !pack.fixtureOnly && entriesReady && rulesReady && !gaps.length, fixtureOnly: pack.fixtureOnly, gaps, entries: pack.readiness };
 }
 export type Proposal = { rule: Rule; explanatoryOnly: boolean; effectiveDateLabel: string; calculation: ReturnType<typeof calculatePeriod> | ReturnType<typeof calculateFee> | ReturnType<typeof calculateTax> | null; notice: string; fixtureOnly: boolean };
@@ -69,6 +70,7 @@ export function createRuleEngine(input: StatePack | StatePack[], checks: RuleChe
     }
     validateFacts(pack, facts);
     const result: Evaluation = { proposals: [], unknown: [], gaps: topicGaps(pack, facts), conflicts: [], taxes: null, readiness: null, notice };
+    const currentRules: Rule[] = [];
     const grouped = new Map<string, Rule[]>();
     for (const rule of pack.rules) grouped.set(rule.ruleId, [...grouped.get(rule.ruleId) ?? [], rule]);
     const unknown = (rule: Rule, missing: string[]) => {
@@ -89,14 +91,19 @@ export function createRuleEngine(input: StatePack | StatePack[], checks: RuleChe
       const scope = evaluateScope(selected.scope, facts);
       if (scope.value === false) continue;
       if (scope.value === "unknown") { unknown(selected, scope.missing); continue; }
+      const usable = !(selected.effectiveTo !== null && selected.effectiveTo <= date)
+        && !["needs-re-check", "retired"].includes(selected.status)
+        && checks.filter(check => check.ruleId === selected.ruleId && check.version === selected.version && check.contentHash === ruleContentHash(selected)).at(-1)?.result === "pass";
+      const explanatoryOnly = selected.effectiveFrom === null;
+      const operativeDateKnown = !explanatoryOnly || !["period", "fee", "tax"].includes(selected.effect.kind);
+      if (usable && operativeDateKnown) currentRules.push(selected);
       const condition = evaluateCondition(pack, selected.appliesWhen, facts);
       if (condition.value === false) continue;
       if (condition.value === "unknown") { unknown(selected, condition.missing); continue; }
-      if (selected.effectiveTo !== null && selected.effectiveTo <= date || ["needs-re-check", "retired"].includes(selected.status) || checks.filter(check => check.ruleId === selected.ruleId && check.version === selected.version && check.contentHash === ruleContentHash(selected)).at(-1)?.result !== "pass") {
+      if (!usable) {
         result.gaps.push(`Not on file: ${selected.ruleId} selected version ${selected.version} is expired, stale, retired, or unchecked; ask your ${selected.askRole}.`); continue;
       }
-      const explanatoryOnly = selected.effectiveFrom === null;
-      if (explanatoryOnly && ["period", "fee", "tax"].includes(selected.effect.kind)) { result.gaps.push(`Not on file: confirm the source effective date for ${selected.ruleId} with your ${selected.askRole}.`); continue; }
+      if (!operativeDateKnown) { result.gaps.push(`Not on file: confirm the source effective date for ${selected.ruleId} with your ${selected.askRole}.`); continue; }
       const effect = selected.effect;
       const calculation = effect.kind === "period" ? calculatePeriod(pack, effect, facts) : effect.kind === "fee" ? calculateFee(pack, effect, facts) : effect.kind === "tax" ? calculateTax(pack, effect, facts) : null;
       if (calculation) {
@@ -109,7 +116,7 @@ export function createRuleEngine(input: StatePack | StatePack[], checks: RuleChe
     result.taxes = combineTaxes(pack, lines, facts);
     result.gaps.push(...result.taxes.gaps);
     result.conflicts.push(...result.taxes.gaps.filter(gap => /conflict|ambiguous/.test(gap)));
-    result.readiness = readiness(pack, facts, result.proposals.map(proposal => proposal.rule), lines);
+    result.readiness = readiness(pack, facts, currentRules, lines);
     result.gaps = [...new Set(result.gaps)];
     return result;
   } };
