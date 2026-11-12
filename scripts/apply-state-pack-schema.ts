@@ -44,7 +44,7 @@ const tableCatalog = `SELECT c.relname AS name,jsonb_build_object(
   'triggers',(SELECT jsonb_agg(jsonb_build_array(tgname,pg_get_triggerdef(oid),tgenabled) ORDER BY tgname) FROM pg_trigger WHERE tgrelid=c.oid AND NOT tgisinternal),
   'policies',(SELECT jsonb_agg(polname ORDER BY polname) FROM pg_policy WHERE polrelid=c.oid)
 ) AS definition FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname=ANY($1::text[]) ORDER BY c.relname`;
-const functionCatalog = `SELECT p.proname AS name,pg_get_functiondef(p.oid) AS definition FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname IN ('state_pack_immutable','state_pack_importer_erasure') ORDER BY name`;
+const functionCatalog = `SELECT p.proname AS name,pg_get_functiondef(p.oid) AS definition FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname IN ('state_pack_immutable','state_pack_importer_erasure','state_pack_source_identity') ORDER BY name`;
 async function catalog(db: RulesConnection) {
   return {
     tables: (await db.query(tableCatalog, [tables])).rows,

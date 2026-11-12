@@ -1036,7 +1036,7 @@ export const ruleSources = pgTable(
     ),
     check(
       "rule_sources_limits",
-      sql`${t.intervalDays} BETWEEN 1 AND 365 AND (${t.maxPdfPages} IS NULL OR ${t.maxPdfPages} BETWEEN 1 AND 50)`,
+      sql`${t.intervalDays} BETWEEN 1 AND 365 AND (${t.maxPdfPages} IS NULL OR ${t.maxPdfPages}>0)`,
     ),
   ],
 );

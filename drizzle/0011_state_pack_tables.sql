@@ -53,7 +53,7 @@ CREATE TABLE "rule_sources" (
 	CONSTRAINT "rule_sources_source_id_idx" UNIQUE("source_id"),
 	CONSTRAINT "rule_sources_rights" CHECK ("rule_sources"."rights" IN ('public_government','permitted_public','members_only','unknown')),
 	CONSTRAINT "rule_sources_health" CHECK ("rule_sources"."health" IN ('unknown','healthy','overdue','failed','blocked')),
-	CONSTRAINT "rule_sources_limits" CHECK ("rule_sources"."interval_days" BETWEEN 1 AND 365 AND ("rule_sources"."max_pdf_pages" IS NULL OR "rule_sources"."max_pdf_pages" BETWEEN 1 AND 50))
+	CONSTRAINT "rule_sources_limits" CHECK ("rule_sources"."interval_days" BETWEEN 1 AND 365 AND ("rule_sources"."max_pdf_pages" IS NULL OR "rule_sources"."max_pdf_pages">0))
 );
 --> statement-breakpoint
 CREATE TABLE "rule_version_calendars" (
@@ -176,3 +176,16 @@ CREATE TRIGGER rule_version_calendars_immutable BEFORE UPDATE OR DELETE ON publi
 CREATE TRIGGER rule_coverage_immutable BEFORE UPDATE OR DELETE ON public.rule_coverage FOR EACH ROW EXECUTE FUNCTION public.state_pack_immutable();
 --> statement-breakpoint
 CREATE TRIGGER state_readiness_immutable BEFORE UPDATE OR DELETE ON public.state_readiness FOR EACH ROW EXECUTE FUNCTION public.state_pack_immutable();
+--> statement-breakpoint
+CREATE FUNCTION public.state_pack_source_identity() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND
+    (to_jsonb(NEW) - ARRAY['max_pdf_pages','interval_days','next_due_at','last_attempt_at','last_success_at','health']) =
+    (to_jsonb(OLD) - ARRAY['max_pdf_pages','interval_days','next_due_at','last_attempt_at','last_success_at','health']) THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'Rule source identity and rights are immutable';
+END;
+$$;
+--> statement-breakpoint
+CREATE TRIGGER rule_sources_identity BEFORE UPDATE OR DELETE ON public.rule_sources FOR EACH ROW EXECUTE FUNCTION public.state_pack_source_identity();

@@ -124,6 +124,38 @@ describe("docs/specs/state-rules.md: additive schema rollout", () => {
       await db.close();
     }
   });
+  it("source identity and rights stay fixed while scheduling, health and approved limits can change", async () => {
+    const db = await historicalDatabase();
+    try {
+      await resetStorage(db);
+      await importStatePack(publicPack(), {
+        apply: true,
+        databaseUrl: "postgresql://localhost/isolated",
+        importedBy: actorId,
+        connect: async () => db,
+      });
+      for (const column of [
+        "canonical_url",
+        "allowed_host",
+        "allowed_path",
+        "rights",
+        "publisher",
+        "permission_notes",
+      ]) {
+        await expect(
+          db.exec(`UPDATE rule_sources SET ${column}='changed'`),
+        ).rejects.toThrow(/identity and rights/);
+      }
+      await db.exec(
+        "UPDATE rule_sources SET max_pdf_pages=75,interval_days=45,next_due_at=now(),last_attempt_at=now(),last_success_at=now(),health='healthy'",
+      );
+      await expect(
+        db.exec("UPDATE rule_sources SET max_pdf_pages=0"),
+      ).rejects.toThrow(/rule_sources_limits/);
+    } finally {
+      await db.close();
+    }
+  });
   it("guards immutable versions, snapshots, dependencies and releases in the database", async () => {
     const db = await historicalDatabase();
     try {
