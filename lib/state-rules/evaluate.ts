@@ -1,7 +1,7 @@
 import { calculatePeriod } from "./periods";
-import { calculateTax, combineTaxes, taxCoverageGaps } from "./taxes";
+import { calculateTax, combineTaxes, factsWithoutInvalidAllocations, taxCoverageGaps } from "./taxes";
 import { evaluateCondition, evaluateScope, factValue, missingQuestion } from "./conditions";
-import { canonicalJson, dateSchema, feeSchema, ruleContentHash, topics, validateFacts, type Facts, type Rule, type StatePack } from "./model";
+import { askRoleLabel, canonicalJson, dateSchema, feeSchema, ruleContentHash, topics, validateFacts, type Facts, type Rule, type StatePack } from "./model";
 
 export type RuleCheck = { ruleId: string; version: number; contentHash: string; result: "pass" | "mismatch" | "insufficient_evidence" };
 export const notice = "AI can make mistakes · Not legal advice · Verify with your agent, attorney, or title company.";
@@ -68,7 +68,8 @@ export function createRuleEngine(input: StatePack | StatePack[], checks: RuleChe
       validateFacts({ facts: [] }, facts);
       return { proposals: [], unknown: [], gaps: [...topics.map(topic => `Not on file: confirm ${topic.replaceAll("_", " ")} with your ${topicRole(topic)}.`), "Local rule not on file: ask your title company."], conflicts: [], taxes: null, readiness: null, notice };
     }
-    validateFacts(pack, facts);
+    const evaluationFacts = factsWithoutInvalidAllocations(pack, facts);
+    validateFacts(pack, evaluationFacts);
     const result: Evaluation = { proposals: [], unknown: [], gaps: topicGaps(pack, facts), conflicts: [], taxes: null, readiness: null, notice };
     const currentRules: Rule[] = [];
     const grouped = new Map<string, Rule[]>();
@@ -87,7 +88,7 @@ export function createRuleEngine(input: StatePack | StatePack[], checks: RuleChe
       if (!date) { unknown(reference, reference.effectiveAt === "as_of" ? [] : [reference.effectiveAt.eventKey]); continue; }
       const established = group.filter(rule => rule.effectiveFrom !== null && rule.effectiveFrom <= date).sort((a, b) => b.version - a.version);
       const selected = established[0] ?? group.filter(rule => rule.effectiveFrom === null).sort((a, b) => b.version - a.version)[0];
-      if (!selected) { result.gaps.push(`Not on file: ${reference.ruleId} has no effective version for ${date}; ask your ${reference.askRole}.`); continue; }
+      if (!selected) { result.gaps.push(`Not on file: ${reference.ruleId} has no effective version for ${date}; ask your ${askRoleLabel(reference.askRole)}.`); continue; }
       const scope = evaluateScope(selected.scope, facts);
       if (scope.value === false) continue;
       if (scope.value === "unknown") { unknown(selected, scope.missing); continue; }
@@ -97,15 +98,15 @@ export function createRuleEngine(input: StatePack | StatePack[], checks: RuleChe
       const explanatoryOnly = selected.effectiveFrom === null;
       const operativeDateKnown = !explanatoryOnly || !["period", "fee", "tax"].includes(selected.effect.kind);
       if (usable && operativeDateKnown) currentRules.push(selected);
-      const condition = evaluateCondition(pack, selected.appliesWhen, facts);
+      const condition = evaluateCondition(pack, selected.appliesWhen, evaluationFacts);
       if (condition.value === false) continue;
       if (condition.value === "unknown") { unknown(selected, condition.missing); continue; }
       if (!usable) {
-        result.gaps.push(`Not on file: ${selected.ruleId} selected version ${selected.version} is expired, stale, retired, or unchecked; ask your ${selected.askRole}.`); continue;
+        result.gaps.push(`Not on file: ${selected.ruleId} selected version ${selected.version} is expired, stale, retired, or unchecked; ask your ${askRoleLabel(selected.askRole)}.`); continue;
       }
-      if (!operativeDateKnown) { result.gaps.push(`Not on file: confirm the source effective date for ${selected.ruleId} with your ${selected.askRole}.`); continue; }
+      if (!operativeDateKnown) { result.gaps.push(`Not on file: confirm the source effective date for ${selected.ruleId} with your ${askRoleLabel(selected.askRole)}.`); continue; }
       const effect = selected.effect;
-      const calculation = effect.kind === "period" ? calculatePeriod(pack, effect, facts) : effect.kind === "fee" ? calculateFee(pack, effect, facts) : effect.kind === "tax" ? calculateTax(pack, effect, facts) : null;
+      const calculation = effect.kind === "period" ? calculatePeriod(pack, effect, evaluationFacts) : effect.kind === "fee" ? calculateFee(pack, effect, evaluationFacts) : effect.kind === "tax" ? calculateTax(pack, effect, facts) : null;
       if (calculation) {
         if ("gaps" in calculation) result.gaps.push(...calculation.gaps);
         if ("questions" in calculation) result.gaps.push(...calculation.questions);

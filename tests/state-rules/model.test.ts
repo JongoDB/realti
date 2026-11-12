@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { assertImportablePack, canonicalJson, conditionSchema, hashText, ruleContentHash, statePackSchema, validateFacts } from "@/lib/state-rules/model";
-import { evaluateCondition, evaluateScope } from "@/lib/state-rules/conditions";
+import { assertImportablePack, canonicalJson, conditionSchema, hashText, nationalFacts, ruleContentHash, statePackSchema, validateFacts } from "@/lib/state-rules/model";
+import { evaluateCondition, evaluateScope, missingQuestion } from "@/lib/state-rules/conditions";
 import { basePack, confirmed, paPack } from "../fixtures/state-packs/builders";
 
 describe("docs/specs/state-rules.md: schema, facts and three-valued conditions", () => {
@@ -38,6 +38,7 @@ describe("docs/specs/state-rules.md: schema, facts and three-valued conditions",
     const u = { eq: [...unknown.eq] as [string, number] };
     expect(evaluateCondition(p, { all: [] }, {}).value).toBe(true);
     expect(evaluateCondition(p, { not: u }, {}).value).toBe("unknown");
+    expect(evaluateCondition(p, { any: [u, { eq: ["home.hoa", true] }] }, { "home.hoa": confirmed(false) })).toMatchObject({ value: "unknown", missing: ["terms.inspectionDays"] });
     expect(evaluateCondition(p, { all: [u, { eq: ["home.hoa", true] }] }, { "home.hoa": confirmed(false) })).toMatchObject({ value: false, missing: [] });
     expect(evaluateCondition(p, { any: [u, { eq: ["home.hoa", true] }] }, { "home.hoa": confirmed(true) })).toMatchObject({ value: true, missing: [] });
     expect(evaluateCondition(p, u, {}).questions).toEqual(["Not on file: confirm inspection days with your agent."]);
@@ -70,6 +71,18 @@ describe("docs/specs/state-rules.md: schema, facts and three-valued conditions",
   });
   it("USPS state validation rejects object prototype names", () => {
     for (const state of ["constructor", "toString", "ZZ"]) expect(statePackSchema.safeParse(basePack(state)).success).toBe(false);
+  });
+
+  it("national missing-fact questions have plain labels and appropriate professional roles", () => {
+    const p = pack();
+    expect(missingQuestion(p, "home.timeZone")).toBe("Not on file: confirm property time zone with your title company.");
+    expect(missingQuestion(p, "household.financing")).toBe("Not on file: confirm financing type with your lender.");
+    expect(missingQuestion(p, "home.well")).toBe("Not on file: confirm private well with your inspector.");
+    expect(missingQuestion(p, "household.marriedOrDomesticPartner")).toBe("Not on file: confirm marriage or domestic partnership with your attorney.");
+    for (const [key, definition] of Object.entries(nationalFacts)) {
+      expect(definition.label).not.toBe(key.split(".")[1]);
+      expect(missingQuestion(p, key)).not.toMatch(/with your title\./);
+    }
   });
 
 });

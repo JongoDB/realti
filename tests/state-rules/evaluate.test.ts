@@ -94,4 +94,16 @@ describe("docs/specs/state-rules.md: fees, coverage and readiness", () => {
     for (const entry of p.readiness) entry.status = "ready";
     expect(readiness(p, { "home.state": confirmed("PA") }, [])).toMatchObject({ ready: false });
   });
+  it("invalid negotiated allocations through evaluateRules are line gaps, not whole-run errors", () => {
+    const raw = taxPack();
+    raw.rules.push(rule("PA.unrelated.task", { kind: "task", label: "Confirm the unrelated task", requiredDocumentCode: null }));
+    const p = statePackSchema.parse(raw), engine = createRuleEngine(p, checked(p.rules));
+    for (const allocation of [confirmed(10001), confirmed("2500"), confirmed(2500, "census")]) {
+      const result = engine.evaluateRules({ "home.state": confirmed("PA"), "money.consideration": confirmed(40000000), "events.closing": event("2026-11-12"), "household.firstTimeBuyer": confirmed(false), "terms.stateBuyerBps": allocation }, "2026-11-12");
+      expect(result.proposals.some(proposal => proposal.rule.ruleId === "PA.unrelated.task")).toBe(true);
+      expect(result.taxes?.lines[0]).toMatchObject({ amountCents: 400000, buyerCents: null, sellerCents: null });
+      expect(result.gaps.join(" ")).toContain("negotiated allocation");
+    }
+  });
+
 });

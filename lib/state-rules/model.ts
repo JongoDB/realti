@@ -130,6 +130,33 @@ export function ruleContentHash(rule: Rule) {
   const immutable = Object.fromEntries(Object.entries(rule).filter(([key]) => !["lastVerifiedAt", "status", "reviewer"].includes(key)));
   return createHash("sha256").update(canonicalJson(immutable)).digest("hex");
 }
+export function askRoleLabel(role: typeof roles[number]): string { return role === "title" ? "title company" : role; }
+const nationalDescriptions: Record<string, { label: string; askRole: typeof roles[number] }> = {
+  "home.state": { label: "property state", askRole: "title" },
+  "home.countyFips": { label: "county", askRole: "title" },
+  "home.countySubdivisionGeoid": { label: "county subdivision", askRole: "title" },
+  "home.placeGeoid": { label: "property place", askRole: "title" },
+  "home.schoolDistrictGeoid": { label: "unified school district", askRole: "title" },
+  "home.elementarySchoolDistrictGeoid": { label: "elementary school district", askRole: "title" },
+  "home.secondarySchoolDistrictGeoid": { label: "secondary school district", askRole: "title" },
+  "home.tractGeoid": { label: "Census tract", askRole: "title" },
+  "home.placeKind": { label: "place classification", askRole: "title" },
+  "home.placeStatus": { label: "place resolution", askRole: "title" },
+  "home.countySubdivisionLsadc": { label: "county subdivision classification", askRole: "title" },
+  "home.countySubdivisionFuncstat": { label: "county subdivision government status", askRole: "title" },
+  "home.propertyType": { label: "property type", askRole: "agent" },
+  "home.units": { label: "number of units", askRole: "agent" },
+  "home.timeZone": { label: "property time zone", askRole: "title" },
+  "home.hoa": { label: "homeowners association", askRole: "agent" },
+  "home.condo": { label: "condominium", askRole: "agent" },
+  "home.well": { label: "private well", askRole: "inspector" },
+  "home.septic": { label: "septic system", askRole: "inspector" },
+  "household.financing": { label: "financing type", askRole: "lender" },
+  "household.firstTimeBuyer": { label: "first-time buyer status", askRole: "lender" },
+  "household.homeToSell": { label: "home to sell", askRole: "agent" },
+  "household.primaryResidence": { label: "primary residence", askRole: "lender" },
+  "household.marriedOrDomesticPartner": { label: "marriage or domestic partnership", askRole: "attorney" },
+};
 // National keys only. Transaction keys always come from the pack.
 export const nationalFacts: Readonly<Record<string, { schema: z.ZodType; label: string; askRole: typeof roles[number]; numeric?: boolean }>> = Object.fromEntries([
   ["home.state", state], ...Object.entries(scopeSchema.shape).filter(([key]) => key !== "state").map(([key, schema]) => [`home.${key}`, schema instanceof z.ZodOptional ? schema.unwrap() : schema]),
@@ -138,7 +165,7 @@ export const nationalFacts: Readonly<Record<string, { schema: z.ZodType; label: 
   ["home.propertyType", z.enum(["single_family", "condo", "townhouse", "multi_family", "manufactured", "land", "other"])], ["home.units", z.number().int().min(1).max(100)], ["home.timeZone", zoneSchema],
   ...["home.hoa", "home.condo", "home.well", "home.septic", "household.firstTimeBuyer", "household.homeToSell", "household.primaryResidence", "household.marriedOrDomesticPartner"].map(key => [key, z.boolean()]),
   ["household.financing", z.enum(["cash", "conventional", "fha", "va", "usda", "other"])],
-].map(([key, schema]) => [key as string, { schema: schema as z.ZodType, label: (key as string).split(".")[1], askRole: "title", numeric: key === "home.units" }]));
+].map(([key, schema]) => [key as string, { schema: schema as z.ZodType, ...nationalDescriptions[key as string], numeric: key === "home.units" }]));
 export function declarationValueSchema(declaration: FactDeclaration): z.ZodType {
   switch (declaration.type) {
     case "boolean": return z.boolean();

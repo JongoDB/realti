@@ -17,8 +17,10 @@ export function propertyZone(pack: StatePack, facts: Facts): string | null {
   const county = factValue(facts, "home.countyFips");
   const row = pack.countyTimeZones.find(row => row.countyFips === county);
   const explicit = facts["home.timeZone"];
-  if (explicit?.provenance === "professional_confirmed" && typeof explicit.value === "string" && (!row || row.zones.includes(explicit.value))) return zoneSchema.parse(explicit.value);
-  return row?.zones.length === 1 ? row.zones[0] : null;
+  if (!row) return null;
+  if (row.zones.length === 1) return row.zones[0];
+  if (explicit?.provenance === "professional_confirmed" && typeof explicit.value === "string" && row.zones.includes(explicit.value)) return zoneSchema.parse(explicit.value);
+  return null;
 }
 // Resolve by testing actual zone offsets around the local date. Gaps and folds
 // produce zero/two matches and stay unknown, rather than choosing an instant.
@@ -71,7 +73,7 @@ export function calculatePeriod(pack: StatePack, raw: Period, facts: Facts, abso
   const calendar = period.calendarId ? pack.calendars.find(calendar => calendar.calendarId === period.calendarId && calendar.version === period.calendarVersion) : undefined;
   if (period.calendarId && !calendar) return gap([], "Not on file: confirm the exact calendar version with your agent.");
   let on = anchor.on;
-  if (calendar && !covered(calendar, on)) return gap([], "Not on file: confirm calendar coverage with your agent.");
+  if (calendar && !("annual" in period) && !covered(calendar, on)) return gap([], "Not on file: confirm calendar coverage with your agent.");
   if ("annual" in period) {
     const makeDate = (year: number) => `${String(year).padStart(4, "0")}-${String(period.annual.month).padStart(2, "0")}-${String(period.annual.day).padStart(2, "0")}`;
     let year = Number(anchor.on.slice(0, 4));

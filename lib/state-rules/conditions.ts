@@ -1,10 +1,10 @@
-import { conditionSchema, eventSchema, nationalFacts, validateConditionFacts, validateFacts, type Condition, type Facts, type Scope, type StatePack } from "./model";
+import { askRoleLabel, conditionSchema, eventSchema, nationalFacts, validateConditionFacts, validateFacts, type Condition, type Facts, type Scope, type StatePack } from "./model";
 
 export type Truth = true | false | "unknown";
 export type ConditionResult = { value: Truth; missing: string[]; questions: string[] };
 export function missingQuestion(pack: StatePack, key: string): string {
   const definition = pack.facts.find(fact => fact.key === key) ?? nationalFacts[key];
-  return `Not on file: confirm ${definition?.label ?? key} with your ${definition?.askRole ?? "title"}.`;
+  return `Not on file: confirm ${definition?.label ?? key} with your ${askRoleLabel(definition?.askRole ?? "title")}.`;
 }
 export function factValue(facts: Facts, key: string): unknown {
   const value = facts[key]?.value;
