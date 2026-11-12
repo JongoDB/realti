@@ -38,7 +38,8 @@ export async function ensureHomeFacts(actor: string | null, searchId: string, ho
       if (same && (previous.leaseUntil && previous.leaseUntil.getTime() > stamp || previous.retryAfter && previous.retryAfter.getTime() > stamp || previous.expiresAt && previous.expiresAt.getTime() > stamp)) return;
       if (remaining() <= 100) return;
       const attemptId = randomUUID();
-      const claim = { homeId, sourceId: source.id, schemaVersion: source.schemaVersion, inputKey, status: "pending" as const, attemptId, leaseUntil: new Date(stamp + LEASE_MS), attemptedAt: new Date(stamp), retryAfter: null, reason: null, facts: same ? previous.facts : {}, checkedAt: same ? previous.checkedAt : null, expiresAt: same ? previous.expiresAt : null };
+      const previousLocalGap = previous?.status === "disabled" || ["disabled", "no_context", "no_dataset"].includes(previous?.reason ?? "");
+      const claim = { homeId, sourceId: source.id, schemaVersion: source.schemaVersion, inputKey, status: "pending" as const, attemptId, leaseUntil: new Date(stamp + LEASE_MS), attemptedAt: new Date(stamp), retryAfter: null, reason: null, facts: same ? previous.facts : {}, checkedAt: same && !previousLocalGap ? previous.checkedAt : null, expiresAt: same ? previous.expiresAt : null };
       // INSERT SELECT guards the absent-row case against delete/member races too.
       const columns = ["home_id", "source_id", "schema_version", "input_key", "status", "attempt_id", "lease_until", "attempted_at", "retry_after", "reason", "facts", "checked_at", "expires_at"];
       const values = [claim.homeId, claim.sourceId, claim.schemaVersion, claim.inputKey, claim.status, claim.attemptId, claim.leaseUntil.toISOString(), claim.attemptedAt.toISOString(), null, null, JSON.stringify(claim.facts), claim.checkedAt?.toISOString() ?? null, claim.expiresAt?.toISOString() ?? null];
@@ -52,12 +53,14 @@ export async function ensureHomeFacts(actor: string | null, searchId: string, ho
       const controller = new AbortController();
       let timer: ReturnType<typeof setTimeout> | undefined;
       let result: SourceResult;
+      let loaded = false;
       const sourceStarted = now();
       try {
         const load = async (): Promise<SourceResult> => {
           if (source.id === "regrid") return { status: "disabled", reason: "disabled", facts: {} };
           if (!source.enabled) return { status: "disabled", reason: "disabled", facts: {} };
           if (!hasSourceContext(source, context)) return { status: "missing", reason: "no_context", facts: {} };
+          loaded = true;
           const result = sourceResultSchema.parse(await source.load(context, { now, fetchImpl: boundedFetch(source, deps.fetchImpl ?? fetch, now, controller.signal, limited), datasets: deps.datasets ?? (async () => null) }));
           if (now() - sourceStarted >= SOURCE_TIMEOUT_MS) throw new SourceFailure("timeout");
           if (!validatedSourceFacts(source, result.facts)) throw new SourceFailure("bad_response");
@@ -72,12 +75,13 @@ export async function ensureHomeFacts(actor: string | null, searchId: string, ho
       const success = result.status === "ready" || result.status === "partial";
       const oldFacts = same ? validatedSourceFacts(source, previous.facts) : null;
       const retained = !success && !!oldFacts && Object.values(oldFacts).some(fact => fact?.value !== null);
+      const checked = loaded && result.status !== "disabled" && !["disabled", "no_context", "no_dataset"].includes(result.reason ?? "");
       const requestedRetry = result.retryAfter ? Date.parse(result.retryAfter) : NaN;
       const retryAfter = success ? null : new Date(result.reason === "rate_limit" ? Math.max(now() + 15 * 60 * 1000, Number.isFinite(requestedRetry) ? requestedRetry : 0) : now() + FAILURE_COOLDOWN_MS);
       const completed = {
         status: result.status, attemptId: null, leaseUntil: null, reason: result.reason ?? (success ? null : "no_match" as const), retryAfter,
         facts: retained ? oldFacts : result.facts,
-        checkedAt: retained ? previous.checkedAt : new Date(now()),
+        checkedAt: retained ? previous.checkedAt : checked ? new Date(now()) : null,
         expiresAt: retained ? previous.expiresAt : success ? new Date(now() + source.refreshMs) : null,
       };
       await budget.database(database => database.update(propertyFactSources).set(completed).where(and(scope, eq(propertyFactSources.attemptId, attemptId), eq(propertyFactSources.inputKey, inputKey), sql`${propertyFactSources.leaseUntil} > ${new Date(now()).toISOString()}::timestamptz`, fence)));
