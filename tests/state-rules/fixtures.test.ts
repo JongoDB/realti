@@ -68,4 +68,26 @@ describe("docs/specs/state-rules.md: fixture-only reviewed shapes", () => {
       expect(fetch).not.toHaveBeenCalled();
     } finally { vi.unstubAllGlobals(); }
   });
+  it("PA disclosure regime alternatives are mutually exclusive", () => {
+    const p = load("PA");
+    const alternatives = p.rules.filter(rule => rule.effect.kind === "fact" && rule.effect.key === "disclosure_regime");
+    expect(alternatives.filter(rule => evaluateCondition(p, rule.appliesWhen, {}).value === true)).toHaveLength(0);
+    for (const value of ["disclosure", "disclaimer", "caveat_emptor"]) {
+      const f = { "home.state": confirmed("PA"), "terms.disclosureRegime": confirmed(value, "professional_confirmed") };
+      const regimeRules = p.rules.filter(rule => rule.effect.kind === "fact" && rule.effect.key === "disclosure_regime");
+      const matched = regimeRules.filter(rule => evaluateCondition(p, rule.appliesWhen, f).value === true);
+      expect(matched).toHaveLength(1); expect(matched[0].effect).toMatchObject({ value });
+    }
+  });
+
+  it("MD rates are statutory evidence while the ordinary allocation is separately synthetic", () => {
+    const p = load("MD"), r = p.rules[0];
+    expect(r.authorityKind).toBe("law");
+    const statute = r.citations.find(citation => citation.sourceId === "md-tax")!;
+    expect(statute.quote).toContain("0.5%"); expect(statute.quote).toContain("0.25%");
+    const assumption = r.citations.find(citation => p.sources.find(source => source.sourceId === citation.sourceId)?.synthetic);
+    expect(assumption?.quote).toContain("50/50");
+    expect(p.rules[1].authorityKind).toBe("law");
+  });
+
 });
