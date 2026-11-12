@@ -94,7 +94,7 @@ export function robotsPolicy(text: string, path: string) {
     for (const rule of g.rules) {
       const pattern=decodeURIComponent(rule.path).split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g,"\\$&")).join(".*").replace(/\\\$$/,"$");
       if (new RegExp(`^${pattern}`).test(path)) {
-        const length=rule.path.replace(/[*$]/g,"").length;
+        const length=decodeURIComponent(rule.path).replace(/[*$]/g,"").length;
         if (length>best || (length===best && rule.allow)) {best=length;permit=rule.allow;}
       }
     }
