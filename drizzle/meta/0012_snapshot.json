@@ -1,6 +1,6 @@
 {
-  "id": "aab49475-12c6-48fd-8619-35245ad406e0",
-  "prevId": "f224ac3a-d0c7-4202-ae75-ac53da5b5994",
+  "id": "d16d578d-8864-4293-b29a-f117481d6bcf",
+  "prevId": "a37cb99f-8d4c-481c-ad3e-9def355d3db6",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2370,19 +2370,6 @@
           ],
           "onUpdate": "no action",
           "onDelete": "set null"
-        },
-        "participants_legacy_membership_id_memberships_id_fk": {
-          "name": "participants_legacy_membership_id_memberships_id_fk",
-          "tableFrom": "participants",
-          "columnsFrom": [
-            "legacy_membership_id"
-          ],
-          "tableTo": "memberships",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -2395,7 +2382,7 @@
         },
         "participants_membership_role_chk": {
           "name": "participants_membership_role_chk",
-          "value": "\"participants\".\"role\" = 'agent' or \"participants\".\"legacy_membership_id\" is null"
+          "value": "(\"participants\".\"role\" = 'agent' and \"participants\".\"legacy_membership_id\" is not null) or (\"participants\".\"role\" <> 'agent' and \"participants\".\"legacy_membership_id\" is null)"
         }
       },
       "isRLSEnabled": false

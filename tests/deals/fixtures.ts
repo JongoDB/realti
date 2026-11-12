@@ -32,6 +32,7 @@ export async function seed(db: SqlDb) {
       "deal2",
       "member",
       "member2",
+      "member3",
       "participant",
       "participant2",
       "participant3",
@@ -56,8 +57,16 @@ export async function seed(db: SqlDb) {
     [ids.search, ids.buyer, ids.search2, ids.outsider],
   );
   await db.query(
-    `insert into memberships (id,search_id,user_id,role) values ($1,$2,$3,'realtor'), ($4,$2,$5,'realtor')`,
-    [ids.member, ids.search, ids.agent, ids.member2, ids.other],
+    `insert into memberships (id,search_id,user_id,role) values ($1,$2,$3,'realtor'), ($4,$2,$5,'realtor'), ($6,$7,$3,'realtor')`,
+    [
+      ids.member,
+      ids.search,
+      ids.agent,
+      ids.member2,
+      ids.other,
+      ids.member3,
+      ids.search2,
+    ],
   );
   await db.query(
     `insert into plans (id,search_id,created_at) select $1,id,created_at from searches where id=$2`,
@@ -97,7 +106,7 @@ export async function seed(db: SqlDb) {
   for (const [id, deal, person, member] of [
     [ids.participant, ids.deal, ids.agent, ids.member],
     [ids.participant2, ids.deal, ids.other, ids.member2],
-    [ids.participant3, ids.deal2, ids.agent, null],
+    [ids.participant3, ids.deal2, ids.agent, ids.member3],
   ]) {
     await db.query(
       `insert into participants (id,deal_id,user_id,role,invited_by_user_id,legacy_membership_id,legacy_invite_epoch) values ($1,$2,$3,'agent',$4,$5,$6)`,

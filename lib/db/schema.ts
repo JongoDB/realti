@@ -695,11 +695,8 @@ export const participants = pgTable(
     invitedByUserId: text("invited_by_user_id").references(() => user.id, {
       onDelete: "set null",
     }),
-    // Nullable even for agents: legacy DELETE must be able to SET NULL before/after our trigger.
-    legacyMembershipId: uuid("legacy_membership_id").references(
-      () => memberships.id,
-      { onDelete: "set null" },
-    ),
+    // Snapshot, not an FK: DELETE revocation must stay inside the contained Plan-first trigger.
+    legacyMembershipId: uuid("legacy_membership_id"),
     legacyInviteEpoch: uuid("legacy_invite_epoch"),
     removedAt: timestamp("removed_at", { withTimezone: true, mode: "date" }),
     ...dealTimestamps(),
@@ -718,7 +715,7 @@ export const participants = pgTable(
     ),
     check(
       "participants_membership_role_chk",
-      sql`${t.role} = 'agent' or ${t.legacyMembershipId} is null`,
+      sql`(${t.role} = 'agent' and ${t.legacyMembershipId} is not null) or (${t.role} <> 'agent' and ${t.legacyMembershipId} is null)`,
     ),
   ],
 );

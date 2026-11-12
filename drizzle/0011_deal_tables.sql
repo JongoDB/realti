@@ -60,7 +60,7 @@ CREATE TABLE "participants" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "participants_role_chk" CHECK ("participants"."role" in ('agent','lender','title','attorney','inspector','insurance')),
-	CONSTRAINT "participants_membership_role_chk" CHECK ("participants"."role" = 'agent' or "participants"."legacy_membership_id" is null)
+	CONSTRAINT "participants_membership_role_chk" CHECK (("participants"."role" = 'agent' and "participants"."legacy_membership_id" is not null) or ("participants"."role" <> 'agent' and "participants"."legacy_membership_id" is null))
 );
 --> statement-breakpoint
 CREATE TABLE "plans" (
@@ -147,7 +147,6 @@ ALTER TABLE "documents" ADD CONSTRAINT "documents_uploaded_by_user_id_user_id_fk
 ALTER TABLE "participants" ADD CONSTRAINT "participants_deal_id_deals_id_fk" FOREIGN KEY ("deal_id") REFERENCES "public"."deals"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "participants" ADD CONSTRAINT "participants_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "participants" ADD CONSTRAINT "participants_invited_by_user_id_user_id_fk" FOREIGN KEY ("invited_by_user_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "participants" ADD CONSTRAINT "participants_legacy_membership_id_memberships_id_fk" FOREIGN KEY ("legacy_membership_id") REFERENCES "public"."memberships"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "plans" ADD CONSTRAINT "plans_search_id_searches_id_fk" FOREIGN KEY ("search_id") REFERENCES "public"."searches"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "step_documents" ADD CONSTRAINT "step_documents_step_id_steps_id_fk" FOREIGN KEY ("step_id") REFERENCES "public"."steps"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "step_documents" ADD CONSTRAINT "step_documents_document_id_documents_id_fk" FOREIGN KEY ("document_id") REFERENCES "public"."documents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
