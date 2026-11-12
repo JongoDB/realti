@@ -187,8 +187,9 @@ Claude settled these in review on 2026-11-12, coordinating under the owner's sta
 | Only the buyer creates, closes, or terminates a Deal; partner sees it and manages Steps. | This follows the existing buyer-only offer-send authority. |
 | Agents invited after signing join an existing Deal only when the buyer adds them from an active `realtor` membership. | A replacement agent must not inherit historical Deal access automatically. |
 | Buyer/partner/family membership excludes a professional role on that search's Deals; old-code family/partner acceptance revokes the professional role. | Household/family privacy must not be bypassed by combining incompatible roles. |
-| Store `participants.legacy_membership_id` as a checked UUID snapshot without a foreign key. | Owner decision during RLT-103: the FK RI action ran before the contained AFTER trigger; current-membership guards already deny missing/removed/non-agent memberships. |
 | Save add-home first and resolve in Next `after()`, with bounded detail-read repair. | Adding a home must not wait on Census availability or latency. |
+
+Review decision during RLT-103: Claude, under the owner's standing instruction to work autonomously, decided to store `participants.legacy_membership_id` as a checked UUID snapshot without a foreign key. The FK RI action ran before the contained AFTER trigger; current-membership guards already deny missing, removed, or non-`realtor` memberships. This is a decision made in review, not a separate owner approval.
 
 ## Jurisdictions (RLT-35)
 
