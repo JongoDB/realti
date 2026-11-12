@@ -149,5 +149,6 @@ export const factRowSchema = z.strictObject({
   state: z.enum(["missing", "checking", "ready", "unavailable", "stale"]), note: z.string().max(5000).optional(), area: text.optional(),
 });
 export const propertyFactsDTOSchema = privacy.pipe(z.strictObject({
-  groups: z.array(z.strictObject({ id: z.enum(["hazards", "connections", "parcel", "schools"]), label: text, rows: z.array(factRowSchema).max(100) })).max(4), checking: z.boolean(),
+  // NFHL allows 100 records, each projected as a zone and an SFHA row.
+  groups: z.array(z.strictObject({ id: z.enum(["hazards", "connections", "parcel", "schools"]), label: text, rows: z.array(factRowSchema).max(256) }).refine(group => group.id === "hazards" || group.rows.length <= 100)).max(4), checking: z.boolean(),
 }));

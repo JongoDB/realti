@@ -52,6 +52,28 @@ async function pendingLease(homeId: string) {
 }
 
 test.describe("docs/specs/property-facts.md — RLT-54", () => {
+  test("RLT-50 City Hall hazards keep matched flood date, building-loss units and county radon provenance", async ({ page }) => {
+    const { path } = await openFamily(page, true);
+    await page.goto(path);
+    const panel = page.getByRole("region", { name: "Property facts", exact: true });
+    const rows = panel.locator("dl > div");
+    const flood = rows.filter({ has: page.getByText("Flood zone", { exact: true }) });
+    await expect(flood).toContainText("FIRM panel: 4207570183G");
+    await expect(flood).toContainText("As of 2007-01-17");
+    await expect(flood).toContainText("Zone X does not guarantee no flooding");
+    await expect(flood.getByRole("link", { name: /^Source:/ })).toHaveAttribute("href", "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28");
+    const loss = rows.filter({ has: page.getByText("FEMA building-loss rate in this tract", { exact: true }) });
+    await expect(loss).toContainText("about $43 per $100,000 of building value per year");
+    await expect(loss).toContainText("As of December 2025");
+    await expect(loss).toContainText("not endorsed by FEMA");
+    const radon = rows.filter({ has: page.getByText("Radon zone in this county", { exact: true }) });
+    await expect(radon).toContainText("Modeled radon potential: Zone 3 in Philadelphia County");
+    await expect(radon).toContainText("As of 1993");
+    await expect(radon).toContainText("EPA JSON artifact 2024-06");
+    await expect(radon).toContainText("EPA recommends testing every home for radon, in every zone");
+    expect(await panel.innerText()).not.toMatch(/ALR_VRA|EAL_VALB|RISK_SCORE|SOVI|RESL/);
+  });
+
   test("family sees all national groups and gaps with per-row source, vintage, checked date and follow-up", async ({ page }) => {
     const { path } = await openFamily(page);
     await page.goto(path);

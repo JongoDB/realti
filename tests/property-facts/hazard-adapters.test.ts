@@ -109,3 +109,21 @@ describe("docs/specs/property-facts.md — county radon geography gaps", () => {
     await expect(loadRadon(context, { ...deps(), datasets: async () => ({ schemaVersion: 1, rows: [{ countyFips: "42101", zone: 0 }] }) })).rejects.toThrow();
   });
 });
+
+describe("docs/specs/property-facts.md — partial flood failure metadata", () => {
+  it("marks malformed panel identity as a source failure while retaining the zone", async () => {
+    const result = await loadFlood(context, deps(undefined, { features: [...panels.response.features, { attributes: { FIRM_PAN: "4207570184G", EFF_DATE: 1168992000000 } }] }));
+    expect(result).toMatchObject({ status: "partial", reason: "bad_response" });
+    expect(floodPeriod(floodRecords(result)[0])).toBeNull();
+  });
+  it("carries the bounded transport's 429 deadline back to the engine", async () => {
+    const { SourceFailure } = await import("../../lib/property-facts/transport");
+    const transport = deps();
+    const result = await loadFlood(context, { ...transport, fetchImpl: async (input, init) => {
+      if (String(input).startsWith(`${firmLayer}/query?`)) throw new SourceFailure("rate_limit", NOW + 3600000);
+      return transport.fetchImpl(input, init);
+    } });
+    expect(result).toMatchObject({ status: "partial", reason: "rate_limit", retryAfter: "2026-11-12T13:00:00.000Z" });
+    expect(floodRecords(result)[0].zone).toBe("X");
+  });
+});

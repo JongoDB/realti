@@ -1,4 +1,4 @@
-import { readFile, writeFile, unlink } from "node:fs/promises";
+import { readFile, writeFile, unlink, realpath } from "node:fs/promises";
 import { resolve, dirname, basename } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -11,9 +11,9 @@ const mappingSchema = z.strictObject({
   mapping: z.array(z.strictObject({ epaName: z.string().min(1), epaLabel: z.string().min(1), countyFips: z.string().regex(/^\d{5}$/), censusName: z.string().min(1) })),
   gaps: z.array(z.strictObject({ epaName: z.string().min(1), epaLabel: z.string().min(1), reason: z.string().min(1) })),
 });
-export function prepareRadon(raw: string, census: string, reviewed: unknown, fetchedAt: string) {
+export function prepareRadon(raw: string, census: string, reviewedRaw: string, fetchedAt: string) {
   const rows = z.strictObject({ data: z.array(rawRow) }).parse(JSON.parse(raw.replace(/^\uFEFF/, ""))).data;
-  const map = mappingSchema.parse(reviewed);
+  const map = mappingSchema.parse(JSON.parse(reviewedRaw));
   const key = (name: string, label: string) => JSON.stringify([name, label]);
   const names = [...map.mapping, ...map.gaps].map(row => key(row.epaName, row.epaLabel));
   if (new Set(names).size !== names.length || new Set(map.mapping.map(row => row.countyFips)).size !== map.mapping.length) throw new Error("Duplicate mapping");
@@ -48,7 +48,7 @@ export function prepareRadon(raw: string, census: string, reviewed: unknown, fet
     publisher: "US Environmental Protection Agency", inputs: [
       { url: radonInputUrl, filename: "radon-zones-202406.json", sha256: sha256(raw) },
       { url: countyInputUrl, filename: "national_county2020.txt", sha256: sha256(census) },
-      { url: "https://github.com/JongoDB/realti/blob/main/scripts/property-facts/radon-county-mapping.json", filename: "radon-county-mapping.json", sha256: sha256(JSON.stringify(reviewed)) },
+      { url: "https://github.com/JongoDB/realti/blob/main/scripts/property-facts/radon-county-mapping.json", filename: "radon-county-mapping.json", sha256: sha256(reviewedRaw) },
     ], modelPeriod: "1993", artifactPeriod: "2024-06", fetchedAt, verifiedAt: fetchedAt,
     units: "EPA radon zone (1, 2, 3)", geographyVersion: "Census counties 2020; no successor assignment", outputSchemaVersion: 1,
     attribution: "EPA Map of Radon Zones (1993); June 2024 JSON. EPA recommends testing every home for radon, in every zone.",
@@ -60,12 +60,21 @@ export function prepareRadon(raw: string, census: string, reviewed: unknown, fet
 async function main() {
   const { values } = parseArgs({ options: { input: { type: "string" }, counties: { type: "string" }, mapping: { type: "string", default: "scripts/property-facts/radon-county-mapping.json" }, out: { type: "string", default: "data/property-facts/radon.json" }, "fetched-at": { type: "string" } } });
   if (!values.input || !values.counties || !values["fetched-at"]) throw new Error("Require --input, --counties, --fetched-at; downloads must be in .property-facts-raw/");
-  const inputs = [resolve(values.input), resolve(values.counties)];
-  if (inputs.some(file => dirname(file) !== resolve(".property-facts-raw")) || resolve(values.out) === inputs[0] || resolve(values.out) === inputs[1]) throw new Error("Raw inputs must be in ignored .property-facts-raw/");
+  // macOS resolves /var through /private/var. Compare physical paths and reject
+  // symlinked inputs escaping the ignored directory or an output aliasing an input.
+  const inputs = await Promise.all([values.input, values.counties].map(file => realpath(file)));
+  const rawDirectory = await realpath(".property-facts-raw");
+  const outputPath = await realpath(values.out).catch(async error => {
+    if (error.code !== "ENOENT") throw error;
+    return resolve(await realpath(dirname(values.out)), basename(values.out));
+  });
+  if (inputs.some(file => dirname(file) !== rawDirectory) || inputs.includes(outputPath)) throw new Error("Raw inputs must be in ignored .property-facts-raw/");
   if (basename(values.input) !== "radon-zones-202406.json" || basename(values.counties) !== "national_county2020.txt") throw new Error("Unexpected input filename");
   const [raw, census, reviewed] = await Promise.all([readFile(inputs[0], "utf8"), readFile(inputs[1], "utf8"), readFile(values.mapping, "utf8")]);
-  const result = prepareRadon(raw, census, JSON.parse(reviewed), values["fetched-at"]);
-  await writeFile(values.out, JSON.stringify(result) + "\n");
+  const result = prepareRadon(raw, census, reviewed, values["fetched-at"]);
+  const output = JSON.stringify(result, null, 2) + "\n";
+  if (Buffer.byteLength(output) > 256 * 1024) throw new Error("Reduced radon file exceeds 256 KiB");
+  await writeFile(outputPath, output);
   await Promise.all(inputs.map(file => unlink(file)));
   console.info(`Prepared ${result.rows.length} counties; ${result.manifest.omittedRows} explicit gaps; raw inputs deleted.`);
 }
