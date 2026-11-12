@@ -173,6 +173,48 @@ describe.skipIf(!enabled)(
       expect((await admin.query(`select assigned_user_id from steps where id=$1`, [ids.otherStep])).rows).toEqual([{ assigned_user_id: ids.other }]);
     });
 
+    it.each(["home", "offer"])("an old-code %s DELETE never deadlocks against a successive createDeal", async resource => {
+      setTestDb(drizzle(commandPool, { schema }));
+      await admin.query(`insert into memberships (search_id,user_id,role) values ($1,$2,'buyer')`, [ids.search, ids.buyer]);
+      await admin.query(`update deals set status='terminated', terminated_on='2026-11-02' where id=$1`, [ids.deal]);
+      await begin(legacy);
+      if (resource === "home") await legacy.query(`select id from homes where id=$1 for update`, [ids.home]);
+      else await legacy.query(`select id from offer_intents where id=$1 for update`, [ids.offer]);
+      const creation = createDeal(ids.buyer, ids.search, { homeId: ids.home, effectiveOn: "2026-11-03", originOfferIntentId: ids.offer }).then(result => ({ result }), error => ({ error }));
+      // Observe the blocked command before allowing the legacy cascade to touch the old Deal.
+      const deadline = Date.now() + 3000;
+      let waiting = false;
+      while (Date.now() < deadline) {
+        const { rows } = await admin.query(`select pid from pg_stat_activity where application_name='rlt34b-commands' and wait_event_type='Lock'`);
+        if (rows.length) { waiting = true; break; }
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      expect(waiting).toBe(true);
+      let deletionError: unknown;
+      try {
+        if (resource === "home") await legacy.query(`delete from homes where id=$1`, [ids.home]);
+        else await legacy.query(`delete from offer_intents where id=$1`, [ids.offer]);
+        await legacy.query("commit");
+      } catch (error) { deletionError = error; await legacy.query("rollback"); }
+      const outcome = await creation;
+      expect(outcome).not.toHaveProperty("error");
+      const result = "result" in outcome ? outcome.result : null;
+      expect(deletionError).toBeUndefined();
+      expect(result).toEqual({ ok: false, code: "not_found" });
+    });
+
+    it("rejects unauthorized createDeal before waiting on legacy membership locks", async () => {
+      setTestDb(drizzle(commandPool, { schema }));
+      await begin(legacy);
+      await legacy.query(`select id from memberships where id=$1 for update`, [ids.member]);
+      try {
+        const started = Date.now();
+        const result = await createDeal(ids.outsider, ids.search, { homeId: ids.home, effectiveOn: "2026-11-03" });
+        expect(result).toEqual({ ok: false, code: "not_found" });
+        expect(Date.now() - started).toBeLessThan(1000);
+      } finally { await legacy.query("rollback"); }
+    });
+
     it("validates installed definitions against real PostgreSQL catalogs without replaying DDL", async () => {
       expect(await applyDealSchema(admin, true)).toEqual({
         tablesApplied: false,

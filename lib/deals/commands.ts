@@ -27,19 +27,26 @@ async function insertAgent(tx: DomainTx, ctx: Context, dealId: string, userId: s
 export async function createDeal(actor: string | null, searchId: string, input: unknown) {
   if (!actor) return denied("unauthenticated");
   return getDb().transaction(async tx => {
+    if (!uuidPattern.test(searchId)) return denied("not_found");
+    const requester = await currentMember(tx, searchId, actor);
+    const role = requester && toWorkspaceRole(requester.role);
+    if (!role || role === "family") return denied("not_found");
+    if (role !== "buyer") return denied("forbidden");
+    const parsed = contractSchema.safeParse(input);
+    if (!parsed.success) return denied("validation");
+    const { homeId, effectiveOn, originOfferIntentId } = parsed.data;
+    // Legacy deletes own these rows before their FK actions touch Deals. Take these
+    // KEY SHARE locks before Plan/Deal locks so the old writer never joins a cycle.
+    const [home] = await tx.select().from(homes).where(and(eq(homes.id, homeId), eq(homes.searchId, searchId))).for("key share");
+    if (!home) return denied("not_found");
+    if (originOfferIntentId) {
+      const [offer] = await tx.select().from(offerIntents).where(and(eq(offerIntents.id, originOfferIntentId), eq(offerIntents.searchId, searchId), eq(offerIntents.homeId, homeId))).for("key share");
+      if (!offer) return denied("not_found");
+    }
     await lockAgentMemberships(tx, searchId);
     const ctx = await planContext(tx, actor, searchId);
     if (!ctx.ok) return ctx;
     if (ctx.role !== "buyer") return denied("forbidden");
-    const parsed = contractSchema.safeParse(input);
-    if (!parsed.success) return denied("validation");
-    const { homeId, effectiveOn, originOfferIntentId } = parsed.data;
-    const [home] = await tx.select().from(homes).where(and(eq(homes.id, homeId), eq(homes.searchId, searchId)));
-    if (!home) return denied("not_found");
-    if (originOfferIntentId) {
-      const [offer] = await tx.select().from(offerIntents).where(and(eq(offerIntents.id, originOfferIntentId), eq(offerIntents.searchId, searchId), eq(offerIntents.homeId, homeId)));
-      if (!offer) return denied("not_found");
-    }
     if (ctx.dealRows.some(d => d.status === "under_contract")) return denied("deal_open_exists");
     const [deal] = await tx.insert(deals).values({ planId: ctx.plan.id, homeId, homeSnapshot: { addressLine: home.addressLine, city: home.city, state: home.state, zip: home.zip }, originOfferIntentId, effectiveOn, status: "under_contract", createdByUserId: actor }).returning();
     const agents = await tx.select().from(memberships).where(and(eq(memberships.searchId, searchId), isNull(memberships.removedAt))).orderBy(asc(memberships.id));
