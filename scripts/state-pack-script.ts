@@ -10,14 +10,14 @@ export function isMain(moduleUrl: string) {
     realpathSync(fileURLToPath(moduleUrl)) === realpathSync(process.argv[1])
   );
 }
-export function targetClient(databaseUrl?: string) {
+export function targetClient(databaseUrl?: string, applicationName="realti-rlt104-owner-import") {
   if (!databaseUrl) return undefined;
   try {
     return new Client({
       connectionString: databaseUrl,
       connectionTimeoutMillis: 5000,
       query_timeout: 35000,
-      application_name: "realti-rlt104-owner-import",
+      application_name: applicationName,
     });
   } catch {
     throw new Error(
