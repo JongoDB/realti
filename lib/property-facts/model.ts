@@ -84,6 +84,7 @@ const optionalIds = ["pa.mine", "pa.opa", "pa.permits", "pa.violations"] as cons
 export const registrationSourceSchema = z.strictObject({ id: z.enum(optionalIds), adapterId: z.enum(optionalIds), factKeys: z.array(z.enum(factKeys)).min(1), coverage: coverageSchema, sourceUrl: publicUrlSchema, verifiedAt: z.iso.date(), program: z.strictObject({ coverageCents: nonnegative.int(), annualPremiumCents: nonnegative.int(), rateSourceUrl: publicUrlSchema, verifiedAt: z.iso.date() }).optional() }).superRefine((s, ctx) => {
   if (s.id !== s.adapterId || JSON.stringify(s.factKeys) !== JSON.stringify(sourceFactKeys[s.id])) ctx.addIssue({ code: "custom", message: "Source, adapter and facts must match" });
   if (s.coverage.state !== "PA" || (s.id !== "pa.mine" && (!s.coverage.countyFips || s.coverage.countyFips.some(id => id !== "42101")))) ctx.addIssue({ code: "custom", message: "Adapter outside approved coverage" });
+  if (s.id === "pa.mine" && !s.program) ctx.addIssue({ code: "custom", message: "Mine source requires insurance program data" });
   if (s.program && s.id !== "pa.mine") ctx.addIssue({ code: "custom", message: "Insurance program only belongs to pa.mine" });
 });
 export const registrationSchema = privacy.pipe(z.strictObject({ schemaVersion: z.literal(1), state: z.literal("PA"), sources: z.array(registrationSourceSchema).max(50) }).superRefine((r, ctx) => {

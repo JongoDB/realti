@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import pa from "../../data/property-facts/registrations/PA.json";
 import { registrationSchema, type PropertyFactsContext } from "../../lib/property-facts/model";
 import { coverageMatches, registeredSources } from "../../lib/property-facts/sources";
@@ -29,11 +29,22 @@ describe("docs/specs/property-facts.md — RLT-53 reviewed registration", () => 
   it("rejects unknown fields, executable coverage, duplicate sources, bad geography and mismatched adapters", () => {
     const mine = pa.sources[0];
     for (const change of [
-      { unknown: true }, { sources: [mine, mine] }, { sources: [{ ...mine, adapterId: "pa.opa" }] },
+      { unknown: true }, { sources: [{ ...mine, program: undefined }] }, { sources: [mine, mine] }, { sources: [{ ...mine, adapterId: "pa.opa" }] },
       { sources: [{ ...mine, factKeys: ["pa.opa"] }] }, { sources: [{ ...mine, coverage: { state: "PA", condition: "true" } }] },
       { sources: [{ ...mine, coverage: { state: "PA", countyFips: ["101"] } }] },
       { sources: [{ ...mine, coverage: { state: "PA", countyFips: ["24001"] } }] },
       { sources: [{ ...mine, program: { ...mine.program, schoolRating: 1 } }] },
     ]) expect(registrationSchema.safeParse({ ...pa, ...change }).success).toBe(false);
+  });
+
+  it("invalid optional registration data leaves national sources available and logs only a static code", () => {
+    const log = vi.spyOn(console, "info").mockImplementation(() => {});
+    const broken = { ...pa, sources: [{ ...pa.sources[0], sourceUrl: "private invalid source payload" }] };
+    try {
+      expect(() => registeredSources([broken])).not.toThrow();
+      expect(registeredSources([broken])).toEqual(registeredSources([]));
+      expect(log).toHaveBeenCalledWith(JSON.stringify({ status: "disabled", errorCode: "property_facts_registration_invalid" }));
+      expect(JSON.stringify(log.mock.calls)).not.toContain("private invalid source payload");
+    } finally { log.mockRestore(); }
   });
 });

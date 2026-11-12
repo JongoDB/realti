@@ -26,7 +26,9 @@ function factValue(fact: PropertyFact): string | null {
     case "nri.buildingLossRate": return copy.nri(fact.value);
     case "wildfire.burnProbability": return copy.wildfire(fact.value);
     case "radon.zone": return copy.radon(fact.value, fact.provenance.area.name);
-    case "pa.mine": return fact.value.mappedUndergroundMining || fact.value.coalPossiblyMined ? mineProgram ? copy.mine(mineProgram.coverageCents, mineProgram.annualPremiumCents) : copy.mineMapped : copy.mineEmpty;
+    case "pa.mine":
+      if (!mineProgram) return null;
+      return fact.value.mappedUndergroundMining || fact.value.coalPossiblyMined ? copy.mine(mineProgram.coverageCents, mineProgram.annualPremiumCents) : copy.mineEmpty;
     case "flood.sfha": return fact.value ? copy.yes : copy.no;
     case "water.supply": return fact.value === "likely_public" ? copy.publicWater : copy.privateWell;
     case "parcel.area": return copy.areaValue(fact.value.parcelSqft, fact.value.buildingSqft) || null;

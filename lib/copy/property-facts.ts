@@ -58,7 +58,6 @@ export const propertyFactsEngineCopy = {
   },
   mine: (coverageCents: number, annualPremiumCents: number) => `DEP maps underground mining or coal in this area. PA Mine Subsidence Insurance lists residential coverage of ${formatMoney(coverageCents)} for ${formatMoney(annualPremiumCents)} a year. Confirm current terms and your location with DEP.`,
   mineEmpty: "No mapped mining/coal area returned; DEP's map may be incomplete. Confirm with DEP.",
-  mineMapped: "DEP maps underground mining or coal in this area. Confirm current terms and your location with DEP.",
   rateVerified: (date: string) => `Rate verified ${date}`,
   yes: "Yes", no: "No",
   publicWater: "Likely public water", privateWell: "Likely private well",
