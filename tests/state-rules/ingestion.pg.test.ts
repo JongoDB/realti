@@ -32,12 +32,12 @@ describe.skipIf(process.env.RLT37_POSTGRES!=="1")("docs/specs/state-rules.md: in
       expect(result.status).toBe("success");expect((await db.query("SELECT actual_credits FROM rule_usage WHERE job_id=$1",[result.jobId])).rows[0].actual_credits).toBe(2);
     }finally{await other.query("ROLLBACK");await other.end();}
   });
-  it("settles a bill and fails the job if the evidence commit lock times out",async()=>{
+  it("commits paid evidence while the ingestion advisory lock is busy",async()=>{
     const other=await cluster.connect();const source={...publicPdf,sourceId:crypto.randomUUID()};await registerSource(db,source);
     try{
       const result=await ingestSource(db,source.sourceId,{ingestor:{kind:"memory",fetch:async()=>{await other.query("BEGIN");await other.query("SELECT pg_advisory_xact_lock(104,37)");return pdfResult;}},preflight:fixturePreflight,now:new Date(),env:{},idempotencyKey:crypto.randomUUID()});
-      expect(result.status).toBe("failure");expect((await db.query("SELECT actual_credits,settled_at FROM rule_usage WHERE job_id=$1",[result.jobId])).rows[0].actual_credits).toBe(2);
-      expect((await db.query("SELECT state FROM rule_jobs WHERE id=$1",[result.jobId])).rows[0].state).toBe("failed");
+      expect(result.status).toBe("success");expect((await db.query("SELECT actual_credits,settled_at FROM rule_usage WHERE job_id=$1",[result.jobId])).rows[0].actual_credits).toBe(2);
+      expect((await db.query("SELECT state FROM rule_jobs WHERE id=$1",[result.jobId])).rows[0].state).toBe("succeeded");
     }finally{await other.query("ROLLBACK");await other.end();}
   });
 

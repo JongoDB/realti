@@ -62,4 +62,31 @@ describe("docs/specs/state-rules.md: independent review fixes",()=>{
   const {createPreflight}=await import("../../lib/state-rules/source-preflight");const request=vi.fn();const ingestor=new MemorySourceIngestor(pdfResult);
   await expect(ingestSource(db,source.sourceId,{...options(ingestor),preflight:createPreflight(request)})).rejects.toThrow("rights_denied");expect(request).not.toHaveBeenCalled();expect(ingestor.calls).toHaveLength(0);
  });
+ it("falls back to document text and unknown pages when physical pages have gaps",async()=>{
+  const source=await fresh();if(!pdfResult.ok)throw new Error("fixture");
+  const result=await ingestSource(db,source.sourceId,options(new MemorySourceIngestor({ok:true,evidence:{...pdfResult.evidence,text:"Complete document text.",numPages:5,totalPages:5,pages:[1,2,4,5].map(pageNumber=>({pageNumber,markdown:`Physical page ${pageNumber}.`}))}})));
+  expect(result.status).toBe("success");expect((await db.query("SELECT normalized_text,page_map,normalization_version FROM rule_source_snapshots WHERE source_id=$1",[source.sourceId])).rows[0]).toEqual({normalized_text:"Complete document text.",page_map:[],normalization_version:1});
+ });
+ it("settling an expired leased job marks it failed and records its dashboard credits",async()=>{
+  const source=await fresh();const expired=new Date(now.getTime()-1000);
+  const {rows}=await db.query<{id:string}>("INSERT INTO rule_jobs(job_type,idempotency_key,source_id,state,lease_until) VALUES ('ingest',$1,$2,'leased',$3) RETURNING id",[crypto.randomUUID(),source.sourceId,expired]);
+  await db.query("INSERT INTO rule_usage(job_id,provider,budget_bucket,period,reserved_credits) VALUES ($1,'firecrawl','monthly','2026-11',51)",[rows[0].id]);
+  await settleReservation(db,rows[0].id,2,now);
+  expect((await db.query("SELECT state,error_code FROM rule_jobs WHERE id=$1",[rows[0].id])).rows[0]).toEqual({state:"failed",error_code:"lease_expired"});
+  expect((await db.query<{actual_credits:number}>("SELECT actual_credits FROM rule_usage WHERE job_id=$1",[rows[0].id])).rows[0].actual_credits).toBe(2);
+ });
+ it("host limiter lock contention postpones without changing source health",async()=>{
+  const source=await fresh();await ingestSource(db,source.sourceId,options());let locks=0;
+  const contended:RulesConnection={query:async<T>(sql:string,params?:unknown[])=>{if(sql.includes("pg_advisory_xact_lock(104,37)")&&++locks===2)throw Object.assign(new Error("lock timeout"),{code:"55P03"});return {rows:(await db.query(sql,params)).rows as T[]};}};
+  expect(await ingestSource(contended,source.sourceId,options())).toMatchObject({status:"postponed",code:"ingestion_busy"});
+  expect((await db.query<{health:string}>("SELECT health FROM rule_sources WHERE source_id=$1",[source.sourceId])).rows[0].health).toBe("healthy");
+ });
+
+ it("rejects a stale attempt CAS without storing paid evidence under another attempt",async()=>{
+  const source=await fresh();const ingestor={kind:"memory" as const,fetch:async()=>{await db.query("UPDATE rule_jobs SET attempts=2 WHERE source_id=$1",[source.sourceId]);return pdfResult;}};
+  const result=await ingestSource(db,source.sourceId,{...options(),ingestor});expect(result.status).toBe("failure");
+  expect((await db.query("SELECT * FROM rule_source_snapshots WHERE source_id=$1",[source.sourceId])).rows).toHaveLength(0);
+  expect((await db.query<{actual_credits:number}>("SELECT actual_credits FROM rule_usage WHERE job_id=$1",[result.jobId])).rows[0].actual_credits).toBe(2);
+ });
+
 });

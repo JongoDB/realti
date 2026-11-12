@@ -33,7 +33,7 @@ function validateEvidence(e: FetchEvidence, source: Source, finalUrl: string, ki
   if(kind==="pdf" ? contentType!=="application/pdf" : !["text/html","application/xhtml+xml"].includes(contentType)) throw new IngestionError("content_type");
   if(e.truncated || e.warning) throw new IngestionError("truncated");
   if(kind==="pdf" && (!Number.isInteger(e.totalPages) || !Number.isInteger(e.numPages) || (e.totalPages ?? 0)<1 || (e.totalPages ?? 0)>maxPages || e.numPages!==e.totalPages)) throw new IngestionError("truncated");
-  const {text,pages}=canonicalEvidence(e);
+  const {text,pages,normalizationVersion}=canonicalEvidence(e);
   if(!text.trim()) throw new IngestionError(kind==="pdf"?"empty_pdf":"empty_source");
   if(Buffer.byteLength(text,"utf8")>ruleTextMaxBytes) throw new IngestionError("text_too_large");
   if(!text.isWellFormed() || /[\u0000\ufffd]/.test(text)) throw new IngestionError("invalid_utf8");
@@ -41,7 +41,7 @@ function validateEvidence(e: FetchEvidence, source: Source, finalUrl: string, ki
   if(/(?:^|\n)\s*(?:#{1,6}\s*)?(?:sign[ -]?in|log[ -]?in|not found|forbidden|internal server error|bad gateway|service unavailable)\s*(?:\n|$)|captcha|verify (?:that )?you are human|checking your browser|access denied|sign in to (?:continue|view)|log ?in (?:required|to (?:continue|view))|(?:^|\n)\s*(?:#{1,6}\s*)?(?:404(?: not found)?|500 internal server error|502 bad gateway|503 service unavailable|page not found)\s*(?:\n|$)/i.test(text)) throw new IngestionError("blocked_content");
   if(!Number.isFinite(Date.parse(e.retrievedAt))) throw new IngestionError("invalid_metadata");
   if(pages.some(p=>p.page<1||p.page>maxPages||p.page>(e.totalPages ?? maxPages))||new Set(pages.map(p=>p.page)).size!==pages.length) throw new IngestionError("invalid_page_map");
-  return {text,pages};
+  return {text,pages,normalizationVersion};
 }
 export async function ingestSource(db: SourceDb, sourceId: string, options: IngestionOptions): Promise<IngestionResult> {
   const {env,ingestor,now}=options;
@@ -53,7 +53,7 @@ export async function ingestSource(db: SourceDb, sourceId: string, options: Inge
   const maxPages=source.maxPdfPages ?? rulePdfMaxPages;
   const reservation=await reserveIngestion(db,source,options.idempotencyKey,maxPages+1,gate.cap,live,now,options.expectedLastAttemptAt);
   if(!reservation.ok) return {status:"postponed",code:reservation.code,jobId:reservation.jobId};
-  const {jobId}=reservation;
+  const {jobId,attempt}=reservation;
   let robots:"allowed"|"denied"|"unavailable"|"not_checked"="not_checked";
   let credits:number|null=0;
   try {
@@ -66,22 +66,27 @@ export async function ingestSource(db: SourceDb, sourceId: string, options: Inge
     if(credits!==null && (!Number.isSafeInteger(credits) || credits<0)) {credits=null;throw new IngestionError("invalid_usage");}
     if(!result.ok) throw new IngestionError(result.code);
     const evidence=result.evidence;
-    const {text,pages}=validateEvidence(evidence,source,preflight.finalUrl,preflight.kind,maxPages);
+    const {text,pages,normalizationVersion}=validateEvidence(evidence,source,preflight.finalUrl,preflight.kind,maxPages);
     const hash=createHash("sha256").update(text,"utf8").digest("hex");
     await ingestionTransaction(db,async () => {
+      // The job row is the only mutable owner of this attempt. Hold its CAS
+      // lock through the entire evidence/observation/usage transaction. Import
+      // touches immutable source/hash rows, protected by unique keys and FKs.
+      const claim=await db.query("UPDATE rule_jobs SET state='leased' WHERE id=$1 AND state='leased' AND attempts=$2 AND lease_until>$3 RETURNING id",[jobId,attempt,live?new Date():now]);
+      if(!claim.rows.length)throw new IngestionError("lease_lost");
       await db.query(`INSERT INTO rule_source_snapshots (source_id,hash,normalized_text,final_url,fetched_at,provider_version,parser_version,normalization_version,page_map)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,2,$8) ON CONFLICT (source_id,hash) DO NOTHING`,[sourceId,hash,text,evidence.finalUrl,evidence.retrievedAt,evidence.providerVersion,evidence.parserVersion,JSON.stringify(pages)]);
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$9,$8) ON CONFLICT (source_id,hash) DO NOTHING`,[sourceId,hash,text,evidence.finalUrl,evidence.retrievedAt,evidence.providerVersion,evidence.parserVersion,JSON.stringify(pages),normalizationVersion]);
       await db.query("INSERT INTO rule_source_observations (source_id,snapshot_hash,attempted_at,retrieved_at,status,robots_decision) VALUES ($1,$2,$3,$4,'success','allowed')",[sourceId,hash,now,evidence.retrievedAt]);
       const due=new Date(evidence.retrievedAt); due.setUTCDate(due.getUTCDate()+source.intervalDays); due.setUTCHours(23,59,59,0);
       await db.query("UPDATE rule_sources SET last_success_at=$2,next_due_at=$3,health='healthy' WHERE source_id=$1",[sourceId,evidence.retrievedAt,due]);
       await settleIngestion(db,jobId,credits,"succeeded",null,live?new Date():now);
-    });
+    },false,"10s");
     logEvent({event:"rules.ingested",msg:"Rule source checked",sourceId,jobId,contentHash:hash});
     return {status:"success",hash,jobId};
   } catch(error) {
     const code=error instanceof IngestionError?error.code:"ingestion_failed";
     if(error instanceof IngestionError && error.robotsDecision!=="not_checked") robots=error.robotsDecision;
-    const postponed=["robots_unavailable","preflight_timeout","crawl_delay"].includes(code);
+    const postponed=["robots_unavailable","preflight_timeout","crawl_delay","ingestion_busy"].includes(code);
     await ingestionTransaction(db,async () => {
       if(!postponed) {
         await db.query("INSERT INTO rule_source_observations (source_id,attempted_at,status,robots_decision) VALUES ($1,$2,'failure',$3)",[sourceId,now,robots]);
