@@ -42,7 +42,8 @@ async function fixturePolls(page: Page, result: (attempt: number) => { ok: true;
 
 async function pendingLease(homeId: string) {
   const scope = and(eq(propertyFactSources.homeId, homeId), eq(propertyFactSources.sourceId, "fema.nri"));
-  // The detail callback supplies the actual source input key for this persisted Census context.
+  // The local E2E catalog enables NRI with an offline no_dataset loader.
+  // The detail callback supplies its actual source input key for this persisted Census context.
   await expect.poll(async () => (await getDb().select().from(propertyFactSources).where(scope))[0]?.status).toBe("disabled");
   await getDb().update(propertyFactSources).set({
     status: "pending", attemptId: crypto.randomUUID(), leaseUntil: new Date(Date.now() + 30_000),

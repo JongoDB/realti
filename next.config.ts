@@ -10,6 +10,11 @@ const nextConfig: NextConfig = {
   // The dev "N" badge covers the phone tab bar's Homes tab in e2e runs and screenshots. Compile
   // and runtime errors still show.
   devIndicators: false,
+  // Compile a local polling catalog only in the guarded browser harness. The
+  // loader runs at build time; production code never imports test fixtures.
+  ...(process.env.E2E === "1" && process.env.VERCEL_ENV === undefined ? {
+    turbopack: { rules: { "lib/property-facts/sources.ts": { loaders: ["./tests/ui/property-facts-catalog-loader.cjs"], as: "*.js" } } },
+  } : {}),
   // Next 16.4's upgrade Insight otherwise overlays the phone vote buttons even with
   // devIndicators off. E2E exercises the app; ordinary dev/build keep security reminders.
   experimental: { agentUpgrade: process.env.E2E === "1" ? false : "security" },

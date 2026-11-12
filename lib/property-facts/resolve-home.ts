@@ -28,18 +28,19 @@ export async function ensureHomeFacts(actor: string | null, searchId: string, ho
     const sources = (deps.sources ?? registeredSources()).filter(s => coverageMatches(s.coverage, context));
     // Sources run independently. The shared limiter also bounds each adapter's internal requests.
     const runSource = async (source: PropertyFactSource) => {
-      if (remaining() <= 100 || context.censusPending && source.input !== "national" && source.input !== "address") return;
+      const disabled = !source.enabled || source.id === "regrid";
+      if (remaining() <= 100 || !disabled && context.censusPending && source.input !== "national" && source.input !== "address") return;
       const inputKey = sourceInputKey(source, context);
       const fence = homeFence(access.actor, access.home, source);
       const scope = and(eq(propertyFactSources.homeId, homeId), eq(propertyFactSources.sourceId, source.id));
       const [previous] = await budget.run(() => db.select().from(propertyFactSources).where(scope));
       const same = previous?.inputKey === inputKey && previous.schemaVersion === source.schemaVersion;
       const stamp = now();
-      if (same && (previous.leaseUntil && previous.leaseUntil.getTime() > stamp || previous.retryAfter && previous.retryAfter.getTime() > stamp || previous.expiresAt && previous.expiresAt.getTime() > stamp)) return;
+      if (same && !disabled && (previous.leaseUntil && previous.leaseUntil.getTime() > stamp || previous.retryAfter && previous.retryAfter.getTime() > stamp || previous.expiresAt && previous.expiresAt.getTime() > stamp)) return;
       if (remaining() <= 100) return;
       const attemptId = randomUUID();
       const previousLocalGap = previous?.status === "disabled" || ["disabled", "no_context", "no_dataset"].includes(previous?.reason ?? "");
-      const claim = { homeId, sourceId: source.id, schemaVersion: source.schemaVersion, inputKey, status: "pending" as const, attemptId, leaseUntil: new Date(stamp + LEASE_MS), attemptedAt: new Date(stamp), retryAfter: null, reason: null, facts: same ? previous.facts : {}, checkedAt: same && !previousLocalGap ? previous.checkedAt : null, expiresAt: same ? previous.expiresAt : null };
+      const claim = { homeId, sourceId: source.id, schemaVersion: source.schemaVersion, inputKey, status: "pending" as const, attemptId, leaseUntil: new Date(stamp + LEASE_MS), attemptedAt: new Date(stamp), retryAfter: null, reason: null, facts: same && !disabled ? previous.facts : {}, checkedAt: same && !disabled && !previousLocalGap ? previous.checkedAt : null, expiresAt: same && !disabled ? previous.expiresAt : null };
       // INSERT SELECT guards the absent-row case against delete/member races too.
       const columns = ["home_id", "source_id", "schema_version", "input_key", "status", "attempt_id", "lease_until", "attempted_at", "retry_after", "reason", "facts", "checked_at", "expires_at"];
       const values = [claim.homeId, claim.sourceId, claim.schemaVersion, claim.inputKey, claim.status, claim.attemptId, claim.leaseUntil.toISOString(), claim.attemptedAt.toISOString(), null, null, JSON.stringify(claim.facts), claim.checkedAt?.toISOString() ?? null, claim.expiresAt?.toISOString() ?? null];
@@ -74,15 +75,16 @@ export async function ensureHomeFacts(actor: string | null, searchId: string, ho
       if (remaining() <= 0 || now() >= stamp + LEASE_MS) return;
       const success = result.status === "ready" || result.status === "partial";
       const oldFacts = same ? validatedSourceFacts(source, previous.facts) : null;
-      const retained = !success && !!oldFacts && Object.values(oldFacts).some(fact => fact?.value !== null);
+      const retained = !success && result.status !== "disabled" && result.reason !== "disabled" && !!oldFacts && Object.values(oldFacts).some(fact => fact?.value !== null);
       const checked = loaded && result.status !== "disabled" && !["disabled", "no_context", "no_dataset"].includes(result.reason ?? "");
       const requestedRetry = result.retryAfter ? Date.parse(result.retryAfter) : NaN;
-      const retryAfter = success ? null : new Date(result.reason === "rate_limit" ? Math.max(now() + 15 * 60 * 1000, Number.isFinite(requestedRetry) ? requestedRetry : 0) : now() + FAILURE_COOLDOWN_MS);
+      const failedPart = result.status === "partial" && result.reason !== undefined;
+      const retryAfter = success && !failedPart ? null : new Date(result.reason === "rate_limit" ? Math.max(now() + 15 * 60 * 1000, Number.isFinite(requestedRetry) ? requestedRetry : 0) : now() + FAILURE_COOLDOWN_MS);
       const completed = {
         status: result.status, attemptId: null, leaseUntil: null, reason: result.reason ?? (success ? null : "no_match" as const), retryAfter,
         facts: retained ? oldFacts : result.facts,
         checkedAt: retained ? previous.checkedAt : checked ? new Date(now()) : null,
-        expiresAt: retained ? previous.expiresAt : success ? new Date(now() + source.refreshMs) : null,
+        expiresAt: retained ? previous.expiresAt : success && !failedPart ? new Date(now() + source.refreshMs) : null,
       };
       await budget.database(database => database.update(propertyFactSources).set(completed).where(and(scope, eq(propertyFactSources.attemptId, attemptId), eq(propertyFactSources.inputKey, inputKey), sql`${propertyFactSources.leaseUntil} > ${new Date(now()).toISOString()}::timestamptz`, fence)));
     };

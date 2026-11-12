@@ -43,7 +43,9 @@ function intendedArea(source: PropertyFactSource, context: PropertyFactsContext)
   return undefined;
 }
 function projectRow(source: PropertyFactSource, key: FactKey, stored: StoredSource | undefined, context: PropertyFactsContext, scheduled: boolean, now: number): FactRow {
-  const current = stored?.schemaVersion === source.schemaVersion && stored.inputKey === sourceInputKey(source, context) ? stored : undefined;
+  // The reviewed BTS link is local catalog data, not a disabled online adapter.
+  const disabled = source.id === "regrid" || !source.enabled && source.id !== "bts.noise";
+  const current = !disabled && stored?.schemaVersion === source.schemaVersion && stored.inputKey === sourceInputKey(source, context) ? stored : undefined;
   const facts = current ? validatedSourceFacts(source, current.facts) : null;
   const fact = facts?.[key];
   const value = fact ? factValue(fact) : null;
@@ -52,7 +54,7 @@ function projectRow(source: PropertyFactSource, key: FactKey, stored: StoredSour
   const pending = current?.status === "pending" && source.id !== "regrid";
   const cooling = !!current?.retryAfter && current.retryAfter.getTime() > now;
   const due = !current || !current.expiresAt || current.expiresAt.getTime() <= now;
-  const checking = pending || scheduled && due && !cooling && current?.status !== "disabled" && source.id !== "regrid";
+  const checking = !disabled && (pending || scheduled && due && !cooling && current?.status !== "disabled" && source.id !== "regrid");
   const failedRefresh = value !== null && (current?.status === "unavailable" || current?.status === "missing");
   // Claims and locally missing adapters do not establish a source check. Mask
   // older writers' synthetic dates too, while keeping real fact provenance.
