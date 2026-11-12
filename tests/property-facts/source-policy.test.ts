@@ -54,6 +54,33 @@ describe("docs/specs/property-facts.md — RLT-113 source policy", () => {
     expect.soft(await stored()).toMatchObject({ status: "disabled", reason: "disabled", facts: {}, checkedAt: null, expiresAt: null, attemptId: null, leaseUntil: null });
     expect(load).not.toHaveBeenCalled(); expect(fetchImpl).not.toHaveBeenCalled();
   });
+  it("a second facts run writes nothing when all current sources are already disabled with empty facts", async () => {
+    vi.mocked(catalog.registeredSources).mockReturnValue(catalog.nationalSources);
+    await ensureHomeFacts(actor, searchId, homeId, { now: () => NOW });
+    const before = await getDb().select().from(propertyFactSources).where(eq(propertyFactSources.homeId, homeId)).orderBy(propertyFactSources.sourceId);
+    expect(before).toHaveLength(catalog.nationalSources.length);
+    expect(before.every(row => row.status === "disabled" && Object.keys(row.facts).length === 0)).toBe(true);
+    await ensureHomeFacts(actor, searchId, homeId, { now: () => NOW + 1000 });
+    const after = await getDb().select().from(propertyFactSources).where(eq(propertyFactSources.homeId, homeId)).orderBy(propertyFactSources.sourceId);
+    expect(after).toEqual(before);
+  });
+  it("clears cached facts from a historical disabled row instead of skipping it", async () => {
+    await ensureHomeFacts(actor, searchId, homeId, { now: () => NOW });
+    await getDb().update(propertyFactSources).set({ status: "disabled", reason: "disabled" }).where(eq(propertyFactSources.homeId, homeId));
+    current = { ...current, enabled: false };
+    await ensureHomeFacts(actor, searchId, homeId, { now: () => NOW + 1000 });
+    expect(await stored()).toMatchObject({ status: "disabled", reason: "disabled", facts: {}, checkedAt: null, attemptedAt: new Date(NOW + 1000) });
+  });
+  it("BTS keeps its reviewed local link while the shared policy disables its online adapter", async () => {
+    current = catalog.nationalSources.find(source => source.id === "bts.noise")!;
+    await ensureHomeFacts(actor, searchId, homeId, { now: () => NOW });
+    const result = await readHomeFacts(actor, searchId, homeId, { now: NOW, scheduled: true });
+    if (!result.ok) throw new Error(result.code);
+    expect(result.value.groups.flatMap(group => group.rows).find(row => row.key === "noise.map")).toMatchObject({
+      value: catalog.btsCatalog.label, source: { label: catalog.btsCatalog.label, url: catalog.btsCatalog.url },
+      asOf: catalog.btsCatalog.years, checkedAt: catalog.btsCatalog.verifiedAt, state: "ready",
+    });
+  });
   it.each([
     ["bad_response", undefined, DAY], ["ambiguous", undefined, DAY], ["no_match", undefined, DAY],
     ["rate_limit", 60 * 1000, 15 * 60 * 1000], ["rate_limit", 60 * 60 * 1000, 60 * 60 * 1000],

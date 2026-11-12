@@ -7,7 +7,7 @@ import { rawAddressCondition } from "../jurisdictions/resolve-home";
 import { propertyFactsEngineCopy as copy } from "../copy/property-facts";
 import { propertyFactsDTOSchema, statePrefixes, type FactKey, type FactRow, type PropertyFact, type PropertyFactSource, type PropertyFactsContext, type PropertyFactsDTO } from "./model";
 import { authorizedHome, factsContext, sourceInputKey, validatedSourceFacts, type StoredHome } from "./context";
-import { btsCatalog, coverageMatches, DAY, registeredSources, reportCardCatalog } from "./sources";
+import { btsCatalog, coverageMatches, DAY, registeredSources, reportCardCatalog, sourceDisabled } from "./sources";
 
 type StoredSource = typeof propertyFactSources.$inferSelect;
 function followUp(key: FactKey): string {
@@ -43,8 +43,7 @@ function intendedArea(source: PropertyFactSource, context: PropertyFactsContext)
   return undefined;
 }
 function projectRow(source: PropertyFactSource, key: FactKey, stored: StoredSource | undefined, context: PropertyFactsContext, scheduled: boolean, now: number): FactRow {
-  // The reviewed BTS link is local catalog data, not a disabled online adapter.
-  const disabled = source.id === "regrid" || !source.enabled && source.id !== "bts.noise";
+  const disabled = sourceDisabled(source);
   const current = !disabled && stored?.schemaVersion === source.schemaVersion && stored.inputKey === sourceInputKey(source, context) ? stored : undefined;
   const facts = current ? validatedSourceFacts(source, current.facts) : null;
   const fact = facts?.[key];
@@ -77,6 +76,7 @@ function projectRow(source: PropertyFactSource, key: FactKey, stored: StoredSour
   if (key === "wildfire.burnProbability" && value !== null) notes.push(copy.notes.wildfire);
   if (key === "nri.buildingLossRate" && value !== null && !failedRefresh) notes.push(copy.notes.nri);
   if (notes.length) row.note = notes.join(" ");
+  // This reviewed local link is available independently of its disabled adapter.
   if (source.id === "bts.noise") {
     row.value = btsCatalog.label; row.source = { label: btsCatalog.label, url: btsCatalog.url };
     row.asOf = btsCatalog.years; row.checkedAt = btsCatalog.verifiedAt;
