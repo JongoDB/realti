@@ -21,7 +21,7 @@ export const loadFlood: PropertyFactSource["load"] = async (context, deps): Prom
   if (!parsed.success) throw new SourceFailure("bad_response");
   // Sequential requests remain inside the engine's one source deadline/byte budget.
   // Panel failure must not erase a valid zone.
-  let panels: Record<string, unknown>[] = [];
+  let panels: z.infer<typeof panelSchema>[] = [];
   let panelFailure: SourceFailure | null = null;
   try {
     const response = await query(`${firmLayer}/query`, pointQuery(context, "DFIRM_ID,FIRM_PAN,EFF_DATE"), deps);
@@ -32,19 +32,16 @@ export const loadFlood: PropertyFactSource["load"] = async (context, deps): Prom
   catch (error) { panelFailure = error instanceof SourceFailure ? error : new SourceFailure("bad_response"); }
   const records = new Map<string, FloodRecord>();
   for (const zone of parsed.data) {
-    const dfirmId = zone.DFIRM_ID?.trim() || null;
+    const dfirmId = zone.DFIRM_ID || null;
     const matching = new Map<string, FloodRecord["panels"][number]>();
-    let invalid = false;
-    for (const raw of panels) {
+    for (const panel of panels) {
       // An unrelated panel cannot date this zone or make it ambiguous.
-      if (!dfirmId || raw.DFIRM_ID !== dfirmId) continue;
-      const panel = panelSchema.safeParse(raw);
-      if (!panel.success) { invalid = true; continue; }
-      const item = { panelId: panel.data.FIRM_PAN, effectiveDate: date(panel.data.EFF_DATE) };
+      if (!dfirmId || panel.DFIRM_ID !== dfirmId) continue;
+      const item = { panelId: panel.FIRM_PAN, effectiveDate: date(panel.EFF_DATE) };
       matching.set(JSON.stringify(item), item);
     }
     const sfha = zone.SFHA_TF === "T" ? true : zone.SFHA_TF === "F" ? false : null;
-    const record: FloodRecord = { dfirmId, zone: zone.FLD_ZONE, sfha, subtype: zone.ZONE_SUBTY, versionId: zone.VERSION_ID, sourceCitation: zone.SOURCE_CIT, panels: invalid ? [] : [...matching.values()].sort((a, b) => a.panelId.localeCompare(b.panelId) || String(a.effectiveDate).localeCompare(String(b.effectiveDate))) };
+    const record: FloodRecord = { dfirmId, zone: zone.FLD_ZONE, sfha, subtype: zone.ZONE_SUBTY, versionId: zone.VERSION_ID, sourceCitation: zone.SOURCE_CIT, panels: [...matching.values()].sort((a, b) => a.panelId.localeCompare(b.panelId) || String(a.effectiveDate).localeCompare(String(b.effectiveDate))) };
     const key = JSON.stringify([dfirmId, record.zone, sfha]);
     if (!records.has(key)) records.set(key, record);
   }
@@ -52,7 +49,7 @@ export const loadFlood: PropertyFactSource["load"] = async (context, deps): Prom
   const periods = values.map(floodPeriod);
   const period = periods.every(p => p !== null && p === periods[0]) ? { value: periods[0]!, precision: "day" as const } : null;
   const provenance = { publisher: "FEMA National Flood Hazard Layer", sourceUrl: floodLayer, sourceRecordId: values.length === 1 ? values[0].dfirmId : null, area: { kind: "point" as const, id: null, name: null }, period, datasetVersion: "nfhl-firm-1", modeled: false, retrievedAt: new Date(deps.now()).toISOString() };
-  const partial = panelFailure || periods.some(p => p === null) || values.some(v => v.sfha === null);
+  const partial = !!panelFailure || periods.some(p => p === null) || values.some(v => v.sfha === null);
   return { status: partial ? "partial" : "ready", ...(partial ? {
     reason: panelFailure?.reason ?? "ambiguous",
     ...(panelFailure?.retryAfter ? { retryAfter: new Date(panelFailure.retryAfter).toISOString() } : {}),

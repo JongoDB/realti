@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { PropertyFactsPanel } from "../../app/s/[searchId]/homes/[homeId]/property-facts-panel";
 import { getDb } from "../../lib/db/client";
 import { propertyFactSources } from "../../lib/db/schema";
 import { saveHome } from "../../lib/homes/commands";
@@ -6,6 +9,7 @@ import { resolveHome } from "../../lib/jurisdictions/resolve-home";
 import { ensureHomeFacts } from "../../lib/property-facts/resolve-home";
 import { readHomeFacts } from "../../lib/property-facts/read";
 import { nationalSources } from "../../lib/property-facts/sources";
+import { hasForbiddenKeys } from "../../lib/property-facts/model";
 import { createSearch } from "../../lib/searches/create-search";
 import { insertUser, resetApp } from "../helpers/db";
 import { fixtureFetch, publicAddress } from "../jurisdictions/fixtures";
@@ -18,7 +22,7 @@ const fetchImpl: typeof fetch = async input => {
   const url = new URL(String(input));
   if (url.pathname.endsWith("/28/query")) return Response.json(zones.response);
   if (url.pathname.endsWith("/3/query")) return Response.json(panels.response);
-  if (url.pathname.endsWith("/0/query")) return Response.json({ ...nri.response, features: nri.response.features.map(f => ({ attributes: { ...f.attributes, ALR_VRA_VALB: 9, EAL_VALB: 1000 } })) });
+  if (url.pathname.endsWith("/0/query")) return Response.json({ ...nri.response, features: nri.response.features.map(f => ({ attributes: { ...f.attributes, ALR_VRA_VALB: "discarded-nri-field", EAL_VALB: "discarded-nri-field" } })) });
   throw new Error("unknown fixture URL");
 };
 
@@ -40,6 +44,11 @@ describe("docs/specs/property-facts.md — RLT-50a hazards", () => {
     const stored = await getDb().select().from(propertyFactSources);
     expect(JSON.stringify(stored)).not.toMatch(/ALR_VRA|EAL_VALB/);
     expect(stored.every(s => s.status === "ready")).toBe(true);
+    expect(hasForbiddenKeys(stored.map(s => s.facts))).toBe(false);
+    expect(hasForbiddenKeys(result.value)).toBe(false);
+    const html = renderToStaticMarkup(createElement(PropertyFactsPanel, { value: result.value, searchId: search.searchId, homeId: home.homeId }));
+    expect(JSON.stringify(result.value) + html).not.toMatch(/ALR_VRA|EAL_VALB|discarded-nri-field/);
+    expect(html).toContain("about $43 per $100,000 of building value per year");
   });
 });
 
