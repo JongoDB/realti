@@ -9,8 +9,8 @@ interface SqlConnection {
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>;
 }
 
-// Temporary sequence number until the preceding schema PRs are integrated.
-const migration = "0012_property_facts.sql";
+// Follows merged deal migrations 0012/0013 and state pack migration 0014.
+const migration = "0015_property_facts.sql";
 const tables = ["property_fact_area_data", "property_fact_sources"];
 
 export async function propertyFactsStatements(): Promise<string[]> {
