@@ -12528,22 +12528,22 @@
         "sha256": "9f6e5f6eb6ac2f5e9a36d5fd01dec77991bddc75118f748a069441a4782970d6"
       },
       {
-        "url": "https://github.com/JongoDB/realti/blob/ae367d8b3b313361388bb8d0cae4c689d243f103/scripts/property-facts/radon-county-mapping.json",
+        "url": "https://github.com/JongoDB/realti/blob/4426c70d35f2e6e30197570d827e05cad691502e/scripts/property-facts/radon-county-mapping.json",
         "filename": "radon-county-mapping.json",
         "sha256": "a45e68c03456c1bcbc694c9eefcb640ef4912e57d21e4953213f84681ffb0f41"
       }
     ],
     "modelPeriod": "1993",
     "artifactPeriod": "2024-06",
-    "fetchedAt": "2026-11-12T19:18:19.354Z",
-    "verifiedAt": "2026-11-12T19:18:19.354Z",
+    "fetchedAt": "2026-11-12T19:55:57.243Z",
+    "verifiedAt": "2026-11-12T19:55:57.243Z",
     "units": "EPA radon zone (1, 2, 3)",
     "geographyVersion": "Census counties 2020; no successor assignment",
     "outputSchemaVersion": 1,
     "attribution": "EPA Map of Radon Zones (1993); June 2024 JSON. EPA recommends testing every home for radon, in every zone.",
     "terms": "Public federal EPA and Census data; no endorsement. https://www.epa.gov/web-policies-and-procedures/epa-disclaimers",
     "toolVersions": {
-      "node": "24.22.3",
+      "node": "22.22.0",
       "preparation": "realti-radon-1"
     },
     "sha256": "41c8b59365dc56056d19b90db56c00abd7d8fb3eca29f5c5a22f264944fb10b3",
