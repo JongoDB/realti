@@ -12,6 +12,7 @@ export type CensusOptions = {
   beforeAttempt?: () => Promise<boolean | void>;
 };
 export class LookupInterrupted extends Error {}
+export class LookupCoolingDown extends Error { constructor(readonly retryAfter: string) { super("cooldown"); } }
 export type CensusResult = { facts: Facts; lookup: Lookup };
 const day = 24 * 60 * 60 * 1000;
 const object = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;

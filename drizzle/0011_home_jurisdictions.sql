@@ -1,3 +1,9 @@
+CREATE TABLE "census_cooldown" (
+	"key" text PRIMARY KEY NOT NULL,
+	"retry_after" timestamp with time zone NOT NULL,
+	CONSTRAINT "census_cooldown_key_chk" CHECK ("census_cooldown"."key" = 'geocoder')
+);
+--> statement-breakpoint
 ALTER TABLE "homes" ADD COLUMN "geocode_latitude" double precision;--> statement-breakpoint
 ALTER TABLE "homes" ADD COLUMN "geocode_longitude" double precision;--> statement-breakpoint
 ALTER TABLE "homes" ADD COLUMN "jurisdiction_state" text;--> statement-breakpoint

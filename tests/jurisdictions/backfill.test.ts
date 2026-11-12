@@ -109,3 +109,48 @@ it("does not start a retry after SIGINT and leaves the interrupted home eligible
   expect(fetchImpl).toHaveBeenCalledOnce();
   expect((await backfillHomeJurisdictions({ ...options, apply: false })).eligible).toBe(1);
 });
+
+it("preserves consecutive API failures across locally handled insufficient addresses", async () => {
+  await resetApp();
+  const { asc, eq } = await import("drizzle-orm");
+  const { homes } = await import("../../lib/db/schema");
+  const { backfillHomeJurisdictions } = await import("../../lib/jurisdictions/backfill");
+  const actor = (await insertUser("interleaved@example.com")).id;
+  const search = await createSearch(actor, "Interleaved");
+  if (!search.ok) throw new Error("search");
+  for (let i = 0; i < 6; i++) await saveHome(actor, search.searchId, { url: `https://example.com/interleave/${i}`, facts: { ...publicAddress, addressLine: `${1500+i} Public Blvd` } });
+  const rows = await getDb().select().from(homes).orderBy(asc(homes.id));
+  for (let i = 1; i < rows.length; i += 2) await getDb().update(homes).set({ addressLine: null }).where(eq(homes.id, rows[i].id));
+  let time = 0;
+  const fetchImpl = vi.fn<typeof fetch>(async () => new Response("", { status: 500 }));
+  const result = await backfillHomeJurisdictions({ db: getDb(), apply: true, fetchImpl, now: () => time, sleep: async ms => { time += ms; }, lock: { acquire: async () => true, release: async () => {} } });
+  expect(result.stopped).toBe("three_transient_failures");
+  expect(result.counts.insufficient_address).toBe(2);
+  expect(result.counts.unavailable).toBe(3);
+});
+
+it("preserves the shared cooldown after a 429 races deletion and prevents online as well as resumed HTTP", async () => {
+  await resetApp();
+  const { asc, eq } = await import("drizzle-orm");
+  const { homes } = await import("../../lib/db/schema");
+  const { resolveHome } = await import("../../lib/jurisdictions/resolve-home");
+  const { backfillHomeJurisdictions } = await import("../../lib/jurisdictions/backfill");
+  const actor = (await insertUser("deleted-cooldown@example.com")).id;
+  const search = await createSearch(actor, "Deleted cooldown");
+  if (!search.ok) throw new Error("search");
+  for (let i = 0; i < 2; i++) await saveHome(actor, search.searchId, { url: `https://example.com/deleted/${i}`, facts: { ...publicAddress, addressLine: `${1500+i} Public Blvd` } });
+  const rows = await getDb().select().from(homes).orderBy(asc(homes.id));
+  const fetchImpl = vi.fn<typeof fetch>(async () => {
+    await getDb().delete(homes).where(eq(homes.id, rows[0].id));
+    return new Response("", { status: 429, headers: { "Retry-After": "3600" } });
+  });
+  const options = { db: getDb(), apply: true, fetchImpl, now: () => 0, lock: { acquire: async () => true, release: async () => {} } };
+  const result = await backfillHomeJurisdictions(options);
+  expect(result.counts.raced).toBe(1);
+  expect(result.stopped).toBe("http_429");
+  expect((await backfillHomeJurisdictions({ ...options, after: result.cursor })).stopped).toBe("http_429");
+  await resolveHome(actor, search.searchId, rows[1].id, { fetchImpl, now: () => 1000 });
+  expect(fetchImpl).toHaveBeenCalledOnce();
+  const [remaining] = await getDb().select().from(homes).where(eq(homes.id, rows[1].id));
+  expect(remaining.jurisdictionLookup).toMatchObject({ status: "unavailable", errorCode: "http_429", retryAfter: "1970-01-01T01:00:00.000Z" });
+});

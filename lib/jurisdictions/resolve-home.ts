@@ -3,7 +3,8 @@ import { and, eq, sql, type SQL } from "drizzle-orm";
 import { requireMember } from "../authz";
 import { getDb, type AppDatabase } from "../db/client";
 import { homes } from "../db/schema";
-import { lookupAddress, LookupInterrupted, type CensusOptions, type CensusResult } from "./census";
+import { lookupAddress, LookupInterrupted, LookupCoolingDown, type CensusOptions, type CensusResult } from "./census";
+import { censusRetryAfter, persistCensusCooldown } from "./cooldown";
 import { addressKey, emptyFacts, lookupEligible, newLookup, type Address } from "./model";
 
 type StoredHome = typeof homes.$inferSelect;
@@ -30,13 +31,26 @@ export async function resolveStoredHome(db: AppDatabase, row: StoredHome, option
   if (!claimed) return { status: "raced" };
   const start = now();
   let result: CensusResult;
-  try { result = await lookupAddress(row, options); }
+  try { result = await lookupAddress(row, { ...options, beforeAttempt: async () => {
+    const retryAfter = await censusRetryAfter(db, now());
+    if (retryAfter) throw new LookupCoolingDown(retryAfter);
+    const proceed = await options.beforeAttempt?.();
+    // A throttle wait can overlap another request's 429.
+    const refreshed = await censusRetryAfter(db, now());
+    if (refreshed) throw new LookupCoolingDown(refreshed);
+    return proceed;
+  } }); }
   catch (error) {
-    if (!(error instanceof LookupInterrupted)) throw error;
-    await db.update(homes).set({ ...emptyFacts, jurisdictionAddressKey: null, jurisdictionLookup: null })
-      .where(and(scope, sql`${homes.jurisdictionLookup}->>'attemptId' = ${pending.attemptId}`));
-    return { status: "interrupted" };
+    if (error instanceof LookupCoolingDown) {
+      result = { facts: { ...emptyFacts }, lookup: { ...newLookup(start), status: "unavailable", errorCode: "http_429", retryAfter: error.retryAfter } };
+    } else if (error instanceof LookupInterrupted) {
+      await db.update(homes).set({ ...emptyFacts, jurisdictionAddressKey: null, jurisdictionLookup: null })
+        .where(and(scope, sql`${homes.jurisdictionLookup}->>'attemptId' = ${pending.attemptId}`));
+      return { status: "interrupted" };
+    } else throw error;
   }
+  // Record client throttling even when the home was edited/deleted during HTTP.
+  if (result.lookup.errorCode === "http_429" && result.lookup.retryAfter) await persistCensusCooldown(db, result.lookup.retryAfter);
   const [written] = await db.update(homes).set({ ...result.facts, jurisdictionLookup: result.lookup })
     .where(and(scope, eq(homes.jurisdictionAddressKey, key), sql`${homes.jurisdictionLookup}->>'attemptId' = ${pending.attemptId}`))
     .returning({ id: homes.id });

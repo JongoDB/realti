@@ -1,5 +1,5 @@
 {
-  "id": "a0bd0db5-3659-42d3-b945-0e02e762cd4e",
+  "id": "6f13906c-e9b6-4c8f-96b5-bcb4d48cf5e3",
   "prevId": "fde51827-8443-47d5-a368-b0bb85c793b4",
   "version": "7",
   "dialect": "postgresql",
@@ -123,6 +123,36 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.census_cooldown": {
+      "name": "census_cooldown",
+      "schema": "",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "retry_after": {
+          "name": "retry_after",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "census_cooldown_key_chk": {
+          "name": "census_cooldown_key_chk",
+          "value": "\"census_cooldown\".\"key\" = 'geocoder'"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.comments": {

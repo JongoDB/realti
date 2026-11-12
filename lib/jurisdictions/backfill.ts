@@ -1,7 +1,8 @@
-import { asc, desc, gt, sql } from "drizzle-orm";
+import { asc, gt } from "drizzle-orm";
 import type { AppDatabase } from "../db/client";
 import { homes } from "../db/schema";
 import type { CensusOptions } from "./census";
+import { censusRetryAfter } from "./cooldown";
 import { lookupEligible } from "./model";
 import { resolveStoredHome } from "./resolve-home";
 
@@ -25,11 +26,8 @@ export async function backfillHomeJurisdictions(options: BackfillOptions) {
   if (options.apply && !acquired) throw new Error("jurisdiction backfill already running");
   try {
     if (options.apply) {
-      // A stopped run's Retry-After applies to the client, including forward cursors.
-      const [cooling] = await options.db.select({ retryAfter: sql<string>`${homes.jurisdictionLookup}->>'retryAfter'` }).from(homes)
-        .where(sql`${homes.jurisdictionLookup}->>'errorCode' = 'http_429' and ${homes.jurisdictionLookup}->>'retryAfter' > ${new Date(now()).toISOString()}`)
-        .orderBy(desc(sql`${homes.jurisdictionLookup}->>'retryAfter'`)).limit(1);
-      if (cooling) { result.stopped = "http_429"; result.retryAfter = cooling.retryAfter; return result; }
+      const retryAfter = await censusRetryAfter(options.db, now());
+      if (retryAfter) { result.stopped = "http_429"; result.retryAfter = retryAfter; return result; }
     }
     while (true) {
       const rows = await options.db.select().from(homes).where(cursor ? gt(homes.id, cursor) : undefined).orderBy(asc(homes.id)).limit(50);

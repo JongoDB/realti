@@ -556,3 +556,9 @@ export const photoUploads = pgTable(
   },
   (table) => [index("photo_uploads_home_idx").on(table.homeId)],
 );
+
+// Operational Census client cooldown, independent of mutable/deletable household homes.
+export const censusCooldown = pgTable("census_cooldown", {
+  key: text("key").primaryKey(),
+  retryAfter: timestamp("retry_after", { withTimezone: true, mode: "date" }).notNull(),
+}, table => [check("census_cooldown_key_chk", sql`${table.key} = 'geocoder'`)]);

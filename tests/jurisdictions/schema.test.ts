@@ -16,10 +16,10 @@ describe("docs/specs/deal-model.md — RLT-35 additive schema and owner scripts"
   beforeEach(resetApp);
   it("keeps every new column nullable and every CHECK independent of legacy columns", async () => {
     const statements = await jurisdictionStatements();
-    expect(statements).toHaveLength(37);
+    expect(statements).toHaveLength(38);
     const newColumns = statements.filter(s => s.includes("ADD COLUMN")).map(s => s.match(/ADD COLUMN "([^"]+)"/)![1]);
     expect(newColumns).toHaveLength(23);
-    for (const statement of statements) {
+    for (const statement of statements.filter(statement => statement.startsWith('ALTER TABLE "homes"'))) {
       expect(statement).not.toMatch(/NOT NULL|DEFAULT|DROP|UPDATE |INSERT /);
       if (statement.includes("CHECK")) {
         const columns = [...statement.matchAll(/"homes"\."([^"]+)"/g)].map(m => m[1]);
@@ -63,5 +63,28 @@ describe("docs/specs/deal-model.md — RLT-35 additive schema and owner scripts"
     for (const args of [["--after"], ["--after", "oops"], ["--limit"], ["--limit", "0"], ["--limit", "1.5"], ["--unknown"]]) expect(() => backfillArguments(args)).toThrow();
     expect(readFileSync("scripts/backfill-home-jurisdictions.ts", "utf8")).not.toContain("dotenv");
     log.mockRestore();
+  });
+});
+
+describe("docs/specs/deal-model.md — one-off schema application against PGlite only", () => {
+  it("applies only new statements idempotently and validates existing definitions before accepting them", async () => {
+    const { PGlite } = await import("@electric-sql/pglite");
+    const { applyJurisdictionStatements } = await import("../../scripts/apply-home-jurisdictions-schema");
+    const client = new PGlite();
+    const query = { query: async (text: string, values?: unknown[]) => { const result = await client.query(text, values); return { rows: result.rows, rowCount: result.rows.length }; } } as unknown as Pick<import("pg").PoolClient, "query">;
+    try {
+      await client.exec('create table homes (id uuid primary key, address_line text)');
+      const statements = await jurisdictionStatements();
+      await applyJurisdictionStatements(query, statements);
+      await applyJurisdictionStatements(query, statements);
+      await client.exec("insert into homes (id, address_line) values (gen_random_uuid(), 'Public Hall')");
+      await expect(client.exec("update homes set geocode_latitude = 91, geocode_longitude = 0")).rejects.toThrow();
+      await expect(client.exec("update homes set geocode_latitude = 1, geocode_longitude = null")).rejects.toThrow();
+      await expect(client.exec("update homes set jurisdiction_lookup = '{}'::jsonb")).rejects.toThrow();
+      await client.exec('alter table homes drop constraint homes_geocode_point_chk; alter table homes alter column geocode_latitude type text');
+      await expect(applyJurisdictionStatements(query, statements)).rejects.toThrow("rolled back");
+      await client.exec('alter table homes alter column geocode_latitude type double precision using geocode_latitude::double precision; alter table homes drop constraint homes_jurisdiction_key_chk; alter table homes add constraint homes_jurisdiction_key_chk check (jurisdiction_address_key is null)');
+      await expect(applyJurisdictionStatements(query, statements)).rejects.toThrow("rolled back");
+    } finally { await client.close(); }
   });
 });

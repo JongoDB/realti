@@ -4,7 +4,7 @@ import { getDb } from "../../lib/db/client";
 import { homes } from "../../lib/db/schema";
 import { jurisdictionsCopy as copy } from "../../lib/copy/jurisdictions";
 import { appOrigin } from "./env.mjs";
-import { seedRichHousehold } from "./session";
+import { seedHousehold, seedRichHousehold } from "./session";
 
 test.describe("docs/specs/deal-model.md — RLT-35 jurisdictions", () => {
   test("repairs resolved, split, partial, non-place and unavailable homes for family on mobile", async ({ page, context }) => {
@@ -50,4 +50,29 @@ test.describe("docs/specs/deal-model.md — RLT-35 jurisdictions", () => {
     await expect(page).toHaveURL(/\/login/);
     await expect(page.getByRole("region", { name: copy.title })).toHaveCount(0);
   });
+  test("adds a public address and resolves it through the injected after callback", async ({ page, context }) => {
+    const household = await seedHousehold();
+    await context.addCookies([{ ...household.cookies.buyer, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: false }]);
+    await page.goto(`/s/${household.searchId}/homes/new`);
+    await expect(page.getByRole("button", { name: "Paste", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Enter facts by hand" }).click();
+    await page.getByRole("region", { name: "Check the facts" }).getByRole("button", { name: /^Address\b/ }).click();
+    await page.getByLabel("Street address", { exact: true }).fill("1400 John F Kennedy Blvd");
+    await page.getByLabel("City", { exact: true }).fill("Philadelphia");
+    await page.getByLabel("State", { exact: true }).fill("PA");
+    await page.getByLabel("ZIP", { exact: true }).fill("19107");
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await page.getByRole("button", { name: "Add home", exact: true }).click();
+    await page.waitForURL(new RegExp(`/s/${household.searchId}/homes/[0-9a-f-]{36}$`));
+    const section = page.getByRole("region", { name: copy.title });
+    await expect(section.getByText("Philadelphia County", { exact: true })).toBeVisible();
+    await section.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: "/tmp/rlt35-jurisdictions-mobile.png" });
+    const homeId = new URL(page.url()).pathname.split("/").pop()!;
+    const [row] = await getDb().select().from(homes).where(eq(homes.id, homeId));
+    expect(row.jurisdictionLookup?.status).toBe("resolved");
+    expect(row.geocodeLatitude).toBe(0);
+    expect(row.geocodeLongitude).toBe(0);
+  });
+
 });
