@@ -40,6 +40,7 @@ type LogEventName =
   | "criterion.deleted"
   | "brief.saved"
   | "authz.denied"
+  | "authz.repair_deferred"
   | "auth.signup_blocked"
   | "auth.code_failed"
   | "email.failed"

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client";
 import { deals, homes, memberships, offerIntents, participants, user } from "../db/schema";
@@ -89,12 +89,12 @@ export async function enrollFromVerifiedInvite(acceptingUserId: string | null, s
   return withContext(invitedByUserId, searchId, dealId, async (tx, ctx) => {
     if (ctx.role !== "buyer") return denied("forbidden");
     const member = await currentMember(tx, searchId, acceptingUserId);
-    if (member && toWorkspaceRole(member.role) !== "agent") return denied("validation");
+    if (member) return denied("validation");
     if (ctx.active.some(p => p.dealId === dealId && p.userId === acceptingUserId)) return denied("validation");
     // Resolve only the known accepting-session id. Never query accounts by invitee email.
     const [account] = await tx.select({ id: user.id }).from(user).where(eq(user.id, acceptingUserId));
     if (!account) return denied("validation");
-    const [p] = await tx.insert(participants).values({ dealId, userId: acceptingUserId, role, invitedByUserId, legacyInviteEpoch: await currentInviteEpoch(tx, searchId, acceptingUserId) }).returning();
+    const [p] = await tx.insert(participants).values({ dealId, userId: acceptingUserId, role, invitedByUserId, createdAt: sql`statement_timestamp()`, updatedAt: sql`statement_timestamp()`, legacyInviteEpoch: await currentInviteEpoch(tx, searchId, acceptingUserId) }).returning();
     return { ok: true as const, participantId: p.id };
   });
 }

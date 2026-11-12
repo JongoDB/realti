@@ -7,6 +7,8 @@ export type DomainDb = AppDatabase | DomainTx;
 
 // Internal primitive: callers authorize the search before invoking it.
 export async function ensurePlan(searchId: string, tx: DomainDb = getDb()) {
+  const [existing] = await tx.select().from(plans).where(eq(plans.searchId, searchId));
+  if (existing) return existing;
   await tx.execute(sql`insert into plans (search_id, created_at)
     select id, created_at from searches where id = ${searchId}
     on conflict (search_id) do nothing`);

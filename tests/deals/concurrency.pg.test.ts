@@ -15,8 +15,8 @@ import { Client, Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { setTestDb } from "../../lib/db/client";
 import * as schema from "../../lib/db/schema";
-import { createDeal, enrollAgent } from "../../lib/deals/commands";
-import { requireDealAccess } from "../../lib/authz";
+import { createDeal, enrollAgent, enrollFromVerifiedInvite } from "../../lib/deals/commands";
+import { requireDealAccess, requirePlanAccess, requireStepAccess, requireDocumentAccess } from "../../lib/authz";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { seed } from "./fixtures";
 import { applyDealSchema } from "../../scripts/apply-deal-schema";
@@ -213,6 +213,79 @@ describe.skipIf(!enabled)(
         expect(result).toEqual({ ok: false, code: "not_found" });
         expect(Date.now() - started).toBeLessThan(1000);
       } finally { await legacy.query("rollback"); }
+    });
+
+    it.each(["Plan", "Deal", "Step", "Document"])("a healthy %s guard reads through locked new-table rows", async resource => {
+      setTestDb(drizzle(commandPool, { schema }));
+      await admin.query(`insert into memberships (search_id,user_id,role) values ($1,$2,'buyer')`, [ids.search, ids.buyer]);
+      await begin(legacy);
+      await lockPlan(legacy);
+      await legacy.query(`select id from participants where deal_id=$1 for update`, [ids.deal]);
+      const request = resource === "Plan" ? requirePlanAccess(ids.buyer, ids.search)
+        : resource === "Deal" ? requireDealAccess(ids.agent, ids.search, ids.deal)
+        : resource === "Step" ? requireStepAccess(ids.agent, ids.search, ids.open, "read")
+        : requireDocumentAccess(ids.agent, ids.search, ids.document, "read");
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let first: unknown;
+      try { first = await Promise.race([request, new Promise(resolve => { timer = setTimeout(() => resolve("blocked on a row lock"), 300); })]); }
+      finally { clearTimeout(timer); await legacy.query("rollback"); }
+      await request;
+      expect(first).toMatchObject({ ok: true });
+    });
+
+    it("batches participant membership and epoch reads without issuing locking queries", async () => {
+      for (let i = 0; i < 8; i++) {
+        const id = crypto.randomUUID();
+        await admin.query(`insert into "user" (id,email,email_verified,created_at,updated_at) values ($1,$2,true,now(),now())`, [id, `batch${i}@example.com`]);
+        await admin.query(`insert into participants (deal_id,user_id,role,invited_by_user_id) values ($1,$2,'lender',$3)`, [ids.deal, id, ids.buyer]);
+      }
+      const queries: string[] = [];
+      setTestDb(drizzle(commandPool, { schema, logger: { logQuery(query) { queries.push(query); } } }));
+      expect(await requireDealAccess(ids.agent, ids.search, ids.deal)).toMatchObject({ ok: true });
+      expect(queries.some(q => /for update|for key share|insert into|update "participants"/i.test(q))).toBe(false);
+      expect(queries.length).toBeLessThanOrEqual(8);
+    });
+
+    it("timestamps a fresh non-agent enrollment after a removal that committed while enrollment waited", async () => {
+      setTestDb(drizzle(commandPool, { schema }));
+      await admin.query(`insert into memberships (search_id,user_id,role) values ($1,$2,'buyer'),($1,$3,'family')`, [ids.search, ids.buyer, ids.outsider]);
+      await begin(legacy);
+      await lockPlan(legacy);
+      const enrollment = enrollFromVerifiedInvite(ids.outsider, ids.search, { invitedByUserId: ids.buyer, dealId: ids.deal, role: "lender" });
+      const deadline = Date.now() + 3000;
+      let waiting = false;
+      while (Date.now() < deadline) {
+        const result = await admin.query(`select pid from pg_stat_activity where application_name='rlt34b-commands' and wait_event_type='Lock'`);
+        if (result.rows.length) { waiting = true; break; }
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      expect(waiting).toBe(true);
+      await legacy.query(`update memberships set removed_at=clock_timestamp() where search_id=$1 and user_id=$2`, [ids.search, ids.outsider]);
+      await legacy.query("commit");
+      expect(await enrollment).toMatchObject({ ok: true });
+      expect(await requireDealAccess(ids.outsider, ids.search, ids.deal)).toMatchObject({ ok: true, role: "lender" });
+    });
+
+    it("fences the reproduced stale lender on native PostgreSQL while repair is forced to fail", async () => {
+      setTestDb(drizzle(commandPool, { schema }));
+      await admin.query(`insert into memberships (search_id,user_id,role) values ($1,$2,'buyer')`, [ids.search, ids.buyer]);
+      // Legacy buggy enrollment accepted an active realtor as a deal-only professional.
+      await admin.query(`update participants set role='lender',legacy_membership_id=null where id=$1`, [ids.participant]);
+      await admin.query(`create function public.fail_native_nonagent() returns trigger language plpgsql as $$ begin raise exception 'forced revocation failure'; end $$`);
+      await admin.query(`create trigger fail_native_nonagent before update on participants for each row execute function public.fail_native_nonagent()`);
+      try {
+        await legacy.query(`update memberships set removed_at=clock_timestamp() where id=$1`, [ids.member]);
+        expect(await requireDealAccess(ids.agent, ids.search, ids.deal)).toEqual({ ok: false, code: "not_found" });
+        expect((await admin.query(`select removed_at from participants where id=$1`, [ids.participant])).rows).toEqual([{ removed_at: null }]);
+        expect(await requireDealAccess(ids.agent, ids.search2, ids.deal2)).toMatchObject({ ok: true });
+      } finally {
+        await admin.query(`drop trigger fail_native_nonagent on participants`);
+        await admin.query(`drop function public.fail_native_nonagent()`);
+      }
+      const fresh = await enrollFromVerifiedInvite(ids.agent, ids.search, { invitedByUserId: ids.buyer, dealId: ids.deal, role: "lender" });
+      expect(fresh).toMatchObject({ ok: true });
+      expect(fresh.ok && fresh.participantId).not.toBe(ids.participant);
+      expect(await requireDealAccess(ids.agent, ids.search, ids.deal)).toMatchObject({ ok: true, role: "lender" });
     });
 
     it("validates installed definitions against real PostgreSQL catalogs without replaying DDL", async () => {

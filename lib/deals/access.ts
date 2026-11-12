@@ -3,7 +3,7 @@ import { dealCopy } from "../copy/deals";
 import { documents, documentGrants, stepDocuments, steps } from "../db/schema";
 import { type DomainTx } from "../plans/commands";
 import { isHousehold, isLightRole } from "../roles";
-import { type Context, type Step, denied, effectiveAssignment, planContext, stepVisible, uuidPattern } from "./context";
+import { type Context, type Step, type StaleSearches, denied, effectiveAssignment, planContext, stepVisible, uuidPattern } from "./context";
 
 export type StepAction = "read" | "edit" | "delete" | "start" | "complete" | "reopen";
 export type DocumentAction = "read" | "edit" | "attach" | "detach" | "grant" | "revoke" | "delete";
@@ -28,7 +28,7 @@ export async function projectStep(tx: DomainTx, ctx: Context, step: Step) {
     const [doc] = await tx.select().from(documents).where(eq(documents.id, step.sourceDocumentId));
     sourceAvailable = !!doc && await documentVisible(tx, ctx, doc);
   }
-  return {
+  const projected = {
     ...step,
     assignedUserId: await effectiveAssignment(tx, ctx, step),
     sourceQuote: sourceAvailable ? step.sourceQuote : null,
@@ -37,14 +37,22 @@ export async function projectStep(tx: DomainTx, ctx: Context, step: Step) {
     sourceAvailable,
     sourceNotice: sourceAvailable ? null : step.sourceKind === "manual" ? dealCopy.sourceNotOnFile : dealCopy.sourceUnavailable,
   };
+  if (isHousehold(ctx.role)) return projected;
+  const { assignedUserId, createdByUserId, completedByUserId, ...safe } = projected;
+  const person = (id: string | null, role?: string) => {
+    if (!id) return null;
+    const known = ctx.people.get(id);
+    return { name: known?.name ?? "Participant", role: role ?? known?.role ?? null };
+  };
+  return { ...safe, assignedTo: person(assignedUserId, step.ownerRole), createdBy: person(createdByUserId), completedBy: person(completedByUserId) };
 }
 
-export async function stepAccess(tx: DomainTx, actor: string | null, searchId: string, stepId: string, action: StepAction) {
+export async function stepAccess(tx: DomainTx, actor: string | null, searchId: string, stepId: string, action: StepAction, stale?: StaleSearches) {
   if (!actor) return denied("unauthenticated");
   if (!uuidPattern.test(stepId)) return denied("not_found");
   const [found] = await tx.select().from(steps).where(eq(steps.id, stepId));
   if (!found) return denied("not_found");
-  const ctx = await planContext(tx, actor, searchId, found.dealId);
+  const ctx = await planContext(tx, actor, searchId, found.dealId, stale);
   if (!ctx.ok) return ctx;
   const [step] = await tx.select().from(steps).where(eq(steps.id, stepId));
   if (!step || !await stepVisible(tx, ctx, step)) return denied("not_found");
@@ -56,12 +64,12 @@ export async function stepAccess(tx: DomainTx, actor: string | null, searchId: s
   }
   return { ok: true as const, ctx, step };
 }
-export async function documentAccess(tx: DomainTx, actor: string | null, searchId: string, documentId: string, action: DocumentAction) {
+export async function documentAccess(tx: DomainTx, actor: string | null, searchId: string, documentId: string, action: DocumentAction, stale?: StaleSearches) {
   if (!actor) return denied("unauthenticated");
   if (!uuidPattern.test(documentId)) return denied("not_found");
   const [found] = await tx.select().from(documents).where(and(eq(documents.id, documentId), isNull(documents.deletedAt)));
   if (!found) return denied("not_found");
-  const ctx = await planContext(tx, actor, searchId, found.dealId);
+  const ctx = await planContext(tx, actor, searchId, found.dealId, stale);
   if (!ctx.ok) return ctx;
   const [doc] = await tx.select().from(documents).where(eq(documents.id, documentId));
   if (!doc || !await documentVisible(tx, ctx, doc)) return denied("not_found");
