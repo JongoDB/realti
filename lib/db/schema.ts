@@ -993,6 +993,7 @@ export const stateRuleVersions = pgTable(
       .references(() => stateRules.ruleId),
     version: integer("version").notNull(),
     envelope: jsonb("envelope").notNull(),
+    createdInTransaction: text("created_in_transaction").notNull().default(sql`pg_current_xact_id()::text`),
     contentHash: text("content_hash").notNull(),
     packId: uuid("pack_id").references(() => statePackReleases.id),
     origin: text("origin").notNull(),

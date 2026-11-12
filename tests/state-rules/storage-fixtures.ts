@@ -26,9 +26,11 @@ export async function historicalDatabase(before?: string) {
 }
 export const actorId = "rlt104-local-test-owner";
 export async function resetStorage(db: PGlite) {
-  await db.exec(
-    "TRUNCATE state_pack_releases,state_rules,rule_sources CASCADE",
-  );
+  await db.exec("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
+  for (const file of readdirSync("drizzle")
+    .filter((n) => /^\d{4}_.*\.sql$/.test(n))
+    .sort())
+    await db.exec(readFileSync(`drizzle/${file}`, "utf8"));
   await db.query(
     `INSERT INTO public."user" (id,email,email_verified,created_at,updated_at) VALUES ($1,'owner@example.invalid',true,now(),now()) ON CONFLICT DO NOTHING`,
     [actorId],

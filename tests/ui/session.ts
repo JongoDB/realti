@@ -60,8 +60,9 @@ export async function signInCodeTries(email: string) {
 
 async function resetTables() {
   await getDb().execute(
-    sql`truncate table document_grants, step_documents, steps, documents, participants, deals, plans, census_cooldown, offer_intent_events, offer_intents, votes, household_notes, comments, photos, photo_uploads, homes, criteria, email_dispatches, invitations, memberships, searches, passkey, session, account, verification, "user" cascade`,
+    sql`truncate table document_grants, step_documents, steps, documents, participants, deals, plans, census_cooldown, offer_intent_events, offer_intents, votes, household_notes, comments, photos, photo_uploads, homes, criteria, email_dispatches, invitations, memberships, searches, passkey, session, account, verification cascade`,
   );
+  await getDb().execute(sql`delete from "user"`);
 }
 
 async function insertUsers(people: Array<{ name: string; email: string }>) {
