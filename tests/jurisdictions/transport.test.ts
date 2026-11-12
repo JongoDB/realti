@@ -32,4 +32,13 @@ describe("docs/specs/deal-model.md — Census E2E transport boundary", () => {
     const source = await readFile("app/s/[searchId]/homes/e2e-census-fetch.ts", "utf8");
     expect(source).not.toMatch(/from\s+["'][^"']*tests\//);
   });
+  it("rejects PostgreSQL query parameters that override the loopback authority", async () => {
+    const { censusFetch } = await vi.importActual<typeof import("../../app/s/[searchId]/homes/census-transport")>("../../app/s/[searchId]/homes/census-transport");
+    vi.stubEnv("E2E", "1");
+    vi.stubEnv("VERCEL_ENV", undefined);
+    vi.stubEnv("DATABASE_URL", "postgresql://test:test@localhost/test?host=example.com");
+    vi.stubEnv("BETTER_AUTH_URL", "http://localhost:3322");
+    await expect(censusFetch()).rejects.toThrow("local_e2e_only");
+  });
+
 });

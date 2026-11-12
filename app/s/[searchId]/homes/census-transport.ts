@@ -5,7 +5,8 @@ export async function censusFetch(): Promise<typeof fetch | undefined> {
   const local = (value: string | undefined, protocols: readonly string[]) => {
     try {
       const url = new URL(value ?? "");
-      return protocols.includes(url.protocol) && loopback.has(url.hostname);
+      // PostgreSQL query host overrides take precedence over the URL authority.
+      return protocols.includes(url.protocol) && loopback.has(url.hostname) && !url.searchParams.has("host") && !url.searchParams.has("hostaddr");
     } catch { return false; }
   };
   if (process.env.VERCEL_ENV !== undefined || !local(process.env.DATABASE_URL, ["postgres:", "postgresql:"]) || !local(process.env.BETTER_AUTH_URL, ["http:", "https:"])) {
