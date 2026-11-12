@@ -20,6 +20,7 @@ export const rulesCopy = {
     rights_denied: "Only permitted public sources can be registered or fetched.", members_only: "Members-only forms and their mirrors cannot be registered or fetched.",
     live_disabled: "Live ingestion is off. Ask the owner to approve and configure it.", budget_exhausted: "The credit cap is reached. Remaining work is postponed.",
     billing_or_job_pending: "A check is in progress or its billing needs reconciliation. No new request was made.",
+    ingestion_busy:"Another check is using the source limiter. This check is postponed.",
     preflight_timeout:"The preflight deadline was reached. This check is postponed.",
     invalid_credits:"Enter the nonnegative whole number of credits shown in the Firecrawl dashboard.",
     reservation_not_uncertain:"This reservation is already settled or is still running. Reload to review it.",

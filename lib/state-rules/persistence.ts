@@ -32,11 +32,11 @@ export async function rulesTransaction<T>(
 
 // Ingestion never shares the pack-import lock. Billing recovery deliberately
 // takes only the affected rows, so a busy ingestion lock cannot lose a bill.
-export async function ingestionTransaction<T>(db: RulesConnection, work:()=>Promise<T>, lock=true):Promise<T> {
+export async function ingestionTransaction<T>(db: RulesConnection, work:()=>Promise<T>, lock=true, lockTimeout:"2s"|"10s"="2s"):Promise<T> {
   await db.query("BEGIN");
   try {
     await db.query("SET LOCAL search_path=public,pg_catalog");
-    await db.query("SET LOCAL lock_timeout='2s'");
+    await db.query(`SET LOCAL lock_timeout='${lockTimeout}'`);
     await db.query("SET LOCAL statement_timeout='30s'");
     if(lock) await db.query("SELECT pg_advisory_xact_lock(104,37)");
     const value=await work();await db.query("COMMIT");return value;

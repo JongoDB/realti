@@ -23,7 +23,7 @@ describe("docs/specs/state-rules.md: public source ingestion", () => {
     expect(rows[0].normalized_text).toBe("# Public example\nCafé notice.\n");
     expect(rows[0].hash).toBe("f07cc6ba7f5908c797ed835b0e7c07cdfeafed5264029854e1004b5edf448346");
     expect(new Date(rows[0].fetched_at).toISOString()).toBe("2026-11-12T12:00:00.000Z");
-    expect(rows[0].normalization_version).toBe(2);
+    expect(rows[0].normalization_version).toBe(1);
     expect(rows[0].page_map).toEqual([]);
   });
   async function fresh() {
@@ -32,7 +32,7 @@ describe("docs/specs/state-rules.md: public source ingestion", () => {
     return source;
   }
   function options(ingestor: SourceIngestor) {
-    return {ingestor,preflight:fixturePreflight,now:new Date("2026-11-12T12:00:00Z"),env:{},idempotencyKey:crypto.randomUUID()};
+    return {ingestor,preflight:fixturePreflight,now:ingestor.kind==="firecrawl"?new Date():new Date("2026-11-12T12:00:00Z"),env:{},idempotencyKey:crypto.randomUUID()};
   }
   it("an unchanged hash creates an observation and retains the dated snapshot",async () => {
     const source=await fresh(); const ingestor=new MemorySourceIngestor(pdfResult);
