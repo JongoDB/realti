@@ -1,3 +1,6 @@
+import { seed } from "../deals/fixtures";
+import { toCoreFields } from "../../lib/state-rules/periods";
+import { confirmed } from "../fixtures/state-packs/builders";
 import {
   afterAll,
   beforeAll,
@@ -411,19 +414,45 @@ describe("docs/specs/state-rules.md: calendar invalidation and effective version
     second.release = 2;
     second.rules[0].version = 2;
     await apply(second);
-    // Local stand-in for CORE's pinned historical Step (CORE is not merged here).
-    await db.exec(
-      "CREATE TEMP TABLE pinned_steps (rule_id text,version int,due_on date,quote text,counting_convention jsonb,completed boolean,user_edit text)",
-    );
+    const ids = await seed(db);
+    const effect = p.rules[0].effect;
+    if (effect.kind !== "period") throw new Error("Expected period fixture");
+    const fields = toCoreFields(p, effect, {
+      "events.contractEffective": confirmed({
+        on: "2026-11-03",
+        at: null,
+        zone: null,
+      }),
+      "home.timeZone": confirmed("America/Chicago", "professional_confirmed"),
+    });
+    expect(fields.due_on).toBe("2026-11-05");
     await db.query(
-      "INSERT INTO pinned_steps VALUES ($1,1,'2026-11-05',$2,$3,true,'Household edit')",
+      `UPDATE steps SET title='Household edit',source_kind='state_rule',source_url=$1,source_quote=$2,
+      source_locator=$3,source_rule_key=$4,source_rule_version='1',due_on=$5,period_days=$6,day_basis=$7,
+      counts_from_key=$8,counts_from_on=$9,counting_convention=$10 WHERE id=ANY($11::uuid[])`,
       [
-        p.rules[0].ruleId,
+        p.sources[0].url,
         p.rules[0].citations[0].quote,
-        JSON.stringify(p.rules[0].effect),
+        JSON.stringify(p.rules[0].citations[0].locator),
+        p.rules[0].ruleId,
+        fields.due_on,
+        fields.period_days,
+        fields.day_basis,
+        fields.counts_from_key,
+        fields.counts_from_on,
+        JSON.stringify(fields.counting_convention),
+        [ids.open, ids.done, ids.otherSearchStep],
       ],
     );
-    const before = (await db.query("SELECT * FROM pinned_steps")).rows;
+    await db.query(
+      "UPDATE deals SET status='terminated',terminated_on='2026-11-04' WHERE id=$1",
+      [ids.deal2],
+    );
+    const before = (await db.query("SELECT * FROM steps ORDER BY id")).rows;
+    expect(before).toHaveLength(4);
+    const history = (
+      await db.query("SELECT id,status,terminated_on FROM deals ORDER BY id")
+    ).rows;
     const calendars = structuredClone(p);
     calendars.release = 3;
     calendars.rules = [];
@@ -446,12 +475,17 @@ describe("docs/specs/state-rules.md: calendar invalidation and effective version
         .flatMap((p) => p.rules)
         .every((r) => r.status === "needs-re-check"),
     ).toBe(true);
-    expect((await db.query("SELECT * FROM pinned_steps")).rows).toEqual(before);
+    expect((await db.query("SELECT * FROM steps ORDER BY id")).rows).toEqual(
+      before,
+    );
     expect(
       (await db.query("SELECT calendar_version FROM rule_version_calendars"))
         .rows,
     ).toEqual([{ calendar_version: 1 }, { calendar_version: 1 }]);
-    await db.exec("DROP TABLE pinned_steps");
+    expect(
+      (await db.query("SELECT id,status,terminated_on FROM deals ORDER BY id"))
+        .rows,
+    ).toEqual(history);
   });
   it("calendar evidence joins every dependent version alongside its direct sources", async () => {
     const p = calendarPack();
