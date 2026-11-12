@@ -454,6 +454,6 @@ A busy July with **all 150 rules needing redraft and check** repeats the full wo
 
 ## RLT-4 draft coordination
 
-Read origin/chore/rlt-4-deal-model-spec at **4a595ae** on 2026-11-12. It now records the owner's settled deadline ownership: RULES defines/versions the convention schema and calculator in P1; DEAL extracts/confirms/supplies a contract-specific convention in that schema and writes due_on. Both specs map events.contractEffective to contract_effective, resolve fact-based day counts to integer period_days, and permit annual rules in convention JSON with period_days/day_basis/counts_from_key all null. No deadline-ownership question remains.
+Read origin/chore/rlt-4-deal-model-spec at **4a595ae** on 2026-11-12. It now records the deadline ownership settled in review: RULES defines/versions the convention schema and calculator in P1; DEAL extracts/confirms/supplies a contract-specific convention in that schema and writes due_on. Both specs map events.contractEffective to contract_effective, resolve fact-based day counts to integer period_days, and permit annual rules in convention JSON with period_days/day_basis/counts_from_key all null. No deadline-ownership question remains.
 
 Stable rule ID/version maps to CORE source_rule_key/source_rule_version with the pinned quote intact. RLT-40 adds warnings, not successor adoption. Jurisdictions use resolved state, classification/place kind/split districts, and address-key-aware reads. No remaining incompatibility was found at this revision; this session does not edit the RLT-4 branch.
