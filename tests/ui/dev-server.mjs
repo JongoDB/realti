@@ -26,6 +26,13 @@ const env = {
   AUTH_SECRET: authSecret,
   BETTER_AUTH_URL: appOrigin,
   EMAIL_FROM: "Realti <noreply@example.com>",
+  // Test-only owner selector; live provider work is always disabled.
+  NEXT_TELEMETRY_DISABLED: "1",
+  NEXT_FONT_GOOGLE_MOCKED_RESPONSES: new URL("./font-responses.cjs", import.meta.url).pathname,
+  RULES_ADMIN_EMAIL: " BUYER@Example.COM ",
+  RULES_LIVE_ENABLED: "false",
+  FIRECRAWL_API_KEY: "",
+  RULES_FIRECRAWL_CREDIT_CAP: "0",
   NODE_ENV: mode === "start" ? "production" : "development",
 };
 
