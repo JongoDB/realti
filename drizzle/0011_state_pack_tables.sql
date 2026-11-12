@@ -104,6 +104,7 @@ CREATE TABLE "state_rule_versions" (
 	"rule_id" text NOT NULL,
 	"version" integer NOT NULL,
 	"envelope" jsonb NOT NULL,
+	"created_in_transaction" text DEFAULT pg_current_xact_id()::text NOT NULL,
 	"content_hash" text NOT NULL,
 	"pack_id" uuid,
 	"origin" text NOT NULL,
@@ -189,3 +190,46 @@ END;
 $$;
 --> statement-breakpoint
 CREATE TRIGGER rule_sources_identity BEFORE UPDATE OR DELETE ON public.rule_sources FOR EACH ROW EXECUTE FUNCTION public.state_pack_source_identity();
+--> statement-breakpoint
+CREATE FUNCTION public.state_pack_version_creation() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.created_in_transaction := pg_current_xact_id()::text;
+  RETURN NEW;
+END;
+$$;
+--> statement-breakpoint
+CREATE TRIGGER state_rule_versions_creation BEFORE INSERT ON public.state_rule_versions FOR EACH ROW EXECUTE FUNCTION public.state_pack_version_creation();
+--> statement-breakpoint
+CREATE FUNCTION public.state_pack_dependency_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.state_rule_versions
+    WHERE rule_id=NEW.rule_id AND version=NEW.version AND created_in_transaction=pg_current_xact_id()::text) THEN
+    RAISE EXCEPTION 'Rule dependencies are immutable outside the version creation transaction';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+--> statement-breakpoint
+CREATE TRIGGER rule_version_sources_creation BEFORE INSERT ON public.rule_version_sources FOR EACH ROW EXECUTE FUNCTION public.state_pack_dependency_insert();
+--> statement-breakpoint
+CREATE TRIGGER rule_version_calendars_creation BEFORE INSERT ON public.rule_version_calendars FOR EACH ROW EXECUTE FUNCTION public.state_pack_dependency_insert();
+--> statement-breakpoint
+CREATE TRIGGER state_pack_releases_no_truncate BEFORE TRUNCATE ON public.state_pack_releases FOR EACH STATEMENT EXECUTE FUNCTION public.state_pack_immutable();
+--> statement-breakpoint
+CREATE TRIGGER state_rules_no_truncate BEFORE TRUNCATE ON public.state_rules FOR EACH STATEMENT EXECUTE FUNCTION public.state_pack_immutable();
+--> statement-breakpoint
+CREATE TRIGGER state_rule_versions_no_truncate BEFORE TRUNCATE ON public.state_rule_versions FOR EACH STATEMENT EXECUTE FUNCTION public.state_pack_immutable();
+--> statement-breakpoint
+CREATE TRIGGER rule_sources_no_truncate BEFORE TRUNCATE ON public.rule_sources FOR EACH STATEMENT EXECUTE FUNCTION public.state_pack_immutable();
+--> statement-breakpoint
+CREATE TRIGGER rule_source_snapshots_no_truncate BEFORE TRUNCATE ON public.rule_source_snapshots FOR EACH STATEMENT EXECUTE FUNCTION public.state_pack_immutable();
+--> statement-breakpoint
+CREATE TRIGGER rule_source_observations_no_truncate BEFORE TRUNCATE ON public.rule_source_observations FOR EACH STATEMENT EXECUTE FUNCTION public.state_pack_immutable();
+--> statement-breakpoint
+CREATE TRIGGER rule_version_sources_no_truncate BEFORE TRUNCATE ON public.rule_version_sources FOR EACH STATEMENT EXECUTE FUNCTION public.state_pack_immutable();
+--> statement-breakpoint
+CREATE TRIGGER rule_version_calendars_no_truncate BEFORE TRUNCATE ON public.rule_version_calendars FOR EACH STATEMENT EXECUTE FUNCTION public.state_pack_immutable();
+--> statement-breakpoint
+CREATE TRIGGER rule_coverage_no_truncate BEFORE TRUNCATE ON public.rule_coverage FOR EACH STATEMENT EXECUTE FUNCTION public.state_pack_immutable();
+--> statement-breakpoint
+CREATE TRIGGER state_readiness_no_truncate BEFORE TRUNCATE ON public.state_readiness FOR EACH STATEMENT EXECUTE FUNCTION public.state_pack_immutable();

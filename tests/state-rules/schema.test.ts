@@ -156,6 +156,57 @@ describe("docs/specs/state-rules.md: additive schema rollout", () => {
       await db.close();
     }
   });
+  it("published versions cannot gain source or calendar dependencies in a later transaction", async () => {
+    const db = await historicalDatabase();
+    try {
+      await resetStorage(db);
+      const pack = publicPack();
+      await importStatePack(pack, {
+        apply: true,
+        databaseUrl: "postgresql://localhost/isolated",
+        importedBy: actorId,
+        connect: async () => db,
+      });
+      const c = pack.rules[0].citations[0];
+      await expect(
+        db.query(
+          "INSERT INTO rule_version_sources (rule_id,version,source_id,snapshot_hash,quote,locator) VALUES ($1,1,$2,$3,$4,$5)",
+          [
+            pack.rules[0].ruleId,
+            c.sourceId,
+            c.snapshotHash,
+            c.quote,
+            JSON.stringify(c.locator),
+          ],
+        ),
+      ).rejects.toThrow(/creation transaction/);
+      const release = (
+        await db.query<{ id: string }>("SELECT id FROM state_pack_releases")
+      ).rows[0].id;
+      await expect(
+        db.query(
+          "INSERT INTO rule_version_calendars (rule_id,version,calendar_id,calendar_version,pack_id) VALUES ($1,1,'extra-calendar',1,$2)",
+          [pack.rules[0].ruleId, release],
+        ),
+      ).rejects.toThrow(/creation transaction/);
+    } finally {
+      await db.close();
+    }
+  });
+  it("TRUNCATE cannot erase immutable tables, including through account cascade", async () => {
+    const db = await historicalDatabase();
+    try {
+      for (const table of tables)
+        await expect(db.exec(`TRUNCATE ${table} CASCADE`)).rejects.toThrow(
+          /immutable/,
+        );
+      await expect(db.exec('TRUNCATE public."user" CASCADE')).rejects.toThrow(
+        /immutable/,
+      );
+    } finally {
+      await db.close();
+    }
+  });
   it("guards immutable versions, snapshots, dependencies and releases in the database", async () => {
     const db = await historicalDatabase();
     try {
@@ -179,7 +230,7 @@ describe("docs/specs/state-rules.md: additive schema rollout", () => {
         db.exec(
           "INSERT INTO rule_version_sources (rule_id,version,source_id,snapshot_hash,quote,locator) VALUES ('missing',1,'missing',repeat('a',64),'quote','{}')",
         ),
-      ).rejects.toThrow(/foreign key/);
+      ).rejects.toThrow(/creation transaction/);
     } finally {
       await db.close();
     }
