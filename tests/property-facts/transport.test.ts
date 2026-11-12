@@ -16,3 +16,9 @@ describe("docs/specs/property-facts.md — local fixture transport", () => {
     await expect(deps.fetchImpl!("https://unknown.example/path")).rejects.toThrow("unknown_property_facts_fixture");
   });
 });
+
+it("bundles the guarded E2E transport without importing any files under tests/", async () => {
+  const { build } = await import("esbuild");
+  const result = await build({ entryPoints: ["app/s/[searchId]/homes/e2e-property-facts-fetch.ts"], bundle: true, platform: "node", format: "esm", write: false, metafile: true, logLevel: "silent" });
+  expect(Object.keys(result.metafile!.inputs).filter(path => path.startsWith("tests/"))).toEqual([]);
+});
