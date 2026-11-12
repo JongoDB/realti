@@ -29,3 +29,16 @@ export async function rulesTransaction<T>(
     throw error;
   }
 }
+
+// Ingestion never shares the pack-import lock. Billing recovery deliberately
+// takes only the affected rows, so a busy ingestion lock cannot lose a bill.
+export async function ingestionTransaction<T>(db: RulesConnection, work:()=>Promise<T>, lock=true):Promise<T> {
+  await db.query("BEGIN");
+  try {
+    await db.query("SET LOCAL search_path=public,pg_catalog");
+    await db.query("SET LOCAL lock_timeout='2s'");
+    await db.query("SET LOCAL statement_timeout='30s'");
+    if(lock) await db.query("SELECT pg_advisory_xact_lock(104,37)");
+    const value=await work();await db.query("COMMIT");return value;
+  } catch(error) {await db.query("ROLLBACK");throw error;}
+}

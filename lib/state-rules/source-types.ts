@@ -6,7 +6,7 @@ export type Source = {
   permissionNotes: string; allowedHost: string; allowedPath: string;
   maxPdfPages: number | null; intervalDays: number;
 };
-export type SourceLimits = { maxBytes: number; maxTextBytes: number; maxPages: number; timeoutMs: number };
+export type SourceLimits = { maxBytes: number; maxTextBytes: number; maxPages: number; timeoutMs: number; kind?: SourceKind };
 export type SourceKind = "pdf" | "html";
 export type FetchEvidence = {
   text: string; finalUrl: string; retrievedAt: string; providerVersion: string; parserVersion: string;

@@ -23,7 +23,7 @@ describe("docs/specs/state-rules.md: public source ingestion", () => {
     expect(rows[0].normalized_text).toBe("# Public example\nCafé notice.\n");
     expect(rows[0].hash).toBe("f07cc6ba7f5908c797ed835b0e7c07cdfeafed5264029854e1004b5edf448346");
     expect(new Date(rows[0].fetched_at).toISOString()).toBe("2026-11-12T12:00:00.000Z");
-    expect(rows[0].normalization_version).toBe(1);
+    expect(rows[0].normalization_version).toBe(2);
     expect(rows[0].page_map).toEqual([]);
   });
   async function fresh() {
@@ -70,7 +70,7 @@ describe("docs/specs/state-rules.md: public source ingestion", () => {
   it("persists only verified physical pages, never an inferred default page",async () => {
     const source=await fresh();if(!pdfResult.ok) throw new Error("fixture");
     await ingestSource(db,source.sourceId,options(new MemorySourceIngestor({ok:true,evidence:{...pdfResult.evidence,pages:[{pageNumber:1,markdown:"Café notice."}]}})));
-    expect((await db.query<{page_map:number[]}>("SELECT page_map FROM rule_source_snapshots WHERE source_id=$1",[source.sourceId])).rows[0].page_map).toEqual([1]);
+    expect((await db.query<{page_map:number[]}>("SELECT page_map FROM rule_source_snapshots WHERE source_id=$1",[source.sourceId])).rows[0].page_map).toEqual([{page:1,start:0,end:12}]);
   });
   it.each([{}, {RULES_LIVE_ENABLED:"true",RULES_FIRECRAWL_CREDIT_CAP:"1000"}, {RULES_LIVE_ENABLED:"true",FIRECRAWL_API_KEY:"fixture",RULES_FIRECRAWL_CREDIT_CAP:"0"}])("disabled live settings make zero preflight and provider calls",async (env) => {
     const source=await fresh(); const fetch=vi.fn();const preflight=vi.fn();

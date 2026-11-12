@@ -1,3 +1,4 @@
+import {pageNumbers} from "./source-text";
 import { RulesReviewError } from "./errors";
 import { createHash } from "node:crypto";
 import {
@@ -179,7 +180,7 @@ function plan(pack: StatePack, existing: Inventory, checked: boolean) {
       if (
         old &&
         (old.normalized_text !== normalizedText(snapshot.text) ||
-          canonicalJson(old.page_map) !== canonicalJson(snapshot.pages))
+          canonicalJson(pageNumbers(old.page_map)) !== canonicalJson(snapshot.pages))
       )
         conflicts.push(
           `Snapshot content conflict: ${source.sourceId}/${snapshot.hash}`,
