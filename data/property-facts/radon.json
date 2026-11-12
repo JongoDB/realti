@@ -12528,7 +12528,7 @@
         "sha256": "9f6e5f6eb6ac2f5e9a36d5fd01dec77991bddc75118f748a069441a4782970d6"
       },
       {
-        "url": "https://github.com/JongoDB/realti/blob/04c4485fb49dc3443f212a1d64ebd738c983822b/scripts/property-facts/radon-county-mapping.json",
+        "url": "https://github.com/JongoDB/realti/blob/6dd5116d7fbe9ae400925509f907734376175ba9/scripts/property-facts/radon-county-mapping.json",
         "filename": "radon-county-mapping.json",
         "sha256": "a45e68c03456c1bcbc694c9eefcb640ef4912e57d21e4953213f84681ffb0f41"
       }
