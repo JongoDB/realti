@@ -1,5 +1,5 @@
 // Owner runs this separately from schema installation and deployment.
-// npx tsx scripts/import-state-pack.ts <path> [--apply --imported-by <account-id>]
+// npx tsx scripts/import-state-pack.ts <path> [--check-db | --apply --imported-by <account-id>]
 import { readFile } from "node:fs/promises";
 import { importStatePack } from "../lib/state-rules/packs";
 import {
@@ -15,9 +15,11 @@ export async function importPackCli(
 ) {
   const [path, ...flags] = args;
   let apply = false,
+    checkDb = false,
     importedBy: string | undefined;
   for (let i = 0; i < flags.length; i++) {
     if (flags[i] === "--apply" && !apply) apply = true;
+    else if (flags[i] === "--check-db" && !checkDb) checkDb = true;
     else if (
       flags[i] === "--imported-by" &&
       !importedBy &&
@@ -27,7 +29,7 @@ export async function importPackCli(
       importedBy = flags[++i];
     else
       throw new Error(
-        "Usage: import-state-pack.ts <path> [--apply --imported-by <account-id>]",
+        "Usage: import-state-pack.ts <path> [--check-db | --apply --imported-by <account-id>]",
       );
   }
   if (!path || path.startsWith("--"))
@@ -36,26 +38,41 @@ export async function importPackCli(
     throw new Error(
       "--apply requires an explicit DATABASE_URL and --imported-by account ID; no .env is loaded",
     );
+  if (checkDb && (apply || !env.DATABASE_URL))
+    throw new Error(
+      "--check-db is a dry-run option requiring an explicit DATABASE_URL",
+    );
   const raw: unknown = JSON.parse(await readFile(path, "utf8"));
   const client = targetClient(env.DATABASE_URL);
   printTarget(client);
   try {
+    if (checkDb) {
+      await client!.connect();
+      await client!.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      await client!.query("SET LOCAL search_path=public,pg_catalog");
+      await client!.query("SET LOCAL lock_timeout='2s'");
+      await client!.query("SET LOCAL statement_timeout='30s'");
+    }
     const result = await importStatePack(raw, {
       apply,
       databaseUrl: env.DATABASE_URL,
       importedBy,
+      inspect: checkDb ? client : undefined,
       connect: async () => {
         await client!.connect();
         return client!;
       },
     });
+    if (checkDb) await client!.query("ROLLBACK");
     console.log(JSON.stringify(result, null, 2));
     if (!apply)
       console.log(
-        "DRY RUN: no connection, writes or provider calls. Counts assume absent rows; database conflicts are checked under the apply lock.",
+        checkDb
+          ? "DRY RUN: read-only database inspection; no writes or provider calls. Apply revalidates under its lock."
+          : "DRY RUN: no connection, writes or provider calls. Counts assume absent rows; use --check-db with an explicit DATABASE_URL to inspect conflicts.",
       );
   } finally {
-    if (apply) await client?.end();
+    if (apply || checkDb) await client?.end();
   }
 }
 if (isMain(import.meta.url))
