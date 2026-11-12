@@ -85,7 +85,7 @@ export function calculateTax(pack: StatePack, raw: Tax, facts: Facts): TaxLine {
       const eligible = attestation === "eligible" && facts[`taxAttestations.${exemption.exemptionId}`]?.provenance === "professional_confirmed";
       return { exemption, condition, eligible, relevant: condition.value !== false && attestation !== "ineligible" };
     });
-    const applicable = candidates.filter(candidate => candidate.relevant && candidate.condition.value === true);
+    const applicable = candidates.filter(candidate => candidate.relevant && candidate.condition.value === true && candidate.eligible);
     if (applicable.length > 1) { line.gaps.push("Not on file: ask your title company to resolve conflicting exemptions."); return line; }
     const adjusted = (exemption: Tax["exemptions"][number]) => {
       const adjustment = exemption.adjustment;
