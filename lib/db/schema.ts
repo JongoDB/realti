@@ -565,12 +565,23 @@ export const censusCooldown = pgTable("census_cooldown", {
 }, table => [check("census_cooldown_key_chk", sql`${table.key} = 'geocoder'`)]);
 // docs/specs/deal-model.md: additive foundation; scope/enrollment rules live in 34b commands.
 const dealTimestamps = () => ({
-  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+    .notNull()
+    .defaultNow(),
 });
 
 export type PlanFacts = {
-  financing_type?: "cash" | "conventional" | "fha" | "va" | "usda" | "other" | null;
+  financing_type?:
+    | "cash"
+    | "conventional"
+    | "fha"
+    | "va"
+    | "usda"
+    | "other"
+    | null;
   first_time_buyer?: boolean | null;
   home_to_sell?: boolean | null;
   hoa_or_condo?: boolean | null;
@@ -578,161 +589,354 @@ export type PlanFacts = {
   septic?: boolean | null;
 };
 
-export const plans = pgTable("plans", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  searchId: uuid("search_id").notNull().references(() => searches.id, { onDelete: "cascade" }),
-  facts: jsonb("facts").$type<PlanFacts>().notNull().default({}),
-  ...dealTimestamps(),
-}, (t) => [
-  uniqueIndex("plans_search_uidx").on(t.searchId),
-  check("plans_facts_object_chk", sql`jsonb_typeof(${t.facts}) = 'object'`),
-  check("plans_financing_type_chk", sql`${t.facts}->'financing_type' is null or ${t.facts}->'financing_type' = 'null'::jsonb or ${t.facts}->'financing_type' in ('"cash"'::jsonb, '"conventional"'::jsonb, '"fha"'::jsonb, '"va"'::jsonb, '"usda"'::jsonb, '"other"'::jsonb)`),
-  ...["first_time_buyer", "home_to_sell", "hoa_or_condo", "well", "septic"].map((key) =>
-    check(`plans_${key}_chk`, sql`${t.facts}->${sql.raw("'" + key + "'")} is null or jsonb_typeof(${t.facts}->${sql.raw("'" + key + "'")}) in ('boolean', 'null')`)),
-]);
+export const plans = pgTable(
+  "plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    searchId: uuid("search_id")
+      .notNull()
+      .references(() => searches.id, { onDelete: "cascade" }),
+    facts: jsonb("facts").$type<PlanFacts>().notNull().default({}),
+    ...dealTimestamps(),
+  },
+  (t) => [
+    uniqueIndex("plans_search_uidx").on(t.searchId),
+    check("plans_facts_object_chk", sql`jsonb_typeof(${t.facts}) = 'object'`),
+    check(
+      "plans_financing_type_chk",
+      sql`${t.facts}->'financing_type' is null or ${t.facts}->'financing_type' = 'null'::jsonb or ${t.facts}->'financing_type' in ('"cash"'::jsonb, '"conventional"'::jsonb, '"fha"'::jsonb, '"va"'::jsonb, '"usda"'::jsonb, '"other"'::jsonb)`,
+    ),
+    ...[
+      "first_time_buyer",
+      "home_to_sell",
+      "hoa_or_condo",
+      "well",
+      "septic",
+    ].map((key) =>
+      check(
+        `plans_${key}_chk`,
+        sql`${t.facts}->${sql.raw("'" + key + "'")} is null or jsonb_typeof(${t.facts}->${sql.raw("'" + key + "'")}) in ('boolean', 'null')`,
+      ),
+    ),
+  ],
+);
 
-export const deals = pgTable("deals", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  planId: uuid("plan_id").notNull().references(() => plans.id, { onDelete: "cascade" }),
-  homeId: uuid("home_id").references(() => homes.id, { onDelete: "set null" }),
-  homeSnapshot: jsonb("home_snapshot").$type<{ addressLine: string | null; city: string | null; state: string | null; zip: string | null }>().notNull(),
-  originOfferIntentId: uuid("origin_offer_intent_id").references(() => offerIntents.id, { onDelete: "set null" }),
-  status: text("status").notNull(),
-  effectiveOn: date("effective_on").notNull(),
-  closedOn: date("closed_on"),
-  terminatedOn: date("terminated_on"),
-  createdByUserId: text("created_by_user_id").references(() => user.id, { onDelete: "set null" }),
-  ...dealTimestamps(),
-}, (t) => [
-  index("deals_plan_idx").on(t.planId),
-  index("deals_home_idx").on(t.homeId),
-  index("deals_offer_idx").on(t.originOfferIntentId),
-  index("deals_creator_idx").on(t.createdByUserId),
-  uniqueIndex("deals_one_active_uidx").on(t.planId).where(sql`${t.status} = 'under_contract'`),
-  check("deals_status_chk", sql`${t.status} in ('under_contract', 'closed', 'terminated')`),
-  check("deals_dates_chk", sql`(${t.status} = 'under_contract' and ${t.closedOn} is null and ${t.terminatedOn} is null) or (${t.status} = 'closed' and ${t.closedOn} is not null and ${t.closedOn} >= ${t.effectiveOn} and ${t.terminatedOn} is null) or (${t.status} = 'terminated' and ${t.terminatedOn} is not null and ${t.terminatedOn} >= ${t.effectiveOn} and ${t.closedOn} is null)`),
-  check("deals_snapshot_object_chk", sql`jsonb_typeof(${t.homeSnapshot}) = 'object' and ${t.homeSnapshot} ?& array['addressLine','city','state','zip'] and ${t.homeSnapshot} - array['addressLine','city','state','zip'] = '{}'::jsonb`),
-  ...["addressLine", "city", "state", "zip"].map((key) =>
-    check(`deals_snapshot_${key}_chk`, sql`jsonb_typeof(${t.homeSnapshot}->${sql.raw("'" + key + "'")}) in ('string','null')`)),
-]);
+export const deals = pgTable(
+  "deals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    planId: uuid("plan_id")
+      .notNull()
+      .references(() => plans.id, { onDelete: "cascade" }),
+    homeId: uuid("home_id").references(() => homes.id, {
+      onDelete: "set null",
+    }),
+    homeSnapshot: jsonb("home_snapshot")
+      .$type<{
+        addressLine: string | null;
+        city: string | null;
+        state: string | null;
+        zip: string | null;
+      }>()
+      .notNull(),
+    originOfferIntentId: uuid("origin_offer_intent_id").references(
+      () => offerIntents.id,
+      { onDelete: "set null" },
+    ),
+    status: text("status").notNull(),
+    effectiveOn: date("effective_on").notNull(),
+    closedOn: date("closed_on"),
+    terminatedOn: date("terminated_on"),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    ...dealTimestamps(),
+  },
+  (t) => [
+    index("deals_plan_idx").on(t.planId),
+    index("deals_home_idx").on(t.homeId),
+    index("deals_offer_idx").on(t.originOfferIntentId),
+    index("deals_creator_idx").on(t.createdByUserId),
+    uniqueIndex("deals_one_active_uidx")
+      .on(t.planId)
+      .where(sql`${t.status} = 'under_contract'`),
+    check(
+      "deals_status_chk",
+      sql`${t.status} in ('under_contract', 'closed', 'terminated')`,
+    ),
+    check(
+      "deals_dates_chk",
+      sql`(${t.status} = 'under_contract' and ${t.closedOn} is null and ${t.terminatedOn} is null) or (${t.status} = 'closed' and ${t.closedOn} is not null and ${t.closedOn} >= ${t.effectiveOn} and ${t.terminatedOn} is null) or (${t.status} = 'terminated' and ${t.terminatedOn} is not null and ${t.terminatedOn} >= ${t.effectiveOn} and ${t.closedOn} is null)`,
+    ),
+    check(
+      "deals_snapshot_object_chk",
+      sql`jsonb_typeof(${t.homeSnapshot}) = 'object' and ${t.homeSnapshot} ?& array['addressLine','city','state','zip'] and ${t.homeSnapshot} - array['addressLine','city','state','zip'] = '{}'::jsonb`,
+    ),
+    ...["addressLine", "city", "state", "zip"].map((key) =>
+      check(
+        `deals_snapshot_${key}_chk`,
+        sql`jsonb_typeof(${t.homeSnapshot}->${sql.raw("'" + key + "'")}) in ('string','null')`,
+      ),
+    ),
+  ],
+);
 
-export const participants = pgTable("participants", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  dealId: uuid("deal_id").notNull().references(() => deals.id, { onDelete: "cascade" }),
-  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
-  role: text("role").notNull(),
-  invitedByUserId: text("invited_by_user_id").references(() => user.id, { onDelete: "set null" }),
-  // Nullable even for agents: legacy DELETE must be able to SET NULL before/after our trigger.
-  legacyMembershipId: uuid("legacy_membership_id").references(() => memberships.id, { onDelete: "set null" }),
-  legacyInviteEpoch: uuid("legacy_invite_epoch"),
-  removedAt: timestamp("removed_at", { withTimezone: true, mode: "date" }),
-  ...dealTimestamps(),
-}, (t) => [
-  uniqueIndex("participants_active_user_uidx").on(t.dealId, t.userId).where(sql`${t.removedAt} is null`),
-  index("participants_deal_idx").on(t.dealId),
-  index("participants_user_idx").on(t.userId),
-  index("participants_inviter_idx").on(t.invitedByUserId),
-  index("participants_membership_idx").on(t.legacyMembershipId),
-  check("participants_role_chk", sql`${t.role} in ('agent','lender','title','attorney','inspector','insurance')`),
-  check("participants_membership_role_chk", sql`${t.role} = 'agent' or ${t.legacyMembershipId} is null`),
-]);
+export const participants = pgTable(
+  "participants",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    dealId: uuid("deal_id")
+      .notNull()
+      .references(() => deals.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role").notNull(),
+    invitedByUserId: text("invited_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    // Nullable even for agents: legacy DELETE must be able to SET NULL before/after our trigger.
+    legacyMembershipId: uuid("legacy_membership_id").references(
+      () => memberships.id,
+      { onDelete: "set null" },
+    ),
+    legacyInviteEpoch: uuid("legacy_invite_epoch"),
+    removedAt: timestamp("removed_at", { withTimezone: true, mode: "date" }),
+    ...dealTimestamps(),
+  },
+  (t) => [
+    uniqueIndex("participants_active_user_uidx")
+      .on(t.dealId, t.userId)
+      .where(sql`${t.removedAt} is null`),
+    index("participants_deal_idx").on(t.dealId),
+    index("participants_user_idx").on(t.userId),
+    index("participants_inviter_idx").on(t.invitedByUserId),
+    index("participants_membership_idx").on(t.legacyMembershipId),
+    check(
+      "participants_role_chk",
+      sql`${t.role} in ('agent','lender','title','attorney','inspector','insurance')`,
+    ),
+    check(
+      "participants_membership_role_chk",
+      sql`${t.role} = 'agent' or ${t.legacyMembershipId} is null`,
+    ),
+  ],
+);
 
-export const documents = pgTable("documents", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  planId: uuid("plan_id").notNull().references(() => plans.id, { onDelete: "cascade" }),
-  dealId: uuid("deal_id").references(() => deals.id, { onDelete: "cascade" }),
-  type: text("type").notNull(),
-  title: text("title").notNull(),
-  uploadedByUserId: text("uploaded_by_user_id").references(() => user.id, { onDelete: "set null" }),
-  storageRef: text("storage_ref"),
-  mimeType: text("mime_type"),
-  byteSize: bigint("byte_size", { mode: "bigint" }),
-  contentSha256: text("content_sha256"),
-  deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
-  ...dealTimestamps(),
-}, (t) => [
-  index("documents_plan_idx").on(t.planId),
-  index("documents_deal_idx").on(t.dealId),
-  index("documents_uploader_idx").on(t.uploadedByUserId),
-  check("documents_type_chk", sql`${t.type} in ('preapproval_letter','buyer_agreement','purchase_contract','disclosure','hoa_package','condo_package','inspection_report','loan_estimate','closing_disclosure')`),
-  check("documents_title_chk", sql`char_length(${t.title}) between 1 and 200`),
-  check("documents_size_chk", sql`${t.byteSize} is null or ${t.byteSize} > 0`),
-  check("documents_hash_chk", sql`${t.contentSha256} is null or ${t.contentSha256} ~ '^[0-9a-fA-F]{64}$'`),
-]);
+export const documents = pgTable(
+  "documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    planId: uuid("plan_id")
+      .notNull()
+      .references(() => plans.id, { onDelete: "cascade" }),
+    dealId: uuid("deal_id").references(() => deals.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    title: text("title").notNull(),
+    uploadedByUserId: text("uploaded_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    storageRef: text("storage_ref"),
+    mimeType: text("mime_type"),
+    byteSize: bigint("byte_size", { mode: "bigint" }),
+    contentSha256: text("content_sha256"),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+    ...dealTimestamps(),
+  },
+  (t) => [
+    index("documents_plan_idx").on(t.planId),
+    index("documents_deal_idx").on(t.dealId),
+    index("documents_uploader_idx").on(t.uploadedByUserId),
+    check(
+      "documents_type_chk",
+      sql`${t.type} in ('preapproval_letter','buyer_agreement','purchase_contract','disclosure','hoa_package','condo_package','inspection_report','loan_estimate','closing_disclosure')`,
+    ),
+    check(
+      "documents_title_chk",
+      sql`char_length(${t.title}) between 1 and 200`,
+    ),
+    check(
+      "documents_size_chk",
+      sql`${t.byteSize} is null or ${t.byteSize} > 0`,
+    ),
+    check(
+      "documents_hash_chk",
+      sql`${t.contentSha256} is null or ${t.contentSha256} ~ '^[0-9a-fA-F]{64}$'`,
+    ),
+  ],
+);
 
-export const steps = pgTable("steps", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  planId: uuid("plan_id").notNull().references(() => plans.id, { onDelete: "cascade" }),
-  dealId: uuid("deal_id").references(() => deals.id, { onDelete: "cascade" }),
-  title: text("title").notNull(),
-  domain: text("domain").notNull(),
-  ownerRole: text("owner_role").notNull(),
-  assignedUserId: text("assigned_user_id").references(() => user.id, { onDelete: "set null" }),
-  reason: text("reason").notNull(),
-  status: text("status").notNull().default("todo"),
-  dueOn: date("due_on"),
-  sourceKind: text("source_kind").notNull(),
-  sourceUrl: text("source_url"),
-  sourceQuote: text("source_quote"),
-  sourceDocumentId: uuid("source_document_id").references(() => documents.id, { onDelete: "set null" }),
-  sourceLocator: text("source_locator"),
-  sourceRuleKey: text("source_rule_key"),
-  sourceRuleVersion: text("source_rule_version"),
-  countsFromKey: text("counts_from_key"),
-  countsFromOn: date("counts_from_on"),
-  periodDays: integer("period_days"),
-  dayBasis: text("day_basis"),
-  countingConvention: jsonb("counting_convention").$type<Record<string, unknown>>(),
-  completedAt: timestamp("completed_at", { withTimezone: true, mode: "date" }),
-  completedByUserId: text("completed_by_user_id").references(() => user.id, { onDelete: "set null" }),
-  completedActorErased: boolean("completed_actor_erased").notNull().default(false),
-  createdByUserId: text("created_by_user_id").references(() => user.id, { onDelete: "set null" }),
-  ...dealTimestamps(),
-}, (t) => [
-  index("steps_scope_status_due_idx").on(t.planId, t.dealId, t.status, t.dueOn),
-  index("steps_deal_idx").on(t.dealId),
-  index("steps_assignee_idx").on(t.assignedUserId),
-  index("steps_source_document_idx").on(t.sourceDocumentId),
-  index("steps_completer_idx").on(t.completedByUserId),
-  index("steps_creator_idx").on(t.createdByUserId),
-  check("steps_title_chk", sql`char_length(${t.title}) between 1 and 200`),
-  check("steps_reason_chk", sql`char_length(${t.reason}) between 1 and 4000`),
-  check("steps_domain_chk", sql`${t.domain} in ('general','financing','title','inspection','insurance')`),
-  check("steps_owner_role_chk", sql`${t.ownerRole} in ('buyer','partner','agent','lender','title','attorney','inspector','insurance')`),
-  check("steps_status_chk", sql`${t.status} in ('todo','in_progress','done')`),
-  check("steps_completion_chk", sql`(${t.status} = 'done' and ${t.completedAt} is not null and ((${t.completedByUserId} is not null and not ${t.completedActorErased}) or ${t.completedActorErased})) or (${t.status} <> 'done' and ${t.completedAt} is null and ${t.completedByUserId} is null and not ${t.completedActorErased})`),
-  check("steps_source_kind_chk", sql`${t.sourceKind} in ('manual','state_rule','document')`),
-  check("steps_source_url_chk", sql`${t.sourceUrl} is null or (char_length(${t.sourceUrl}) <= 2000 and ${t.sourceUrl} ~ '^https://[^[:space:]]+$')`),
-  check("steps_source_quote_chk", sql`${t.sourceQuote} is null or char_length(${t.sourceQuote}) <= 20000`),
-  check("steps_source_locator_chk", sql`${t.sourceLocator} is null or char_length(${t.sourceLocator}) <= 500`),
-  check("steps_source_rule_key_chk", sql`${t.sourceRuleKey} is null or char_length(${t.sourceRuleKey}) <= 200`),
-  check("steps_source_rule_version_chk", sql`${t.sourceRuleVersion} is null or char_length(${t.sourceRuleVersion}) <= 200`),
-  // A document link can become null on deletion; creation requires it in the command.
-  check("steps_source_fields_chk", sql`(${t.sourceKind} = 'manual' and (${t.sourceUrl} is null) = (${t.sourceQuote} is null) and ${t.sourceDocumentId} is null and ${t.sourceRuleKey} is null and ${t.sourceRuleVersion} is null) or (${t.sourceKind} = 'state_rule' and ${t.sourceUrl} is not null and ${t.sourceQuote} is not null and ${t.sourceRuleKey} is not null and ${t.sourceRuleVersion} is not null and ${t.sourceDocumentId} is null) or (${t.sourceKind} = 'document' and ${t.sourceQuote} is not null and ${t.sourceUrl} is null and ${t.sourceRuleKey} is null and ${t.sourceRuleVersion} is null)`),
-  check("steps_counts_from_key_chk", sql`${t.countsFromKey} is null or char_length(${t.countsFromKey}) <= 200`),
-  check("steps_period_days_chk", sql`${t.periodDays} is null or ${t.periodDays} between 0 and 3660`),
-  check("steps_day_basis_chk", sql`${t.dayBasis} is null or ${t.dayBasis} in ('calendar','business')`),
-  check("steps_period_fields_chk", sql`(${t.periodDays} is null and ${t.dayBasis} is null and ${t.countsFromKey} is null) or (${t.periodDays} is not null and ${t.dayBasis} is not null and ${t.countsFromKey} is not null)`),
-  check("steps_counting_convention_chk", sql`${t.countingConvention} is null or jsonb_typeof(${t.countingConvention}) = 'object'`),
-]);
+export const steps = pgTable(
+  "steps",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    planId: uuid("plan_id")
+      .notNull()
+      .references(() => plans.id, { onDelete: "cascade" }),
+    dealId: uuid("deal_id").references(() => deals.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    domain: text("domain").notNull(),
+    ownerRole: text("owner_role").notNull(),
+    assignedUserId: text("assigned_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    reason: text("reason").notNull(),
+    status: text("status").notNull().default("todo"),
+    dueOn: date("due_on"),
+    sourceKind: text("source_kind").notNull(),
+    sourceUrl: text("source_url"),
+    sourceQuote: text("source_quote"),
+    sourceDocumentId: uuid("source_document_id").references(
+      () => documents.id,
+      { onDelete: "set null" },
+    ),
+    sourceLocator: text("source_locator"),
+    sourceRuleKey: text("source_rule_key"),
+    sourceRuleVersion: text("source_rule_version"),
+    countsFromKey: text("counts_from_key"),
+    countsFromOn: date("counts_from_on"),
+    periodDays: integer("period_days"),
+    dayBasis: text("day_basis"),
+    countingConvention: jsonb("counting_convention").$type<
+      Record<string, unknown>
+    >(),
+    completedAt: timestamp("completed_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    completedByUserId: text("completed_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    completedActorErased: boolean("completed_actor_erased")
+      .notNull()
+      .default(false),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    ...dealTimestamps(),
+  },
+  (t) => [
+    index("steps_scope_status_due_idx").on(
+      t.planId,
+      t.dealId,
+      t.status,
+      t.dueOn,
+    ),
+    index("steps_deal_idx").on(t.dealId),
+    index("steps_assignee_idx").on(t.assignedUserId),
+    index("steps_source_document_idx").on(t.sourceDocumentId),
+    index("steps_completer_idx").on(t.completedByUserId),
+    index("steps_creator_idx").on(t.createdByUserId),
+    check("steps_title_chk", sql`char_length(${t.title}) between 1 and 200`),
+    check("steps_reason_chk", sql`char_length(${t.reason}) between 1 and 4000`),
+    check(
+      "steps_domain_chk",
+      sql`${t.domain} in ('general','financing','title','inspection','insurance')`,
+    ),
+    check(
+      "steps_owner_role_chk",
+      sql`${t.ownerRole} in ('buyer','partner','agent','lender','title','attorney','inspector','insurance')`,
+    ),
+    check(
+      "steps_status_chk",
+      sql`${t.status} in ('todo','in_progress','done')`,
+    ),
+    check(
+      "steps_completion_chk",
+      sql`(${t.status} = 'done' and ${t.completedAt} is not null and ((${t.completedByUserId} is not null and not ${t.completedActorErased}) or ${t.completedActorErased})) or (${t.status} <> 'done' and ${t.completedAt} is null and ${t.completedByUserId} is null and not ${t.completedActorErased})`,
+    ),
+    check(
+      "steps_source_kind_chk",
+      sql`${t.sourceKind} in ('manual','state_rule','document')`,
+    ),
+    check(
+      "steps_source_url_chk",
+      sql`${t.sourceUrl} is null or (char_length(${t.sourceUrl}) <= 2000 and ${t.sourceUrl} ~ '^https://[^[:space:]]+$')`,
+    ),
+    check(
+      "steps_source_quote_chk",
+      sql`${t.sourceQuote} is null or char_length(${t.sourceQuote}) <= 20000`,
+    ),
+    check(
+      "steps_source_locator_chk",
+      sql`${t.sourceLocator} is null or char_length(${t.sourceLocator}) <= 500`,
+    ),
+    check(
+      "steps_source_rule_key_chk",
+      sql`${t.sourceRuleKey} is null or char_length(${t.sourceRuleKey}) <= 200`,
+    ),
+    check(
+      "steps_source_rule_version_chk",
+      sql`${t.sourceRuleVersion} is null or char_length(${t.sourceRuleVersion}) <= 200`,
+    ),
+    // A document link can become null on deletion; creation requires it in the command.
+    check(
+      "steps_source_fields_chk",
+      sql`(${t.sourceKind} = 'manual' and (${t.sourceUrl} is null) = (${t.sourceQuote} is null) and ${t.sourceDocumentId} is null and ${t.sourceRuleKey} is null and ${t.sourceRuleVersion} is null) or (${t.sourceKind} = 'state_rule' and ${t.sourceUrl} is not null and ${t.sourceQuote} is not null and ${t.sourceRuleKey} is not null and ${t.sourceRuleVersion} is not null and ${t.sourceDocumentId} is null) or (${t.sourceKind} = 'document' and ${t.sourceQuote} is not null and ${t.sourceUrl} is null and ${t.sourceRuleKey} is null and ${t.sourceRuleVersion} is null)`,
+    ),
+    check(
+      "steps_counts_from_key_chk",
+      sql`${t.countsFromKey} is null or char_length(${t.countsFromKey}) <= 200`,
+    ),
+    check(
+      "steps_period_days_chk",
+      sql`${t.periodDays} is null or ${t.periodDays} between 0 and 3660`,
+    ),
+    check(
+      "steps_day_basis_chk",
+      sql`${t.dayBasis} is null or ${t.dayBasis} in ('calendar','business')`,
+    ),
+    check(
+      "steps_period_fields_chk",
+      sql`(${t.periodDays} is null and ${t.dayBasis} is null and ${t.countsFromKey} is null) or (${t.periodDays} is not null and ${t.dayBasis} is not null and ${t.countsFromKey} is not null)`,
+    ),
+    check(
+      "steps_counting_convention_chk",
+      sql`${t.countingConvention} is null or jsonb_typeof(${t.countingConvention}) = 'object'`,
+    ),
+  ],
+);
 
-export const stepDocuments = pgTable("step_documents", {
-  stepId: uuid("step_id").notNull().references(() => steps.id, { onDelete: "cascade" }),
-  documentId: uuid("document_id").notNull().references(() => documents.id, { onDelete: "cascade" }),
-  sharedWithParticipantId: uuid("shared_with_participant_id").references(() => participants.id, { onDelete: "set null" }),
-}, (t) => [
-  primaryKey({ columns: [t.stepId, t.documentId] }),
-  index("step_documents_document_idx").on(t.documentId),
-  index("step_documents_participant_idx").on(t.sharedWithParticipantId),
-]);
+export const stepDocuments = pgTable(
+  "step_documents",
+  {
+    stepId: uuid("step_id")
+      .notNull()
+      .references(() => steps.id, { onDelete: "cascade" }),
+    documentId: uuid("document_id")
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    sharedWithParticipantId: uuid("shared_with_participant_id").references(
+      () => participants.id,
+      { onDelete: "set null" },
+    ),
+  },
+  (t) => [
+    primaryKey({ columns: [t.stepId, t.documentId] }),
+    index("step_documents_document_idx").on(t.documentId),
+    index("step_documents_participant_idx").on(t.sharedWithParticipantId),
+  ],
+);
 
-export const documentGrants = pgTable("document_grants", {
-  documentId: uuid("document_id").notNull().references(() => documents.id, { onDelete: "cascade" }),
-  participantId: uuid("participant_id").notNull().references(() => participants.id, { onDelete: "cascade" }),
-  grantedByUserId: text("granted_by_user_id").references(() => user.id, { onDelete: "set null" }),
-  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
-}, (t) => [
-  primaryKey({ columns: [t.documentId, t.participantId] }),
-  index("document_grants_participant_idx").on(t.participantId),
-  index("document_grants_granter_idx").on(t.grantedByUserId),
-]);
+export const documentGrants = pgTable(
+  "document_grants",
+  {
+    documentId: uuid("document_id")
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    participantId: uuid("participant_id")
+      .notNull()
+      .references(() => participants.id, { onDelete: "cascade" }),
+    grantedByUserId: text("granted_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.documentId, t.participantId] }),
+    index("document_grants_participant_idx").on(t.participantId),
+    index("document_grants_granter_idx").on(t.grantedByUserId),
+  ],
+);

@@ -1,0 +1,381 @@
+// Opt-in proof beyond PGlite's single-session execution:
+// RLT103_POSTGRES=1 npx vitest run tests/deals/concurrency.pg.test.ts
+// Creates/destroys its OWN Unix-socket-only cluster; never reads DATABASE_URL.
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Client } from "pg";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { seed } from "./fixtures";
+import { applyDealSchema } from "../../scripts/apply-deal-schema";
+
+const enabled = process.env.RLT103_POSTGRES === "1";
+let dir: string;
+let admin: Client;
+let legacy: Client;
+let domain: Client;
+let ids: Record<string, string>;
+const connect = async () => {
+  const db = new Client({
+    host: dir,
+    port: 54342,
+    user: "rlt103_local",
+    database: "postgres",
+    connectionTimeoutMillis: 3000,
+  });
+  await db.connect();
+  await db.query(`set statement_timeout='5s'`);
+  return db;
+};
+async function blocked(pid: number) {
+  const deadline = Date.now() + 3000;
+  while (Date.now() < deadline) {
+    const { rows } = await admin.query(
+      `select wait_event_type from pg_stat_activity where pid=$1`,
+      [pid],
+    );
+    if (rows[0]?.wait_event_type === "Lock") return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("Expected a real inter-session lock wait");
+}
+async function begin(db: Client) {
+  await db.query("begin");
+  return (await db.query(`select pg_backend_pid() as pid`)).rows[0]
+    .pid as number;
+}
+async function lockPlan(db: Client) {
+  await db.query(`select id from plans where id=$1 for update`, [ids.plan]);
+  await db.query(`select id from deals where id=$1 for update`, [ids.deal]);
+}
+
+describe.skipIf(!enabled)(
+  "docs/specs/deal-model.md: isolated PostgreSQL concurrency",
+  () => {
+    beforeAll(async () => {
+      dir = mkdtempSync(join(tmpdir(), "rlt103-pg-"));
+      execFileSync(
+        "initdb",
+        [
+          "-D",
+          join(dir, "data"),
+          "-U",
+          "rlt103_local",
+          "--auth=trust",
+          "--no-locale",
+        ],
+        { stdio: "pipe" },
+      );
+      execFileSync(
+        "pg_ctl",
+        [
+          "-D",
+          join(dir, "data"),
+          "-l",
+          join(dir, "postgres.log"),
+          "-o",
+          `-h '' -k ${dir} -p 54342`,
+          "-w",
+          "start",
+        ],
+        { stdio: "pipe" },
+      );
+      admin = await connect();
+      legacy = await connect();
+      domain = await connect();
+      for (const name of readdirSync("drizzle")
+        .filter((n) => /^\d{4}_.*\.sql$/.test(n))
+        .sort()) {
+        await admin.query(readFileSync(join("drizzle", name), "utf8"));
+      }
+    }, 60000);
+    afterAll(async () => {
+      await Promise.allSettled([legacy?.end(), domain?.end(), admin?.end()]);
+      if (dir) {
+        try {
+          execFileSync(
+            "pg_ctl",
+            ["-D", join(dir, "data"), "-m", "immediate", "-w", "stop"],
+            { stdio: "pipe" },
+          );
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      }
+    });
+    beforeEach(async () => {
+      await legacy.query("rollback");
+      await domain.query("rollback");
+      await admin.query(`truncate searches,"user" cascade`);
+      ids = await seed(admin);
+    });
+
+    it("validates installed definitions against real PostgreSQL catalogs without replaying DDL", async () => {
+      expect(await applyDealSchema(admin, true)).toEqual({
+        tablesApplied: false,
+        triggerApplied: false,
+      });
+    });
+
+    it("serializes removal behind assignment, revokes afterward, and preserves another user's assignment", async () => {
+      await begin(domain);
+      await lockPlan(domain);
+      await domain.query(`select id from participants where id=$1 for update`, [
+        ids.participant,
+      ]);
+      const pid = await begin(legacy);
+      const removal = legacy.query(
+        `update memberships set removed_at=now() where id=$1`,
+        [ids.member],
+      );
+      await blocked(pid);
+      await domain.query(`update steps set assigned_user_id=$1 where id=$2`, [
+        ids.agent,
+        ids.open,
+      ]);
+      await domain.query("commit");
+      await removal;
+      await legacy.query("commit");
+      expect(
+        (
+          await admin.query(`select assigned_user_id from steps where id=$1`, [
+            ids.open,
+          ])
+        ).rows,
+      ).toEqual([{ assigned_user_id: null }]);
+      expect(
+        (
+          await admin.query(`select assigned_user_id from steps where id=$1`, [
+            ids.otherStep,
+          ])
+        ).rows,
+      ).toEqual([{ assigned_user_id: ids.other }]);
+      expect(
+        (
+          await admin.query(
+            `select removed_at is not null as removed from participants where id=$1`,
+            [ids.participant],
+          )
+        ).rows,
+      ).toEqual([{ removed: true }]);
+    });
+
+    it("assignment after removal sees revoked participation and cannot restore the old assignment", async () => {
+      await begin(legacy);
+      await legacy.query(
+        `update memberships set removed_at=now() where id=$1`,
+        [ids.member],
+      );
+      const pid = await begin(domain);
+      const lock = lockPlan(domain);
+      await blocked(pid);
+      await legacy.query("commit");
+      await lock;
+      expect(
+        (
+          await domain.query(
+            `select id from participants where id=$1 and removed_at is null`,
+            [ids.participant],
+          )
+        ).rows,
+      ).toEqual([]);
+      await domain.query("commit");
+      expect(
+        (
+          await admin.query(`select assigned_user_id from steps where id=$1`, [
+            ids.open,
+          ])
+        ).rows,
+      ).toEqual([{ assigned_user_id: null }]);
+    });
+
+    it.each(["enrollment first", "DELETE first"])(
+      "membership DELETE / agent enrollment does not deadlock: %s",
+      async (order) => {
+        await admin.query(
+          `update participants set removed_at=now() where id=$1`,
+          [ids.participant],
+        );
+        if (order === "enrollment first") {
+          await begin(domain);
+          await domain.query(
+            `select id from memberships where id=$1 for key share`,
+            [ids.member],
+          );
+          await lockPlan(domain);
+          const pid = await begin(legacy);
+          const deletion = legacy.query(`delete from memberships where id=$1`, [
+            ids.member,
+          ]);
+          await blocked(pid);
+          // Revalidate under Plan lock, then insert. FK must introduce no membership lock inversion.
+          const { rows } = await domain.query(
+            `select id from memberships where id=$1 and removed_at is null and role='realtor'`,
+            [ids.member],
+          );
+          expect(rows).toHaveLength(1);
+          await domain.query(
+            `insert into participants (deal_id,user_id,role,legacy_membership_id,legacy_invite_epoch) values ($1,$2,'agent',$3,$4)`,
+            [ids.deal, ids.agent, ids.member, ids.invite],
+          );
+          await domain.query("commit");
+          await deletion;
+          await legacy.query("commit");
+        } else {
+          await begin(legacy);
+          await legacy.query(`delete from memberships where id=$1`, [
+            ids.member,
+          ]);
+          const pid = await begin(domain);
+          const membership = domain.query(
+            `select id from memberships where id=$1 for key share`,
+            [ids.member],
+          );
+          await blocked(pid);
+          await legacy.query("commit");
+          expect((await membership).rows).toEqual([]);
+          await domain.query("commit");
+        }
+        expect(
+          (
+            await admin.query(
+              `select id from participants where user_id=$1 and deal_id=$2 and removed_at is null`,
+              [ids.agent, ids.deal],
+            )
+          ).rows,
+        ).toEqual([]);
+        expect(
+          (
+            await admin.query(
+              `select assigned_user_id from steps where id=$1`,
+              [ids.otherStep],
+            )
+          ).rows,
+        ).toEqual([{ assigned_user_id: ids.other }]);
+      },
+    );
+
+    it("locks Plan before Deal and never waits for another user's Participant", async () => {
+      await begin(domain);
+      await domain.query(`select id from deals where id=$1 for update`, [
+        ids.deal,
+      ]);
+      const pid = await begin(legacy);
+      const removal = legacy.query(
+        `update memberships set removed_at=now() where id=$1`,
+        [ids.member],
+      );
+      await blocked(pid);
+      await admin.query("begin");
+      await expect(
+        admin.query(`select id from plans where id=$1 for update nowait`, [
+          ids.plan,
+        ]),
+      ).rejects.toMatchObject({ code: "55P03" });
+      await admin.query("rollback");
+      await domain.query("commit");
+      await removal;
+      await legacy.query("commit");
+      await begin(domain);
+      await domain.query(`select id from participants where id=$1 for update`, [
+        ids.participant2,
+      ]);
+      await begin(legacy);
+      await legacy.query(`set local lock_timeout='100ms'`);
+      await legacy.query(
+        `update memberships set removed_at=null,role='family' where id=$1`,
+        [ids.member],
+      );
+      await legacy.query("commit");
+      await domain.query("commit");
+      expect(
+        (
+          await admin.query(
+            `select removed_at is not null as removed from participants where id=$1`,
+            [ids.participant2],
+          )
+        ).rows,
+      ).toEqual([{ removed: false }]);
+    });
+
+    it("locks both changed identifier scopes in Plan id order before touching either Deal", async () => {
+      const sorted = [ids.plan, ids.plan2].sort();
+      await begin(domain);
+      await domain.query(`select id from plans where id=$1 for update`, [
+        sorted[1],
+      ]);
+      const pid = await begin(legacy);
+      const changed = legacy.query(
+        `update memberships set search_id=$1,user_id=$2 where id=$3`,
+        [ids.search2, ids.other, ids.member],
+      );
+      await blocked(pid);
+      await admin.query("begin");
+      await expect(
+        admin.query(`select id from plans where id=$1 for update nowait`, [
+          sorted[0],
+        ]),
+      ).rejects.toMatchObject({ code: "55P03" });
+      await admin.query("rollback");
+      // Both Deals are still free while the trigger is waiting for the second Plan.
+      await admin.query("begin");
+      await admin.query(`select id from deals order by id for update nowait`);
+      await admin.query("rollback");
+      await domain.query("commit");
+      await changed;
+      await legacy.query("commit");
+    });
+
+    it("contains a Plan lock timeout without aborting the legacy transaction", async () => {
+      await begin(domain);
+      await lockPlan(domain);
+      await begin(legacy);
+      await legacy.query(`set local lock_timeout='100ms'`);
+      await legacy.query(
+        `update memberships set removed_at=now() where id=$1`,
+        [ids.member],
+      );
+      await legacy.query("commit");
+      await domain.query("commit");
+      expect(
+        (
+          await admin.query(
+            `select removed_at is not null as removed from memberships where id=$1`,
+            [ids.member],
+          )
+        ).rows,
+      ).toEqual([{ removed: true }]);
+      expect(
+        (
+          await admin.query(`select removed_at from participants where id=$1`, [
+            ids.participant,
+          ])
+        ).rows,
+      ).toEqual([{ removed_at: null }]);
+    });
+
+    it("contains query cancellation in the trigger and commits the old write", async () => {
+      await begin(domain);
+      await lockPlan(domain);
+      const pid = await begin(legacy);
+      const removal = legacy.query(
+        `update memberships set removed_at=now() where id=$1`,
+        [ids.member],
+      );
+      await blocked(pid);
+      await admin.query(`select pg_cancel_backend($1)`, [pid]);
+      await removal;
+      await legacy.query("commit");
+      await domain.query("commit");
+      expect(
+        (
+          await admin.query(
+            `select removed_at is not null as removed from memberships where id=$1`,
+            [ids.member],
+          )
+        ).rows,
+      ).toEqual([{ removed: true }]);
+    });
+  },
+);
