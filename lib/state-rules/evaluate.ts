@@ -14,8 +14,8 @@ const topicRole = (topic: typeof topics[number]) => topic === "attorney_review" 
 function topicGaps(pack: StatePack, facts: Facts): string[] {
   return topics.filter(topic => !pack.coverage.topics.some(entry => entry.topic === topic && evaluateScope(entry.scope, facts).value === true)).map(topic => `Not on file: confirm ${topic.replaceAll("_", " ")} with your ${topicRole(topic)}.`);
 }
-export function readiness(pack: StatePack, facts: Facts, currentRules: Rule[]) {
-  const gaps = [...topicGaps(pack, facts), ...taxCoverageGaps(pack, facts, [])];
+export function readiness(pack: StatePack, facts: Facts, currentRules: Rule[], taxLines: ReturnType<typeof calculateTax>[] = []) {
+  const gaps = [...topicGaps(pack, facts), ...taxCoverageGaps(pack, facts, taxLines)];
   const entriesReady = pack.readiness.every(entry => (entry.status === "ready" || entry.key === "enrichment" && entry.status === "not-applicable") && entry.reviewer && entry.reviewedAt && entry.source);
   const rulesReady = pack.rules.length > 0 && [...new Set(pack.rules.map(rule => rule.ruleId))].every(id => currentRules.some(rule => rule.ruleId === id && rule.status === "Confirmed"));
   return { ready: !pack.fixtureOnly && entriesReady && rulesReady && !gaps.length, fixtureOnly: pack.fixtureOnly, gaps, entries: pack.readiness };
@@ -26,7 +26,7 @@ export type Evaluation = { proposals: Proposal[]; unknown: { ruleId: string; ver
 // Packs are parsed/validated at the boundary. Runtime status projections/checks
 // are supplied separately by the caller; no IO or implicit trust in a file check.
 export function createRuleEngine(input: StatePack | StatePack[], checks: RuleCheck[]) {
-  const packs = Array.isArray(input) ? input : [input];
+  const packs = structuredClone(Array.isArray(input) ? input : [input]);
   const states = new Map<string, StatePack>();
   const versions = new Map<string, Rule>();
   const selectors = new Map<string, string>();
@@ -36,8 +36,8 @@ export function createRuleEngine(input: StatePack | StatePack[], checks: RuleChe
       for (const fact of pack.facts) {
         const prior = previous.facts.find(prior => prior.key === fact.key);
         if (prior) {
-          const { label: _priorLabel, askRole: _priorRole, ...priorShape } = prior;
-          const { label: _label, askRole: _role, ...shape } = fact;
+          const priorShape = Object.fromEntries(Object.entries(prior).filter(([key]) => !["label", "askRole"].includes(key)));
+          const shape = Object.fromEntries(Object.entries(fact).filter(([key]) => !["label", "askRole"].includes(key)));
           if (canonicalJson(priorShape) !== canonicalJson(shape)) throw new Error(`Fact type/meaning changed: ${fact.key}`);
         }
       }
@@ -46,7 +46,7 @@ export function createRuleEngine(input: StatePack | StatePack[], checks: RuleChe
         if (prior && canonicalJson(prior) !== canonicalJson(calendar)) throw new Error("Calendar version content conflict");
       }
     }
-    const combined: StatePack = previous ? { ...pack, facts: [...previous.facts.filter(fact => !pack.facts.some(next => next.key === fact.key)), ...pack.facts], calendars: [...previous.calendars.filter(calendar => !pack.calendars.some(next => next.calendarId === calendar.calendarId && next.version === calendar.version)), ...pack.calendars] } : pack;
+    const combined: StatePack = previous ? { ...pack, facts: [...previous.facts.filter(fact => !pack.facts.some(next => next.key === fact.key)), ...pack.facts], calendars: [...previous.calendars.filter(calendar => !pack.calendars.some(next => next.calendarId === calendar.calendarId && next.version === calendar.version)), ...pack.calendars], sources: [...previous.sources.filter(source => !pack.sources.some(next => next.sourceId === source.sourceId)), ...pack.sources.map(source => ({ ...source, snapshots: [...previous.sources.find(prior => prior.sourceId === source.sourceId)?.snapshots.filter(snapshot => !source.snapshots.some(next => next.hash === snapshot.hash)) ?? [], ...source.snapshots] }))] } : pack;
     states.set(pack.state, combined);
     for (const rule of pack.rules) {
       const key = `${rule.ruleId}:${rule.version}`;
@@ -63,7 +63,10 @@ export function createRuleEngine(input: StatePack | StatePack[], checks: RuleChe
     dateSchema.parse(asOfDate);
     const state = factValue(facts, "home.state");
     const pack = typeof state === "string" ? states.get(state) : undefined;
-    if (!pack) return { proposals: [], unknown: [], gaps: [...topics.map(topic => `Not on file: confirm ${topic.replaceAll("_", " ")} with your ${topicRole(topic)}.`), "Local rule not on file: ask your title company."], conflicts: [], taxes: null, readiness: null, notice };
+    if (!pack) {
+      validateFacts({ facts: [] }, facts);
+      return { proposals: [], unknown: [], gaps: [...topics.map(topic => `Not on file: confirm ${topic.replaceAll("_", " ")} with your ${topicRole(topic)}.`), "Local rule not on file: ask your title company."], conflicts: [], taxes: null, readiness: null, notice };
+    }
     validateFacts(pack, facts);
     const result: Evaluation = { proposals: [], unknown: [], gaps: topicGaps(pack, facts), conflicts: [], taxes: null, readiness: null, notice };
     const grouped = new Map<string, Rule[]>();
@@ -89,21 +92,24 @@ export function createRuleEngine(input: StatePack | StatePack[], checks: RuleChe
       const condition = evaluateCondition(pack, selected.appliesWhen, facts);
       if (condition.value === false) continue;
       if (condition.value === "unknown") { unknown(selected, condition.missing); continue; }
-      if (selected.effectiveTo !== null && selected.effectiveTo <= date || ["needs-re-check", "retired"].includes(selected.status) || !checks.some(check => check.ruleId === selected.ruleId && check.version === selected.version && check.result === "pass" && check.contentHash === ruleContentHash(selected))) {
+      if (selected.effectiveTo !== null && selected.effectiveTo <= date || ["needs-re-check", "retired"].includes(selected.status) || checks.filter(check => check.ruleId === selected.ruleId && check.version === selected.version && check.contentHash === ruleContentHash(selected)).at(-1)?.result !== "pass") {
         result.gaps.push(`Not on file: ${selected.ruleId} selected version ${selected.version} is expired, stale, retired, or unchecked; ask your ${selected.askRole}.`); continue;
       }
       const explanatoryOnly = selected.effectiveFrom === null;
       if (explanatoryOnly && ["period", "fee", "tax"].includes(selected.effect.kind)) { result.gaps.push(`Not on file: confirm the source effective date for ${selected.ruleId} with your ${selected.askRole}.`); continue; }
       const effect = selected.effect;
       const calculation = effect.kind === "period" ? calculatePeriod(pack, effect, facts) : effect.kind === "fee" ? calculateFee(pack, effect, facts) : effect.kind === "tax" ? calculateTax(pack, effect, facts) : null;
-      if (calculation) result.gaps.push(...("gaps" in calculation ? calculation.gaps : calculation.questions));
+      if (calculation) {
+        if ("gaps" in calculation) result.gaps.push(...calculation.gaps);
+        if ("questions" in calculation) result.gaps.push(...calculation.questions);
+      }
       result.proposals.push({ rule: structuredClone(selected), calculation, explanatoryOnly, effectiveDateLabel: selected.effectiveFrom ?? "Not on file", notice, fixtureOnly: pack.fixtureOnly });
     }
     const lines = result.proposals.flatMap(proposal => proposal.calculation && "componentId" in proposal.calculation ? [proposal.calculation] : []);
     result.taxes = combineTaxes(pack, lines, facts);
     result.gaps.push(...result.taxes.gaps);
     result.conflicts.push(...result.taxes.gaps.filter(gap => /conflict|ambiguous/.test(gap)));
-    result.readiness = readiness(pack, facts, result.proposals.map(proposal => proposal.rule));
+    result.readiness = readiness(pack, facts, result.proposals.map(proposal => proposal.rule), lines);
     result.gaps = [...new Set(result.gaps)];
     return result;
   } };
@@ -112,5 +118,5 @@ export function toCoreSource(rule: Rule, pack: StatePack) {
   const citation = rule.citations[0];
   const source = pack.sources.find(source => source.sourceId === citation.sourceId);
   if (!source) throw new Error("Rule source not on file");
-  return { source_kind: "state_rule" as const, source_rule_key: rule.ruleId, source_rule_version: String(rule.version), source_url: source.url, source_quote: citation.quote, source_locator: citation.locator };
+  return { source_kind: "state_rule" as const, source_rule_key: rule.ruleId, source_rule_version: String(rule.version), source_url: source.url, source_quote: citation.quote, source_locator: `${citation.locator.section}${citation.locator.page === null ? "" : ` · page ${citation.locator.page}`}` };
 }

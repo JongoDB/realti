@@ -70,4 +70,12 @@ describe("docs/specs/state-rules.md: period/calendar/convention", () => {
     expect(calculatePeriod(p, descriptor, { ...f, "events.received": confirmed({ on: "2026-11-04", at: null, zone: null }) }).on).toBe("2026-11-09");
     expect(calculatePeriod(p, descriptor, { ...f, "events.received": confirmed({ on: "2026-11-04", at: "2026-11-04T12:00:00Z", zone: null }) }).on).toBeNull();
   });
+  it("ISO year boundaries remain valid dates or explicit unknowns", () => {
+    const p = setup();
+    const annual: Period = { kind: "period", annual: { month: 4, day: 15 }, anchor: "events.contractEffective", firstOccurrence: "on_or_after", calendarId: null, calendarVersion: null, roll: "none", cutoff: null, zone: "property" };
+    expect(calculatePeriod(p, annual, facts("0001-01-01")).on).toBe("0001-04-15");
+    expect(calculatePeriod(p, annual, facts("9999-12-31")).on).toBeNull();
+    expect(calculatePeriod(p, period("events.contractEffective", 1), facts("9999-12-31")).on).toBeNull();
+  });
+
 });

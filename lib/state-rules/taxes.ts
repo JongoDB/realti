@@ -52,11 +52,11 @@ function allocation(tax: Tax, cents: number, liability: Liability, facts: Facts)
   }
   return result;
 }
-export type TaxLine = Allocation & { componentId: string; scope: Scope; taxKind: Tax["taxKind"]; combination: Tax["combination"]; effectiveOn: string | null; ordinaryCents: number | null; amountCents: number | null; possible: (Allocation & { exemptionId: string; amountCents: number; confirmed: false })[]; appliedExemption: string | null };
+export type TaxLine = Allocation & { componentId: string; scope: Scope; taxKind: Tax["taxKind"]; combination: Tax["combination"]; effectiveOn: string | null; ordinaryCents: number | null; amountCents: number | null; possible: (Allocation & { exemptionId: string; amountCents: number; confirmed: false })[]; appliedExemption: string | null; questions: string[] };
 export function calculateTax(pack: StatePack, raw: Tax, facts: Facts): TaxLine {
   const tax = taxSchema.parse(raw);
   const closing = factValue(facts, tax.effectiveDateEvent) as { on: string } | undefined;
-  const line: TaxLine = { componentId: tax.componentId, scope: tax.scope, taxKind: tax.taxKind, combination: tax.combination, effectiveOn: closing?.on ?? null, ordinaryCents: null, amountCents: null, buyerCents: null, sellerCents: null, allocationBasis: "unknown", statutoryLiability: tax.liability, customarySplit: tax.customarySplit, assumptions: [], gaps: [], possible: [], appliedExemption: null };
+  const line: TaxLine = { componentId: tax.componentId, scope: tax.scope, taxKind: tax.taxKind, combination: tax.combination, effectiveOn: closing?.on ?? null, ordinaryCents: null, amountCents: null, buyerCents: null, sellerCents: null, allocationBasis: "unknown", statutoryLiability: tax.liability, customarySplit: tax.customarySplit, assumptions: [], gaps: [], possible: [], appliedExemption: null, questions: [] };
   try {
     // Invalid allocation is a line-level gap, even while the base amount is known.
     const calculationFacts = Object.fromEntries(Object.entries(facts).filter(([key]) => key !== tax.negotiatedBuyerBpsFact));
@@ -88,6 +88,9 @@ export function calculateTax(pack: StatePack, raw: Tax, facts: Facts): TaxLine {
       amount = adjusted(candidate.exemption); liability = candidate.exemption.liabilityOverride ?? liability; line.appliedExemption = candidate.exemption.exemptionId;
     } else if (candidate) {
       const possibleAmount = adjusted(candidate.exemption);
+      line.questions.push(...candidate.condition.questions);
+      if (!candidate.eligible) line.questions.push(missingQuestion(pack, `taxAttestations.${candidate.exemption.exemptionId}`));
+      line.questions = [...new Set(line.questions)];
       line.possible.push({ exemptionId: candidate.exemption.exemptionId, amountCents: possibleAmount, confirmed: false, ...allocation(tax, possibleAmount, candidate.exemption.liabilityOverride ?? liability, facts) });
       line.assumptions.push("Possible exemption reduction/allocation is unconfirmed; ordinary amount retained.");
     }
@@ -100,7 +103,7 @@ export function calculateTax(pack: StatePack, raw: Tax, facts: Facts): TaxLine {
   }
   return line;
 }
-export type TaxTotals = { lines: TaxLine[]; totalCents: number; buyerCents: number | null; sellerCents: number | null; label: "Estimate" | "Known costs subtotal"; gaps: string[] };
+export type TaxTotals = { lines: TaxLine[]; totalCents: number | null; buyerCents: number | null; sellerCents: number | null; label: "Estimate" | "Known costs subtotal"; gaps: string[] };
 export function taxCoverageGaps(pack: StatePack, facts: Facts, lines: TaxLine[]): string[] {
   const gap = "Local rule not on file: ask your title company.";
   if (factValue(facts, "home.state") !== pack.state) return [gap];
@@ -144,11 +147,11 @@ export function combineTaxes(pack: StatePack, suppliedLines: TaxLine[], facts: F
   const included = lines.filter(line => !excluded.has(line.componentId) || conflicts.has(line.componentId));
   gaps.push(...included.flatMap(line => line.gaps), ...taxCoverageGaps(pack, facts, lines));
   if (suppliedLines.some(line => evaluateScope(line.scope, facts).value === "unknown")) gaps.push("Local rule not on file: ask your title company.");
-  let totalCents = 0, buyerCents: number | null = 0, sellerCents: number | null = 0;
+  let totalCents: number | null = 0, buyerCents: number | null = 0, sellerCents: number | null = 0;
   try {
     totalCents = safeCents(included.reduce((sum, line) => sum + BigInt(line.amountCents ?? 0), 0n));
     if (included.some(line => line.buyerCents === null || line.sellerCents === null)) { buyerCents = null; sellerCents = null; }
     else { buyerCents = safeCents(included.reduce((sum, line) => sum + BigInt(line.buyerCents!), 0n)); sellerCents = safeCents(included.reduce((sum, line) => sum + BigInt(line.sellerCents!), 0n)); }
-  } catch { gaps.push("Not on file: cost subtotal exceeds safe integer cents."); buyerCents = null; sellerCents = null; }
+  } catch { gaps.push("Not on file: cost subtotal exceeds safe integer cents."); totalCents = null; buyerCents = null; sellerCents = null; }
   return { lines: included, totalCents, buyerCents, sellerCents, gaps: [...new Set(gaps)], label: gaps.length ? "Known costs subtotal" : "Estimate" };
 }
