@@ -202,8 +202,10 @@ describe("docs/specs/deal-model.md", () => {
       const unassigned = await task(f, { ownerRole: role });
       const colleague = await task(f, { ownerRole: "buyer", assignedUserId: f.people.buyer });
       expect(await transitionStep(f.people[role], f.search.id, own, "start")).toMatchObject({ ok: true });
-      expect(await transitionStep(f.people[role], f.search.id, own, "complete")).toMatchObject({ ok: true, step: { completedByUserId: f.people[role] } });
+      expect(await transitionStep(f.people[role], f.search.id, own, "complete")).toMatchObject({ ok: true, step: { completedBy: { role } } });
       expect(await transitionStep(f.people[role], f.search.id, own, "reopen")).toMatchObject({ ok: true });
+      const [stored] = await f.db.select().from(steps).where(eq(steps.id, own));
+      expect(stored.completedByUserId).toBeNull(); // Reopen clears current completion.
       const code = role === "agent" ? "forbidden" : "not_found";
       expect(await transitionStep(f.people[role], f.search.id, unassigned, "complete")).toEqual({ ok: false, code });
       expect(await transitionStep(f.people[role], f.search.id, colleague, "complete")).toEqual({ ok: false, code });

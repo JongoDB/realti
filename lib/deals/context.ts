@@ -1,7 +1,8 @@
-// Also used by legacy commands and local fixture seeders outside Next's RSC loader.
+// Shared by domain commands and local fixture seeders outside Next's RSC loader.
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { deals, invitations, memberships, participants, plans, steps, user } from "../db/schema";
+import { logEvent } from "../log";
 import { ensurePlan, type DomainTx } from "../plans/commands";
 import { isHousehold, isLightRole, toWorkspaceRole } from "../roles";
 
@@ -9,6 +10,7 @@ export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
 export const denied = <C extends "unauthenticated" | "not_found" | "forbidden" | "validation" | "illegal_transition" | "deal_open_exists">(code: C) => ({ ok: false as const, code });
 export type Participant = typeof participants.$inferSelect;
 export type Step = typeof steps.$inferSelect;
+export type StaleSearches = Set<string>;
 
 export async function currentInviteEpoch(tx: DomainTx, searchId: string, userId: string) {
   const [row] = await tx.select({ id: invitations.id }).from(invitations)
@@ -17,77 +19,137 @@ export async function currentInviteEpoch(tx: DomainTx, searchId: string, userId:
     .orderBy(desc(invitations.acceptedAt), desc(invitations.id)).limit(1);
   return row?.id ?? null;
 }
-
 export async function currentMember(tx: DomainTx, searchId: string, userId: string) {
   const [row] = await tx.select().from(memberships).where(and(eq(memberships.searchId, searchId), eq(memberships.userId, userId), isNull(memberships.removedAt)));
   return row ?? null;
 }
+async function loadMembers(tx: DomainTx, searchId: string) {
+  return tx.select({ member: memberships, name: user.name }).from(memberships)
+    .innerJoin(user, eq(user.id, memberships.userId)).where(eq(memberships.searchId, searchId));
+}
 
+// One batch evaluates current membership and invitation epoch for every Participant.
+// Timestamp comparisons stay in PostgreSQL so sub-millisecond changes cannot disappear
+// when JavaScript decodes timestamptz values as Date objects.
+async function loadParticipants(tx: DomainTx, searchId: string, planId: string) {
+  return tx.select({
+    participant: participants, member: memberships, name: user.name,
+    epoch: sql<string | null>`(select i.id from public.invitations i
+      where i.search_id = ${searchId} and i.email = lower(trim(${user.email}))
+        and i.accepted_at is not null order by i.accepted_at desc, i.id desc limit 1)`,
+    membershipChangedAfter: sql<boolean>`coalesce(${memberships.createdAt} > ${participants.createdAt}, false)
+      or coalesce(${memberships.removedAt} > ${participants.createdAt}, false)`,
+  }).from(participants).innerJoin(deals, eq(deals.id, participants.dealId))
+    .innerJoin(user, eq(user.id, participants.userId))
+    .leftJoin(memberships, and(eq(memberships.searchId, searchId), eq(memberships.userId, participants.userId)))
+    .where(eq(deals.planId, planId)).orderBy(asc(participants.id));
+}
+function effectiveParticipant(row: Awaited<ReturnType<typeof loadParticipants>>[number]) {
+  const { participant: p, member, epoch, membershipChangedAfter } = row;
+  if (p.removedAt || p.legacyInviteEpoch !== epoch) return false;
+  if (p.role === "agent") return !!member && !member.removedAt
+    && member.id === p.legacyMembershipId && toWorkspaceRole(member.role) === "agent";
+  // Non-agent participation and active search membership are mutually exclusive.
+  // A historical removal before a fresh buyer-authorized enrollment is harmless.
+  return !member || (!!member.removedAt && !membershipChangedAfter);
+}
 export async function retireParticipant(tx: DomainTx, planId: string, participant: Participant, scope: "deal" | "search" = "deal") {
-  await tx.update(participants).set({ removedAt: new Date(), updatedAt: new Date() }).where(eq(participants.id, participant.id));
-  // Completed work and shares retain their historical Participant identity.
+  await tx.update(participants).set({ removedAt: new Date(), updatedAt: new Date() }).where(and(eq(participants.id, participant.id), isNull(participants.removedAt)));
   await tx.update(steps).set({ assignedUserId: null, updatedAt: new Date() })
     .where(and(eq(steps.planId, planId), scope === "deal" ? eq(steps.dealId, participant.dealId) : undefined, eq(steps.assignedUserId, participant.userId), ne(steps.status, "done")));
 }
-
-export async function participantEffective(tx: DomainTx, searchId: string, participant: Participant) {
-  if (participant.removedAt) return false;
-  const member = await currentMember(tx, searchId, participant.userId);
-  if (member && toWorkspaceRole(member.role) !== "agent") return false;
-  if (participant.role === "agent" && (!member || member.id !== participant.legacyMembershipId || toWorkspaceRole(member.role) !== "agent")) return false;
-  return participant.legacyInviteEpoch === await currentInviteEpoch(tx, searchId, participant.userId);
+async function retireStale(tx: DomainTx, planId: string, rows: Awaited<ReturnType<typeof loadParticipants>>) {
+  const stale = rows.filter(r => !r.participant.removedAt && !effectiveParticipant(r));
+  if (!stale.length) return;
+  await tx.select({ id: participants.id }).from(participants)
+    .where(inArray(participants.id, stale.map(r => r.participant.id))).orderBy(asc(participants.id)).for("update");
+  for (const row of stale) await retireParticipant(tx, planId, row.participant, "search");
 }
 
-// All new operations serialize on one Plan. Never acquire legacy membership locks here.
-// Deal/Participant locks are ordered before any Step/attachment mutation (including repair).
-export async function planContext(tx: DomainTx, actor: string | null, searchId: string, dealId?: string | null) {
+/** Internal, idempotent repair command. Authorization decisions never depend on it. */
+export async function reconcileSearchParticipants(searchId: string) {
+  await getDb().transaction(async tx => {
+    await tx.execute(sql`set local lock_timeout = '250ms'`);
+    await tx.execute(sql`set local statement_timeout = '1s'`);
+    const [plan] = await tx.select().from(plans).where(eq(plans.searchId, searchId)).for("update");
+    if (plan) await retireStale(tx, plan.id, await loadParticipants(tx, searchId, plan.id));
+  });
+}
+export async function readTransaction<T>(work: (tx: DomainTx, stale: StaleSearches) => Promise<T>) {
+  const stale = new Set<string>();
+  const result = await getDb().transaction(tx => work(tx, stale));
+  // Separate short writes only for detected stale access. Failed repairs cannot turn
+  // a denial into a grant, abort a read, or revive an old Participant identity.
+  for (const searchId of stale) {
+    try { await reconcileSearchParticipants(searchId); }
+    catch { logEvent({ msg: "deal revocation repair deferred", event: "authz.repair_deferred", searchId }); }
+  }
+  return result;
+}
+
+// Supplying stale makes this a plain read. Commands omit it and lock Plan first,
+// followed only by their target Deal and affected Participants, never legacy rows.
+export async function planContext(tx: DomainTx, actor: string | null, searchId: string, dealId?: string | null, stale?: StaleSearches) {
   if (!actor) return denied("unauthenticated");
   if (!uuidPattern.test(searchId) || (dealId != null && !uuidPattern.test(dealId))) return denied("not_found");
-  let member = await currentMember(tx, searchId, actor);
+  let memberRows = await loadMembers(tx, searchId);
+  let member = memberRows.find(r => r.member.userId === actor && !r.member.removedAt)?.member ?? null;
   let role = member ? toWorkspaceRole(member.role) : null;
-  // A deal-only participant proves search scope without granting Plan access.
-  const candidates = await tx.select({ participant: participants }).from(participants)
-    .innerJoin(deals, eq(deals.id, participants.dealId)).innerJoin(plans, eq(plans.id, deals.planId))
-    .where(and(eq(plans.searchId, searchId), eq(participants.userId, actor), isNull(participants.removedAt), dealId ? eq(deals.id, dealId) : undefined));
-  if ((!role || role === "family") && candidates.length === 0) return denied("not_found");
+  if (!role || role === "family") {
+    const candidates = await tx.select({ id: participants.id }).from(participants)
+      .innerJoin(deals, eq(deals.id, participants.dealId)).innerJoin(plans, eq(plans.id, deals.planId))
+      .where(and(eq(plans.searchId, searchId), eq(participants.userId, actor), isNull(participants.removedAt), dealId ? eq(deals.id, dealId) : undefined)).limit(1);
+    if (!candidates.length) return denied("not_found");
+  }
   const ensured = await ensurePlan(searchId, tx);
   if (!ensured) return denied("not_found");
-  const [plan] = await tx.select().from(plans).where(eq(plans.id, ensured.id)).for("update");
-  const dealRows = await tx.select().from(deals).where(eq(deals.planId, plan.id)).orderBy(asc(deals.id)).for("update");
-  const rows = dealRows.length ? await tx.select().from(participants).where(inArray(participants.dealId, dealRows.map(d => d.id))).orderBy(asc(participants.id)).for("update") : [];
-  const active: Participant[] = [];
-  for (const p of rows) {
-    if (p.removedAt) continue;
-    if (await participantEffective(tx, searchId, p)) active.push(p);
-    else await retireParticipant(tx, plan.id, p, "search");
+  let plan = ensured;
+  if (!stale) {
+    [plan] = await tx.select().from(plans).where(eq(plans.id, ensured.id)).for("update");
+    if (dealId) await tx.select({ id: deals.id }).from(deals).where(and(eq(deals.id, dealId), eq(deals.planId, plan.id))).for("update");
+    memberRows = await loadMembers(tx, searchId);
+    member = memberRows.find(r => r.member.userId === actor && !r.member.removedAt)?.member ?? null;
+    role = member ? toWorkspaceRole(member.role) : null;
   }
-  // Re-read after waiting for the Plan lock: old membership writes may have committed.
-  member = await currentMember(tx, searchId, actor);
-  role = member ? toWorkspaceRole(member.role) : null;
+  const dealRows = await tx.select().from(deals).where(eq(deals.planId, plan.id));
+  const rows = await loadParticipants(tx, searchId, plan.id);
+  if (stale) {
+    if (rows.some(r => !r.participant.removedAt && !effectiveParticipant(r))) stale.add(searchId);
+  } else {
+    const affected = rows.filter(r => !r.participant.removedAt && (r.participant.dealId === dealId || !effectiveParticipant(r)));
+    if (affected.length) await tx.select({ id: participants.id }).from(participants)
+      .where(inArray(participants.id, affected.map(r => r.participant.id))).orderBy(asc(participants.id)).for("update");
+    await retireStale(tx, plan.id, rows);
+  }
+  const active = rows.filter(effectiveParticipant).map(r => r.participant);
   if (role === "family" || (member && !role)) return denied("not_found");
+  const people = new Map<string, { name: string; role: string | null }>(memberRows.map(r => [r.member.userId, { name: r.name?.trim() || "Participant", role: toWorkspaceRole(r.member.role) }]));
+  for (const r of rows) if (!people.has(r.participant.userId) || (r.participant.dealId === dealId && effectiveParticipant(r))) people.set(r.participant.userId, { name: r.name?.trim() || "Participant", role: r.participant.role });
   const participant = active.find(p => p.userId === actor && p.dealId === dealId);
+  const base = { actor, searchId, plan, member, active, dealRows, people, memberRows };
   if (dealId) {
     const deal = dealRows.find(d => d.id === dealId);
     if (!deal || (!isHousehold(role) && !participant)) return denied("not_found");
-    return { ok: true as const, actor, searchId, plan, member, role: isHousehold(role) ? role! : participant!.role, participant, active, dealRows, deal };
+    return { ok: true as const, ...base, role: isHousehold(role) ? role! : participant!.role, participant, deal };
   }
   if (!isHousehold(role) && role !== "agent") return denied("not_found");
-  return { ok: true as const, actor, searchId, plan, member, role: role!, participant: undefined, active, dealRows, deal: undefined };
+  return { ok: true as const, ...base, role: role!, participant: undefined, deal: undefined };
 }
 export type Context = Extract<Awaited<ReturnType<typeof planContext>>, { ok: true }>;
-
-export async function withContext<T>(actor: string | null, searchId: string, dealId: string | null | undefined, work: (tx: DomainTx, context: Context) => Promise<T>) {
+export async function withContext<T>(actor: string | null, searchId: string, dealId: string | null | undefined, work: (tx: DomainTx, context: Context) => Promise<T>, read = false) {
   if (!actor) return denied("unauthenticated");
   if (!uuidPattern.test(searchId) || (dealId != null && !uuidPattern.test(dealId))) return denied("not_found");
-  return getDb().transaction(async tx => {
-    const context = await planContext(tx, actor, searchId, dealId);
+  const run = async (tx: DomainTx, stale?: StaleSearches) => {
+    const context = await planContext(tx, actor, searchId, dealId, stale);
     return context.ok ? work(tx, context) : context;
-  });
+  };
+  return read ? readTransaction(run) : getDb().transaction(tx => run(tx));
 }
+export const withReadContext: typeof withContext = (actor, searchId, dealId, work) => withContext(actor, searchId, dealId, work, true);
 
-export async function effectiveAssignment(tx: DomainTx, ctx: Context, step: Step) {
+export async function effectiveAssignment(_tx: DomainTx, ctx: Context, step: Step) {
   if (!step.assignedUserId) return null;
-  const member = await currentMember(tx, ctx.searchId, step.assignedUserId);
+  const member = ctx.memberRows.find(r => r.member.userId === step.assignedUserId && !r.member.removedAt)?.member;
   const role = member ? toWorkspaceRole(member.role) : null;
   if (step.ownerRole === "buyer" || step.ownerRole === "partner") return role === step.ownerRole ? step.assignedUserId : null;
   if (!step.dealId) return step.ownerRole === "agent" && role === "agent" ? step.assignedUserId : null;
@@ -97,7 +159,6 @@ export async function stepVisible(tx: DomainTx, ctx: Context, step: Step) {
   if (step.planId !== ctx.plan.id || step.dealId !== (ctx.deal?.id ?? null)) return false;
   return isHousehold(ctx.role) || ctx.role === "agent" || (ctx.role === "lender" && step.domain === "financing") || await effectiveAssignment(tx, ctx, step) === ctx.actor;
 }
-
 export async function dealSummaryVisible(tx: DomainTx, ctx: Context) {
   if (!isLightRole(ctx.role)) return true;
   const rows = await tx.select().from(steps).where(eq(steps.dealId, ctx.deal!.id));

@@ -3,7 +3,7 @@ import { getDb } from "./db/client";
 import { memberships } from "./db/schema";
 import { logEvent } from "./log";
 import { documents as documentTable, participants as participantTable, steps as stepTable, user as userTable } from "./db/schema";
-import { dealSummaryVisible, denied, stepVisible, withContext } from "./deals/context";
+import { dealSummaryVisible, denied, stepVisible, withReadContext, readTransaction } from "./deals/context";
 import { documentAccess, documentVisible, projectStep, stepAccess, type StepAction, type DocumentAction } from "./deals/access";
 import { isHousehold, isLightRole, storedSearchRoles } from "./roles";
 
@@ -84,13 +84,13 @@ export type { StoredSearchRole, WorkspaceRole } from "./roles";
 
 
 export async function requirePlanAccess(actor: string | null, searchId: string) {
-  return withContext(actor, searchId, null, async (_tx, ctx) => ({
+  return withReadContext(actor, searchId, null, async (_tx, ctx) => ({
     ok: true as const, userId: ctx.actor, searchId, role: ctx.role,
     plan: isHousehold(ctx.role) ? ctx.plan : { id: ctx.plan.id, searchId, createdAt: ctx.plan.createdAt },
   }));
 }
 export async function requireDealAccess(actor: string | null, searchId: string, dealId: string) {
-  return withContext(actor, searchId, dealId, async (tx, ctx) => {
+  return withReadContext(actor, searchId, dealId, async (tx, ctx) => {
     if (!await dealSummaryVisible(tx, ctx)) return denied("not_found");
     const deal = ctx.deal!;
     return { ok: true as const, role: ctx.role, deal: { id: deal.id, status: deal.status, homeAddress: deal.homeSnapshot } };
@@ -98,21 +98,21 @@ export async function requireDealAccess(actor: string | null, searchId: string, 
 }
 export async function requireStepAccess(actor: string | null, searchId: string, stepId: string, action: StepAction) {
   if (!actor) return denied("unauthenticated");
-  return getDb().transaction(async tx => {
-    const r = await stepAccess(tx, actor, searchId, stepId, action);
+  return readTransaction(async (tx, stale) => {
+    const r = await stepAccess(tx, actor, searchId, stepId, action, stale);
     if (!r.ok) return r;
     return { ok: true as const, role: r.ctx.role, step: await projectStep(tx, r.ctx, r.step) };
   });
 }
 export async function requireDocumentAccess(actor: string | null, searchId: string, documentId: string, action: DocumentAction) {
   if (!actor) return denied("unauthenticated");
-  return getDb().transaction(async tx => {
-    const r = await documentAccess(tx, actor, searchId, documentId, action);
+  return readTransaction(async (tx, stale) => {
+    const r = await documentAccess(tx, actor, searchId, documentId, action, stale);
     return r.ok ? { ok: true as const, role: r.ctx.role, document: r.document } : r;
   });
 }
 export async function listDealParticipants(actor: string | null, searchId: string, dealId: string) {
-  return withContext(actor, searchId, dealId, async (tx, ctx) => {
+  return withReadContext(actor, searchId, dealId, async (tx, ctx) => {
     if (isLightRole(ctx.role)) return denied("not_found");
     const rows = await tx.select({ id: participantTable.id, userId: participantTable.userId, role: participantTable.role, name: userTable.name, email: userTable.email })
       .from(participantTable).innerJoin(userTable, eq(userTable.id, participantTable.userId)).where(eq(participantTable.dealId, dealId));
@@ -121,21 +121,23 @@ export async function listDealParticipants(actor: string | null, searchId: strin
   });
 }
 export async function listAccessibleSteps(actor: string | null, searchId: string, dealId: string | null = null, options: { actionable?: boolean } = {}) {
-  return withContext(actor, searchId, dealId, async (tx, ctx) => {
+  return withReadContext(actor, searchId, dealId, async (tx, ctx) => {
     const rows = await tx.select().from(stepTable).where(and(eq(stepTable.planId, ctx.plan.id), dealId ? eq(stepTable.dealId, dealId) : isNull(stepTable.dealId)));
     const result = [];
     for (const step of rows) {
       if (options.actionable && (ctx.deal?.status === "terminated" || step.status === "done")) continue;
       if (await stepVisible(tx, ctx, step)) result.push(await projectStep(tx, ctx, step));
     }
+    if (isLightRole(ctx.role) && !await dealSummaryVisible(tx, ctx)) return denied("not_found");
     return { ok: true as const, steps: result };
   });
 }
 export async function listAccessibleDocuments(actor: string | null, searchId: string, dealId: string | null = null) {
-  return withContext(actor, searchId, dealId, async (tx, ctx) => {
+  return withReadContext(actor, searchId, dealId, async (tx, ctx) => {
     const rows = await tx.select().from(documentTable).where(and(eq(documentTable.planId, ctx.plan.id), dealId ? eq(documentTable.dealId, dealId) : isNull(documentTable.dealId), isNull(documentTable.deletedAt)));
     const result = [];
     for (const doc of rows) if (await documentVisible(tx, ctx, doc)) result.push(doc);
+    if (isLightRole(ctx.role) && result.length === 0 && !await dealSummaryVisible(tx, ctx)) return denied("not_found");
     return { ok: true as const, documents: result };
   });
 }
