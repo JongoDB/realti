@@ -26,7 +26,7 @@ PLAN supplies sourced pre-contract work without requiring an agent, pack or paid
 | National explanations stay separate from state rules. | Do not invent law, costs or eligibility. |
 | No Deal-only route or Deal-phase generation. | DEAL and ROOM own that P2 work. |
 
-Use CORE RLT-34 (PR #15) commands and guards and RULES RLT-36 and RLT-104 adapters, preserving stored realtor. RLT-37 supplies evidence, 38 checks, 40 presentation and private use; unchecked imports never get invented passes.
+Use CORE commands and guards and RULES adapters, preserving stored realtor; never invent check passes.
 
 Consume CORE jurisdiction DTOs and **RLT-54's spec row**, without property lookups. COST owns estimates, DOCS bytes and wire safeguards, NOTIFY delivery. **DEAL supplies Deal inputs, Steps and dates; no Deal generation or jurisdiction snapshot here.** ROOM owns professional surfaces.
 
@@ -228,22 +228,24 @@ Use existing tokens and lib/copy/plan.ts. One phone column, same desktop order, 
 
 ## Verification and PR plan
 
-Suites name docs/specs/plan.md; gap compatibility also names RULES. Start red with fake clocks, checks and network and local Vitest, PGlite, Playwright and axe. No Neon or services; races use disposable Postgres sessions.
+Suites name docs/specs/plan.md; gap compatibility also names RULES. Start red with local Vitest, PGlite, Playwright, axe and fake dependencies. Races use local Postgres.
 
 | PR and dependencies | Changes | First failing test | Schema; owner action |
 | --- | --- | --- | --- |
 | **RLT-44 Intake:** CORE RLT-34 (34b), RULES RLT-36, merged RLT-35. | Sourced intake, sole writer including updatePlanFacts, event storage. | tests/plans/intake.test.ts: “every fact writer records provenance and unknown is not false”. | New plan_events and JSON extension; owner approves and applies generated SQL before manual deployment. |
-| **RLT-45a Generation:** 44, CORE RLT-34, RULES RLT-36 + RLT-104; RLT-37 evidence, RLT-38 and RLT-40 checks and presentation. | Structured gaps, topic phases, explicit sync, origins, read-only CORE render mode, sole-writer integration. | **First:** tests/state-rules/evaluate.test.ts, RULES suite: “structured gaps preserve every prior text and carry askRole”. Then PLAN generation test “A → B → A reuses Steps and preserves A completion”, asserting no duplicates. | New plan_step_origins; owner approves and applies generated SQL. Existing RULES import and private-use choices only. |
-| **RLT-45b Review and dates:** 45a. | Replacement, archive and delete guards, tombstones, date proposals and confirmation. | tests/plans/changes.test.ts: “refresh preserves confirmed Steps and archives reject every mutation”. | None; normal manual deployment. |
+| **RLT-45a Generation:** only 44, CORE RLT-34, RULES RLT-36 and RLT-104. | Structured gaps, topic phases, explicit sync, origins, read-only CORE render mode, sole-writer integration. | **First:** tests/state-rules/evaluate.test.ts, RULES suite: “structured gaps preserve every prior text and carry askRole”. Then PLAN generation test “A → B → A reuses Steps and preserves A completion”, asserting no duplicates. | New plan_step_origins; owner approves and applies generated SQL. Existing RULES import and private-use choices only. |
+| **RLT-45b Review and dates:** follows 45a; only 44, CORE RLT-34, RULES RLT-36 and RLT-104. | Replacement, archive and delete guards, tombstones, date proposals and confirmation. | tests/plans/changes.test.ts: “refresh preserves confirmed Steps and archives reject every mutation”. | None; normal manual deployment. |
 | **RLT-45c UI:** 44, 45a, 45b, **RLT-46**. | Navigation, details, actions and read-only previews. | tests/ui/plan.spec.ts: “another home's link writes nothing until Use this home”. | None; normal manual deployment. |
 | **RLT-46 Completion:** 44 storage and CORE RLT-34; **not RLT-45**. | Controls, notes and command history, composed by 45c. | tests/plans/completion.test.ts: “partner completes professional work with a note and actual actor”, using CORE createStep fixtures. | None; normal manual deployment, no professional account or payment gate. |
 | **RLT-47 Agreement:** 45c, 46 and eligible RULES evidence including RLT-37. | Explanation, state gap and question panel. | tests/ui/plan-buyer-agreement.spec.ts: “no-agent review never implies signature”. | None; normal manual deployment, no new service or spend. |
 
-Split RLT-45 tracker rows after approval; 46 stays independent. Install 45b guards before archiving UI. Require test and zero /review findings. Schema rows generate and check SQL and test fresh and pre-change PGlite plus legacy writes; rebase metadata.
+45a and 45b consume whatever RLT-37, RLT-38 and RLT-40 have shipped; none is a hard prerequisite. Unchecked imports show their real status. 45c reuses RLT-40's shared source, status and date component. If absent, build its minimal part in components/realti/rule-source.tsx; RLT-40 extends that same component later, never a duplicate.
 
-Production and beta share Neon with **no Drizzle migrations table**. New tables and nullable additions only. Owner reviews, approves and applies only new SQL through an idempotent one-off script with shape checks and timeouts. Never db:migrate, historical replay, startup migration or automatic backfill. Rollback retains data. Only the owner deploys production; merging deploys nothing.
+Split tracker rows after approval; install 45b guards before archiving UI. Require test and zero /review findings. Schema rows generate and check SQL and test fresh and pre-change PGlite plus legacy writes; rebase metadata.
 
-This PR changes only this spec; implementation follows approval. Leave it open for Claude after test passes. No real database, deployment, settings, accounts or paid API. **Incremental spend $0**; no optional paid key is required.
+Production and beta share Neon with **no Drizzle migrations table**. Additive tables and nullable columns only; owner approves and applies only new SQL via reviewed idempotent script with shape checks and timeouts. Never db:migrate, replay, startup migration or auto-backfill. Retain rollback data. Owner alone deploys; merge deploys nothing.
+
+Docs only; code follows approval. Claude merges. No real database, deploy, settings, accounts or paid API. **Spend $0**; paid keys optional.
 
 ## Open questions for the owner
 
