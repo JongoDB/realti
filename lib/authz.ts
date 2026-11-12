@@ -73,3 +73,73 @@ export async function requireMember(
     membershipId: row.id,
   };
 }
+
+// New Deal authorization is separate from the persisted search Role contract above.
+export { toWorkspaceRole } from "./roles";
+export type { StoredSearchRole, WorkspaceRole } from "./roles";
+
+import { getDb as domainDb } from "./db/client";
+import { documents as documentTable, participants as participantTable, steps as stepTable, user as userTable } from "./db/schema";
+import { denied, stepVisible, withContext } from "./deals/context";
+import { documentAccess, documentVisible, projectStep, stepAccess, type StepAction, type DocumentAction } from "./deals/access";
+import { isHousehold, isLightRole } from "./roles";
+
+export async function requirePlanAccess(actor: string | null, searchId: string) {
+  return withContext(actor, searchId, null, async (_tx, ctx) => ({
+    ok: true as const, userId: ctx.actor, searchId, role: ctx.role,
+    plan: isHousehold(ctx.role) ? ctx.plan : { id: ctx.plan.id, searchId, createdAt: ctx.plan.createdAt },
+  }));
+}
+export async function requireDealAccess(actor: string | null, searchId: string, dealId: string) {
+  return withContext(actor, searchId, dealId, async (tx, ctx) => {
+    if (isLightRole(ctx.role)) {
+      const rows = await tx.select().from(stepTable).where(eq(stepTable.dealId, dealId));
+      let visible = false;
+      for (const step of rows) if (await stepVisible(tx, ctx, step)) { visible = true; break; }
+      if (!visible) return denied("not_found");
+    }
+    const deal = ctx.deal!;
+    return { ok: true as const, role: ctx.role, deal: { id: deal.id, status: deal.status, homeAddress: deal.homeSnapshot } };
+  });
+}
+export async function requireStepAccess(actor: string | null, searchId: string, stepId: string, action: StepAction) {
+  return domainDb().transaction(async tx => {
+    const r = await stepAccess(tx, actor, searchId, stepId, action);
+    if (!r.ok) return r;
+    return { ok: true as const, role: r.ctx.role, step: await projectStep(tx, r.ctx, r.step) };
+  });
+}
+export async function requireDocumentAccess(actor: string | null, searchId: string, documentId: string, action: DocumentAction) {
+  return domainDb().transaction(async tx => {
+    const r = await documentAccess(tx, actor, searchId, documentId, action);
+    return r.ok ? { ok: true as const, role: r.ctx.role, document: r.document } : r;
+  });
+}
+export async function listDealParticipants(actor: string | null, searchId: string, dealId: string) {
+  return withContext(actor, searchId, dealId, async (tx, ctx) => {
+    if (isLightRole(ctx.role)) return denied("not_found");
+    const rows = await tx.select({ id: participantTable.id, userId: participantTable.userId, role: participantTable.role, name: userTable.name, email: userTable.email })
+      .from(participantTable).innerJoin(userTable, eq(userTable.id, participantTable.userId)).where(eq(participantTable.dealId, dealId));
+    const active = new Set(ctx.active.map(p => p.id));
+    return { ok: true as const, participants: rows.filter(r => active.has(r.id)).map(r => isHousehold(ctx.role) ? r : { name: r.name?.trim() || "Participant", role: r.role }) };
+  });
+}
+export async function listAccessibleSteps(actor: string | null, searchId: string, dealId: string | null = null, options: { actionable?: boolean } = {}) {
+  return withContext(actor, searchId, dealId, async (tx, ctx) => {
+    const rows = await tx.select().from(stepTable).where(and(eq(stepTable.planId, ctx.plan.id), dealId ? eq(stepTable.dealId, dealId) : isNull(stepTable.dealId)));
+    const result = [];
+    for (const step of rows) {
+      if (options.actionable && (ctx.deal?.status === "terminated" || step.status === "done")) continue;
+      if (await stepVisible(tx, ctx, step)) result.push(await projectStep(tx, ctx, step));
+    }
+    return { ok: true as const, steps: result };
+  });
+}
+export async function listAccessibleDocuments(actor: string | null, searchId: string, dealId: string | null = null) {
+  return withContext(actor, searchId, dealId, async (tx, ctx) => {
+    const rows = await tx.select().from(documentTable).where(and(eq(documentTable.planId, ctx.plan.id), dealId ? eq(documentTable.dealId, dealId) : isNull(documentTable.dealId), isNull(documentTable.deletedAt)));
+    const result = [];
+    for (const doc of rows) if (await documentVisible(tx, ctx, doc)) result.push(doc);
+    return { ok: true as const, documents: result };
+  });
+}
