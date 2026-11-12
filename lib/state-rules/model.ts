@@ -19,7 +19,7 @@ export const instantSchema = z.iso.datetime({ precision: undefined });
 export const zoneSchema = z.string().refine(value => {
   try { new Intl.DateTimeFormat("en", { timeZone: value }); return true; } catch { return false; }
 }, "Invalid IANA time zone");
-const state = z.string().refine(value => value in stateFips, "Unknown USPS state");
+const state = z.string().refine(value => Object.hasOwn(stateFips, value), "Unknown USPS state");
 const plain = (max: number) => z.string().min(1).max(max).refine(value => !/<[^>]*>|\{\{|\$\{/.test(value), "Plain text required");
 const declarationBase = { key: factKey, label: plain(200), askRole: z.enum(roles) };
 export const factDeclarationSchema = z.discriminatedUnion("type", [
