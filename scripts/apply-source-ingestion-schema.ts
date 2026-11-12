@@ -1,7 +1,8 @@
 // Owner-run additive schema step. No env files, no migration history replay.
+import {randomUUID} from "node:crypto";
 import { readFileSync } from "node:fs";
 import { canonicalJson } from "../lib/state-rules/model";
-import { rulesTransaction, type RulesConnection } from "../lib/state-rules/persistence";
+import { ingestionTransaction, type RulesConnection } from "../lib/state-rules/persistence";
 import { isMain, printTarget, scriptFailed, targetClient } from "./state-pack-script";
 
 export const migration="0016_numerous_karma.sql";
@@ -15,21 +16,26 @@ const tableCatalog = `SELECT c.relname AS name,jsonb_build_object(
   'indexes',(SELECT jsonb_agg(jsonb_build_array(ci.relname,pg_get_indexdef(i.indexrelid),i.indisvalid,i.indisready) ORDER BY ci.relname) FROM pg_index i JOIN pg_class ci ON ci.oid=i.indexrelid WHERE i.indrelid=c.oid),
   'triggers',(SELECT jsonb_agg(jsonb_build_array(tgname,pg_get_triggerdef(oid),tgenabled) ORDER BY tgname) FROM pg_trigger WHERE tgrelid=c.oid AND NOT tgisinternal),
   'policies',(SELECT jsonb_agg(polname ORDER BY polname) FROM pg_policy WHERE polrelid=c.oid)
-) AS definition FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname=ANY($1::text[]) ORDER BY c.relname`;
-async function catalog(db: RulesConnection) {return (await db.query(tableCatalog,[tables])).rows;}
+) AS definition FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$2 AND c.relname=ANY($1::text[]) ORDER BY c.relname`;
+async function catalog(db: RulesConnection,schema="public") {
+  await db.query("SET LOCAL search_path=pg_catalog");
+  const rows=(await db.query(tableCatalog,[tables,schema])).rows;
+  await db.query("SET LOCAL search_path=public,pg_catalog");
+  return schema==="public"?rows:JSON.parse(JSON.stringify(rows).replaceAll(`${schema}.`,"public.").replaceAll(`\"${schema}\".`,`\"public\".`));
+}
 export async function applySourceIngestionSchema(db: RulesConnection) {
-  return rulesTransaction(db,async () => {
+  return ingestionTransaction(db,async () => {
     const actual=await catalog(db);
     if(actual.length!==0 && actual.length!==tables.length) throw new Error("Partial ingestion schema installation; stop for owner review");
     // Build reference definitions on THIS PostgreSQL version, under the same
     // lock and timeouts. All probe DDL is rolled back before deciding to apply.
     await db.query("SAVEPOINT ingestion_reference");
-    if(actual.length) {
-      await db.query("DROP TABLE public.rule_usage");
-      await db.query("DROP TABLE public.rule_jobs");
-    }
-    for(const statement of schemaStatements()) await db.query(statement);
-    const expected=await catalog(db);
+    const probe=`rlt37_reference_${randomUUID().replaceAll("-","")}`;
+    await db.query(`CREATE SCHEMA "${probe}"`);
+    await db.query(`SET LOCAL search_path="${probe}",public,pg_catalog`);
+    for(const statement of schemaStatements()) await db.query(statement.replaceAll('"public"."rule_jobs"',`"${probe}"."rule_jobs"`));
+    await db.query("SET LOCAL search_path=public,pg_catalog");
+    const expected=await catalog(db,probe);
     await db.query("ROLLBACK TO SAVEPOINT ingestion_reference");
     await db.query("RELEASE SAVEPOINT ingestion_reference");
     if(actual.length) {
@@ -43,7 +49,7 @@ export async function applySourceIngestionSchema(db: RulesConnection) {
 }
 export async function applySchemaCli(args: string[],env: Readonly<Record<string,string|undefined>>=process.env) {
   if(args.length>1 || args.some((arg) => arg!=="--apply")) throw new Error("Usage: apply-source-ingestion-schema.ts [--apply]");
-  const client=targetClient(env.DATABASE_URL); printTarget(client);
+  const client=targetClient(env.DATABASE_URL,"realti-rlt37-owner-schema"); printTarget(client);
   if(!args.includes("--apply")) {
     console.log(`DRY RUN: no connection or writes. Owner approval required. ${schemaStatements().length} additive statements.\n${schemaStatements().join("\n")}`);
     return;

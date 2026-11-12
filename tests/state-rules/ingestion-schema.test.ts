@@ -35,4 +35,14 @@ describe("docs/specs/state-rules.md: ingestion additive rollout", () => {
       await expect(applySchemaCli(["--other"],{})).rejects.toThrow("Usage:");
     } finally {logged.mockRestore();}
   });
+  it("probes expected definitions in a rolled-back schema without dropping live tables",async()=>{
+    const db=await historicalDatabase();const statements:string[]=[];
+    try{
+      await applySourceIngestionSchema({query:async<T>(statement:string,params?:unknown[])=>{statements.push(statement);return {rows:(await db.query(statement,params)).rows as T[]};}});
+      expect(statements.some(s=>/^DROP TABLE/i.test(s))).toBe(false);
+      expect(statements.some(s=>/^CREATE SCHEMA/i.test(s))).toBe(true);
+      expect((await db.query("SELECT nspname FROM pg_namespace WHERE nspname LIKE 'rlt37_reference%'")).rows).toHaveLength(0);
+    }finally{await db.close();}
+  });
+
 });
