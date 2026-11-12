@@ -11,7 +11,8 @@ export const stateFips: Readonly<Record<string, string>> = Object.fromEntries(
 const id = z.string().regex(/^[A-Za-z0-9._-]{1,200}$/);
 const localId = "[A-Za-z][A-Za-z0-9_]{0,79}";
 const factKey = z.string().max(200).regex(new RegExp(`^(terms|events|money|taxAttestations)\\.${localId}$`));
-const integer = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+const signedInteger = z.number().int().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
+const integer = signedInteger.min(0);
 const version = z.number().int().min(1).max(2_147_483_647);
 export const dateSchema = z.iso.date();
 export const instantSchema = z.iso.datetime({ precision: undefined });
@@ -23,7 +24,7 @@ const plain = (max: number) => z.string().min(1).max(max).refine(value => !/<[^>
 const declarationBase = { key: factKey, label: plain(200), askRole: z.enum(roles) };
 export const factDeclarationSchema = z.discriminatedUnion("type", [
   z.strictObject({ ...declarationBase, type: z.literal("boolean") }),
-  z.strictObject({ ...declarationBase, type: z.literal("integer"), min: integer, max: integer }),
+  z.strictObject({ ...declarationBase, type: z.literal("integer"), min: signedInteger, max: signedInteger }),
   z.strictObject({ ...declarationBase, type: z.literal("enum"), values: z.array(z.string().min(1).max(200)).min(1) }),
   z.strictObject({ ...declarationBase, type: z.literal("text"), maxLength: z.number().int().min(1).max(200) }),
   z.strictObject({ ...declarationBase, type: z.literal("event"), countsFromKey: z.string().regex(/^[A-Za-z0-9_]{1,200}$/) }),
@@ -126,7 +127,7 @@ export function canonicalJson(value: unknown): string {
 }
 export function hashText(text: string) { return createHash("sha256").update(text.replace(/\r\n/g, "\n").normalize("NFC")).digest("hex"); }
 export function ruleContentHash(rule: Rule) {
-  const { lastVerifiedAt: _verified, status: _status, reviewer: _reviewer, ...immutable } = rule;
+  const immutable = Object.fromEntries(Object.entries(rule).filter(([key]) => !["lastVerifiedAt", "status", "reviewer"].includes(key)));
   return createHash("sha256").update(canonicalJson(immutable)).digest("hex");
 }
 // National keys only. Transaction keys always come from the pack.
@@ -146,7 +147,7 @@ export function declarationValueSchema(declaration: FactDeclaration): z.ZodType 
     case "event": return eventSchema;
   }
 }
-export function validateFacts(pack: StatePack, facts: Facts): Facts {
+export function validateFacts(pack: Pick<StatePack, "facts">, facts: Facts): Facts {
   const declarations = new Map(pack.facts.map(declaration => [declaration.key, declaration]));
   for (const [key, raw] of Object.entries(facts)) {
     const declaration = declarations.get(key);
@@ -264,6 +265,8 @@ export const statePackSchema = packShape.superRefine((pack, ctx) => {
     if (!county.countyFips.startsWith(stateFips[pack.state])) error("County zone state mismatch");
     unique(county.zones, "county time zone"); checkCitations(county.citations);
   });
+  unique(pack.coverage.topics.map(entry => `${entry.topic}:${canonicalJson(entry.scope)}`), "topic coverage");
+  unique(pack.coverage.taxes.map(entry => `${entry.taxKind}:${canonicalJson(entry.scope)}`), "tax coverage");
   pack.coverage.topics.forEach(topic => {
     checkCitations(topic.citations);
     if (topic.scope.state !== pack.state || topic.ruleIds.some(id => !pack.rules.some(rule => rule.ruleId === id && rule.topic === topic.topic))) error("Invalid topic coverage reference");

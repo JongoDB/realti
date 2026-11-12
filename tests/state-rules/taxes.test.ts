@@ -94,4 +94,24 @@ describe("docs/specs/state-rules.md: fees and tax components", () => {
     expect(combineTaxes(p, p.rules.map((_, i) => calculateTax(p, effect(p, i), f)), f).label).toBe("Estimate");
     expect(combineTaxes(p, [], { "home.state": confirmed("PA") }).label).toBe("Known costs subtotal");
   });
+  it("PA subdivisions, place cities and school districts accumulate; missing school/municipality stay explicit", () => {
+    const p = syntheticPack(), f = inputs();
+    const subdivision = { state: "PA", countySubdivisionGeoid: "4200300001" };
+    p.rules[1].scope = subdivision; effect(p, 1).scope = subdivision;
+    const schoolScope = { state: "PA", schoolDistrictGeoid: "4200001" };
+    const schoolTax: Tax = { ...effect(p, 1), scope: schoolScope, componentId: "PA.school.transfer", formula: { kind: "fixed", cents: 100 } };
+    p.rules.push({ ...p.rules[1], ruleId: "PA.school.tax", scope: schoolScope, effect: schoolTax });
+    const known = { ...f, "home.countySubdivisionGeoid": confirmed("4200300001", "census"), "home.schoolDistrictGeoid": confirmed("4200001", "census") };
+    const lines = p.rules.map((_, i) => calculateTax(p, effect(p, i), known));
+    expect(combineTaxes(p, lines, known).totalCents).toBe(760100);
+    expect(combineTaxes(p, lines, { ...known, "home.schoolDistrictGeoid": undefined }).gaps).toContain("Local rule not on file: ask your title company.");
+    expect(combineTaxes(p, lines, { ...known, "home.placeGeoid": undefined })).toMatchObject({ totalCents: 560100, label: "Known costs subtotal" });
+  });
+
+  it("overflowing a multi-component subtotal stays unknown instead of zero", () => {
+    const p = syntheticPack(), f = inputs();
+    const lines = p.rules.map((_, i) => calculateTax(p, { ...effect(p, i), formula: { kind: "fixed", cents: Number.MAX_SAFE_INTEGER } }, f));
+    expect(combineTaxes(p, lines, f)).toMatchObject({ totalCents: null, buyerCents: null, sellerCents: null, label: "Known costs subtotal" });
+  });
+
 });
