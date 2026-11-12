@@ -1,3 +1,5 @@
+export const maxDuration = 90;
+
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { requireMember, type Role } from "@/lib/authz";

@@ -3,6 +3,8 @@
 import { after } from "next/server";
 import { scheduleHomeResolution, scheduleHomeResolutions } from "@/lib/jurisdictions/resolve-home";
 import { censusFetch } from "./census-transport";
+import { propertyFactsDeps } from "./property-facts-transport";
+import { ensureHomeFacts } from "@/lib/property-facts/resolve-home";
 
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
@@ -291,6 +293,7 @@ export async function saveHomeAction(_previous: HomeFormState, formData: FormDat
   const facts = readFacts(formData);
   if (!facts.ok) return { ok: false, code: "validation", field: facts.field };
   const fetchImpl = await censusFetch();
+  const factsDeps = await propertyFactsDeps();
   const result = await saveHome(session.user.id, searchId, {
     url: String(formData.get("url") ?? ""),
     facts: facts.facts,
@@ -302,7 +305,9 @@ export async function saveHomeAction(_previous: HomeFormState, formData: FormDat
   if (!result.ok && result.code === "duplicate_home") return { ok: false, code: result.code, homeId: result.homeId };
   if (!result.ok && linkCodes.has(result.code)) return { ok: false, code: result.code, field: "url" };
   if (!result.ok) return { ok: false, code: result.code };
-  scheduleHomeResolution(after, session.user.id, searchId, result.homeId, { fetchImpl });
+  scheduleHomeResolution(after, session.user.id, searchId, result.homeId, { fetchImpl }, async (homeId, resolution) => {
+    if (!["denied", "raced", "interrupted", "pending"].includes(resolution.status)) await ensureHomeFacts(session.user.id, searchId, homeId, factsDeps);
+  });
   return { ok: true, homeId: result.homeId };
 }
 
@@ -320,8 +325,11 @@ export async function updateHomeAction(_previous: HomeFormState, formData: FormD
       ? { imageUrl: textOrNull(formData, "imageUrl"), photoUrls: postedPhotoUrls(formData) }
       : undefined;
   const fetchImpl = await censusFetch();
+  const factsDeps = await propertyFactsDeps();
   const result = await updateHome(session.user.id, searchId, homeId, facts.facts, reread, (savedHomeId) => {
-    scheduleHomeResolution(after, session.user.id, searchId, savedHomeId, { fetchImpl });
+    scheduleHomeResolution(after, session.user.id, searchId, savedHomeId, { fetchImpl }, async (resolvedHomeId, resolution) => {
+      if (!["denied", "raced", "interrupted", "pending"].includes(resolution.status)) await ensureHomeFacts(session.user.id, searchId, resolvedHomeId, factsDeps);
+    });
   });
   if (!result.ok && result.code === "unauthenticated") redirect("/login");
   if (!result.ok && result.code === "not_found") notFound();

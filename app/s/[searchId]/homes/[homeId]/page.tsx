@@ -1,4 +1,9 @@
 import { resolveHome } from "@/lib/jurisdictions/resolve-home";
+import { after } from "next/server";
+import { ensureHomeFacts } from "@/lib/property-facts/resolve-home";
+import { readHomeFacts } from "@/lib/property-facts/read";
+import { propertyFactsDeps } from "../property-facts-transport";
+import { PropertyFactsPanel } from "./property-facts-panel";
 import { censusFetch } from "../census-transport";
 import { JurisdictionsCard } from "./jurisdictions-card";
 import { notFound, redirect } from "next/navigation";
@@ -45,6 +50,7 @@ import { VerdictCard } from "./verdict-card";
 import { PanelVote, VoteBar } from "./vote-controls";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 90;
 
 function ExternalIcon({ size }: { size: number }) {
   return (
@@ -103,12 +109,22 @@ export default async function HomeDetailPage({
   const access = await requireMember(session.user.id, searchId);
   if (!access.ok) notFound();
   const repairStarted = new Date().getTime();
-  try { await resolveHome(session.user.id, searchId, homeId, { fetchImpl: await censusFetch() }); }
+  let scheduleFacts = false;
+  try {
+    const resolution = await resolveHome(session.user.id, searchId, homeId, { fetchImpl: await censusFetch() });
+    scheduleFacts = !["denied", "raced", "interrupted", "pending"].includes(resolution.status);
+  }
   catch {
     console.info(JSON.stringify({ homeId, status: "unavailable", elapsedMs: Math.max(0, new Date().getTime() - repairStarted), errorCode: "internal" }));
   }
   const loaded = await getHome(session.user.id, searchId, homeId);
   if (!loaded.ok) notFound();
+  const actor = session.user.id;
+  if (scheduleFacts) {
+    const deps = await propertyFactsDeps();
+    after(() => ensureHomeFacts(actor, searchId, homeId, deps));
+  }
+  const propertyFacts = await readHomeFacts(actor, searchId, homeId, { scheduled: scheduleFacts });
   const query = await searchParams;
   const { home } = loaded;
   const { facts, can } = home;
@@ -277,12 +293,14 @@ export default async function HomeDetailPage({
               ) : null}
             </div>
 
-            <JurisdictionsCard value={home.jurisdictions} />
+            <JurisdictionsCard value={home.jurisdictions} includeSchools={false} />
             <FactsCard
               rows={factRows(facts, home.traits)}
               editHref={editHref}
               readFrom={site ? detailCopy.readFrom(site, shortDate(home.added.createdAt, now)) : null}
             />
+
+            {propertyFacts.ok ? <PropertyFactsPanel value={propertyFacts.value} searchId={searchId} homeId={homeId} /> : null}
 
             <Conversation
               comments={thread(home.comments)}

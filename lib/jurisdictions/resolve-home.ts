@@ -70,8 +70,14 @@ export async function resolveHome(actor: string | null, searchId: string, homeId
 export function scheduleHomeResolution(
   schedule: (callback: () => Promise<void>) => void,
   actor: string, searchId: string, homeId: string, options: CensusOptions = {},
+  afterResolution?: (homeId: string, result: Resolution) => Promise<void>,
 ) {
-  scheduleHomeResolutions(schedule, actor, searchId, [homeId], options);
+  schedule(async () => {
+    try {
+      const result = await resolveHome(actor, searchId, homeId, options);
+      await afterResolution?.(homeId, result);
+    } catch { console.info(JSON.stringify({ homeId, status: "unavailable", elapsedMs: 0, errorCode: "internal" })); }
+  });
 }
 
 export function scheduleHomeResolutions(
