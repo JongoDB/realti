@@ -4,7 +4,7 @@ import { memberships } from "./db/schema";
 import { logEvent } from "./log";
 import { documents as documentTable, participants as participantTable, steps as stepTable, user as userTable } from "./db/schema";
 import { dealSummaryVisible, denied, stepVisible, withReadContext, readTransaction } from "./deals/context";
-import { documentAccess, documentVisible, projectStep, stepAccess, type StepAction, type DocumentAction } from "./deals/access";
+import { documentAccess, documentVisible, projectDocument, projectStep, stepAccess, type StepAction, type DocumentAction } from "./deals/access";
 import { isHousehold, isLightRole, storedSearchRoles } from "./roles";
 
 const roles = storedSearchRoles;
@@ -108,7 +108,7 @@ export async function requireDocumentAccess(actor: string | null, searchId: stri
   if (!actor) return denied("unauthenticated");
   return readTransaction(async (tx, stale) => {
     const r = await documentAccess(tx, actor, searchId, documentId, action, stale);
-    return r.ok ? { ok: true as const, role: r.ctx.role, document: r.document } : r;
+    return r.ok ? { ok: true as const, role: r.ctx.role, document: projectDocument(r.ctx, r.document) } : r;
   });
 }
 export async function listDealParticipants(actor: string | null, searchId: string, dealId: string) {
@@ -136,7 +136,7 @@ export async function listAccessibleDocuments(actor: string | null, searchId: st
   return withReadContext(actor, searchId, dealId, async (tx, ctx) => {
     const rows = await tx.select().from(documentTable).where(and(eq(documentTable.planId, ctx.plan.id), dealId ? eq(documentTable.dealId, dealId) : isNull(documentTable.dealId), isNull(documentTable.deletedAt)));
     const result = [];
-    for (const doc of rows) if (await documentVisible(tx, ctx, doc)) result.push(doc);
+    for (const doc of rows) if (await documentVisible(tx, ctx, doc)) result.push(projectDocument(ctx, doc));
     if (isLightRole(ctx.role) && result.length === 0 && !await dealSummaryVisible(tx, ctx)) return denied("not_found");
     return { ok: true as const, documents: result };
   });

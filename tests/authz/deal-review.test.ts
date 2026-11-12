@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
-import { requireDealAccess, requirePlanAccess, requireStepAccess, listAccessibleSteps, listAccessibleDocuments } from "../../lib/authz";
+import { requireDocumentAccess, requireDealAccess, requirePlanAccess, requireStepAccess, listAccessibleSteps, listAccessibleDocuments } from "../../lib/authz";
 import { createDeal, closeDeal, enrollAgent, enrollFromVerifiedInvite, removeParticipant } from "../../lib/deals/commands";
 import { createDocument, attachDocument, deleteDocument, grantDocument, revokeDocumentGrant } from "../../lib/documents/commands";
 import { memberships, participants, steps, user } from "../../lib/db/schema";
@@ -114,6 +114,25 @@ describe("docs/specs/deal-model.md", () => {
     expect(JSON.stringify(result.step)).not.toContain(f.people[role]);
     const household = await requireStepAccess(f.people.partner, f.search.id, created.stepId, "read");
     expect(household).toMatchObject({ ok: true, step: { assignedUserId: f.people[role], completedByUserId: f.people[role] } });
+  });
+  it.each(["agent", "lender", "inspector"])("projects granted document uploader names and roles for %s without account IDs", async role => {
+    const f = await fixture();
+    await f.db.update(user).set({ name: "Bea Buyer" }).where(eq(user.id, f.people.buyer));
+    if (role !== "agent") await enrollFromVerifiedInvite(f.people[role], f.search.id, { invitedByUserId: f.people.buyer, dealId: f.dealId, role });
+    const created = await createDocument(f.people.buyer, f.search.id, { dealId: f.dealId, type: "purchase_contract", title: "Contract" });
+    if (!created.ok) throw new Error(created.code);
+    const [participant] = await f.db.select().from(participants).where(eq(participants.userId, f.people[role]));
+    await grantDocument(f.people.buyer, f.search.id, created.documentId, participant.id);
+    const single = await requireDocumentAccess(f.people[role], f.search.id, created.documentId, "read");
+    const listed = await listAccessibleDocuments(f.people[role], f.search.id, f.dealId);
+    expect(single.ok && listed.ok).toBe(true);
+    if (!single.ok || !listed.ok) return;
+    for (const document of [single.document, ...listed.documents]) {
+      expect(document).not.toHaveProperty("uploadedByUserId");
+      expect(document).toMatchObject({ uploadedBy: { name: "Bea Buyer", role: "buyer" } });
+      expect(JSON.stringify(document)).not.toContain(f.people.buyer);
+    }
+    expect(await requireDocumentAccess(f.people.partner, f.search.id, created.documentId, "read")).toMatchObject({ ok: true, document: { uploadedByUserId: f.people.buyer } });
   });
   it("enforces the missing partner, agent and lender mutation denials", async () => {
     const f = await fixture();
