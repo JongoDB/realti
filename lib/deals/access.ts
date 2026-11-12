@@ -1,0 +1,68 @@
+import { and, eq, isNull } from "drizzle-orm";
+import { documents, documentGrants, stepDocuments, steps } from "../db/schema";
+import { type DomainTx } from "../plans/commands";
+import { isHousehold, isLightRole } from "../roles";
+import { type Context, type Step, denied, effectiveAssignment, planContext, stepVisible, uuidPattern } from "./context";
+
+export type StepAction = "read" | "edit" | "delete" | "start" | "complete" | "reopen";
+export type DocumentAction = "read" | "edit" | "attach" | "detach" | "grant" | "revoke" | "delete";
+export async function documentVisible(tx: DomainTx, ctx: Context, doc: typeof documents.$inferSelect) {
+  if (doc.deletedAt || doc.planId !== ctx.plan.id || doc.dealId !== (ctx.deal?.id ?? null)) return false;
+  if (isHousehold(ctx.role)) return true;
+  if (!ctx.participant || !doc.dealId) return false;
+  const [grant] = await tx.select().from(documentGrants).where(and(eq(documentGrants.documentId, doc.id), eq(documentGrants.participantId, ctx.participant.id)));
+  if (grant) return true;
+  if (!isLightRole(ctx.role)) return false;
+  const attached = await tx.select({ step: steps }).from(stepDocuments).innerJoin(steps, eq(steps.id, stepDocuments.stepId))
+    .where(and(eq(stepDocuments.documentId, doc.id), eq(stepDocuments.sharedWithParticipantId, ctx.participant.id)));
+  for (const { step } of attached) {
+    if (step.planId === doc.planId && step.dealId === doc.dealId && step.ownerRole === ctx.role && await effectiveAssignment(tx, ctx, step) === ctx.actor) return true;
+  }
+  return false;
+}
+
+export async function projectStep(tx: DomainTx, ctx: Context, step: Step) {
+  let sourceAvailable = step.sourceKind !== "document";
+  if (step.sourceKind === "document" && step.sourceDocumentId) {
+    const [doc] = await tx.select().from(documents).where(eq(documents.id, step.sourceDocumentId));
+    sourceAvailable = !!doc && await documentVisible(tx, ctx, doc);
+  }
+  return {
+    ...step,
+    assignedUserId: await effectiveAssignment(tx, ctx, step),
+    sourceQuote: sourceAvailable ? step.sourceQuote : null,
+    sourceDocumentId: sourceAvailable ? step.sourceDocumentId : null,
+    sourceLocator: sourceAvailable ? step.sourceLocator : null,
+    sourceAvailable,
+  };
+}
+
+export async function stepAccess(tx: DomainTx, actor: string | null, searchId: string, stepId: string, action: StepAction) {
+  if (!actor) return denied("unauthenticated");
+  if (!uuidPattern.test(stepId)) return denied("not_found");
+  const [found] = await tx.select().from(steps).where(eq(steps.id, stepId));
+  if (!found) return denied("not_found");
+  const ctx = await planContext(tx, actor, searchId, found.dealId);
+  if (!ctx.ok) return ctx;
+  const [step] = await tx.select().from(steps).where(eq(steps.id, stepId));
+  if (!step || !await stepVisible(tx, ctx, step)) return denied("not_found");
+  if (action !== "read") {
+    if (!isHousehold(ctx.role)) {
+      if (action === "edit" || action === "delete" || await effectiveAssignment(tx, ctx, step) !== actor) return denied("forbidden");
+    }
+    if (ctx.deal?.status === "terminated") return denied("illegal_transition");
+  }
+  return { ok: true as const, ctx, step };
+}
+export async function documentAccess(tx: DomainTx, actor: string | null, searchId: string, documentId: string, action: DocumentAction) {
+  if (!actor) return denied("unauthenticated");
+  if (!uuidPattern.test(documentId)) return denied("not_found");
+  const [found] = await tx.select().from(documents).where(and(eq(documents.id, documentId), isNull(documents.deletedAt)));
+  if (!found) return denied("not_found");
+  const ctx = await planContext(tx, actor, searchId, found.dealId);
+  if (!ctx.ok) return ctx;
+  const [doc] = await tx.select().from(documents).where(eq(documents.id, documentId));
+  if (!doc || !await documentVisible(tx, ctx, doc)) return denied("not_found");
+  if (action !== "read" && (!isHousehold(ctx.role) || (["grant", "revoke", "delete"].includes(action) && ctx.role !== "buyer"))) return denied("forbidden");
+  return { ok: true as const, ctx, document: doc };
+}

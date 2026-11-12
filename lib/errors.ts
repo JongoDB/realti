@@ -6,6 +6,9 @@ import type * as accountPasskeys from "./account/passkeys";
 import type * as auth from "./auth";
 import type * as authz from "./authz";
 import type * as briefCommands from "./brief/commands";
+import type * as dealCommands from "./deals/commands";
+import type * as stepCommands from "./steps/commands";
+import type * as documentCommands from "./documents/commands";
 import type * as criteriaCommands from "./criteria/commands";
 import type * as collaborate from "./homes/collaborate";
 import type * as homeCommands from "./homes/commands";
@@ -43,6 +46,7 @@ export const errorCodes = [
   "role_cap",
   "owner_already_has_search",
   "offer_open_exists",
+  "deal_open_exists",
   "offer_history_exists",
   "criterion_cap",
   "comment_rate",
@@ -76,6 +80,7 @@ const messages: Record<ErrorCode, string> = {
   invite_rate: "You've sent a lot of invites in a short time. Try again later.",
   already_member: "They're already in this search.",
   role_cap: "This search already has as many people in that role as it allows.",
+  deal_open_exists: "This Plan already has a purchase under contract. Close or terminate it before starting another.",
   offer_open_exists: "This home already has an open offer request. Withdraw it before starting another.",
   offer_history_exists: "This home stays because a request was already sent for it.",
   criterion_cap: "The brief can't hold more rules. Remove one to add another.",
@@ -131,7 +136,10 @@ export type CommandCode =
   | ModuleCodes<typeof offersRead>
   | ModuleCodes<typeof offerTransitions>
   | ModuleCodes<typeof photos>
-  | ModuleCodes<typeof createSearch>;
+  | ModuleCodes<typeof createSearch>
+  | ModuleCodes<typeof dealCommands>
+  | ModuleCodes<typeof stepCommands>
+  | ModuleCodes<typeof documentCommands>;
 
 // true when every code in C has a message or is a success code; otherwise names the rest.
 export type CodesCovered<C> = [Exclude<C, ErrorCode | SuccessCode>] extends [never]

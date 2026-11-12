@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client";
 import { memberships, searches } from "../db/schema";
+import { ensurePlan } from "../plans/commands";
 import { logEvent } from "../log";
 
 const searchName = z.string().min(1).max(80);
@@ -42,6 +43,7 @@ export async function createSearch(actorUserId: string | null, name: string) {
         userId: actorUserId,
         role: "buyer",
       });
+      await ensurePlan(search.id, tx);
       return search.id;
     });
     logEvent({
