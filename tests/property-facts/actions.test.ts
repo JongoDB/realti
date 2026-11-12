@@ -68,6 +68,25 @@ describe("docs/specs/property-facts.md — add/edit and render fences", () => {
       expect(callbacks).toHaveLength(0);
     } finally { deps.mockRestore(); }
   });
+  it("polls persisted DTOs without scheduling or network and enforces home scope", async () => {
+    const saved = await saveHomeAction(null, form());
+    if (!saved?.ok || !saved.homeId) throw new Error("save");
+    await callbacks.shift()!();
+    const fetchImpl = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("unexpected network"));
+    const ensure = vi.spyOn(await import("../../lib/property-facts/resolve-home"), "ensureHomeFacts");
+    const { readPropertyFactsAction } = await import("../../app/s/[searchId]/homes/[homeId]/property-facts-actions");
+    try {
+      const result = await readPropertyFactsAction(searchId, saved.homeId);
+      expect(result.ok).toBe(true);
+      expect(JSON.stringify(result)).toContain("Parcel ID");
+      expect(JSON.stringify(result)).not.toMatch(/geocodeLatitude|geocodeLongitude|attemptId|leaseUntil|inputKey/);
+      expect((await readPropertyFactsAction(crypto.randomUUID(), saved.homeId)).ok).toBe(false);
+      expect((await readPropertyFactsAction(searchId, crypto.randomUUID())).ok).toBe(false);
+      expect(callbacks).toHaveLength(0);
+      expect(ensure).not.toHaveBeenCalled();
+      expect(fetchImpl).not.toHaveBeenCalled();
+    } finally { ensure.mockRestore(); fetchImpl.mockRestore(); }
+  });
   it("keeps catch-and-log detail rendering and skips facts after a thrown Census repair", async () => {
     const saved = await saveHomeAction(null, form());
     if (!saved?.ok || !saved.homeId) throw new Error("save");
@@ -84,13 +103,35 @@ describe("docs/specs/property-facts.md — add/edit and render fences", () => {
       expect(JSON.parse(log.mock.calls[0][0])).toEqual({ homeId: saved.homeId, status: "unavailable", elapsedMs: expect.any(Number), errorCode: "internal" });
     } finally { repair.mockRestore(); log.mockRestore(); }
   });
+  it("retains the six-second Census render budget before scheduling facts", async () => {
+    const saved = await saveHomeAction(null, form());
+    if (!saved?.ok || !saved.homeId) throw new Error("save");
+    callbacks.length = 0;
+    const stalled = vi.fn<typeof fetch>(() => new Promise(() => {}));
+    vi.mocked((await import("../../app/s/[searchId]/homes/census-transport")).censusFetch).mockResolvedValue(stalled);
+    vi.useFakeTimers();
+    try {
+      const rendering = HomeDetailPage({ params: Promise.resolve({ searchId, homeId: saved.homeId }), searchParams: Promise.resolve({}) });
+      // Database work is real; advance only after the first HTTP attempt starts.
+      await vi.waitFor(() => expect(stalled).toHaveBeenCalledOnce());
+      const start = Date.now();
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(renderToStaticMarkup(await rendering)).toContain("Property facts");
+      expect(Date.now() - start).toBeLessThanOrEqual(6000);
+      const [row] = await getDb().select().from(homes).where(eq(homes.id, saved.homeId));
+      expect(row.jurisdictionLookup).toMatchObject({ status: "unavailable", errorCode: "timeout" });
+      expect(callbacks).toHaveLength(1);
+    } finally { vi.useRealTimers(); }
+  });
   it.each(["denied", "raced", "interrupted", "pending"] as const)("skips facts when Census returns %s", async status => {
     const saved = await saveHomeAction(null, form());
-    if (!saved?.ok) throw new Error("save");
+    if (!saved?.ok || !saved.homeId) throw new Error("save");
+    callbacks.length = 0;
     const repair = vi.spyOn(await import("../../lib/jurisdictions/resolve-home"), "resolveHome").mockResolvedValue({ status });
     const ensure = vi.spyOn(await import("../../lib/property-facts/resolve-home"), "ensureHomeFacts");
     try {
-      await callbacks.shift()!();
+      await HomeDetailPage({ params: Promise.resolve({ searchId, homeId: saved.homeId }), searchParams: Promise.resolve({}) });
+      expect(callbacks).toHaveLength(0);
       expect(ensure).not.toHaveBeenCalled();
     } finally { repair.mockRestore(); ensure.mockRestore(); }
   });

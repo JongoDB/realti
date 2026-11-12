@@ -64,6 +64,9 @@ describe("docs/specs/property-facts.md — RLT-54 shared scheduling proof", () =
   });
   it("import resolves Census serially and defers facts", async () => {
     vi.stubEnv("E2E", "1");
+    vi.stubEnv("VERCEL_ENV", undefined);
+    vi.stubEnv("DATABASE_URL", "postgresql://test:test@127.0.0.1:54346/test");
+    vi.stubEnv("BETTER_AUTH_URL", "http://localhost:3326");
     try {
       const data = new FormData();
       data.set("searchId", searchId);
