@@ -32,20 +32,27 @@ export function boundedFetch(source: PropertyFactSource, fetchImpl: typeof fetch
     if (url.username || url.password || url.protocol !== "https:" || !source.allowedUrls.includes(fixed) || init?.body || init?.method && init.method !== "GET" || input instanceof Request && (input.method !== "GET" || input.body)) throw new SourceFailure("bad_response");
     return limited(async () => {
       const response = await fetchImpl(url, { ...init, method: "GET", redirect: "error", cache: "no-store", signal });
-      if (response.status === 429) {
-        const header = response.headers.get("retry-after");
-        const requested = header && /^\d+(\.\d+)?$/.test(header.trim()) ? now() + Number(header) * 1000 : header ? Date.parse(header) : NaN;
-        const valid = Number.isFinite(requested) && Number.isFinite(new Date(requested).getTime());
-        throw new SourceFailure("rate_limit", Math.max(now() + MIN_RATE_LIMIT_MS, valid ? requested : 0));
-      }
-      if (!response.ok || response.redirected) throw new SourceFailure("source_error");
-      const length = Number(response.headers.get("content-length"));
-      if (Number.isFinite(length) && length > MAX_SOURCE_BYTES - bytes) throw new SourceFailure("bad_response");
       const reader = response.body?.getReader();
       const chunks: Uint8Array[] = [];
-      const cancel = () => { void reader?.cancel().catch(() => {}); };
-      signal.addEventListener("abort", cancel, { once: true });
+      let cancellation: Promise<void> | undefined;
+      const cancel = () => cancellation ??= reader?.cancel().catch(() => {}) ?? Promise.resolve();
+      let onAbort!: () => void;
+      const aborted = new Promise<void>(resolve => {
+        onAbort = () => { void cancel(); resolve(); };
+        signal.addEventListener("abort", onAbort, { once: true });
+        if (signal.aborted) onAbort();
+      });
       try {
+        if (signal.aborted) throw new SourceFailure("timeout");
+        if (response.status === 429) {
+          const header = response.headers.get("retry-after");
+          const requested = header && /^\d+(\.\d+)?$/.test(header.trim()) ? now() + Number(header) * 1000 : header ? Date.parse(header) : NaN;
+          const valid = Number.isFinite(requested) && Number.isFinite(new Date(requested).getTime());
+          throw new SourceFailure("rate_limit", Math.max(now() + MIN_RATE_LIMIT_MS, valid ? requested : 0));
+        }
+        if (!response.ok || response.redirected) throw new SourceFailure("source_error");
+        const length = Number(response.headers.get("content-length"));
+        if (Number.isFinite(length) && length > MAX_SOURCE_BYTES - bytes) throw new SourceFailure("bad_response");
         if (reader) while (true) {
           const chunk = await reader.read();
           if (chunk.done) break;
@@ -54,8 +61,13 @@ export function boundedFetch(source: PropertyFactSource, fetchImpl: typeof fetch
           chunks.push(chunk.value);
         }
         if (signal.aborted) throw new SourceFailure("timeout");
-      } catch (error) { cancel(); throw error; }
-      finally { signal.removeEventListener("abort", cancel); }
+      } catch (error) {
+        // A rejected response still owns its outbound slot until its body closes.
+        // The source's existing deadline also bounds a stalled underlying cancel.
+        await Promise.race([cancel(), aborted]);
+        if (signal.aborted) throw new SourceFailure("timeout");
+        throw error;
+      } finally { signal.removeEventListener("abort", onAbort); }
       const body = Buffer.concat(chunks);
       let parsed: unknown;
       try { parsed = JSON.parse(body.toString("utf8")); } catch { throw new SourceFailure("bad_response"); }
