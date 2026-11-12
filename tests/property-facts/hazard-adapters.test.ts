@@ -30,7 +30,7 @@ afterEach(() => {
 });
 function deps(zoneResponse: unknown = zones.response, panelResponse: unknown = panels.response, nriResponse: unknown = nri.response): SourceDependencies {
   const requests: URL[] = []; recordedRequests.push(requests);
-  return { now: () => NOW, datasets: propertyFactsDataset, fetchImpl: async input => {
+  return { now: () => NOW, deadline: NOW + 3000, datasets: propertyFactsDataset, fetchImpl: async input => {
     const url = new URL(String(input)); requests.push(url);
     const layer = `${url.origin}${url.pathname}`;
     if (layer === `${nriLayer}/query`) return Response.json(nriResponse);

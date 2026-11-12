@@ -98,7 +98,7 @@ function projectRow(source: PropertyFactSource, key: FactKey, stored: StoredSour
 }
 function sourceRows(source: PropertyFactSource, stored: StoredSource | undefined, context: PropertyFactsContext, scheduled: boolean, now: number): FactRow[] {
   const rows = source.factKeys.map(key => projectRow(source, key, stored, context, scheduled, now));
-  if (source.id !== "fema.flood" || rows[0]?.value === null || !stored || stored.inputKey !== sourceInputKey(source, context) || stored.schemaVersion !== source.schemaVersion) return rows;
+  if (source.id !== "fema.flood" || sourceDisabled(source) || !stored || stored.inputKey !== sourceInputKey(source, context) || stored.schemaVersion !== source.schemaVersion) return rows;
   const fact = validatedSourceFacts(source, stored.facts)?.["flood.zone"];
   if (!fact?.value) return rows;
   const records = fact.value;

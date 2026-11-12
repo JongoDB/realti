@@ -59,18 +59,19 @@ export async function ensureHomeFacts(actor: string | null, searchId: string, ho
       let result: SourceResult;
       let loaded = false;
       const sourceStarted = now();
+      const sourceBudget = Math.max(0, Math.min(SOURCE_TIMEOUT_MS, remaining() - 100));
+      const deadline = sourceStarted + sourceBudget;
       try {
         const load = async (): Promise<SourceResult> => {
           if (disabled) return { status: "disabled", reason: "disabled", facts: {} };
           if (!hasSourceContext(source, context)) return { status: "missing", reason: "no_context", facts: {} };
           loaded = true;
-          const result = sourceResultSchema.parse(await source.load(context, { now, fetchImpl: boundedFetch(source, deps.fetchImpl ?? fetch, now, controller.signal, limited), datasets: deps.datasets ?? propertyFactsDataset }));
-          if (now() - sourceStarted >= SOURCE_TIMEOUT_MS) throw new SourceFailure("timeout");
+          const result = sourceResultSchema.parse(await source.load(context, { now, deadline, fetchImpl: boundedFetch(source, deps.fetchImpl ?? fetch, now, controller.signal, limited), datasets: deps.datasets ?? propertyFactsDataset }));
+          if (now() >= deadline) throw new SourceFailure("timeout");
           if (!validatedSourceFacts(source, result.facts)) throw new SourceFailure("bad_response");
           return result;
         };
-        const budget = Math.max(0, Math.min(SOURCE_TIMEOUT_MS, remaining() - 100));
-        result = await Promise.race([load(), new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new SourceFailure("timeout")); }, budget); })]);
+        result = await Promise.race([load(), new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new SourceFailure("timeout")); }, sourceBudget); })]);
       } catch (error) {
         result = { status: "unavailable", reason: error instanceof SourceFailure ? error.reason : "bad_response", facts: {}, ...(error instanceof SourceFailure && error.retryAfter ? { retryAfter: new Date(error.retryAfter).toISOString() } : {}) };
       } finally { if (timer) clearTimeout(timer); controller.abort(); }

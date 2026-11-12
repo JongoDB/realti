@@ -55,7 +55,7 @@ describe("docs/specs/property-facts.md — RLT-113 source policy", () => {
     expect(load).not.toHaveBeenCalled(); expect(fetchImpl).not.toHaveBeenCalled();
   });
   it("a second facts run writes nothing when all current sources are already disabled with empty facts", async () => {
-    vi.mocked(catalog.registeredSources).mockReturnValue(catalog.nationalSources);
+    vi.mocked(catalog.registeredSources).mockReturnValue(catalog.nationalSources.map(source => ({ ...source, enabled: false })));
     await ensureHomeFacts(actor, searchId, homeId, { now: () => NOW });
     const before = await getDb().select().from(propertyFactSources).where(eq(propertyFactSources.homeId, homeId)).orderBy(propertyFactSources.sourceId);
     expect(before).toHaveLength(catalog.nationalSources.length);
