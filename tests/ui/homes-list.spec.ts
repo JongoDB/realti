@@ -221,7 +221,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       await page.getByRole("menu").getByRole("menuitemradio", { name: "Price high to low" }).click();
       await expect.poll(() => cardStreets(page)).toEqual(["118 Dogwood Hollow Rd", "42 Saddle Creek Ln", "907 Old Mill Ct", "2210 Brantley Rd"]);
       await page.reload();
-      expect(await cardStreets(page)).toEqual(["118 Dogwood Hollow Rd", "42 Saddle Creek Ln", "907 Old Mill Ct", "2210 Brantley Rd"]);
+      await expect.poll(() => cardStreets(page)).toEqual(["118 Dogwood Hollow Rd", "42 Saddle Creek Ln", "907 Old Mill Ct", "2210 Brantley Rd"]);
 
       // Phone: the sort is a text button on the result-count row.
       await page.setViewportSize(phone);
