@@ -57,10 +57,10 @@ describe("docs/specs/plan.md — RULES declarations and household reads", () => 
 describe("docs/specs/plan.md — relevant RULES intake questions", () => {
   it("does not ask for a property zone already supplied by the reviewed county table", () => {
     const raw = paPack();
-    raw.rules[0].effectiveAt = { eventKey: "events.contractEffective" };
     raw.rules[0].effect = { ...(raw.rules[0].effect as object), cutoff: "17:00:00" };
     raw.countyTimeZones.push({ countyFips: "42101", zones: ["America/New_York"], citations: [citation] });
     const pack = statePackSchema.parse(raw);
+    pack.rules[0].effectiveAt = { eventKey: "events.contractEffective" };
     const keys = relevantIntakeKeys([pack], { "home.state": confirmed("PA", "census"), "home.countyFips": confirmed("42101", "census") });
     expect(keys.has("home.timeZone")).toBe(false);
   });
