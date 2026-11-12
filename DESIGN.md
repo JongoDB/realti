@@ -22,3 +22,18 @@ Uncertain provider usage has a 24-hour retry cooldown. The owner can enter actua
 Firecrawl dashboard credits through Settle, even while live ingestion is disabled.
 Successful settlement releases the reservation and cooldown; the job displays the
 recorded credits. Native number input owns this simple nonnegative integer entry.
+
+Household intake at `/s/[searchId]/plan/intake` uses the same tokens in one phone
+column, with native radio groups, selects, and date inputs (platform popup and
+locale are intentional). Input/Label/Button own field and action styling. Inline
+status/error text announces saves, retains answers on failure, and focuses errors.
+Professional confirmation is an independent household form in a native disclosure;
+it never attributes the click to the professional. The authoritative copy,
+provenance and privacy contract is `docs/specs/plan.md` (RLT-44). Browser evidence:
+`tests/ui/plan-intake.spec.ts`, including 320px, 200% zoom, and axe.
+
+| Capability | Canonical owner | Source of truth | Allowed variants | Verification |
+| --- | --- | --- | --- | --- |
+| Select/Listbox | Native select in intake fields | PLAN spec and existing native-control policy | Platform popup | plan-intake.spec.ts |
+| Date | Shared Input with native date type | PLAN date-only preference and confirmation contract | Platform calendar | plan-intake.spec.ts |
+| Form | Shared Input, Label, Button and LeaveGuard | PLAN spec and sibling Brief workflow | Household save and separate report | plan-intake.spec.ts |

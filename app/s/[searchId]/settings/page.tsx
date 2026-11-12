@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { planCopy } from "@/lib/copy/plan";
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
@@ -54,6 +56,15 @@ export default async function SettingsPage({ params }: { params: Promise<{ searc
             )}
           </div>
         </section>
+        {access.role === "buyer" || access.role === "partner" ? (
+          <section aria-labelledby="settings-intake" className="mt-6 lg:max-w-2xl">
+            <h2 id="settings-intake" className={sectionTitle}>{planCopy.title}</h2>
+            <div className="mt-3 rounded-card border border-line bg-surface p-[18px]">
+              <p className="text-sm text-muted">{planCopy.intro}</p>
+              <Link href={`/s/${searchId}/plan/intake`} className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-brand underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">{planCopy.title}</Link>
+            </div>
+          </section>
+        ) : null}
       </div>
     </main>
   );

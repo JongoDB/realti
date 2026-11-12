@@ -1,0 +1,84 @@
+import AxeBuilder from "@axe-core/playwright";
+import { eq } from "drizzle-orm";
+import { expect, test } from "@playwright/test";
+import { getDb } from "../../lib/db/client";
+import { planEvents, plans } from "../../lib/db/schema";
+import { planCopy } from "../../lib/copy/plan";
+import { appOrigin } from "./env.mjs";
+import { seedHousehold } from "./session";
+
+test.describe("docs/specs/plan.md — sourced household intake", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/*", route => ["localhost", "127.0.0.1"].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
+  });
+
+  test("optional phone intake saves sourced No, clears to unknown, and records a separate household report", async ({ page, context }, info) => {
+    const f = await seedHousehold();
+    await context.addCookies([{ ...f.cookies.buyer, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: false }]);
+    const url = `/s/${f.searchId}/plan/intake?homeId=${f.homeId}`;
+    await page.goto(url);
+    await expect(page.getByRole("heading", { level: 1, name: planCopy.title })).toBeVisible();
+    expect(await getDb().select().from(planEvents)).toHaveLength(0);
+    const purchase = page.getByRole("group", { name: "Purchase facts", exact: true });
+    await purchase.getByLabel("financing type", { exact: true }).selectOption("cash");
+    const firstTime = purchase.getByRole("group", { name: "first-time buyer status", exact: true });
+    await firstTime.getByRole("radio", { name: "No", exact: true }).check();
+    await purchase.getByRole("group", { name: "private well", exact: true }).getByRole("radio", { name: "No", exact: true }).check();
+    await expect(page.getByText(planCopy.privacy, { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Save facts", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: planCopy.saved })).toBeVisible();
+    await expect(page.getByText(/Entered by Bea · As of/).first()).toBeVisible();
+    await expect(purchase.getByLabel("financing type", { exact: true })).toHaveValue("cash");
+    const [plan] = await getDb().select().from(plans).where(eq(plans.searchId, f.searchId));
+    expect(plan.facts.first_time_buyer).toBe(false);
+    expect(plan.facts.intake!.household["household.firstTimeBuyer"].provenance).toBe("household_confirmed");
+    await firstTime.getByRole("radio", { name: "Not sure", exact: true }).check();
+    await page.getByRole("button", { name: "Save facts", exact: true }).click();
+    await expect(firstTime.getByRole("radio", { name: "Not sure", exact: true })).toBeChecked();
+    await expect.poll(async () => (await getDb().select().from(plans))[0].facts.first_time_buyer).toBeUndefined();
+    await page.getByText("Confirm financing type", { exact: true }).click();
+    const report = page.locator("details").filter({ has: page.locator("summary", { hasText: "Confirm financing type" }) });
+    await report.getByLabel("financing type", { exact: true }).selectOption("conventional");
+    await report.getByLabel("Confirmed on", { exact: true }).fill("2026-01-01");
+    await report.getByLabel(planCopy.confirmation, { exact: true }).check();
+    await report.getByRole("button", { name: "Record professional confirmation", exact: true }).click();
+    await expect(report.getByRole("status")).toHaveText("Professional confirmation recorded");
+    await expect(page.getByText("Professional confirmation reported by Bea · lender · 2026-01-01", { exact: true })).toBeVisible();
+    await expect(purchase.getByLabel("financing type", { exact: true })).toHaveValue("conventional");
+    await page.setViewportSize({ width: 320, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.screenshot({ path: info.outputPath("intake-phone.png"), fullPage: true });
+    await page.setViewportSize({ width: 640, height: 900 });
+    await page.evaluate(() => { document.body.style.zoom = "2"; });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
+  test("stale saves keep answers and focus the error; navigation and professional views expose no raw intake", async ({ page, context }) => {
+    const f = await seedHousehold();
+    await context.addCookies([{ ...f.cookies.partner, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: false }]);
+    const url = `/s/${f.searchId}/plan/intake`;
+    await page.goto(url);
+    await expect(page.getByText(/Choose a saved home for HOA/)).toBeVisible();
+    expect(await getDb().select().from(planEvents)).toHaveLength(0);
+    await page.getByLabel("financing type", { exact: true }).first().selectOption("cash");
+    const [plan] = await getDb().select().from(plans).where(eq(plans.searchId, f.searchId));
+    await getDb().update(plans).set({ facts: { intake: { schemaVersion: 1, revision: 1, contextHomeId: null, targetMoveOn: null, household: {}, homes: {} } } }).where(eq(plans.id, plan.id));
+    await page.getByRole("button", { name: "Save facts", exact: true }).click();
+    await expect(page.getByRole("alert").filter({ hasText: planCopy.stale })).toHaveText(planCopy.stale);
+    await expect(page.getByRole("alert").filter({ hasText: planCopy.stale })).toBeFocused();
+    await expect(page.getByLabel("financing type", { exact: true }).first()).toHaveValue("cash");
+    expect(await getDb().select().from(planEvents)).toHaveLength(0);
+    await context.clearCookies();
+    await context.addCookies([{ ...f.cookies.realtor, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: false }]);
+    await page.goto(url);
+    await expect(page.getByText(planCopy.basis, { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save facts", exact: true })).toHaveCount(0);
+    await expect(page.getByText("Preferred move date", { exact: true })).toHaveCount(0);
+    await context.clearCookies();
+    await context.addCookies([{ ...f.cookies.family, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: false }]);
+    await page.goto(url);
+    await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+    await expect(page.getByText(planCopy.basis, { exact: true })).toHaveCount(0);
+  });
+});
