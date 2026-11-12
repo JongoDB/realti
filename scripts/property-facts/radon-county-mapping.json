@@ -83,13 +83,13 @@
     {"epaName":"Kenai Peninsula, AK","countyFips":"02122","censusName":"Kenai Peninsula Borough","epaLabel":"Kenai Peninsula Borough"},
     {"epaName":"Ketchikan Gateway, AK","countyFips":"02130","censusName":"Ketchikan Gateway Borough","epaLabel":"Ketchikan Gateway Borough"},
     {"epaName":"Kodiak Island, AK","countyFips":"02150","censusName":"Kodiak Island Borough","epaLabel":"Kodiak Island Borough"},
+    {"epaName":"Wade Hampton, AK","epaLabel":"Wade Hampton Census Area","countyFips":"02158","censusName":"Kusilvak Census Area"},
     {"epaName":"Lake and Peninsula, AK","countyFips":"02164","censusName":"Lake and Peninsula Borough","epaLabel":"Lake and Peninsula Borough"},
     {"epaName":"Matanuska-Susitna, AK","countyFips":"02170","censusName":"Matanuska-Susitna Borough","epaLabel":"Matanuska-Susitna Borough"},
     {"epaName":"Nome, AK","countyFips":"02180","censusName":"Nome Census Area","epaLabel":"Nome Census Area"},
     {"epaName":"North Slope, AK","countyFips":"02185","censusName":"North Slope Borough","epaLabel":"North Slope Borough"},
     {"epaName":"Northwest Arctic, AK","countyFips":"02188","censusName":"Northwest Arctic Borough","epaLabel":"Northwest Arctic Borough"},
     {"epaName":"Sitka, AK","countyFips":"02220","censusName":"Sitka City and Borough","epaLabel":"Sitka City and Borough"},
-    {"epaName":"Skagway-Hoonah-Angoon, AK","countyFips":"02230","censusName":"Skagway Municipality","epaLabel":"Skagway Municipality"},
     {"epaName":"Southeast Fairbanks, AK","countyFips":"02240","censusName":"Southeast Fairbanks Census Area","epaLabel":"Southeast Fairbanks Census Area"},
     {"epaName":"Yakutat, AK","countyFips":"02282","censusName":"Yakutat City and Borough","epaLabel":"Yakutat City and Borough"},
     {"epaName":"Yukon-Koyukuk, AK","countyFips":"02290","censusName":"Yukon-Koyukuk Census Area","epaLabel":"Yukon-Koyukuk Census Area"},
@@ -2401,6 +2401,7 @@
     {"epaName":"Miner, SD","countyFips":"46097","censusName":"Miner County","epaLabel":"Miner County"},
     {"epaName":"Minnehaha, SD","countyFips":"46099","censusName":"Minnehaha County","epaLabel":"Minnehaha County"},
     {"epaName":"Moody, SD","countyFips":"46101","censusName":"Moody County","epaLabel":"Moody County"},
+    {"epaName":"Shannon, SD","epaLabel":"Shannon County","countyFips":"46102","censusName":"Oglala Lakota County"},
     {"epaName":"Pennington, SD","countyFips":"46103","censusName":"Pennington County","epaLabel":"Pennington County"},
     {"epaName":"Perkins, SD","countyFips":"46105","censusName":"Perkins County","epaLabel":"Perkins County"},
     {"epaName":"Potter, SD","countyFips":"46107","censusName":"Potter County","epaLabel":"Potter County"},
@@ -3134,7 +3135,6 @@
   "gaps": [
     {"epaName":"Prince of Wales-Outer Ketchikan, AK","reason":"No exact Census 2020 name match; no successor or alias assignment.","epaLabel":"Prince of Wales-Outer Ketchikan Census Area"},
     {"epaName":"Valdez-Cordova, AK","reason":"No exact Census 2020 name match; no successor or alias assignment.","epaLabel":"Valdez-Cordova Census Area"},
-    {"epaName":"Wade Hampton, AK","reason":"No exact Census 2020 name match; no successor or alias assignment.","epaLabel":"Wade Hampton Census Area"},
     {"epaName":"Wrangell-Petersburg, AK","reason":"No exact Census 2020 name match; no successor or alias assignment.","epaLabel":"Wrangell-Petersburg Census Area"},
     {"epaName":"Fairfield, CT","reason":"Old Connecticut county; current planning regions are not assigned an inherited zone.","epaLabel":"Fairfield County"},
     {"epaName":"Hartford, CT","reason":"Old Connecticut county; current planning regions are not assigned an inherited zone.","epaLabel":"Hartford County"},
@@ -3145,9 +3145,9 @@
     {"epaName":"Tolland, CT","reason":"Old Connecticut county; current planning regions are not assigned an inherited zone.","epaLabel":"Tolland County"},
     {"epaName":"Windham, CT","reason":"Old Connecticut county; current planning regions are not assigned an inherited zone.","epaLabel":"Windham County"},
     {"epaName":"Yellowstone National Park, MT","reason":"No exact Census 2020 name match; no successor or alias assignment.","epaLabel":"Yellowstone National Park, MT"},
-    {"epaName":"Shannon, SD","reason":"No exact Census 2020 name match; no successor or alias assignment.","epaLabel":"Shannon County"},
     {"epaName":"Bedford, VA","reason":"No exact Census 2020 name match; no successor or alias assignment.","epaLabel":"Bedford, VA"},
     {"epaName":"Clifton Forge, VA","reason":"No exact Census 2020 name match; no successor or alias assignment.","epaLabel":"Clifton Forge, VA"},
-    {"epaName":"South Boston, VA","reason":"No exact Census 2020 name match; no successor or alias assignment.","epaLabel":"South Boston, VA"}
+    {"epaName":"South Boston, VA","reason":"No exact Census 2020 name match; no successor or alias assignment.","epaLabel":"South Boston, VA"},
+    {"epaName":"Skagway-Hoonah-Angoon, AK","epaLabel":"Skagway Municipality","reason":"Pre-split Skagway-Hoonah-Angoon; no successor-county assignment."}
   ]
 }
