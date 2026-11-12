@@ -14,6 +14,7 @@ import HomeDetailPage from "../../app/s/[searchId]/homes/[homeId]/page";
 import { importHomesAction } from "../../app/s/[searchId]/homes/actions";
 import { e2eListings } from "../../app/s/[searchId]/homes/e2e-listing-fetch";
 import { propertyFactsElement } from "../helpers/property-facts-tree";
+import { depFetch } from "./fixtures/dep";
 import { elements } from "../helpers/html";
 
 describe("docs/specs/property-facts.md — RLT-54 shared scheduling proof", () => {
@@ -28,6 +29,7 @@ describe("docs/specs/property-facts.md — RLT-54 shared scheduling proof", () =
     if (!home.ok) throw new Error("home");
     homeId = home.homeId;
     await signIn("property-facts@example.com", mailer);
+    vi.spyOn(await import("../../app/s/[searchId]/homes/property-facts-transport"), "propertyFactsDeps").mockResolvedValue({ fetchImpl: depFetch() });
     callbacks = [];
     vi.mocked(after).mockImplementation(callback => { callbacks.push(callback as () => Promise<void>); });
     vi.spyOn(await import("../../app/s/[searchId]/homes/census-transport"), "censusFetch").mockResolvedValue(fixtureFetch());

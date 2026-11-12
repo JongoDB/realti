@@ -7,7 +7,7 @@ import { rawAddressCondition } from "../jurisdictions/resolve-home";
 import { propertyFactsEngineCopy as copy } from "../copy/property-facts";
 import { propertyFactsDTOSchema, statePrefixes, type FactKey, type FactRow, type PropertyFact, type PropertyFactSource, type PropertyFactsContext, type PropertyFactsDTO } from "./model";
 import { authorizedHome, factsContext, sourceInputKey, validatedSourceFacts, type StoredHome } from "./context";
-import { btsCatalog, coverageMatches, DAY, registeredSources, reportCardCatalog, sourceDisabled } from "./sources";
+import { btsCatalog, coverageMatches, DAY, mineProgram, registeredSources, reportCardCatalog, sourceDisabled } from "./sources";
 
 type StoredSource = typeof propertyFactSources.$inferSelect;
 function followUp(key: FactKey): string {
@@ -26,6 +26,7 @@ function factValue(fact: PropertyFact): string | null {
     case "nri.buildingLossRate": return copy.nri(fact.value);
     case "wildfire.burnProbability": return copy.wildfire(fact.value);
     case "radon.zone": return copy.radon(fact.value, fact.provenance.area.name);
+    case "pa.mine": return fact.value.mappedUndergroundMining || fact.value.coalPossiblyMined ? mineProgram ? copy.mine(mineProgram.coverageCents, mineProgram.annualPremiumCents) : copy.mineMapped : copy.mineEmpty;
     case "flood.sfha": return fact.value ? copy.yes : copy.no;
     case "water.supply": return fact.value === "likely_public" ? copy.publicWater : copy.privateWell;
     case "parcel.area": return copy.areaValue(fact.value.parcelSqft, fact.value.buildingSqft) || null;
@@ -72,6 +73,10 @@ function projectRow(source: PropertyFactSource, key: FactKey, stored: StoredSour
   else if (current?.reason === "no_match") notes.push(copy.notes.noMatch);
   if (key === "internet.providers" || key === "cell.providers") notes.push(copy.notes.noArea);
   if (source.input === "point" && context.point) notes.push(copy.notes.point);
+  if (key === "pa.mine" && value !== null && mineProgram && (facts?.["pa.mine"]?.value?.mappedUndergroundMining || facts?.["pa.mine"]?.value?.coalPossiblyMined)) {
+    notes.push(copy.rateVerified(mineProgram.verifiedAt));
+    if (now > Date.parse(mineProgram.verifiedAt) + 365 * DAY) notes.push(copy.notes.sourceOverdue);
+  }
   if (key === "water.supply" && value !== null) notes.push(copy.notes.water);
   if (key === "wildfire.burnProbability" && value !== null) notes.push(copy.notes.wildfire);
   if (key === "nri.buildingLossRate" && value !== null && !failedRefresh) notes.push(copy.notes.nri);

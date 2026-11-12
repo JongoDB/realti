@@ -1,4 +1,6 @@
 import "server-only";
+import pa from "@/data/property-facts/registrations/PA.json";
+import { mineSource } from "./adapters/pa/mine";
 import { registrationSchema, type FactKey, type PropertyFactSource, type PropertyFactsContext, type Registration, type SourceId } from "./model";
 
 export const DAY = 86_400_000;
@@ -35,8 +37,9 @@ export const nationalSources: readonly PropertyFactSource[] = [
   source("fcc.mobile", "FCC National Broadband Map", "https://broadbandmap.fcc.gov/", "point", ["cell.providers"], 30 * DAY),
   source("regrid", "Regrid", "https://support.regrid.com/docs/schema-overview", "address", ["parcel.id", "parcel.area", "parcel.yearBuilt", "parcel.assessment", "parcel.tax"], 30 * DAY),
 ];
-// Optional registrations deliberately start empty. No RULES runtime dependency.
-export const optionalRegistrations: readonly Registration[] = [];
+// Reviewed optional data; independent of the RULES runtime.
+export const optionalRegistrations: readonly Registration[] = [registrationSchema.parse(pa)];
+export const mineProgram = optionalRegistrations.flatMap(pack => pack.sources).find(source => source.id === "pa.mine")?.program;
 export function sourceDisabled(source: PropertyFactSource): boolean {
   return !source.enabled || source.id === "regrid";
 }
@@ -44,7 +47,7 @@ export function coverageMatches(coverage: PropertyFactSource["coverage"], contex
   return !coverage || coverage.state === context.state && (!coverage.countyFips || !!context.countyFips && coverage.countyFips.includes(context.countyFips)) && (!coverage.placeGeoids || !!context.placeGeoid && coverage.placeGeoids.includes(context.placeGeoid));
 }
 export function registeredSources(registrations: readonly unknown[] = optionalRegistrations): readonly PropertyFactSource[] {
-  const extra = registrations.flatMap(raw => registrationSchema.parse(raw).sources.map(registration => ({
+  const extra = registrations.flatMap(raw => registrationSchema.parse(raw).sources.map(registration => registration.adapterId === "pa.mine" ? mineSource(registration) : ({
     ...source(registration.id, registration.id === "pa.mine" ? "Pennsylvania DEP" : "City of Philadelphia", registration.sourceUrl, registration.id === "pa.mine" ? "point" : "address", registration.factKeys, registration.id === "pa.opa" ? 7 * DAY : registration.id === "pa.mine" ? 90 * DAY : DAY),
     coverage: registration.coverage,
   })));

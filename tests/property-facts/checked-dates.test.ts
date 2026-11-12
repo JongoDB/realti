@@ -72,7 +72,7 @@ describe("docs/specs/property-facts.md — Checked dates represent actual source
   });
   it("disabled FEMA/EPA/Regrid rows never acquire Checked dates, while BTS retains its reviewed link date", async () => {
     const fetchImpl = vi.fn<typeof fetch>();
-    await ensureHomeFacts(actor, searchId, homeId, { now: () => NOW, fetchImpl });
+    await ensureHomeFacts(actor, searchId, homeId, { sources: nationalSources, now: () => NOW, fetchImpl });
     expect(fetchImpl).not.toHaveBeenCalled();
     for (const key of ["flood.zone", "nri.buildingLossRate", "radon.zone", "water.supply", "parcel.id"]) await expectNoCheckedDate(key);
     const records = await getDb().select().from(propertyFactSources).where(eq(propertyFactSources.homeId, homeId));
