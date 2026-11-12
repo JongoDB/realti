@@ -8,6 +8,17 @@ import { getTableColumns, getTableName } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as schema from "../../lib/db/schema";
 
+const pgliteConstructions = vi.hoisted(() => ({ count: 0 }));
+vi.mock("@electric-sql/pglite", async importOriginal => {
+  const actual = await importOriginal<typeof import("@electric-sql/pglite")>();
+  return { ...actual, PGlite: new Proxy(actual.PGlite, {
+    construct(target, args, newTarget) {
+      pgliteConstructions.count++;
+      return Reflect.construct(target, args, newTarget);
+    },
+  }) };
+});
+
 const run = promisify(execFile);
 const scriptPath = resolve("scripts/apply-property-facts-schema.ts");
 const homeId = "00000000-0000-4000-8000-000000000001";
@@ -49,6 +60,56 @@ describe("docs/specs/property-facts.md — additive schema and owner apply", () 
     let db: PGlite;
     beforeAll(async () => { db = new PGlite(); await legacySchema(db); await legacyInsert(db); }, 30000);
     afterAll(async () => { await db.close(); });
+
+    it("derives expected definitions without constructing a second database engine", async () => {
+      const target = new PGlite();
+      try {
+        await target.exec("CREATE TABLE homes (id uuid PRIMARY KEY)");
+        const before = pgliteConstructions.count;
+        expect(await (await helper()).applyPropertyFactsStatements(target, true)).toEqual({ tablesApplied: true });
+        expect(pgliteConstructions.count).toBe(before);
+      } finally { await target.close(); }
+    });
+
+    it("reads the target's canonical definitions inside a savepoint and rolls shadow DDL back before applying", async () => {
+      const target = new PGlite();
+      const commands: string[] = [];
+      let savepoint = false, expectedRead = false, rolledBack = false, shadows = 0;
+      try {
+        await target.exec("CREATE TABLE homes (id uuid PRIMARY KEY)");
+        const query = async <T,>(statement: string, params?: unknown[]) => {
+          commands.push(statement);
+          if (/^SAVEPOINT /i.test(statement)) savepoint = true;
+          if (/^CREATE TEMP TABLE /i.test(statement)) { expect(savepoint).toBe(true); shadows++; }
+          if (/^CREATE TABLE /i.test(statement)) expect(rolledBack).toBe(true);
+          if (/^COMMIT$/i.test(statement)) expect(rolledBack).toBe(true);
+          const result = await target.query<T>(statement, params);
+          if (statement.includes("pg_get_constraintdef")) {
+            if (savepoint) expectedRead = true;
+            // Simulate a target-version difference in canonical constraint formatting.
+            // An oracle from a separate engine cannot know this target's output.
+            for (const row of result.rows as { definition: { constraints: [string, string, boolean][] } }[]) {
+              for (const constraint of row.definition.constraints ?? []) constraint[1] = constraint[1].replaceAll("CHECK (", "CHECK  (");
+            }
+          }
+          if (/^ROLLBACK TO SAVEPOINT /i.test(statement)) {
+            expect(expectedRead).toBe(true);
+            expect(shadows).toBe(3);
+            expect((await target.query("SELECT count(*)::int AS count FROM pg_class WHERE relnamespace=pg_my_temp_schema() AND relkind IN ('r','p')")).rows).toEqual([{ count: 0 }]);
+            savepoint = false;
+            rolledBack = true;
+          }
+          return result;
+        };
+        expect(await (await helper()).applyPropertyFactsStatements({ query }, true)).toEqual({ tablesApplied: true });
+        expect(expectedRead).toBe(true);
+        expect(rolledBack).toBe(true);
+        expect(commands.at(-1)).toBe("COMMIT");
+        expect((await target.query("SELECT relname FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind IN ('r','p') ORDER BY relname")).rows).toEqual([
+          { relname: "homes" }, { relname: "property_fact_area_data" }, { relname: "property_fact_sources" },
+        ]);
+      } finally { await target.close(); }
+    });
 
     it("dry-run helper performs no queries; the new migration adds only the two tables", async () => {
       const { applyPropertyFactsStatements, propertyFactsStatements } = await helper();
