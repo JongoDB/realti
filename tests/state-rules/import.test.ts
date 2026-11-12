@@ -20,8 +20,12 @@ import {
   publicPack,
   resetStorage,
 } from "./storage-fixtures";
-import { ruleContentHash } from "../../lib/state-rules/model";
+import { statePackSchema, ruleContentHash } from "../../lib/state-rules/model";
 import { createRuleEngine } from "../../lib/state-rules/evaluate";
+import { Client } from "pg";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { importPackCli } from "../../scripts/import-state-pack";
 
@@ -200,6 +204,55 @@ describe("docs/specs/state-rules.md: pack persistence", () => {
     );
     expect(await count("state_pack_releases")).toBe(1);
   });
+  it("CLI offers an offline preview and an explicitly read-only conflict check", async () => {
+    const p = publicPack();
+    await apply(p);
+    p.release++;
+    p.rules[0].statement = "Changed";
+    const dir = await mkdtemp(join(tmpdir(), "rlt104-import-"));
+    const path = join(dir, "pack.json");
+    await writeFile(path, JSON.stringify(p));
+    const connected = vi
+      .spyOn(Client.prototype, "connect")
+      .mockResolvedValue(undefined);
+    const ended = vi
+      .spyOn(Client.prototype, "end")
+      .mockResolvedValue(undefined);
+    // All SQL goes to PGlite; no socket or real database is used.
+    const query = vi
+      .spyOn(Client.prototype, "query")
+      .mockImplementation(((statement: string, params?: unknown[]) =>
+        db.query(statement, params)) as typeof Client.prototype.query);
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const env = {
+      DATABASE_URL: "postgresql://secret-user:secret-pass@127.0.0.1/isolated",
+    };
+    try {
+      await importPackCli([path], env);
+      expect(connected).not.toHaveBeenCalled();
+      expect(query).not.toHaveBeenCalled();
+      log.mockClear();
+      await importPackCli([path, "--check-db"], env);
+      expect(connected).toHaveBeenCalledOnce();
+      expect(query).toHaveBeenCalledWith(
+        "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY",
+      );
+      expect(query).toHaveBeenCalledWith("ROLLBACK");
+      expect(log.mock.calls.flat().join("\n")).toContain(
+        "Rule content conflict: TX.forms.review/1",
+      );
+      expect(log.mock.calls.flat().join("\n")).not.toMatch(
+        /secret-user|secret-pass/,
+      );
+      expect(await count("state_pack_releases")).toBe(1);
+    } finally {
+      connected.mockRestore();
+      ended.mockRestore();
+      query.mockRestore();
+      log.mockRestore();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
   it("requires an explicit apply target and importer before connecting", async () => {
     const connect = vi.fn();
     await expect(
@@ -305,7 +358,9 @@ describe("docs/specs/state-rules.md: calendar invalidation and effective version
   });
   it("calendar evidence joins every dependent version alongside its direct sources", async () => {
     const p = calendarPack();
-    const source = tx.sources.find((s) => s.sourceId === "trec-fee")!;
+    const source = statePackSchema
+      .parse(tx)
+      .sources.find((s) => s.sourceId === "trec-fee")!;
     p.sources.push(source);
     p.calendars[0].citations = [
       {
