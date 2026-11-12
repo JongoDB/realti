@@ -215,6 +215,24 @@ describe.skipIf(!enabled)(
       } finally { await legacy.query("rollback"); }
     });
 
+    it.each(["partner", "outsider"])("rejects an unauthorized %s enrollAgent request before waiting on the target membership", async actor => {
+      setTestDb(drizzle(commandPool, { schema }));
+      const caller = actor === "partner" ? crypto.randomUUID() : ids.outsider;
+      if (actor === "partner") {
+        await admin.query(`insert into "user" (id,email,email_verified,created_at,updated_at) values ($1,'partner-lock@example.com',true,now(),now())`, [caller]);
+        await admin.query(`insert into memberships (search_id,user_id,role) values ($1,$2,'partner')`, [ids.search, caller]);
+      }
+      await begin(legacy);
+      await legacy.query(`select id from memberships where id=$1 for update`, [ids.member]);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const request = enrollAgent(caller, ids.search, ids.deal, ids.agent);
+      let first: unknown;
+      try { first = await Promise.race([request, new Promise(resolve => { timer = setTimeout(() => resolve("blocked on target membership"), 300); })]); }
+      finally { clearTimeout(timer); await legacy.query("rollback"); }
+      await request;
+      expect(first).toEqual({ ok: false, code: actor === "partner" ? "forbidden" : "not_found" });
+    });
+
     it.each(["Plan", "Deal", "Step", "Document"])("a healthy %s guard reads through locked new-table rows", async resource => {
       setTestDb(drizzle(commandPool, { schema }));
       await admin.query(`insert into memberships (search_id,user_id,role) values ($1,$2,'buyer')`, [ids.search, ids.buyer]);

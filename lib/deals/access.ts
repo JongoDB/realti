@@ -47,6 +47,13 @@ export async function projectStep(tx: DomainTx, ctx: Context, step: Step) {
   return { ...safe, assignedTo: person(assignedUserId, step.ownerRole), createdBy: person(createdByUserId), completedBy: person(completedByUserId) };
 }
 
+export function projectDocument(ctx: Context, document: typeof documents.$inferSelect) {
+  if (isHousehold(ctx.role)) return document;
+  const { uploadedByUserId, ...safe } = document;
+  const uploader = uploadedByUserId ? ctx.people.get(uploadedByUserId) : null;
+  return { ...safe, uploadedBy: uploadedByUserId ? { name: uploader?.name ?? "Participant", role: uploader?.role ?? null } : null };
+}
+
 export async function stepAccess(tx: DomainTx, actor: string | null, searchId: string, stepId: string, action: StepAction, stale?: StaleSearches) {
   if (!actor) return denied("unauthenticated");
   if (!uuidPattern.test(stepId)) return denied("not_found");

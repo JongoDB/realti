@@ -5,7 +5,7 @@ import { getDb } from "../db/client";
 import { deals, homes, memberships, offerIntents, participants, user } from "../db/schema";
 import { validDate, type DomainTx } from "../plans/commands";
 import { professionalRoles, toWorkspaceRole } from "../roles";
-import { currentInviteEpoch, currentMember, dealSummaryVisible, denied, planContext, retireParticipant, uuidPattern, withContext, type Context } from "./context";
+import { currentInviteEpoch, currentMember, dealSummaryVisible, denied, planContext, retireParticipant, uuidPattern, withContext, withReadContext, type Context } from "./context";
 
 const contractSchema = z.strictObject({ homeId: z.uuid(), effectiveOn: z.string().refine(validDate), originOfferIntentId: z.uuid().nullable().optional() });
 
@@ -69,6 +69,12 @@ export const terminateDeal = (actor: string | null, searchId: string, dealId: st
 
 export async function enrollAgent(actor: string | null, searchId: string, dealId: string, userId: string) {
   if (!actor) return denied("unauthenticated");
+  // Authorize the scoped Deal without locks before touching the target membership.
+  const authorized = await withReadContext(actor, searchId, dealId, async (tx, ctx) => {
+    if (!await dealSummaryVisible(tx, ctx)) return denied("not_found");
+    return ctx.role === "buyer" ? { ok: true as const } : denied("forbidden");
+  });
+  if (!authorized.ok) return authorized;
   return getDb().transaction(async tx => {
     await lockAgentMemberships(tx, searchId, userId);
     const ctx = await planContext(tx, actor, searchId, dealId);
