@@ -46,7 +46,8 @@ type LogEventName =
   | "blob.failed"
   | "rules.source_registered"
   | "rules.ingested"
-  | "rules.ingestion_failed";
+  | "rules.ingestion_failed"
+  | "rules.ingestion_postponed";
 
 export function logEvent(entry: {
   level?: LogLevel;

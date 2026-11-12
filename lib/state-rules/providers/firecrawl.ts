@@ -14,11 +14,15 @@ const resultSchema=z.object({success:z.literal(true),data:z.object({
     error:z.string().nullish(),
   }),
 })});
-function reportedCredits(input: unknown): number|null {
+function reportedCredits(input: unknown,limits:SourceLimits): number|null {
   if(typeof input!=="object" || input===null) return null;
-  const value=input as {creditsUsed?:unknown;data?:{metadata?:{creditsUsed?:unknown}}};
+  const value=input as {creditsUsed?:unknown;data?:{metadata?:{creditsUsed?:unknown;numPages?:unknown;contentType?:unknown}}};
   const credits=value.data?.metadata?.creditsUsed ?? value.creditsUsed;
-  return typeof credits==="number" && Number.isSafeInteger(credits) && credits>=0 ? credits:null;
+  if(typeof credits==="number" && Number.isSafeInteger(credits) && credits>=0) return credits;
+  const metadata=value.data?.metadata;
+  const pdf=limits.kind==="pdf"||metadata?.contentType==="application/pdf";
+  if(!pdf && (limits.kind==="html"||typeof metadata?.contentType==="string")) return 1;
+  return typeof metadata?.numPages==="number" && Number.isInteger(metadata.numPages) && metadata.numPages>=0 ? metadata.numPages+1:null;
 }
 export class FirecrawlSourceIngestor implements SourceIngestor {
   readonly kind="firecrawl";
@@ -33,8 +37,10 @@ export class FirecrawlSourceIngestor implements SourceIngestor {
         headers:{"Content-Type":"application/json",Authorization:`Bearer ${this.env.FIRECRAWL_API_KEY!.trim()}`},
         body:JSON.stringify({url:source.canonicalUrl,formats:["markdown"],proxy:"basic",maxAge:0,storeInCache:false,onlyMainContent:false,parsers:[{type:"pdf",maxPages:limits.maxPages,pages:true}],timeout:limits.timeoutMs}),
       });
+      if([400,401,402,429].includes(response.status)) {await response.body?.cancel();return {ok:false,code:"provider_http_error",credits:0};}
+      if(response.status>=500) {await response.body?.cancel();return {ok:false,code:"provider_unavailable",credits:null};}
       const payload:unknown=JSON.parse(await boundedText(response,limits.maxTextBytes*4+100000));
-      credits=reportedCredits(payload);
+      credits=reportedCredits(payload,limits);
       if(!response.ok) return {ok:false,code:"provider_http_error",credits};
       const parsed=resultSchema.safeParse(payload);
       if(!parsed.success) return {ok:false,code:"invalid_provider_result",credits};
@@ -47,6 +53,9 @@ export class FirecrawlSourceIngestor implements SourceIngestor {
         numPages:data.metadata.numPages ?? null,totalPages:data.metadata.totalPages ?? null,
         pages:data.pages ?? [],credits,warning:!!data.warning,
       }};
-    } catch {return {ok:false,code:"provider_unavailable",credits};}
+    } catch(error) {
+      if(error instanceof Error && error.message==="response_too_large") return {ok:false,code:"text_too_large",credits:limits.kind==="html"?1:limits.maxPages+1};
+      return {ok:false,code:"provider_unavailable",credits};
+    }
   }
 }

@@ -31,4 +31,25 @@ describe("docs/specs/state-rules.md: basic Firecrawl REST boundary", () => {
     expect(result).toMatchObject({ok:true,evidence:{text:"Café\n"}});
   });
 
+  it("computes successful PDF credits when the provider reports no credits",async()=>{
+    const {creditsUsed: _ignored,...withoutCredits}=metadata;void _ignored;
+    const result=await new FirecrawlSourceIngestor(env,async()=>new Response(JSON.stringify({success:true,data:{markdown:"Public",metadata:withoutCredits}}))).fetch(publicPdf,limits);
+    expect(result).toMatchObject({ok:true,evidence:{credits:2}});
+  });
+  it.each([400,401,402,429])("settles rejected HTTP %i at zero",async(status)=>{
+    expect(await new FirecrawlSourceIngestor(env,async()=>new Response("not executed",{status})).fetch(publicPdf,limits)).toMatchObject({ok:false,credits:0});
+  });
+
+  it("records conservative computed credits when the response exceeds the read limit",async()=>{
+    const result=await new FirecrawlSourceIngestor(env,async()=>new Response("x".repeat(limits.maxTextBytes*4+100001))).fetch(publicPdf,{...limits,kind:"pdf"});
+    expect(result).toEqual({ok:false,code:"text_too_large",credits:51});
+  });
+  it("a server error remains uncertain even when a body is present",async()=>{
+    expect(await new FirecrawlSourceIngestor(env,async()=>new Response("upstream error",{status:503})).fetch(publicPdf,limits)).toEqual({ok:false,code:"provider_unavailable",credits:null});
+  });
+
+  it("computes one credit for HTML when no credits are reported",async()=>{
+    expect(await new FirecrawlSourceIngestor(env,async()=>new Response(JSON.stringify({success:true,data:{markdown:"Public explanation.",metadata:{url:publicPdf.canonicalUrl,statusCode:200,contentType:"text/html"}}}))).fetch(publicPdf,{...limits,kind:"html"})).toMatchObject({ok:true,evidence:{credits:1}});
+  });
+
 });
