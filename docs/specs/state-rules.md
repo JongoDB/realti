@@ -103,6 +103,7 @@ Only national home/household/geographic facts are built into code:
 | --- | --- |
 | `home.state`, `home.countyFips`, `home.countySubdivisionGeoid`, `home.placeGeoid`, `home.schoolDistrictGeoid`, `home.tractGeoid` | USPS state and full Census GEOID strings, retaining leading zeros. Map RLT-35 jurisdiction_state (not entered homes.state), county_fips, county_subdivision_geoid, place_geoid, unified_school_district_geoid, census_tract_geoid respectively. |
 | `home.placeKind`, `home.countySubdivisionLsadc`, `home.countySubdivisionFuncstat`, `home.elementarySchoolDistrictGeoid`, `home.secondarySchoolDistrictGeoid` | RLT-35 classification strings and split-district GEOIDs; distinguish incorporated places, CDPs, and statistical townships through data. |
+| `home.placeStatus` | RLT-4 `jurisdiction_lookup.placeStatus`: `present`, `not_in_place`, or `unavailable`, mapped only from the validated address-key-aware Census DTO. A Census-confirmed `not_in_place` is known non-membership after successful address matching, so state/county/subdivision coverage can suffice without a place line. Missing/null or `unavailable` remains unknown; failed or stale resolution never proves non-membership. |
 | `home.propertyType`, `home.units` | Existing property-type enum; integer units 1–100. |
 | `home.timeZone` | IANA zone from the reviewed pack's countyTimeZones table or an explicit professional-confirmed choice for a split county; otherwise unknown. |
 | `home.hoa`, `home.condo`, `home.well`, `home.septic` | Confirmed booleans, never inferred silently from listing type. |

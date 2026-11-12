@@ -159,4 +159,16 @@ describe("docs/specs/state-rules.md: fees and tax components", () => {
     expect(combineTaxes(p, [], { ...f, "home.hoa": confirmed(true) }).label).toBe("Known costs subtotal");
   });
 
+  it("two true but unattested exemptions retain ordinary tax and two possible reductions", () => {
+    const p = statePackSchema.parse(taxPack());
+    p.facts.push({ key: "taxAttestations.second", type: "enum", values: ["eligible", "ineligible", "unknown"], label: "Second exemption", askRole: "title" });
+    const t = effect(p);
+    t.exemptions.push({ ...t.exemptions[0], exemptionId: "second", appliesWhen: { eq: ["household.primaryResidence", true] }, adjustment: { kind: "creditCents", cents: 100000 } });
+    const f = { ...inputs(), "household.firstTimeBuyer": confirmed(true), "household.primaryResidence": confirmed(true) };
+    for (const attestations of [{}, { "taxAttestations.firstTime": confirmed("unknown", "professional_confirmed"), "taxAttestations.second": confirmed("unknown", "professional_confirmed") }]) {
+      const result = calculateTax(p, t, { ...f, ...attestations });
+      expect(result).toMatchObject({ amountCents: 400000, possible: [{ amountCents: 0 }, { amountCents: 300000 }], gaps: [] });
+    }
+  });
+
 });
