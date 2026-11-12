@@ -62,3 +62,15 @@ describe("docs/specs/property-facts.md — offline radon preparation command", (
     } finally { await rm(root, { recursive: true, force: true }); }
   });
 });
+
+describe("docs/specs/property-facts.md — reviewed historical county identities", () => {
+  it("leaves the pre-split Skagway-Hoonah-Angoon area unmapped and retains reviewed boundary-preserving renames", () => {
+    const bundle = JSON.parse(readFileSync("data/property-facts/radon.json", "utf8"));
+    expect(bundle.rows.find((r: { countyFips: string }) => r.countyFips === "02230")).toBeUndefined();
+    expect(mapping.gaps.some(r => r.epaName === "Skagway-Hoonah-Angoon, AK")).toBe(true);
+    expect(mapping.mapping.find(r => r.epaName === "Wade Hampton, AK")).toMatchObject({ countyFips: "02158", censusName: "Kusilvak Census Area" });
+    expect(mapping.mapping.find(r => r.epaName === "Shannon, SD")).toMatchObject({ countyFips: "46102", censusName: "Oglala Lakota County" });
+    expect(bundle.rows.find((r: { countyFips: string }) => r.countyFips === "02158")).toBeDefined();
+    expect(bundle.rows.find((r: { countyFips: string }) => r.countyFips === "46102")).toBeDefined();
+  });
+});
