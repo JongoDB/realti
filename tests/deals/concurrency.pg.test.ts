@@ -121,7 +121,8 @@ describe.skipIf(!enabled)(
     beforeEach(async () => {
       await legacy.query("rollback");
       await domain.query("rollback");
-      await admin.query(`truncate searches,"user" cascade`);
+      await admin.query(`truncate searches cascade`);
+      await admin.query('delete from "user"');
       ids = await seed(admin);
     });
 

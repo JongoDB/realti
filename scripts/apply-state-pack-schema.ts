@@ -14,7 +14,7 @@ import {
   targetClient,
 } from "./state-pack-script";
 
-export const migration = "0011_state_pack_tables.sql";
+export const migration = "0014_state_pack_tables.sql";
 export const tables = [
   "state_pack_releases",
   "state_rules",

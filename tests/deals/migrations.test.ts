@@ -11,7 +11,8 @@ afterAll(async () => {
   await db?.close();
 });
 beforeEach(async () => {
-  await db.exec(`truncate searches,"user" cascade`);
+  await db.exec(`truncate searches cascade`);
+  await db.exec('delete from "user"');
   ids = await seed(db);
 });
 

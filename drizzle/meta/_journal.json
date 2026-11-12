@@ -99,6 +99,13 @@
       "when": 1794499650100,
       "tag": "0013_membership_deal_access_revoke",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1794501910484,
+      "tag": "0014_state_pack_tables",
+      "breakpoints": true
     }
   ]
 }
