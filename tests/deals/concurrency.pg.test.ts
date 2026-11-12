@@ -2,9 +2,9 @@
 // RLT103_POSTGRES=1 npx vitest run tests/deals/concurrency.pg.test.ts
 // Creates/destroys its OWN Unix-socket-only cluster; never reads DATABASE_URL.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { Client } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { seed } from "./fixtures";
@@ -116,6 +116,22 @@ describe.skipIf(!enabled)(
         tablesApplied: false,
         triggerApplied: false,
       });
+    });
+
+    it("CLI apply through a symlink prints only the resolved local target before work", async () => {
+      const link=join(dir,"backfill-via-link.ts");
+      const target=new URL("postgresql://rlt103_local:never-log-this-password@localhost/postgres");
+      target.searchParams.set("host",dir);
+      target.searchParams.set("port","54342");
+      symlinkSync(resolve("scripts/backfill-plans.ts"),link);
+      try {
+        const output=execFileSync(process.execPath,[link,"--apply"],{encoding:"utf8",env:{...process.env,DATABASE_URL:target.href}});
+        expect(output).toContain(`Target host: ${JSON.stringify(dir)}; database: "postgres"`);
+        expect(output).toContain("inserted: 0");
+        expect(output.indexOf("Target host:")).toBeLessThan(output.indexOf("inserted:"));
+        expect(output).not.toContain("never-log-this-password");
+        expect(output).not.toContain("postgresql://");
+      } finally { rmSync(link,{force:true}); }
     });
 
     it("serializes removal behind assignment, revokes afterward, and preserves another user's assignment", async () => {

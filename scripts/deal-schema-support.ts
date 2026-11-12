@@ -1,5 +1,5 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { readFileSync, readdirSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { Client } from "pg";
 
@@ -138,26 +138,38 @@ export async function cli(
   preview: string,
   apply: (db: SqlConnection, apply: boolean) => Promise<unknown>,
 ) {
-  if (!process.argv[1] || moduleUrl !== pathToFileURL(process.argv[1]).href)
+  if (!process.argv[1] || realpathSync(fileURLToPath(moduleUrl)) !== realpathSync(process.argv[1]))
     return;
   const args = process.argv.slice(2);
   if (args.some((arg) => arg !== "--apply") || args.length > 1)
     throw new Error("Usage: node <script.ts> [--apply]");
+  let db: Client | null = null;
+  if (process.env.DATABASE_URL) {
+    try {
+      // Constructing Client parses pg's effective target (including socket/query overrides),
+      // but opens no connection. Never print the URL, password, user, or full Client object.
+      db = new Client({
+        connectionString: process.env.DATABASE_URL,
+        connectionTimeoutMillis: 5000,
+        application_name: "realti-rlt103-owner-rollout",
+      });
+    } catch {
+      throw new Error("DATABASE_URL must be a valid PostgreSQL connection string");
+    }
+  }
+  console.log(db
+    ? `Target host: ${JSON.stringify(db.host)}; database: ${JSON.stringify(db.database)}`
+    : "Target host: <not set>; database: <not set> (DATABASE_URL is not set)");
   if (!args.includes("--apply")) {
     console.log(
       `DRY RUN: no connection or writes. Owner review/OK required before --apply.\n${preview}`,
     );
     return;
   }
-  if (!process.env.DATABASE_URL)
+  if (!db)
     throw new Error(
       "--apply requires an explicit DATABASE_URL; no .env is loaded",
     );
-  const db = new Client({
-    connectionString: process.env.DATABASE_URL,
-    connectionTimeoutMillis: 5000,
-    application_name: "realti-rlt103-owner-rollout",
-  });
   await db.connect();
   try {
     console.log(await apply(db, true));
