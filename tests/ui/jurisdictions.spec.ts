@@ -56,6 +56,8 @@ test.describe("docs/specs/deal-model.md — RLT-35 jurisdictions", () => {
     await page.goto(`/s/${household.searchId}/homes/new`);
     await expect(page.getByRole("button", { name: "Paste", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Enter facts by hand" }).click();
+    await page.getByLabel("Listing link").fill("https://example.com/public-city-hall");
+    await expect(page.getByText("Saved as a link. Add the facts you want to compare.")).toBeVisible();
     await page.getByRole("region", { name: "Check the facts" }).getByRole("button", { name: /^Address\b/ }).click();
     await page.getByLabel("Street address", { exact: true }).fill("1400 John F Kennedy Blvd");
     await page.getByLabel("City", { exact: true }).fill("Philadelphia");
