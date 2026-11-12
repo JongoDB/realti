@@ -16,6 +16,7 @@ beforeAll(async () => {
   const { entries } = JSON.parse(
     readFileSync("drizzle/meta/_journal.json", "utf8"),
   ) as { entries: { idx: number; tag: string }[] };
+  // Deliberately start from legacy 0010: applying deal DDL must not replay Census 0011.
   for (const migration of entries.filter((e) => e.idx <= 10))
     await db.exec(readFileSync(`drizzle/${migration.tag}.sql`, "utf8"));
 }, 60000);
