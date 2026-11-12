@@ -1,0 +1,17 @@
+export const jurisdictionsCopy = {
+  title: "Jurisdictions",
+  state: "State",
+  county: "County",
+  subdivision: "County subdivision",
+  place: "Place",
+  school: "School district",
+  unified: "Unified school district",
+  elementary: "Elementary school district",
+  secondary: "Secondary school district",
+  tract: "Census tract",
+  missing: "Not on file",
+  notInPlace: "Not in an incorporated place or CDP",
+  ask: "Ask your agent or title company to confirm local jurisdictions.",
+  source: "Source: US Census Geocoder",
+  asOf: (date: string) => `As of ${date}`,
+};

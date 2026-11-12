@@ -14,6 +14,7 @@ import { acceptListingImageUrl, acceptListingPhotoUrls } from "../listings/image
 import { displayHostFor, parseListingUrl, type Source } from "../listings/parse-url";
 import { homeCap } from "../limits";
 import { logEvent } from "../log";
+import { addressKey, clearedJurisdictions, currentJurisdictions, type Jurisdictions } from "../jurisdictions/model";
 import { personName } from "../names";
 import { matchesHomeFilters } from "./filter-list";
 import { isHomeGroup } from "./group-list";
@@ -112,6 +113,7 @@ export type HomeDetail = {
   imageUrl: string | null;
   // The listing's photos in site order (docs/specs/listing-gallery.md); the first is imageUrl.
   listingPhotoUrls: string[];
+  jurisdictions: Jurisdictions;
   facts: {
     addressLine: string | null;
     city: string | null;
@@ -629,97 +631,103 @@ export async function updateHome(
   homeId: string,
   patch: HomeFactsInput,
   reread?: { imageUrl?: unknown; photoUrls?: unknown },
+  onAddressChanged?: (homeId: string) => void,
 ) {
   const access = await member(actorUserId, searchId, ["buyer", "partner"]);
   if (!access.ok) return access;
-  const row = await loadHome(searchId, homeId);
-  if (!row) return { ok: false as const, code: "not_found" as const };
-  if (immutableKeys.some((key) => Object.prototype.hasOwnProperty.call(patch, key))) {
-    return { ok: false as const, code: "validation" as const };
-  }
-  const facts = readFacts(patch, "patch");
-  if (!facts.ok) return facts;
-  const applied = applyFacts(userProvenance(row.fieldProvenance), facts.values);
-  let nextTraits: TraitFacts | undefined;
-  if (Object.prototype.hasOwnProperty.call(patch, "traits")) {
-    const normalized = normalizeTraits(patch.traits);
-    if (!normalized.ok) return { ok: false as const, code: "validation" as const };
-    nextTraits = normalized.traits;
-  }
-  // Only a re-read replaces the image and the gallery, and only with URLs the allowlist accepts. A
-  // gallery with photos sets the cover to its first; a read with none stores {} and keeps the cover.
-  const nextGallery = reread ? acceptListingPhotoUrls(reread.photoUrls, row.source as Source) : null;
-  const nextImage =
-    nextGallery?.[0] ?? (reread ? acceptListingImageUrl(reread.imageUrl, row.source as Source) : null);
-  try {
-    await getDb()
-      .update(homes)
-      .set({
-        updatedAt: new Date(),
-        fieldProvenance: applied.provenance,
-        addressLine: Object.prototype.hasOwnProperty.call(applied.columns, "address_line")
-          ? (applied.columns.address_line as string | null)
-          : row.addressLine,
-        city: Object.prototype.hasOwnProperty.call(applied.columns, "city")
-          ? (applied.columns.city as string | null)
-          : row.city,
-        state: Object.prototype.hasOwnProperty.call(applied.columns, "state")
-          ? (applied.columns.state as string | null)
-          : row.state,
-        zip: Object.prototype.hasOwnProperty.call(applied.columns, "zip") ? (applied.columns.zip as string | null) : row.zip,
-        priceCents: Object.prototype.hasOwnProperty.call(applied.columns, "price_cents")
-          ? (applied.columns.price_cents as number | null)
-          : row.priceCents,
-        beds: Object.prototype.hasOwnProperty.call(applied.columns, "beds")
-          ? (applied.columns.beds as number | null)
-          : row.beds,
-        baths: Object.prototype.hasOwnProperty.call(applied.columns, "baths")
-          ? (applied.columns.baths as number | null)
-          : row.baths,
-        sqft: Object.prototype.hasOwnProperty.call(applied.columns, "sqft")
-          ? (applied.columns.sqft as number | null)
-          : row.sqft,
-        lotSqft: Object.prototype.hasOwnProperty.call(applied.columns, "lot_sqft")
-          ? (applied.columns.lot_sqft as number | null)
-          : row.lotSqft,
-        hoaMonthlyCents: Object.prototype.hasOwnProperty.call(applied.columns, "hoa_monthly_cents")
-          ? (applied.columns.hoa_monthly_cents as number | null)
-          : row.hoaMonthlyCents,
-        taxAnnualCents: Object.prototype.hasOwnProperty.call(applied.columns, "tax_annual_cents")
-          ? (applied.columns.tax_annual_cents as number | null)
-          : row.taxAnnualCents,
-        yearBuilt: Object.prototype.hasOwnProperty.call(applied.columns, "year_built")
-          ? (applied.columns.year_built as number | null)
-          : row.yearBuilt,
-        daysOnMarket: Object.prototype.hasOwnProperty.call(applied.columns, "days_on_market")
-          ? (applied.columns.days_on_market as number | null)
-          : row.daysOnMarket,
-        propertyType: Object.prototype.hasOwnProperty.call(applied.columns, "property_type")
-          ? (applied.columns.property_type as string | null)
-          : row.propertyType,
-        status: Object.prototype.hasOwnProperty.call(applied.columns, "status")
-          ? (applied.columns.status as string | null)
-          : row.status,
-        parkingSpaces: Object.prototype.hasOwnProperty.call(applied.columns, "parking_spaces")
-          ? (applied.columns.parking_spaces as number | null)
-          : row.parkingSpaces,
-        garage: Object.prototype.hasOwnProperty.call(applied.columns, "garage")
-          ? (applied.columns.garage as boolean | null)
-          : row.garage,
-        summary: Object.prototype.hasOwnProperty.call(applied.columns, "summary")
-          ? (applied.columns.summary as string | null)
-          : row.summary,
-        ...(nextTraits ? { traitFacts: nextTraits } : {}),
-        ...(nextImage ? { imageUrl: nextImage } : {}),
-        ...(nextGallery ? { listingPhotoUrls: nextGallery } : {}),
-      })
-      .where(eq(homes.id, row.id));
-  } catch (error) {
-    if (pgCode(error) === "23514") return { ok: false as const, code: "validation" as const };
-    throw error;
-  }
-  logEvent({ msg: "home updated", event: "home.updated", userId: access.userId, searchId, homeId: row.id });
-  return { ok: true as const, homeId: row.id };
+  if (!uuidPattern.test(homeId)) return { ok: false as const, code: "not_found" as const };
+  const result = await getDb().transaction(async (tx) => {
+    const [row] = await tx.select().from(homes).where(and(eq(homes.id, homeId), eq(homes.searchId, searchId))).for("update");
+    if (!row) return { ok: false as const, code: "not_found" as const };
+    if (immutableKeys.some((key) => Object.prototype.hasOwnProperty.call(patch, key))) {
+      return { ok: false as const, code: "validation" as const };
+    }
+    const facts = readFacts(patch, "patch");
+    if (!facts.ok) return facts;
+    const applied = applyFacts(userProvenance(row.fieldProvenance), facts.values);
+    let nextTraits: TraitFacts | undefined;
+    if (Object.prototype.hasOwnProperty.call(patch, "traits")) {
+      const normalized = normalizeTraits(patch.traits);
+      if (!normalized.ok) return { ok: false as const, code: "validation" as const };
+      nextTraits = normalized.traits;
+    }
+    // Only a re-read replaces the image and the gallery, and only with URLs the allowlist accepts. A
+    // gallery with photos sets the cover to its first; a read with none stores {} and keeps the cover.
+    const nextGallery = reread ? acceptListingPhotoUrls(reread.photoUrls, row.source as Source) : null;
+    const nextImage =
+      nextGallery?.[0] ?? (reread ? acceptListingImageUrl(reread.imageUrl, row.source as Source) : null);
+    const nextAddress = {
+      addressLine: Object.prototype.hasOwnProperty.call(applied.columns, "address_line") ? applied.columns.address_line as string | null : row.addressLine,
+      city: Object.prototype.hasOwnProperty.call(applied.columns, "city") ? applied.columns.city as string | null : row.city,
+      state: Object.prototype.hasOwnProperty.call(applied.columns, "state") ? applied.columns.state as string | null : row.state,
+      zip: Object.prototype.hasOwnProperty.call(applied.columns, "zip") ? applied.columns.zip as string | null : row.zip,
+    };
+    const addressChanged = addressKey(row) !== addressKey(nextAddress);
+    try {
+      await tx
+        .update(homes)
+        .set({
+          updatedAt: new Date(),
+          ...(addressChanged ? clearedJurisdictions : {}),
+          fieldProvenance: applied.provenance,
+          ...nextAddress,
+          priceCents: Object.prototype.hasOwnProperty.call(applied.columns, "price_cents")
+            ? (applied.columns.price_cents as number | null)
+            : row.priceCents,
+          beds: Object.prototype.hasOwnProperty.call(applied.columns, "beds")
+            ? (applied.columns.beds as number | null)
+            : row.beds,
+          baths: Object.prototype.hasOwnProperty.call(applied.columns, "baths")
+            ? (applied.columns.baths as number | null)
+            : row.baths,
+          sqft: Object.prototype.hasOwnProperty.call(applied.columns, "sqft")
+            ? (applied.columns.sqft as number | null)
+            : row.sqft,
+          lotSqft: Object.prototype.hasOwnProperty.call(applied.columns, "lot_sqft")
+            ? (applied.columns.lot_sqft as number | null)
+            : row.lotSqft,
+          hoaMonthlyCents: Object.prototype.hasOwnProperty.call(applied.columns, "hoa_monthly_cents")
+            ? (applied.columns.hoa_monthly_cents as number | null)
+            : row.hoaMonthlyCents,
+          taxAnnualCents: Object.prototype.hasOwnProperty.call(applied.columns, "tax_annual_cents")
+            ? (applied.columns.tax_annual_cents as number | null)
+            : row.taxAnnualCents,
+          yearBuilt: Object.prototype.hasOwnProperty.call(applied.columns, "year_built")
+            ? (applied.columns.year_built as number | null)
+            : row.yearBuilt,
+          daysOnMarket: Object.prototype.hasOwnProperty.call(applied.columns, "days_on_market")
+            ? (applied.columns.days_on_market as number | null)
+            : row.daysOnMarket,
+          propertyType: Object.prototype.hasOwnProperty.call(applied.columns, "property_type")
+            ? (applied.columns.property_type as string | null)
+            : row.propertyType,
+          status: Object.prototype.hasOwnProperty.call(applied.columns, "status")
+            ? (applied.columns.status as string | null)
+            : row.status,
+          parkingSpaces: Object.prototype.hasOwnProperty.call(applied.columns, "parking_spaces")
+            ? (applied.columns.parking_spaces as number | null)
+            : row.parkingSpaces,
+          garage: Object.prototype.hasOwnProperty.call(applied.columns, "garage")
+            ? (applied.columns.garage as boolean | null)
+            : row.garage,
+          summary: Object.prototype.hasOwnProperty.call(applied.columns, "summary")
+            ? (applied.columns.summary as string | null)
+            : row.summary,
+          ...(nextTraits ? { traitFacts: nextTraits } : {}),
+          ...(nextImage ? { imageUrl: nextImage } : {}),
+          ...(nextGallery ? { listingPhotoUrls: nextGallery } : {}),
+        })
+        .where(eq(homes.id, row.id));
+    } catch (error) {
+      if (pgCode(error) === "23514") return { ok: false as const, code: "validation" as const };
+      throw error;
+    }
+    logEvent({ msg: "home updated", event: "home.updated", userId: access.userId, searchId, homeId: row.id });
+    return { ok: true as const, homeId: row.id, addressChanged };
+  });
+  if (!result.ok) return result;
+  if (result.addressChanged) onAddressChanged?.(result.homeId);
+  return { ok: true as const, homeId: result.homeId };
 }
 
 export async function deleteHome(actorUserId: string | null, searchId: string, homeId: string) {
@@ -829,6 +837,7 @@ export async function getHome(actorUserId: string | null, searchId: string, home
     imageUrl: listingImageUrl(row),
     listingPhotoUrls: listingPhotoUrls(row),
     facts,
+    jurisdictions: currentJurisdictions(row),
     traits,
     provenance: userProvenance(row.fieldProvenance),
     attribution: null,

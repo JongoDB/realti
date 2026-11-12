@@ -11,6 +11,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      "server-only": path.resolve(import.meta.dirname, "tests/helpers/server-only.ts"),
       "@": path.resolve(import.meta.dirname, "."),
     },
   },

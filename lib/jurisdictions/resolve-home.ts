@@ -1,0 +1,64 @@
+import { randomUUID } from "node:crypto";
+import { and, eq, sql, type SQL } from "drizzle-orm";
+import { requireMember } from "../authz";
+import { getDb, type AppDatabase } from "../db/client";
+import { homes } from "../db/schema";
+import { lookupAddress, LookupInterrupted, type CensusOptions, type CensusResult } from "./census";
+import { addressKey, emptyFacts, lookupEligible, newLookup, type Address } from "./model";
+
+type StoredHome = typeof homes.$inferSelect;
+export type Resolution = { status: "interrupted" | "skipped" | "raced" | "denied" | "pending" | "resolved" | "partial" | "no_match" | "ambiguous" | "unavailable" | "insufficient_address"; errorCode?: string | null; retryAfter?: string | null };
+export function rawAddressCondition(address: Address): SQL {
+  return sql`${homes.addressLine} is not distinct from ${address.addressLine} and ${homes.city} is not distinct from ${address.city} and ${homes.state} is not distinct from ${address.state} and ${homes.zip} is not distinct from ${address.zip}`;
+}
+function memberCondition(actor: string, search: string): SQL {
+  return sql`exists (select 1 from memberships where user_id = ${actor} and search_id = ${search} and removed_at is null)`;
+}
+// Internal shared writer. Backfill holds its own advisory lock and passes rows directly;
+// request callers use resolveHome's authorization guard plus the atomic membership fence.
+export async function resolveStoredHome(db: AppDatabase, row: StoredHome, options: CensusOptions = {}, actor?: string): Promise<Resolution> {
+  const now = options.now ?? Date.now;
+  if (!lookupEligible(row, now())) return { status: "skipped" };
+  const key = addressKey(row);
+  const pending = { ...newLookup(now()), attemptId: randomUUID(), leaseUntil: new Date(now() + 10_000).toISOString() };
+  const scope = and(eq(homes.id, row.id), eq(homes.searchId, row.searchId), rawAddressCondition(row), actor ? memberCondition(actor, row.searchId) : undefined);
+  const [claimed] = await db.update(homes).set({ ...emptyFacts, jurisdictionAddressKey: key, jurisdictionLookup: pending })
+    .where(and(scope,
+      sql`${homes.jurisdictionAddressKey} is not distinct from ${row.jurisdictionAddressKey}`,
+      row.jurisdictionLookup === null ? sql`${homes.jurisdictionLookup} is null` : sql`${homes.jurisdictionLookup} = ${JSON.stringify(row.jurisdictionLookup)}::jsonb`,
+    )).returning({ id: homes.id });
+  if (!claimed) return { status: "raced" };
+  const start = now();
+  let result: CensusResult;
+  try { result = await lookupAddress(row, options); }
+  catch (error) {
+    if (!(error instanceof LookupInterrupted)) throw error;
+    await db.update(homes).set({ ...emptyFacts, jurisdictionAddressKey: null, jurisdictionLookup: null })
+      .where(and(scope, sql`${homes.jurisdictionLookup}->>'attemptId' = ${pending.attemptId}`));
+    return { status: "interrupted" };
+  }
+  const [written] = await db.update(homes).set({ ...result.facts, jurisdictionLookup: result.lookup })
+    .where(and(scope, eq(homes.jurisdictionAddressKey, key), sql`${homes.jurisdictionLookup}->>'attemptId' = ${pending.attemptId}`))
+    .returning({ id: homes.id });
+  const status = written ? result.lookup.status : "raced";
+  // Only the explicitly permitted fields; never serialize an exception/URL/address/key.
+  console.info(JSON.stringify({ homeId: row.id, status, elapsedMs: Math.max(0, now() - start), errorCode: result.lookup.errorCode }));
+  return { status, errorCode: result.lookup.errorCode, retryAfter: result.lookup.retryAfter };
+}
+export async function resolveHome(actor: string | null, searchId: string, homeId: string, options: CensusOptions = {}): Promise<Resolution> {
+  const access = await requireMember(actor, searchId);
+  if (!access.ok || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(homeId)) return { status: "denied" };
+  const db = getDb();
+  const [row] = await db.select().from(homes).where(and(eq(homes.id, homeId), eq(homes.searchId, searchId)));
+  if (!row) return { status: "denied" };
+  return resolveStoredHome(db, row, options, access.userId);
+}
+export function scheduleHomeResolution(
+  schedule: (callback: () => Promise<void>) => void,
+  actor: string, searchId: string, homeId: string, options: CensusOptions = {},
+) {
+  schedule(async () => {
+    try { await resolveHome(actor, searchId, homeId, options); }
+    catch { console.info(JSON.stringify({ homeId, status: "unavailable", elapsedMs: 0, errorCode: "internal" })); }
+  });
+}
