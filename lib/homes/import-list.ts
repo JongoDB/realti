@@ -146,6 +146,7 @@ export async function importHomes(
   searchId: string,
   text: string,
   fetchImpl?: typeof fetch,
+  onSaved?: (homeId: string) => void,
 ): Promise<ListImportResult> {
   const access = await requireMember(actorUserId, searchId);
   if (!access.ok) return access;
@@ -209,6 +210,7 @@ export async function importHomes(
       counts.skipped += 1;
       continue;
     }
+    onSaved?.(saved.homeId);
     counts.added += 1;
     if (fromLink) counts.fromLink += 1;
   }

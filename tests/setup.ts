@@ -50,3 +50,12 @@ vi.mock("next/navigation", () => ({
     throw error;
   },
 }));
+
+
+vi.mock("next/server", async (importOriginal) => {
+  const original = await importOriginal<typeof import("next/server")>();
+  return { ...original, after: vi.fn() };
+});
+vi.mock("../app/s/[searchId]/homes/census-transport", () => ({
+  censusFetch: async () => async () => new Response("", { status: 400 }),
+}));

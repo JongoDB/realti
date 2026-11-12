@@ -1,3 +1,6 @@
+import { resolveHome } from "@/lib/jurisdictions/resolve-home";
+import { censusFetch } from "../census-transport";
+import { JurisdictionsCard } from "./jurisdictions-card";
 import { notFound, redirect } from "next/navigation";
 import { OfferStatusPill } from "@/components/realti/offer-status";
 import { PriceText } from "@/components/realti/price-text";
@@ -99,6 +102,11 @@ export default async function HomeDetailPage({
   }
   const access = await requireMember(session.user.id, searchId);
   if (!access.ok) notFound();
+  const repairStarted = new Date().getTime();
+  try { await resolveHome(session.user.id, searchId, homeId, { fetchImpl: await censusFetch() }); }
+  catch {
+    console.info(JSON.stringify({ homeId, status: "unavailable", elapsedMs: Math.max(0, new Date().getTime() - repairStarted), errorCode: "internal" }));
+  }
   const loaded = await getHome(session.user.id, searchId, homeId);
   if (!loaded.ok) notFound();
   const query = await searchParams;
@@ -269,6 +277,7 @@ export default async function HomeDetailPage({
               ) : null}
             </div>
 
+            <JurisdictionsCard value={home.jurisdictions} />
             <FactsCard
               rows={factRows(facts, home.traits)}
               editHref={editHref}

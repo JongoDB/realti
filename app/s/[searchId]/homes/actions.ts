@@ -1,5 +1,9 @@
 "use server";
 
+import { after } from "next/server";
+import { scheduleHomeResolution, scheduleHomeResolutions } from "@/lib/jurisdictions/resolve-home";
+import { censusFetch } from "./census-transport";
+
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
@@ -267,7 +271,10 @@ export async function importHomesAction(_previous: ImportFormState, formData: Fo
   const session = await getSession();
   if (!session) redirect("/login");
   const links = String(formData.get("links") ?? "");
-  const result = await importHomes(session.user.id, searchId, links, await listingFetch());
+  const fetchImpl = await censusFetch();
+  const homeIds: string[] = [];
+  const result = await importHomes(session.user.id, searchId, links, await listingFetch(), homeId => { homeIds.push(homeId); });
+  scheduleHomeResolutions(after, session.user.id, searchId, homeIds, { fetchImpl });
   if (!result.ok && result.code === "unauthenticated") redirect("/login");
   if (!result.ok && result.code === "not_found") notFound();
   if (!result.ok) return { ok: false, code: result.code };
@@ -294,6 +301,7 @@ export async function saveHomeAction(_previous: HomeFormState, formData: FormDat
   if (!result.ok && result.code === "duplicate_home") return { ok: false, code: result.code, homeId: result.homeId };
   if (!result.ok && linkCodes.has(result.code)) return { ok: false, code: result.code, field: "url" };
   if (!result.ok) return { ok: false, code: result.code };
+  scheduleHomeResolution(after, session.user.id, searchId, result.homeId, { fetchImpl: await censusFetch() });
   return { ok: true, homeId: result.homeId };
 }
 
@@ -310,7 +318,10 @@ export async function updateHomeAction(_previous: HomeFormState, formData: FormD
     formData.has("imageUrl") || formData.has("photoUrls")
       ? { imageUrl: textOrNull(formData, "imageUrl"), photoUrls: postedPhotoUrls(formData) }
       : undefined;
-  const result = await updateHome(session.user.id, searchId, homeId, facts.facts, reread);
+  const fetchImpl = await censusFetch();
+  const result = await updateHome(session.user.id, searchId, homeId, facts.facts, reread, (savedHomeId) => {
+    scheduleHomeResolution(after, session.user.id, searchId, savedHomeId, { fetchImpl });
+  });
   if (!result.ok && result.code === "unauthenticated") redirect("/login");
   if (!result.ok && result.code === "not_found") notFound();
   if (!result.ok) return { ok: false, code: result.code };
