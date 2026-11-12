@@ -13,7 +13,7 @@ const nextConfig: NextConfig = {
   // Compile a local polling catalog only in the guarded browser harness. The
   // loader runs at build time; production code never imports test fixtures.
   ...(process.env.E2E === "1" && process.env.VERCEL_ENV === undefined ? {
-    turbopack: { rules: { "lib/property-facts/sources.ts": { loaders: ["./tests/ui/property-facts-catalog-loader.cjs"], as: "*.js" } } },
+    turbopack: { rules: { "sources.ts": { loaders: ["./tests/ui/property-facts-catalog-loader.cjs"], as: "*.js" } } },
   } : {}),
   // Next 16.4's upgrade Insight otherwise overlays the phone vote buttons even with
   // devIndicators off. E2E exercises the app; ordinary dev/build keep security reminders.

@@ -44,7 +44,10 @@ async function pendingLease(homeId: string) {
   const scope = and(eq(propertyFactSources.homeId, homeId), eq(propertyFactSources.sourceId, "fema.nri"));
   // The local E2E catalog enables NRI with an offline no_dataset loader.
   // The detail callback supplies its actual source input key for this persisted Census context.
-  await expect.poll(async () => (await getDb().select().from(propertyFactSources).where(scope))[0]?.status).toBe("missing");
+  await expect.poll(async () => {
+    const row = (await getDb().select().from(propertyFactSources).where(scope))[0];
+    return row ? { status: row.status, reason: row.reason } : null;
+  }).toEqual({ status: "missing", reason: "no_dataset" });
   await getDb().update(propertyFactSources).set({
     status: "pending", attemptId: crypto.randomUUID(), leaseUntil: new Date(Date.now() + 30_000),
     retryAfter: null, expiresAt: null, reason: null, checkedAt: null, facts: {},
