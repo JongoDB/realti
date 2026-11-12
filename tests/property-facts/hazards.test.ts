@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PropertyFactsPanel } from "../../app/s/[searchId]/homes/[homeId]/property-facts-panel";
@@ -86,6 +86,18 @@ describe("docs/specs/property-facts.md — hazard DTO, failure bounds and copy",
       return fetchImpl(input);
     } });
     expect((await rows()).filter(row => row.key === "flood.zone")).toHaveLength(50);
+  });
+  it("does not expand cached flood records when their source is disabled", async () => {
+    const policy = await import("../../lib/property-facts/sources");
+    const flood = nationalSources.find(s => s.id === "fema.flood")!;
+    await ensureHomeFacts(actor, searchId, homeId, { sources: [flood], now: () => NOW, fetchImpl });
+    const catalog = policy.registeredSources().map(source => source.id === flood.id ? { ...source, enabled: false } : source);
+    const registration = vi.spyOn(policy, "registeredSources").mockReturnValue(catalog);
+    try {
+      expect((await rows()).filter(row => row.key === "flood.zone")).toEqual([expect.objectContaining({ value: null, asOf: null, checkedAt: null, state: "missing" })]);
+      const stored = (await getDb().select().from(propertyFactSources)).find(source => source.sourceId === flood.id)!;
+      expect(stored.facts["flood.zone"]).toMatchObject({ value: [{ zone: "X" }] });
+    } finally { registration.mockRestore(); }
   });
   it.each(["source_error", "rate_limit"])("retains a partial zone and retries %s panels using the shared failure cooldown", async reason => {
     const flood = nationalSources.find(s => s.id === "fema.flood")!;

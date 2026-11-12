@@ -16,10 +16,15 @@ function date(value: unknown): string | null {
   return Number.isFinite(parsed.getTime()) && parsed.getUTCFullYear() >= 1900 && parsed.getUTCFullYear() <= 3000 ? parsed.toISOString().slice(0, 10) : null;
 }
 export const loadFlood: PropertyFactSource["load"] = async (context, deps): Promise<SourceResult> => {
-  const [zoneResult, panelResult] = await Promise.allSettled([
-    query(`${floodLayer}/query`, pointQuery(context, "FLD_ZONE,SFHA_TF,ZONE_SUBTY,DFIRM_ID,VERSION_ID,SOURCE_CIT"), deps),
-    query(`${firmLayer}/query`, pointQuery(context, "DFIRM_ID,FIRM_PAN,EFF_DATE"), deps),
-  ]);
+  const zoneRequest = query(`${floodLayer}/query`, pointQuery(context, "FLD_ZONE,SFHA_TF,ZONE_SUBTY,DFIRM_ID,VERSION_ID,SOURCE_CIT"), deps);
+  const panelRequest = query(`${firmLayer}/query`, pointQuery(context, "DFIRM_ID,FIRM_PAN,EFF_DATE"), deps);
+  let panelTimer: ReturnType<typeof setTimeout> | undefined;
+  // Reserve the last 200 ms of the engine's actual budget to return valid zones.
+  // The engine's existing finally-abort closes any unfinished panel request.
+  const boundedPanel = Promise.race([panelRequest, new Promise<never>((_, reject) => {
+    panelTimer = setTimeout(() => reject(new SourceFailure("timeout")), Math.max(0, deps.deadline - deps.now() - 200));
+  })]).finally(() => { if (panelTimer) clearTimeout(panelTimer); });
+  const [zoneResult, panelResult] = await Promise.allSettled([zoneRequest, boundedPanel]);
   if (zoneResult.status === "rejected") throw zoneResult.reason;
   const zones = zoneResult.value;
   if (!zones.length) return { status: "missing", reason: "no_match", facts: {} };

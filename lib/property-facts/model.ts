@@ -107,7 +107,7 @@ export type PropertyFactsContext = {
   tractGeoid: string | null; placeGeoid: string | null; subdivisionGeoid: string | null;
   resolvedAt: string | null; benchmark: string | null; vintage: string | null; censusPending: boolean;
 };
-export type SourceDependencies = { now: () => number; fetchImpl: typeof fetch; datasets: (sourceId: string) => Promise<unknown> };
+export type SourceDependencies = { now: () => number; deadline: number; fetchImpl: typeof fetch; datasets: (sourceId: string) => Promise<unknown> };
 export type PropertyFactSource = {
   id: SourceId; schemaVersion: number; datasetVersion: string; factKeys: readonly FactKey[];
   coverage: z.infer<typeof coverageSchema> | null; input: "point" | "tract" | "county" | "address" | "national";

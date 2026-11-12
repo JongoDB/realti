@@ -25,8 +25,10 @@ describe("docs/specs/deal-model.md — post-response home resolution", () => {
     callbacks = [];
     vi.mocked(after).mockImplementation(callback => { callbacks.push(callback as () => Promise<void>); });
     vi.spyOn(await import("../../app/s/[searchId]/homes/census-transport"), "censusFetch").mockResolvedValue(fixtureFetch("split"));
+    const { e2ePropertyFactsFetch } = await import("../../app/s/[searchId]/homes/e2e-property-facts-fetch");
+    vi.spyOn(await import("../../app/s/[searchId]/homes/property-facts-transport"), "propertyFactsDeps").mockResolvedValue({ fetchImpl: e2ePropertyFactsFetch });
   });
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
   function form(homeId?: string) {
     const data = new FormData();
     data.set("searchId", search);
