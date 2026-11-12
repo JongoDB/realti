@@ -106,12 +106,12 @@ describe("docs/specs/property-facts.md — Checked dates represent actual source
   it.each([
     ["disabled", null], ["disabled", "disabled"], ["missing", "no_context"], ["missing", "no_dataset"],
   ] as const)("masks historical fictitious Checked dates on %s/%s", async (status, reason) => {
-    await ensureHomeFacts(actor, searchId, homeId, { sources: [nri], now: () => NOW });
+    await ensureHomeFacts(actor, searchId, homeId, { sources: [{ ...nri, enabled: false }], now: () => NOW });
     await getDb().update(propertyFactSources).set({ status, reason, checkedAt: new Date(NOW), attemptedAt: new Date(NOW) }).where(scope());
     await expectNoCheckedDate();
   });
   it("an interrupted claim's attemptedAt is not a source Checked date", async () => {
-    await ensureHomeFacts(actor, searchId, homeId, { sources: [nri], now: () => NOW });
+    await ensureHomeFacts(actor, searchId, homeId, { sources: [{ ...nri, enabled: false }], now: () => NOW });
     await getDb().update(propertyFactSources).set({ status: "pending", reason: null, checkedAt: null, attemptedAt: new Date(NOW), attemptId: crypto.randomUUID(), leaseUntil: new Date(NOW + 30000), retryAfter: null }).where(scope());
     expect((await row()).state).toBe("checking");
     await expectNoCheckedDate();

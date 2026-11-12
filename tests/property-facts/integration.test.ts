@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { after } from "next/server";
 import { asc, eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "../../lib/db/client";
 import { homes, propertyFactSources } from "../../lib/db/schema";
 import { saveHome } from "../../lib/homes/commands";
@@ -19,6 +19,7 @@ import { elements } from "../helpers/html";
 
 describe("docs/specs/property-facts.md — RLT-54 shared scheduling proof", () => {
   let actor: string, searchId: string, homeId: string, callbacks: (() => Promise<void>)[];
+  afterEach(() => vi.restoreAllMocks());
   beforeEach(async () => {
     const { mailer } = await resetApp();
     actor = (await insertUser("property-facts@example.com")).id;
@@ -33,11 +34,16 @@ describe("docs/specs/property-facts.md — RLT-54 shared scheduling proof", () =
     callbacks = [];
     vi.mocked(after).mockImplementation(callback => { callbacks.push(callback as () => Promise<void>); });
     vi.spyOn(await import("../../app/s/[searchId]/homes/census-transport"), "censusFetch").mockResolvedValue(fixtureFetch());
+    const { e2ePropertyFactsFetch } = await import("../../app/s/[searchId]/homes/e2e-property-facts-fetch");
+    vi.spyOn(await import("../../app/s/[searchId]/homes/property-facts-transport"), "propertyFactsDeps").mockResolvedValue({ fetchImpl: e2ePropertyFactsFetch });
   });
   async function detail() {
     return renderToStaticMarkup(await HomeDetailPage({ params: Promise.resolve({ searchId, homeId }), searchParams: Promise.resolve({}) }));
   }
   it("National-only panel shows every gap with source and who to ask", async () => {
+    const sourcePolicy = await import("../../lib/property-facts/sources");
+    const catalog = sourcePolicy.registeredSources([]).map(source => ({ ...source, enabled: false }));
+    vi.spyOn(sourcePolicy, "registeredSources").mockReturnValue(catalog);
     await detail();
     expect(callbacks).toHaveLength(1);
     await callbacks.shift()!();
