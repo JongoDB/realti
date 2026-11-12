@@ -53,7 +53,7 @@ All fields are required unless marked nullable. `statement`, `reason`, and task 
 
 | Field | Contract |
 | --- | --- |
-| `ruleId`, `version` | Stable globally unique ID such as `TX.option.review`; positive integer increasing per ID. IDs are never reused for a different requirement; split rules get new IDs and `replacesRuleIds`. |
+| `ruleId`, `version` | Stable globally unique ID such as `TX.option.review`, 1–200 ASCII letters/digits/dot/underscore/hyphen; version is an integer 1–2,147,483,647 increasing per ID. IDs are never reused for a different requirement; split rules get new IDs and `replacesRuleIds`. |
 | `statement`, `reason` | One actionable general explanation and why the step exists (vision: Rule). Max 1,000 and 2,000 characters respectively. |
 | `appliesWhen`, `scope` | Typed condition AST below and geographic selector (vision: Applies when). |
 | `citations[]` | At least one `{sourceId, snapshotHash, locator, quote}`; quote is a nonempty exact substring of immutable snapshot text. Locator is section and, for PDFs, page; offsets locate the substring, not authority. Multiple sources allowed (vision: Source). |
@@ -64,6 +64,8 @@ All fields are required unless marked nullable. `statement`, `reason`, and task 
 | `topic`, `phase`, `askRole` | Topic from coverage table; phase `pre_offer`, `under_contract`, `closing`, `post_close`; askRole `agent`, `attorney`, `title`, `lender`, `inspector`, or `insurance`. |
 | `effect` | Exactly one tagged effect: `task`, `period`, `fee`, `tax`, or `fact`. Split separate actions/calculations into separate rules. |
 | `replacesRuleIds` | Array, empty normally; used to explain explicit replacements without silently deduplicating unrelated requirements. |
+
+The immutable rule content hash excludes `lastVerifiedAt`, `status`, and `reviewer`: those are runtime projections over observations/checks/status events. An exported pack can include their informational values, but an import cannot treat them as content or authority. The complete manifest still has its own hash. A task label is 1–200 characters, fitting CORE's Step title.
 
 `task` holds `{kind:"task", label, requiredDocumentCode:null|string}`; a document code identifies a form, never embeds licensed text. `fact` holds `{kind:"fact", key, value}` with keys `funding_practice` (`wet`, `dry`), `sale_price_publication` (`available`, `limited`), `property_regime` (`community`, `other`), `disclosure_regime` (`disclosure`, `disclaimer`, `caveat_emptor`). Facts are general state context; they do not classify household rights. Other effects are defined below.
 
