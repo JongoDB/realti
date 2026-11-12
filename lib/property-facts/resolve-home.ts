@@ -1,0 +1,98 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { and, eq, sql } from "drizzle-orm";
+import { getDb } from "../db/client";
+import { propertyFactSources } from "../db/schema";
+import { sourceResultSchema, type PropertyFactSource, type SourceResult } from "./model";
+import { authorizedHome, factsContext, hasSourceContext, homeFence, sourceInputKey, validatedSourceFacts } from "./context";
+import { CHAIN_TIMEOUT_MS, FAILURE_COOLDOWN_MS, LEASE_MS, SOURCE_TIMEOUT_MS, coverageMatches, registeredSources } from "./sources";
+import { boundedFetch, requestLimiter, SourceFailure } from "./transport";
+import { ChainBudget } from "./budget";
+
+export type PropertyFactsDeps = {
+  now?: () => number;
+  fetchImpl?: typeof fetch;
+  datasets?: (sourceId: string) => Promise<unknown>;
+  sources?: readonly PropertyFactSource[];
+};
+export async function ensureHomeFacts(actor: string | null, searchId: string, homeId: string, deps: PropertyFactsDeps = {}): Promise<void> {
+  const now = deps.now ?? Date.now;
+  const budget = new ChainBudget(now, CHAIN_TIMEOUT_MS);
+  const remaining = budget.remaining;
+  try {
+    const access = await budget.run(() => authorizedHome(actor, searchId, homeId));
+    if (!access.ok) return;
+    const context = factsContext(access.home, now());
+    const db = getDb();
+    const limited = requestLimiter();
+    const sources = (deps.sources ?? registeredSources()).filter(s => coverageMatches(s.coverage, context));
+    // Sources run independently. The shared limiter also bounds each adapter's internal requests.
+    const runSource = async (source: PropertyFactSource) => {
+      if (remaining() <= 100 || context.censusPending && source.input !== "national" && source.input !== "address") return;
+      const inputKey = sourceInputKey(source, context);
+      const fence = homeFence(access.actor, access.home, source);
+      const scope = and(eq(propertyFactSources.homeId, homeId), eq(propertyFactSources.sourceId, source.id));
+      const [previous] = await budget.run(() => db.select().from(propertyFactSources).where(scope));
+      const same = previous?.inputKey === inputKey && previous.schemaVersion === source.schemaVersion;
+      const stamp = now();
+      if (same && (previous.leaseUntil && previous.leaseUntil.getTime() > stamp || previous.retryAfter && previous.retryAfter.getTime() > stamp || previous.expiresAt && previous.expiresAt.getTime() > stamp)) return;
+      if (remaining() <= 100) return;
+      const attemptId = randomUUID();
+      const claim = { homeId, sourceId: source.id, schemaVersion: source.schemaVersion, inputKey, status: "pending" as const, attemptId, leaseUntil: new Date(stamp + LEASE_MS), attemptedAt: new Date(stamp), retryAfter: null, reason: null, facts: same ? previous.facts : {}, checkedAt: same ? previous.checkedAt : null, expiresAt: same ? previous.expiresAt : null };
+      // INSERT SELECT guards the absent-row case against delete/member races too.
+      const columns = ["home_id", "source_id", "schema_version", "input_key", "status", "attempt_id", "lease_until", "attempted_at", "retry_after", "reason", "facts", "checked_at", "expires_at"];
+      const values = [claim.homeId, claim.sourceId, claim.schemaVersion, claim.inputKey, claim.status, claim.attemptId, claim.leaseUntil.toISOString(), claim.attemptedAt.toISOString(), null, null, JSON.stringify(claim.facts), claim.checkedAt?.toISOString() ?? null, claim.expiresAt?.toISOString() ?? null];
+      const valueSql = values.map((v, i) => i === 10 ? sql`${v}::jsonb` : sql`${v}`);
+      const eligible = previous
+        ? sql`${propertyFactSources.inputKey} = ${previous.inputKey} and ${propertyFactSources.status} = ${previous.status} and ${propertyFactSources.attemptId} is not distinct from ${previous.attemptId}::uuid and ${propertyFactSources.leaseUntil} is not distinct from ${previous.leaseUntil?.toISOString() ?? null}::timestamptz and ${propertyFactSources.attemptedAt} is not distinct from ${previous.attemptedAt?.toISOString() ?? null}::timestamptz`
+        : sql`false`;
+      const claimed = await budget.database(database => database.execute(sql`insert into property_fact_sources (${sql.join(columns.map(c => sql.identifier(c)), sql`, `)}) select ${sql.join(valueSql, sql`, `)} where ${fence} on conflict (home_id, source_id) do update set schema_version = excluded.schema_version, input_key = excluded.input_key, status = excluded.status, attempt_id = excluded.attempt_id, lease_until = excluded.lease_until, attempted_at = excluded.attempted_at, retry_after = null, reason = null, facts = excluded.facts, checked_at = excluded.checked_at, expires_at = excluded.expires_at where ${eligible} and ${fence} returning home_id`));
+      if (!claimed.rows.length) return;
+      if (remaining() <= 100) return;
+      const controller = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let result: SourceResult;
+      const sourceStarted = now();
+      try {
+        const load = async (): Promise<SourceResult> => {
+          if (source.id === "regrid") return { status: "disabled", reason: "disabled", facts: {} };
+          if (!source.enabled) return { status: "disabled", reason: "disabled", facts: {} };
+          if (!hasSourceContext(source, context)) return { status: "missing", reason: "no_context", facts: {} };
+          const result = sourceResultSchema.parse(await source.load(context, { now, fetchImpl: boundedFetch(source, deps.fetchImpl ?? fetch, now, controller.signal, limited), datasets: deps.datasets ?? (async () => null) }));
+          if (now() - sourceStarted >= SOURCE_TIMEOUT_MS) throw new SourceFailure("timeout");
+          if (!validatedSourceFacts(source, result.facts)) throw new SourceFailure("bad_response");
+          return result;
+        };
+        const budget = Math.max(0, Math.min(SOURCE_TIMEOUT_MS, remaining() - 100));
+        result = await Promise.race([load(), new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new SourceFailure("timeout")); }, budget); })]);
+      } catch (error) {
+        result = { status: "unavailable", reason: error instanceof SourceFailure ? error.reason : "bad_response", facts: {}, ...(error instanceof SourceFailure && error.retryAfter ? { retryAfter: new Date(error.retryAfter).toISOString() } : {}) };
+      } finally { if (timer) clearTimeout(timer); controller.abort(); }
+      if (remaining() <= 0 || now() >= stamp + LEASE_MS) return;
+      const success = result.status === "ready" || result.status === "partial";
+      const oldFacts = same ? validatedSourceFacts(source, previous.facts) : null;
+      const retained = !success && !!oldFacts && Object.values(oldFacts).some(fact => fact?.value !== null);
+      const requestedRetry = result.retryAfter ? Date.parse(result.retryAfter) : NaN;
+      const retryAfter = success ? null : new Date(result.reason === "rate_limit" ? Math.max(now() + 15 * 60 * 1000, Number.isFinite(requestedRetry) ? requestedRetry : 0) : now() + FAILURE_COOLDOWN_MS);
+      const completed = {
+        status: result.status, attemptId: null, leaseUntil: null, reason: result.reason ?? (success ? null : "no_match" as const), retryAfter,
+        facts: retained ? oldFacts : result.facts,
+        checkedAt: retained ? previous.checkedAt : new Date(now()),
+        expiresAt: retained ? previous.expiresAt : success ? new Date(now() + source.refreshMs) : null,
+      };
+      await budget.database(database => database.update(propertyFactSources).set(completed).where(and(scope, eq(propertyFactSources.attemptId, attemptId), eq(propertyFactSources.inputKey, inputKey), sql`${propertyFactSources.leaseUntil} > ${new Date(now()).toISOString()}::timestamptz`, fence)));
+    };
+    let index = 0;
+    const worker = async () => {
+      while (index < sources.length && remaining() > 100) {
+        const source = sources[index++];
+        try { await runSource(source); }
+        catch { console.info(JSON.stringify({ homeId, sourceId: source.id, status: "unavailable", errorCode: "property_facts_internal" })); }
+      }
+    };
+    await Promise.allSettled([worker(), worker()]);
+  } catch {
+    // Enrichment is best effort; no address/provider exception text crosses this boundary.
+    console.info(JSON.stringify({ homeId, status: "unavailable", errorCode: "property_facts_internal" }));
+  }
+}

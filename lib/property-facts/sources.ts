@@ -1,0 +1,49 @@
+import "server-only";
+import { registrationSchema, type FactKey, type PropertyFactSource, type PropertyFactsContext, type Registration, type SourceId } from "./model";
+
+export const DAY = 86_400_000;
+export const SOURCE_TIMEOUT_MS = 3000;
+export const CHAIN_TIMEOUT_MS = 24000;
+export const LEASE_MS = 30000;
+export const MAX_SOURCE_BYTES = 1024 * 1024;
+export const MAX_FACT_BYTES = 32 * 1024;
+export const MAX_CONCURRENT_REQUESTS = 2;
+export const FAILURE_COOLDOWN_MS = DAY;
+export const MIN_RATE_LIMIT_MS = 15 * 60 * 1000;
+export const btsCatalog = {
+  label: "BTS National Transportation Noise Map", url: "https://maps.dot.gov/BTS/NationalTransportationNoiseMap/",
+  years: "Aviation/rail 2022; road 2023; map release 2026", verifiedAt: "2026-11-12",
+};
+export const reportCardCatalog: Readonly<Record<string, { label: string; url: string; verifiedAt: string }>> = {
+  PA: { label: "Future Ready PA Index", url: "https://www.futurereadypa.org/", verifiedAt: "2026-11-12" },
+  MD: { label: "Maryland Report Card", url: "https://reportcard.msde.maryland.gov/", verifiedAt: "2026-11-12" },
+  NC: { label: "NC School Report Cards", url: "https://www.dpi.nc.gov/data-reports/school-report-cards", verifiedAt: "2026-11-12" },
+};
+const source = (id: SourceId, publisher: string, sourceUrl: string, input: PropertyFactSource["input"], factKeys: readonly FactKey[], refreshMs: number, queryUrl?: string): PropertyFactSource => ({
+  id, publisher, sourceUrl, input, factKeys, refreshMs, schemaVersion: 1, datasetVersion: "rlt54-1", coverage: null, enabled: false, allowedUrls: queryUrl ? [queryUrl] : [],
+  load: async () => ({ status: "missing", reason: "no_dataset", facts: {} }),
+});
+// No credentials or environment activation. RLT-50/51 supply live/reduced adapters later.
+export const nationalSources: readonly PropertyFactSource[] = [
+  source("fema.flood", "FEMA National Flood Hazard Layer", "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28", "point", ["flood.zone", "flood.sfha"], 30 * DAY, "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query"),
+  source("fema.nri", "FEMA National Risk Index", "https://www.fema.gov/", "tract", ["nri.buildingLossRate"], 90 * DAY, "https://services.arcgis.com/XG15cJAlne2vxtgt/arcgis/rest/services/National_Risk_Index_Census_Tracts/FeatureServer/0/query"),
+  source("usfs.wildfire", "US Forest Service", "https://www.fs.usda.gov/rds/archive/catalog/RDS-2024-0030", "county", ["wildfire.burnProbability"], 90 * DAY),
+  source("epa.radon", "EPA Map of Radon Zones", "https://www.epa.gov/radon/epa-map-radon-zones-0", "county", ["radon.zone"], 365 * DAY),
+  source("bts.noise", btsCatalog.label, btsCatalog.url, "national", ["noise.map"], 365 * DAY),
+  source("epa.water", "EPA Community Water System Service Areas", "https://www.epa.gov/ground-water-and-drinking-water/public-water-system-service-areas", "point", ["water.supply"], 90 * DAY, "https://services.arcgis.com/cJ9YHowT8TU7DUyn/arcgis/rest/services/Water_System_Boundaries/FeatureServer/0/query"),
+  source("fcc.fixed", "FCC National Broadband Map", "https://broadbandmap.fcc.gov/", "point", ["internet.providers"], 30 * DAY),
+  source("fcc.mobile", "FCC National Broadband Map", "https://broadbandmap.fcc.gov/", "point", ["cell.providers"], 30 * DAY),
+  source("regrid", "Regrid", "https://support.regrid.com/docs/schema-overview", "address", ["parcel.id", "parcel.area", "parcel.yearBuilt", "parcel.assessment", "parcel.tax"], 30 * DAY),
+];
+// Optional registrations deliberately start empty. No RULES runtime dependency.
+export const optionalRegistrations: readonly Registration[] = [];
+export function coverageMatches(coverage: PropertyFactSource["coverage"], context: PropertyFactsContext): boolean {
+  return !coverage || coverage.state === context.state && (!coverage.countyFips || !!context.countyFips && coverage.countyFips.includes(context.countyFips)) && (!coverage.placeGeoids || !!context.placeGeoid && coverage.placeGeoids.includes(context.placeGeoid));
+}
+export function registeredSources(registrations: readonly unknown[] = optionalRegistrations): readonly PropertyFactSource[] {
+  const extra = registrations.flatMap(raw => registrationSchema.parse(raw).sources.map(registration => ({
+    ...source(registration.id, registration.id === "pa.mine" ? "Pennsylvania DEP" : "City of Philadelphia", registration.sourceUrl, registration.id === "pa.mine" ? "point" : "address", registration.factKeys, registration.id === "pa.opa" ? 7 * DAY : registration.id === "pa.mine" ? 90 * DAY : DAY),
+    coverage: registration.coverage,
+  })));
+  return [...nationalSources, ...extra];
+}
