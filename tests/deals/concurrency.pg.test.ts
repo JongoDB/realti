@@ -406,6 +406,51 @@ describe.skipIf(!enabled)(
       ).toEqual([{ id: ids.plan2 }]);
     });
 
+    it("bounds its own lock wait without session lock_timeout and warns before committing the legacy write", async () => {
+      expect((await legacy.query("show lock_timeout")).rows).toEqual([{lock_timeout:"0"}]);
+      const warnings: string[] = [];
+      const notice = (event: {message: string}) => { warnings.push(event.message); };
+      legacy.on("notice", notice);
+      await begin(domain);
+      await lockPlan(domain);
+      await begin(legacy);
+      try {
+        await legacy.query(`update memberships set removed_at=now() where id=$1`, [ids.member]);
+        await legacy.query("commit");
+        expect(warnings).toContainEqual(expect.stringContaining("sqlstate=55P03"));
+        expect(warnings).toContainEqual(expect.stringContaining("canceling statement due to lock timeout"));
+        expect(warnings).toContainEqual(expect.stringContaining(`membership_id=${ids.member}`));
+        expect((await admin.query(`select removed_at is not null as removed from memberships where id=$1`,[ids.member])).rows).toEqual([{removed:true}]);
+        expect((await legacy.query("show lock_timeout")).rows).toEqual([{lock_timeout:"0"}]);
+      } finally {
+        legacy.off("notice",notice);
+        await legacy.query("rollback");
+        await domain.query("rollback");
+      }
+    });
+
+    it("contains statement timeout separately from lock timeout and emits its original SQLSTATE", async () => {
+      const warnings: string[] = [];
+      const notice = (event: {message: string}) => { warnings.push(event.message); };
+      legacy.on("notice",notice);
+      await begin(domain);
+      await lockPlan(domain);
+      await begin(legacy);
+      await legacy.query(`set local statement_timeout='100ms'`);
+      try {
+        await legacy.query(`update memberships set removed_at=now() where id=$1`,[ids.member]);
+        await legacy.query("commit");
+        expect(warnings).toContainEqual(expect.stringContaining("sqlstate=57014"));
+        expect(warnings).toContainEqual(expect.stringContaining("canceling statement due to statement timeout"));
+        expect(warnings).toContainEqual(expect.stringContaining(`membership_id=${ids.member}`));
+        expect((await admin.query(`select removed_at is not null as removed from memberships where id=$1`,[ids.member])).rows).toEqual([{removed:true}]);
+      } finally {
+        legacy.off("notice",notice);
+        await legacy.query("rollback");
+        await domain.query("rollback");
+      }
+    });
+
     it("contains a Plan lock timeout without aborting the legacy transaction", async () => {
       await begin(domain);
       await lockPlan(domain);

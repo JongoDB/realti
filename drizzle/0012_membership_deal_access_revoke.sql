@@ -3,6 +3,7 @@ CREATE FUNCTION public.revoke_membership_deal_access()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public
+SET lock_timeout = '2s'
 AS $$
 DECLARE
   old_search uuid := OLD.search_id;
@@ -57,8 +58,9 @@ BEGIN
          (p.search_id = new_search AND s.assigned_user_id = new_user));
   EXCEPTION
     -- OTHERS excludes query_canceled and assert_failure. Contain those explicitly too.
-    WHEN query_canceled OR assert_failure OR OTHERS THEN
-      NULL;
+    WHEN lock_not_available OR query_canceled OR assert_failure OR OTHERS THEN
+      RAISE WARNING 'membership_deal_access_revoke failed: sqlstate=%, error=%, membership_id=%',
+        SQLSTATE, SQLERRM, OLD.id;
   END;
 
   IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
