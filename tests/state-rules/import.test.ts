@@ -109,6 +109,53 @@ describe("docs/specs/state-rules.md: pack persistence", () => {
     p.release = 1;
     await expect(apply(p)).rejects.toThrow(/Release content conflict/);
   });
+  it("versions must increase and a stable ID cannot change effectiveAt", async () => {
+    const p = publicPack();
+    p.rules[0].version = 2;
+    await apply(p);
+    p.release = 2;
+    p.rules[0].version = 1;
+    await expect(apply(p)).rejects.toThrow(/versions must increase/);
+    p.rules[0].version = 3;
+    p.rules[0].effectiveAt = { eventKey: "events.contractEffective" };
+    await expect(apply(p)).rejects.toThrow(
+      /Stable rule ID changed effectiveAt/,
+    );
+    expect(await count("state_pack_releases")).toBe(1);
+  });
+  it("conflicting registered source details and snapshot content are rejected", async () => {
+    const p = publicPack();
+    await apply(p);
+    p.release = 2;
+    const changed = structuredClone(p);
+    changed.sources[0].url = "https://example.org/different-source";
+    await expect(apply(changed)).rejects.toThrow(
+      /Registered source metadata conflict/,
+    );
+    const corrupt = structuredClone(p);
+    corrupt.sources[0].snapshots[0].text += "changed";
+    await expect(apply(corrupt)).rejects.toThrow(/Snapshot hash mismatch/);
+    p.sources[0].snapshots[0].pages.push(99);
+    await expect(apply(p)).rejects.toThrow(/Snapshot content conflict/);
+    expect(await count("state_pack_releases")).toBe(1);
+  });
+  it("the shared engine rejects changed fact meanings across releases atomically", async () => {
+    const p = publicPack();
+    await apply(p);
+    p.release = 2;
+    const index = p.facts.findIndex((f) => f.key === "terms.optionDays");
+    p.facts[index] = {
+      key: "terms.optionDays",
+      type: "text",
+      label: "Changed meaning",
+      askRole: "agent",
+      maxLength: 200,
+    };
+    await expect(apply(p)).rejects.toThrow(
+      /Cross-release pack validation failed/,
+    );
+    expect(await count("state_pack_releases")).toBe(1);
+  });
   it("rejects fixture and synthetic packs before connecting", async () => {
     const connect = vi.fn();
     await expect(importStatePack(tx, { connect })).rejects.toThrow(
