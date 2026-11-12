@@ -555,7 +555,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await offer.getByRole("link", { name: detailCopy.inviteRealtor }).click();
     const invite = page.getByRole("dialog", { name: "Invite someone" });
     await expect(invite).toBeVisible();
-    await expect(invite.getByRole("radio", { name: "Realtor" })).toHaveAttribute("aria-checked", "true");
+    await expect(invite.getByRole("radio", { name: "Buyer's agent" })).toHaveAttribute("aria-checked", "true");
     await expect(page).toHaveURL(`${appOrigin}/s/${rich.searchId}/members`);
     await page.keyboard.press("Escape");
     await expect(invite).toHaveCount(0);
