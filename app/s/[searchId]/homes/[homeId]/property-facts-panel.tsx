@@ -81,7 +81,7 @@ function FactsPanel({ value, searchId, homeId }: Props) {
       {!current.denied ? current.value.groups.map((group, index) => (
         <section key={group.id} aria-labelledby={`${id}-group-${index}`} className="mt-5 min-w-0">
           <h3 id={`${id}-group-${index}`} className="mb-2 text-[15px] font-semibold">{group.label}</h3>
-          <dl>{group.rows.map(row => <Fact key={row.key} row={row} expired={current.expired} />)}</dl>
+          <dl>{group.rows.map((row, rowIndex) => <Fact key={`${row.key}/${rowIndex}`} row={row} expired={current.expired} />)}</dl>
         </section>
       )) : null}
       {current.denied || (current.expired && current.value.checking) ? (

@@ -54,6 +54,10 @@ export const propertyFactsEngineCopy = {
     nri: "Not a prediction for this home, an insurance premium or a valuation.",
     bts: "BTS models regional transportation noise. It does not measure noise at this home. Visit at different times of day.",
     sourceOverdue: "Source check overdue",
+    floodOverlap: "Boundary overlap: confirm with FEMA",
+    floodDate: "Ask FEMA or your insurance agent to confirm the matching FIRM panel and effective date.",
+    flood: "Not an official flood determination. Zone X does not guarantee no flooding.",
+    nriAttribution: "This product uses the Federal Emergency Management Agency’s National Risk Index dataset API or downloadable datasets but is not endorsed by FEMA. The Federal Government or FEMA cannot vouch for the data or analyses derived from these data after the data have been retrieved from the Agency's website(s).",
     schools: "Census districts do not guarantee enrollment or a particular school.",
   },
   mine: (coverageCents: number, annualPremiumCents: number) => `DEP maps underground mining or coal in this area. PA Mine Subsidence Insurance lists residential coverage of ${formatMoney(coverageCents)} for ${formatMoney(annualPremiumCents)} a year. Confirm current terms and your location with DEP.`,
@@ -65,6 +69,8 @@ export const propertyFactsEngineCopy = {
   schoolLabels: { unified: "Unified school district", elementary: "Elementary school district", secondary: "Secondary school district", missing: "School district", reportCard: "Official state report card" },
   reportCard: (site: string) => `Find this district on ${site}`,
   linkVerified: (date: string) => `Link verified ${date}`,
+  floodPanel: (dfirm: string | null, panels: string[]) => [`DFIRM ${dfirm ?? "Not on file"}`, panels.length ? `FIRM panel: ${panels.join(", ")}` : "FIRM panel: Not on file"].join("; "),
+  radonArtifact: (period: string, verified: string) => `EPA JSON artifact ${period}; source verified ${verified.slice(0, 10)}.`,
   nri: (rate: number) => {
     const annual = rate * 100_000;
     const amount = annual > 0 && annual < 1 ? "less than $1" : `about ${formatMoney(Math.round(annual) * 100)}`;

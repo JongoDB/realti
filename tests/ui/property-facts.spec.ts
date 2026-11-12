@@ -42,12 +42,8 @@ async function fixturePolls(page: Page, result: (attempt: number) => { ok: true;
 
 async function pendingLease(homeId: string) {
   const scope = and(eq(propertyFactSources.homeId, homeId), eq(propertyFactSources.sourceId, "fema.nri"));
-  // The local E2E catalog enables NRI with an offline no_dataset loader.
-  // The detail callback supplies its actual source input key for this persisted Census context.
-  await expect.poll(async () => {
-    const row = (await getDb().select().from(propertyFactSources).where(scope))[0];
-    return row ? { status: row.status, reason: row.reason } : null;
-  }).toEqual({ status: "missing", reason: "no_dataset" });
+  // The enabled NRI adapter supplies the actual input key and recorded fixture result.
+  await expect.poll(async () => (await getDb().select().from(propertyFactSources).where(scope))[0]?.status).toBe("ready");
   await getDb().update(propertyFactSources).set({
     status: "pending", attemptId: crypto.randomUUID(), leaseUntil: new Date(Date.now() + 30_000),
     retryAfter: null, expiresAt: null, reason: null, checkedAt: null, facts: {},
@@ -204,7 +200,7 @@ test.describe("docs/specs/property-facts.md — RLT-54", () => {
         key: "nri.buildingLossRate", value: 0,
         provenance: { publisher: "FEMA National Risk Index", sourceUrl: "https://www.fema.gov/", sourceRecordId: "42101000500",
           area: { kind: "tract", id: "42101000500", name: null }, period: { value: "2025-12", precision: "month" },
-          datasetVersion: "rlt54-1", modeled: true, retrievedAt: checkedAt.toISOString() },
+          datasetVersion: "nri-alr-valb-1", modeled: true, retrievedAt: checkedAt.toISOString() },
       } },
     }).where(scope);
     await page.clock.runFor(3000);

@@ -5,9 +5,9 @@ import { homes, propertyFactSources } from "../db/schema";
 import { clearedJurisdictions, sourceUrl as censusUrl } from "../jurisdictions/model";
 import { rawAddressCondition } from "../jurisdictions/resolve-home";
 import { propertyFactsEngineCopy as copy } from "../copy/property-facts";
-import { propertyFactsDTOSchema, statePrefixes, type FactKey, type FactRow, type PropertyFact, type PropertyFactSource, type PropertyFactsContext, type PropertyFactsDTO } from "./model";
+import { floodPeriod, propertyFactsDTOSchema, statePrefixes, type FactKey, type FactRow, type PropertyFact, type PropertyFactSource, type PropertyFactsContext, type PropertyFactsDTO } from "./model";
 import { authorizedHome, factsContext, sourceInputKey, validatedSourceFacts, type StoredHome } from "./context";
-import { btsCatalog, coverageMatches, DAY, mineProgram, registeredSources, reportCardCatalog, sourceDisabled } from "./sources";
+import { btsCatalog, coverageMatches, DAY, mineProgram, radonManifest, registeredSources, reportCardCatalog, sourceDisabled } from "./sources";
 
 type StoredSource = typeof propertyFactSources.$inferSelect;
 function followUp(key: FactKey): string {
@@ -34,7 +34,8 @@ function factValue(fact: PropertyFact): string | null {
     case "parcel.area": return copy.areaValue(fact.value.parcelSqft, fact.value.buildingSqft) || null;
     case "parcel.assessment": return copy.assessment(fact.value.valueCents, fact.value.type);
     case "parcel.tax": return copy.tax(fact.value.annualCents, fact.value.year);
-    case "flood.zone": case "noise.map": case "parcel.id": case "parcel.yearBuilt": return String(fact.value);
+    case "flood.zone": return Array.isArray(fact.value) ? fact.value.map(record => record.zone).join("; ") : fact.value;
+    case "noise.map": case "parcel.id": case "parcel.yearBuilt": return String(fact.value);
     default: return null;
   }
 }
@@ -82,6 +83,8 @@ function projectRow(source: PropertyFactSource, key: FactKey, stored: StoredSour
   if (key === "water.supply" && value !== null) notes.push(copy.notes.water);
   if (key === "wildfire.burnProbability" && value !== null) notes.push(copy.notes.wildfire);
   if (key === "nri.buildingLossRate" && value !== null && !failedRefresh) notes.push(copy.notes.nri);
+  if (key === "nri.buildingLossRate" && value !== null) notes.push(copy.notes.nriAttribution);
+  if (key === "radon.zone") notes.push(copy.radonArtifact(radonManifest.artifactPeriod, radonManifest.verifiedAt), ...(now > Date.parse(radonManifest.verifiedAt) + 365 * DAY ? [copy.notes.sourceOverdue] : []));
   if (notes.length) row.note = notes.join(" ");
   // This reviewed local link is available independently of its disabled adapter.
   if (source.id === "bts.noise") {
@@ -92,6 +95,19 @@ function projectRow(source: PropertyFactSource, key: FactKey, stored: StoredSour
     row.note = [copy.notes.bts, copy.linkVerified(btsCatalog.verifiedAt), overdue ? copy.notes.sourceOverdue : null].filter(Boolean).join(" ");
   }
   return row;
+}
+function sourceRows(source: PropertyFactSource, stored: StoredSource | undefined, context: PropertyFactsContext, scheduled: boolean, now: number): FactRow[] {
+  const rows = source.factKeys.map(key => projectRow(source, key, stored, context, scheduled, now));
+  if (source.id !== "fema.flood" || !stored || stored.inputKey !== sourceInputKey(source, context) || stored.schemaVersion !== source.schemaVersion) return rows;
+  const fact = validatedSourceFacts(source, stored.facts)?.["flood.zone"];
+  if (!fact || !Array.isArray(fact.value)) return rows;
+  return fact.value.flatMap(record => rows.map(row => {
+    const value = row.key === "flood.zone" ? record.zone : record.sfha === null ? null : record.sfha ? copy.yes : copy.no;
+    const period = floodPeriod(record);
+    return { ...row, value, asOf: period, state: value === null && row.state !== "checking" ? "missing" as const : rows[0].state,
+      note: [row.note, copy.notes.flood, copy.floodPanel(record.dfirmId, record.panels.map(panel => panel.panelId)), fact.value!.length > 1 ? copy.notes.floodOverlap : null, !period ? copy.notes.floodDate : null].filter(Boolean).join(" "),
+    };
+  }));
 }
 function schoolRows(home: StoredHome, context: PropertyFactsContext, now: number): FactRow[] {
   const result: FactRow[] = [];
@@ -118,7 +134,7 @@ type ReadResult = { ok: true; value: PropertyFactsDTO } | { ok: false; code: str
 function projectHome(home: StoredHome, stored: StoredSource[], options: ReadOptions, now: number): ReadResult {
   const context = factsContext(home, now);
   const sources = registeredSources().filter(source => coverageMatches(source.coverage, context));
-  const rows = sources.flatMap(source => source.factKeys.map(key => projectRow(source, key, stored.find(s => s.sourceId === source.id), context, !!options.scheduled, now)));
+  const rows = sources.flatMap(source => sourceRows(source, stored.find(s => s.sourceId === source.id), context, !!options.scheduled, now));
   const groups = [
     { id: "hazards", label: copy.groups.hazards, rows: rows.filter(row => ["flood.zone", "flood.sfha", "nri.buildingLossRate", "wildfire.burnProbability", "radon.zone", "noise.map", "pa.mine"].includes(row.key)) },
     { id: "connections", label: copy.groups.connections, rows: rows.filter(row => ["water.supply", "internet.providers", "cell.providers"].includes(row.key)) },

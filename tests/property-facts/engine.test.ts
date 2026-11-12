@@ -111,7 +111,7 @@ describe("docs/specs/property-facts.md — national engine, claims and authorize
     await ensureHomeFacts(actor, search, home, { sources: [source(async () => success())], now: () => NOW });
     await getDb().update(propertyFactSources).set({ expiresAt: new Date(NOW - 1) }).where(eq(propertyFactSources.homeId, home));
     await ensureHomeFacts(actor, search, home, { sources: [source(async () => { throw new Error("down"); })], now: () => NOW + 1 });
-    expect((await rows()).find(r => r.key === "nri.buildingLossRate")).toMatchObject({ value: expect.stringContaining("$0"), note: "Update unavailable; showing previously checked data", checkedAt: new Date(NOW).toISOString() });
+    expect((await rows()).find(r => r.key === "nri.buildingLossRate")).toMatchObject({ value: expect.stringContaining("$0"), note: expect.stringContaining("Update unavailable; showing previously checked data"), checkedAt: new Date(NOW).toISOString() });
     await getDb().execute(sql`update homes set address_line = 'changed by old code' where id = ${home}`);
     expect((await rows()).find(r => r.key === "nri.buildingLossRate")?.value).toBeNull();
   });

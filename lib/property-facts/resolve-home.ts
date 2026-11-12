@@ -8,6 +8,7 @@ import { authorizedHome, factsContext, hasSourceContext, homeFence, sourceInputK
 import { CHAIN_TIMEOUT_MS, FAILURE_COOLDOWN_MS, LEASE_MS, SOURCE_TIMEOUT_MS, coverageMatches, registeredSources, sourceDisabled } from "./sources";
 import { boundedFetch, requestLimiter, SourceFailure } from "./transport";
 import { ChainBudget } from "./budget";
+import { propertyFactsDataset } from "./datasets";
 
 export type PropertyFactsDeps = {
   now?: () => number;
@@ -63,7 +64,7 @@ export async function ensureHomeFacts(actor: string | null, searchId: string, ho
           if (disabled) return { status: "disabled", reason: "disabled", facts: {} };
           if (!hasSourceContext(source, context)) return { status: "missing", reason: "no_context", facts: {} };
           loaded = true;
-          const result = sourceResultSchema.parse(await source.load(context, { now, fetchImpl: boundedFetch(source, deps.fetchImpl ?? fetch, now, controller.signal, limited), datasets: deps.datasets ?? (async () => null) }));
+          const result = sourceResultSchema.parse(await source.load(context, { now, fetchImpl: boundedFetch(source, deps.fetchImpl ?? fetch, now, controller.signal, limited), datasets: deps.datasets ?? propertyFactsDataset }));
           if (now() - sourceStarted >= SOURCE_TIMEOUT_MS) throw new SourceFailure("timeout");
           if (!validatedSourceFacts(source, result.facts)) throw new SourceFailure("bad_response");
           return result;

@@ -1,0 +1,19 @@
+{
+  "source": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28",
+  "recordedAt": "2026-11-12",
+  "terms": "Public federal FEMA facts; attribution retained; not endorsed by FEMA.",
+  "response": {
+    "features": [
+      {
+        "attributes": {
+          "FLD_ZONE": "X",
+          "SFHA_TF": "F",
+          "ZONE_SUBTY": "AREA OF MINIMAL FLOOD HAZARD",
+          "DFIRM_ID": "420757",
+          "VERSION_ID": "1.1.1.0",
+          "SOURCE_CIT": "420757_FIS1"
+        }
+      }
+    ]
+  }
+}

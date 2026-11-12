@@ -2,6 +2,11 @@ import "server-only";
 import pa from "@/data/property-facts/registrations/PA.json";
 import { mineSource } from "./adapters/pa/mine";
 import { registrationSchema, type FactKey, type PropertyFactSource, type PropertyFactsContext, type Registration, type SourceId } from "./model";
+import { firmLayer, loadFlood } from "./adapters/flood";
+import { loadNri } from "./adapters/nri";
+import { loadRadon } from "./adapters/radon";
+import radonData from "../../data/property-facts/radon.json";
+export const radonManifest = radonData.manifest;
 
 export const DAY = 86_400_000;
 export const SOURCE_TIMEOUT_MS = 3000;
@@ -27,10 +32,10 @@ const source = (id: SourceId, publisher: string, sourceUrl: string, input: Prope
 });
 // No credentials or environment activation. RLT-50/51 supply live/reduced adapters later.
 export const nationalSources: readonly PropertyFactSource[] = [
-  source("fema.flood", "FEMA National Flood Hazard Layer", "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28", "point", ["flood.zone", "flood.sfha"], 30 * DAY, "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query"),
-  source("fema.nri", "FEMA National Risk Index", "https://www.fema.gov/", "tract", ["nri.buildingLossRate"], 90 * DAY, "https://services.arcgis.com/XG15cJAlne2vxtgt/arcgis/rest/services/National_Risk_Index_Census_Tracts/FeatureServer/0/query"),
+  { ...source("fema.flood", "FEMA National Flood Hazard Layer", "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28", "point", ["flood.zone", "flood.sfha"], 30 * DAY, "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query"), enabled: true, datasetVersion: "nfhl-firm-1", allowedUrls: ["https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query", `${firmLayer}/query`], load: loadFlood },
+  { ...source("fema.nri", "FEMA National Risk Index", "https://www.fema.gov/", "tract", ["nri.buildingLossRate"], 90 * DAY, "https://services.arcgis.com/XG15cJAlne2vxtgt/arcgis/rest/services/National_Risk_Index_Census_Tracts/FeatureServer/0/query"), enabled: true, datasetVersion: "nri-alr-valb-1", load: loadNri },
   source("usfs.wildfire", "US Forest Service", "https://www.fs.usda.gov/rds/archive/catalog/RDS-2024-0030", "county", ["wildfire.burnProbability"], 90 * DAY),
-  source("epa.radon", "EPA Map of Radon Zones", "https://www.epa.gov/radon/epa-map-radon-zones-0", "county", ["radon.zone"], 365 * DAY),
+  { ...source("epa.radon", "EPA Map of Radon Zones", "https://www.epa.gov/radon/epa-map-radon-zones-0", "county", ["radon.zone"], 365 * DAY), enabled: true, datasetVersion: radonManifest.sha256, load: loadRadon },
   source("bts.noise", btsCatalog.label, btsCatalog.url, "national", ["noise.map"], 365 * DAY),
   source("epa.water", "EPA Community Water System Service Areas", "https://www.epa.gov/ground-water-and-drinking-water/public-water-system-service-areas", "point", ["water.supply"], 90 * DAY, "https://services.arcgis.com/cJ9YHowT8TU7DUyn/arcgis/rest/services/Water_System_Boundaries/FeatureServer/0/query"),
   source("fcc.fixed", "FCC National Broadband Map", "https://broadbandmap.fcc.gov/", "point", ["internet.providers"], 30 * DAY),

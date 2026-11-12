@@ -50,8 +50,18 @@ export function hasForbiddenKeys(value: unknown): boolean {
 const privacy = z.unknown().superRefine((value, ctx) => { if (hasForbiddenKeys(value)) ctx.addIssue({ code: "custom", message: "Disallowed property fact fields" }); });
 const nonnegative = z.number().finite().min(0);
 const makeFact = <K extends FactKey, V extends z.ZodType>(key: K, value: V) => z.strictObject({ key: z.literal(key), value: value.nullable(), provenance: provenanceSchema });
+export const floodRecordSchema = z.strictObject({
+  dfirmId: z.string().min(1).max(30).nullable(), zone: z.string().min(1).max(30), sfha: z.boolean().nullable(),
+  subtype: text.nullable(), versionId: text.nullable(), sourceCitation: text.nullable(),
+  panels: z.array(z.strictObject({ panelId: z.string().min(1).max(30), effectiveDate: z.iso.date().nullable() })).max(100),
+});
+export type FloodRecord = z.infer<typeof floodRecordSchema>;
+export function floodPeriod(record: FloodRecord): string | null {
+  const dates = new Set(record.panels.map(panel => panel.effectiveDate));
+  return dates.size === 1 ? [...dates][0] : null;
+}
 const values = {
-  "flood.zone": makeFact("flood.zone", z.string().min(1).max(30)),
+  "flood.zone": makeFact("flood.zone", z.union([z.string().min(1).max(30), z.array(floodRecordSchema).min(1).max(100)])),
   "flood.sfha": makeFact("flood.sfha", z.boolean()),
   "nri.buildingLossRate": makeFact("nri.buildingLossRate", nonnegative.max(1)),
   "wildfire.burnProbability": makeFact("wildfire.burnProbability", nonnegative.max(1)),

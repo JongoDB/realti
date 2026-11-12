@@ -1,0 +1,23 @@
+{
+  "source": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/3",
+  "recordedAt": "2026-11-12",
+  "terms": "Public federal FEMA facts; attribution retained; not endorsed by FEMA.",
+  "response": {
+    "features": [
+      {
+        "attributes": {
+          "DFIRM_ID": "42045C",
+          "FIRM_PAN": "42045C0150F",
+          "EFF_DATE": 1258502400000
+        }
+      },
+      {
+        "attributes": {
+          "DFIRM_ID": "420757",
+          "FIRM_PAN": "4207570183G",
+          "EFF_DATE": 1168992000000
+        }
+      }
+    ]
+  }
+}
