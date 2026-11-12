@@ -37,6 +37,9 @@ export const nationalSources: readonly PropertyFactSource[] = [
 ];
 // Optional registrations deliberately start empty. No RULES runtime dependency.
 export const optionalRegistrations: readonly Registration[] = [];
+export function sourceDisabled(source: PropertyFactSource): boolean {
+  return !source.enabled || source.id === "regrid";
+}
 export function coverageMatches(coverage: PropertyFactSource["coverage"], context: PropertyFactsContext): boolean {
   return !coverage || coverage.state === context.state && (!coverage.countyFips || !!context.countyFips && coverage.countyFips.includes(context.countyFips)) && (!coverage.placeGeoids || !!context.placeGeoid && coverage.placeGeoids.includes(context.placeGeoid));
 }

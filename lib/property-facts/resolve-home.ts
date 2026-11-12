@@ -5,7 +5,7 @@ import { getDb } from "../db/client";
 import { propertyFactSources } from "../db/schema";
 import { sourceResultSchema, type PropertyFactSource, type SourceResult } from "./model";
 import { authorizedHome, factsContext, hasSourceContext, homeFence, sourceInputKey, validatedSourceFacts } from "./context";
-import { CHAIN_TIMEOUT_MS, FAILURE_COOLDOWN_MS, LEASE_MS, SOURCE_TIMEOUT_MS, coverageMatches, registeredSources } from "./sources";
+import { CHAIN_TIMEOUT_MS, FAILURE_COOLDOWN_MS, LEASE_MS, SOURCE_TIMEOUT_MS, coverageMatches, registeredSources, sourceDisabled } from "./sources";
 import { boundedFetch, requestLimiter, SourceFailure } from "./transport";
 import { ChainBudget } from "./budget";
 
@@ -28,13 +28,15 @@ export async function ensureHomeFacts(actor: string | null, searchId: string, ho
     const sources = (deps.sources ?? registeredSources()).filter(s => coverageMatches(s.coverage, context));
     // Sources run independently. The shared limiter also bounds each adapter's internal requests.
     const runSource = async (source: PropertyFactSource) => {
-      const disabled = !source.enabled || source.id === "regrid";
+      const disabled = sourceDisabled(source);
       if (remaining() <= 100 || !disabled && context.censusPending && source.input !== "national" && source.input !== "address") return;
       const inputKey = sourceInputKey(source, context);
       const fence = homeFence(access.actor, access.home, source);
       const scope = and(eq(propertyFactSources.homeId, homeId), eq(propertyFactSources.sourceId, source.id));
       const [previous] = await budget.run(() => db.select().from(propertyFactSources).where(scope));
       const same = previous?.inputKey === inputKey && previous.schemaVersion === source.schemaVersion;
+      // An already-cleared disabled source needs no new claim or completion write.
+      if (same && disabled && previous.status === "disabled" && JSON.stringify(previous.facts) === "{}") return;
       const stamp = now();
       if (same && !disabled && (previous.leaseUntil && previous.leaseUntil.getTime() > stamp || previous.retryAfter && previous.retryAfter.getTime() > stamp || previous.expiresAt && previous.expiresAt.getTime() > stamp)) return;
       if (remaining() <= 100) return;
@@ -58,8 +60,7 @@ export async function ensureHomeFacts(actor: string | null, searchId: string, ho
       const sourceStarted = now();
       try {
         const load = async (): Promise<SourceResult> => {
-          if (source.id === "regrid") return { status: "disabled", reason: "disabled", facts: {} };
-          if (!source.enabled) return { status: "disabled", reason: "disabled", facts: {} };
+          if (disabled) return { status: "disabled", reason: "disabled", facts: {} };
           if (!hasSourceContext(source, context)) return { status: "missing", reason: "no_context", facts: {} };
           loaded = true;
           const result = sourceResultSchema.parse(await source.load(context, { now, fetchImpl: boundedFetch(source, deps.fetchImpl ?? fetch, now, controller.signal, limited), datasets: deps.datasets ?? (async () => null) }));
