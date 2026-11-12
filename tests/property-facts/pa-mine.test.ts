@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { propertyFactsDeps } from "../../app/s/[searchId]/homes/property-facts-transport";
 import { PropertyFactsPanel } from "../../app/s/[searchId]/homes/[homeId]/property-facts-panel";
 import { getDb } from "../../lib/db/client";
 import { homes, propertyFactSources } from "../../lib/db/schema";
@@ -15,7 +16,7 @@ import { registeredSources } from "../../lib/property-facts/sources";
 import { createSearch } from "../../lib/searches/create-search";
 import { insertUser, resetApp } from "../helpers/db";
 import { fixtureFetch, publicAddress } from "../jurisdictions/fixtures";
-import { coalMatch, depService, empty, hostileMatch, miningMatch, depFetch } from "./fixtures/dep";
+import { coalMatch, depService, empty, hostileMatch, miningMatch, nullIdMatch, depFetch } from "./fixtures/dep";
 
 const NOW = Date.parse("2026-11-12T12:00:00Z");
 describe("docs/specs/property-facts.md — RLT-53 PA mine subsidence and schools", () => {
@@ -64,7 +65,7 @@ describe("docs/specs/property-facts.md — RLT-53 PA mine subsidence and schools
 
   it.each([
     [miningMatch, coalMatch, true, true], [miningMatch, empty, true, false],
-    [empty, coalMatch, false, true], [empty, empty, false, false],
+    [empty, coalMatch, false, true], [empty, empty, false, false], [nullIdMatch, empty, true, false],
   ])("queries both DEP layers and retains only booleans (%j, %j)", async (mining, coal, mappedUndergroundMining, coalPossiblyMined) => {
     const fetchImpl = vi.fn(depFetch(mining, coal));
     await load(fetchImpl);
@@ -142,14 +143,25 @@ describe("docs/specs/property-facts.md — RLT-53 PA mine subsidence and schools
     expect(html).not.toMatch(/owner_1|schoolRating|ALR_VRA_VALB|rings|population|4502/);
   });
 
+  it("default unit transport rejects an unmocked adapter call without reaching the network", async () => {
+    const network = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No live requests in tests"));
+    try {
+      const deps = await propertyFactsDeps();
+      await ensureHomeFacts(actor, searchId, homeId, { ...deps, sources: [source()], now: () => NOW });
+      expect(await stored()).toMatchObject({ status: "unavailable", facts: {} });
+      expect(network).not.toHaveBeenCalled();
+    } finally { network.mockRestore(); }
+  });
   it("withholds cached DEP facts immediately when an applicable adapter is disabled", async () => {
     await load(depFetch());
     const disabled = { ...source(), enabled: false };
-    await ensureHomeFacts(actor, searchId, homeId, { sources: [disabled], fetchImpl: depFetch(), now: () => NOW + 1000 });
-    expect.soft(await stored()).toMatchObject({ status: "disabled", facts: {} });
     const catalog = vi.spyOn(sourceCatalog, "registeredSources").mockReturnValue([disabled]);
     try {
+      // Read before a worker can clear the stored success: current policy is authoritative.
       expect.soft(await row(NOW + 1000)).toMatchObject({ value: null, followUp: "Ask DEP about mining conditions and coverage." });
+      expect((await stored()).status).toBe("ready");
+      await ensureHomeFacts(actor, searchId, homeId, { sources: [disabled], fetchImpl: depFetch(), now: () => NOW + 1000 });
+      expect(await stored()).toMatchObject({ status: "disabled", reason: "disabled", facts: {} });
     } finally { catalog.mockRestore(); }
   });
 });

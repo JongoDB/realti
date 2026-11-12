@@ -59,3 +59,9 @@ vi.mock("next/server", async (importOriginal) => {
 vi.mock("../app/s/[searchId]/homes/census-transport", () => ({
   censusFetch: async () => async () => new Response("", { status: 400 }),
 }));
+// Unit callbacks fail closed unless a source suite supplies its fixture transport.
+vi.mock("../app/s/[searchId]/homes/property-facts-transport", () => ({
+  propertyFactsDeps: async () => ({
+    fetchImpl: async () => { throw new Error("unmocked_property_facts_fetch"); },
+  }),
+}));
