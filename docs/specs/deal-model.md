@@ -169,7 +169,7 @@ CORE stores supplied derivation data but calculates no deadline. **RULES defines
 
 Allow `preapproval_letter`, `buyer_agreement`, `purchase_contract`, `disclosure`, `hoa_package`, `condo_package`, `inspection_report`, `loan_estimate`, `closing_disclosure` (vision lines 186–188). No generic `other` bucket. Reject bank statements, pay stubs, tax returns, and other lender underwriting paperwork; the eventual Step tells the household to use the lender's portal. These are semantic document categories, not MIME types. DOCS must define accepted file formats, size limits, content checks, and rejection UX; CORE's type check alone cannot detect a disguised bank statement.
 
-Only metadata and authorization are implemented here. There is no upload endpoint, public download link, storage provider selection, OCR/AI call, e-signature, wire instruction file type, payment credential, or transfer operation. DOCS decides where bytes live and how authenticated serving works; it must enforce these guards for metadata and bytes. CORE permits household metadata creation, buyer-only explicit grants, and the owner-approved attachment sharing below. DOCS can specify professional contribution permissions later.
+Only metadata and authorization are implemented here. There is no upload endpoint, public download link, storage provider selection, OCR/AI call, e-signature, wire instruction file type, payment credential, or transfer operation. DOCS decides where bytes live and how authenticated serving works; it must enforce these guards for metadata and bytes. CORE permits household metadata creation, buyer-only explicit grants, and the attachment sharing decided in review below. DOCS can specify professional contribution permissions later.
 
 Attaching a Document to a Step personally assigned to a light-role participant **shares it with that person in the same action**; no separate share action is required. Buyer or partner can attach within the matrix. The future Step/vault UI states **Shared with <name> because it's attached to their step**, showing the consequence when attaching or assigning, and the resulting shared state. The command atomically binds `step_documents.shared_with_participant_id` to that active participant. Assignment/reassignment of an already-attached Step updates this binding in the same household action and gives the same notice. There is no automatic attachment sharing to an agent or lender; they require explicit Document grants.
 
@@ -177,9 +177,9 @@ Effective light-role access is the union of valid attachment shares and separate
 
 Opaque locators and per-document identity leave room for encrypted storage, key/version metadata, an append-only access log, export, and erasure without changing search role columns. TRUST defines these, including retention and deletion policy; no encryption or audit promise is made by a metadata-only row. DOCS adds verified contact/phone confirmation and changed-wire-instruction safeguards before accepting that material. CORE never moves money, and a Step marked done is not evidence of a payment.
 
-### Owner decisions settled in review
+### Decisions settled in review
 
-These are approved product decisions, not open questions or inferred engineering defaults.
+Claude settled these in review on 2026-11-12, coordinating under the owner's standing instruction to work autonomously, from `product-vision.md` and existing rules. They are not open questions, and the owner can reverse any of them.
 
 | Decision | One-line reason |
 | --- | --- |
@@ -330,4 +330,4 @@ The implementation commands are future work after approval (`/execute-plan docs/
 
 ## Open questions for the owner
 
-None required for CORE after the decisions settled in review above. Rechecked the body: light-role attachment sharing, buyer-only Deal lifecycle, later-agent enrollment, incompatible household/professional roles, and nonblocking add-home are explicitly owner-decided; remaining choices specify engineering mechanics under the approved vision. No new pricing, money movement, public access, or retention promise is introduced. DOCS/TRUST will bring storage, security, and retention policy for approval in their own specs before accepting file bytes.
+None required for CORE after the decisions settled in review above. Rechecked the body: light-role attachment sharing, buyer-only Deal lifecycle, later-agent enrollment, incompatible household/professional roles, and nonblocking add-home are settled in the review decisions above; remaining choices specify engineering mechanics under the approved vision. No new pricing, money movement, public access, or retention promise is introduced. DOCS/TRUST will bring storage, security, and retention policy for approval in their own specs before accepting file bytes.
