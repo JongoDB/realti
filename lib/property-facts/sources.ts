@@ -37,8 +37,20 @@ export const nationalSources: readonly PropertyFactSource[] = [
   source("fcc.mobile", "FCC National Broadband Map", "https://broadbandmap.fcc.gov/", "point", ["cell.providers"], 30 * DAY),
   source("regrid", "Regrid", "https://support.regrid.com/docs/schema-overview", "address", ["parcel.id", "parcel.area", "parcel.yearBuilt", "parcel.assessment", "parcel.tax"], 30 * DAY),
 ];
-// Reviewed optional data; independent of the RULES runtime.
-export const optionalRegistrations: readonly Registration[] = [registrationSchema.parse(pa)];
+function parseRegistrations(registrations: readonly unknown[]): Registration[] {
+  return registrations.flatMap(raw => {
+    try {
+      const parsed = registrationSchema.safeParse(raw);
+      if (parsed.success) return [parsed.data];
+    } catch {
+      // Malformed values can also throw inside a custom schema refinement.
+    }
+    console.info(JSON.stringify({ status: "disabled", errorCode: "property_facts_registration_invalid" }));
+    return [];
+  });
+}
+// Invalid state data disables only that state's registrations; national facts remain.
+export const optionalRegistrations: readonly Registration[] = parseRegistrations([pa]);
 export const mineProgram = optionalRegistrations.flatMap(pack => pack.sources).find(source => source.id === "pa.mine")?.program;
 export function sourceDisabled(source: PropertyFactSource): boolean {
   return !source.enabled || source.id === "regrid";
@@ -47,8 +59,8 @@ export function coverageMatches(coverage: PropertyFactSource["coverage"], contex
   return !coverage || coverage.state === context.state && (!coverage.countyFips || !!context.countyFips && coverage.countyFips.includes(context.countyFips)) && (!coverage.placeGeoids || !!context.placeGeoid && coverage.placeGeoids.includes(context.placeGeoid));
 }
 export function registeredSources(registrations: readonly unknown[] = optionalRegistrations): readonly PropertyFactSource[] {
-  const extra = registrations.flatMap(raw => registrationSchema.parse(raw).sources.map(registration => registration.adapterId === "pa.mine" ? mineSource(registration) : ({
-    ...source(registration.id, registration.id === "pa.mine" ? "Pennsylvania DEP" : "City of Philadelphia", registration.sourceUrl, registration.id === "pa.mine" ? "point" : "address", registration.factKeys, registration.id === "pa.opa" ? 7 * DAY : registration.id === "pa.mine" ? 90 * DAY : DAY),
+  const extra = parseRegistrations(registrations).flatMap(pack => pack.sources.map(registration => registration.adapterId === "pa.mine" ? mineSource(registration) : ({
+    ...source(registration.id, "City of Philadelphia", registration.sourceUrl, "address", registration.factKeys, registration.id === "pa.opa" ? 7 * DAY : DAY),
     coverage: registration.coverage,
   })));
   return [...nationalSources, ...extra];
