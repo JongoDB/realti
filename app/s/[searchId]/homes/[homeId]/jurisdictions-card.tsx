@@ -2,7 +2,7 @@ import { jurisdictionsCopy as copy } from "@/lib/copy/jurisdictions";
 import type { Jurisdictions } from "@/lib/jurisdictions/model";
 import { card, cardTitle } from "./detail-cards";
 
-export function JurisdictionsCard({ value }: { value: Jurisdictions }) {
+export function JurisdictionsCard({ value, includeSchools = true }: { value: Jurisdictions; includeSchools?: boolean }) {
   const rows = [
     [copy.state, value.jurisdictionState], [copy.county, value.countyName],
     [copy.subdivision, value.countySubdivisionName],
@@ -11,12 +11,14 @@ export function JurisdictionsCard({ value }: { value: Jurisdictions }) {
   const unified = value.unifiedSchoolDistrictName;
   const elementary = value.elementarySchoolDistrictName;
   const secondary = value.secondarySchoolDistrictName;
+  if (includeSchools) {
   if (unified) rows.push([copy.unified, unified]);
   if (elementary) rows.push([copy.elementary, elementary]);
   if (secondary) rows.push([copy.secondary, secondary]);
   if (!unified && !elementary && !secondary) rows.push([copy.school, null]);
   if (!unified && elementary && !secondary) rows.push([copy.secondary, null]);
   if (!unified && secondary && !elementary) rows.push([copy.elementary, null]);
+  }
   rows.push([copy.tract, value.censusTractGeoid]);
   const hasFacts = value.lookup?.status === "resolved" || value.lookup?.status === "partial";
   return (
