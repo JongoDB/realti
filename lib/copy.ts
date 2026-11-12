@@ -36,15 +36,15 @@ export const factsYouEntered = "Facts you entered";
 export const pastedLinkLabel = "Pasted link";
 
 export const offerVisibilityDisclaimer =
-  "The price, contingencies, and note will be visible to your realtor.";
+  "The price, contingencies, and note will be visible to your buyer's agent.";
 
-export const sendToRealtorLabel = "Send to realtor";
+export const sendToRealtorLabel = "Send to buyer's agent";
 
-export const waitingOnRealtorLabel = "Waiting on realtor";
+export const waitingOnRealtorLabel = "Waiting on buyer's agent";
 
 export const buyerWithdrewRequest = "The buyer withdrew the request.";
 
-export const offerAcknowledgedEmail = "Your realtor acknowledged the request.";
+export const offerAcknowledgedEmail = "Your buyer's agent acknowledged the request.";
 
 // The homes list sort button and its options (docs/specs/ui-overhaul.md § Homes list).
 export const homeSortLabels = {

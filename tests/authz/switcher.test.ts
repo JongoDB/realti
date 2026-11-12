@@ -43,7 +43,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(html).toContain(`href="/s/${active.searchId}"`);
     expect(html).not.toContain(`href="/s/${removed.searchId}"`);
     expect(html).not.toContain("Hidden search");
-    expect(html).toContain("Realtor · No homes yet");
+    expect(html).toContain("Buyer&#x27;s agent · No homes yet");
     expect(html).not.toContain("waiting on");
   });
 
@@ -68,7 +68,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(html).toContain(`href="/s/${owned.searchId}"`);
     expect(html).toContain(`href="/s/${client.searchId}"`);
     expect(html).toContain("Buyer · No homes yet");
-    expect(html).toContain("Realtor · No homes yet");
+    expect(html).toContain("Buyer&#x27;s agent · No homes yet");
     expect(html).not.toContain("Search name");
   });
 

@@ -2,10 +2,10 @@ import "server-only";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client";
-import { deals, homes, memberships, offerIntents, participants } from "../db/schema";
+import { deals, homes, memberships, offerIntents, participants, user } from "../db/schema";
 import { validDate, type DomainTx } from "../plans/commands";
 import { professionalRoles, toWorkspaceRole } from "../roles";
-import { currentInviteEpoch, currentMember, denied, planContext, retireParticipant, uuidPattern, withContext, type Context } from "./context";
+import { currentInviteEpoch, currentMember, dealSummaryVisible, denied, planContext, retireParticipant, uuidPattern, withContext, type Context } from "./context";
 
 const contractSchema = z.strictObject({ homeId: z.uuid(), effectiveOn: z.string().refine(validDate), originOfferIntentId: z.uuid().nullable().optional() });
 
@@ -49,6 +49,7 @@ export async function createDeal(actor: string | null, searchId: string, input: 
 }
 async function finishDeal(actor: string | null, searchId: string, dealId: string, date: unknown, status: "closed" | "terminated") {
   return withContext(actor, searchId, dealId, async (tx, ctx) => {
+    if (!await dealSummaryVisible(tx, ctx)) return denied("not_found");
     if (ctx.role !== "buyer") return denied("forbidden");
     if (!validDate(date) || date < ctx.deal!.effectiveOn) return denied("validation");
     if (ctx.deal!.status !== "under_contract") return denied("illegal_transition");
@@ -84,7 +85,6 @@ export async function enrollFromVerifiedInvite(acceptingUserId: string | null, s
     if (member && toWorkspaceRole(member.role) !== "agent") return denied("validation");
     if (ctx.active.some(p => p.dealId === dealId && p.userId === acceptingUserId)) return denied("validation");
     // Resolve only the known accepting-session id. Never query accounts by invitee email.
-    const { user } = await import("../db/schema");
     const [account] = await tx.select({ id: user.id }).from(user).where(eq(user.id, acceptingUserId));
     if (!account) return denied("validation");
     const [p] = await tx.insert(participants).values({ dealId, userId: acceptingUserId, role, invitedByUserId, legacyInviteEpoch: await currentInviteEpoch(tx, searchId, acceptingUserId) }).returning();

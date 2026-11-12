@@ -247,8 +247,8 @@ describe("docs/specs/ui-overhaul.md", () => {
     });
 
     // Which realtor <realtor> names is lib/names.ts realtorName (tests/ui/names.test.ts).
-    it("capitalizes 'your realtor' where it starts a sentence", () => {
-      expect(detailCopy.notesHelper("your realtor")).toBe("Only your household sees these. Your realtor doesn't.");
+    it("capitalizes 'your buyer's agent' where it starts a sentence", () => {
+      expect(detailCopy.notesHelper("your buyer's agent")).toBe("Only your household sees these. Your buyer's agent doesn't.");
     });
   });
 

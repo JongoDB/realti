@@ -76,7 +76,7 @@ describe("docs/specs/ui-overhaul.md", () => {
 
     const card = cards(html).get(`/s/${lake}`);
     expect(card?.name).toContain("Lake Norman search");
-    expect(card?.text).toContain("Realtor · 2 homes");
+    expect(card?.text).toContain("Buyer's agent · 2 homes");
     // The realtor is who a sent request waits on.
     expect(card?.text).toContain("1 waiting on you");
     // The first home with a picture.

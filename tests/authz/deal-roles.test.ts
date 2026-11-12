@@ -1,12 +1,13 @@
 import { eq, sql } from "drizzle-orm";
 import { memberships, participants, steps, stepDocuments } from "../../lib/db/schema";
 import { requireDocumentAccess, listDealParticipants, listAccessibleSteps, listAccessibleDocuments, toWorkspaceRole } from "../../lib/authz";
+import { inviteMember, acceptInvite } from "../../lib/invites";
 import { enrollAgent, removeParticipant } from "../../lib/deals/commands";
 import { createDocument, attachDocument, detachDocument, grantDocument, revokeDocumentGrant } from "../../lib/documents/commands";
 import { transitionStep, updateStep } from "../../lib/steps/commands";
 import { beforeEach, describe, expect, it } from "vitest";
 import { requireDealAccess, requirePlanAccess, requireStepAccess } from "../../lib/authz";
-import { createDeal, enrollFromVerifiedInvite } from "../../lib/deals/commands";
+import { closeDeal, createDeal, enrollFromVerifiedInvite } from "../../lib/deals/commands";
 import { createStep } from "../../lib/steps/commands";
 import { commandFixture } from "../deals/command-fixtures";
 import { resetApp } from "../helpers/db";
@@ -128,9 +129,10 @@ describe("docs/specs/deal-model.md", () => {
     const [done] = await f.db.select().from(steps).where(eq(steps.id, stepId));
     expect(done.completedByUserId).toBe(f.people.inspector);
   });
-  it("denies a swallowed legacy DELETE revocation and reconciles before agent re-enrollment", async () => {
+  it.each([true, false])("denies a swallowed legacy DELETE revocation and reconciles before agent re-enrollment (guard first: %s)", async guardFirst => {
     const f = await room();
     const stepId = await task(f, { ownerRole: "agent", assignedUserId: f.people.agent });
+    const planStepId = await task(f, { dealId: null, ownerRole: "agent", assignedUserId: f.people.agent });
     const [old] = await f.db.select().from(participants).where(eq(participants.userId, f.people.agent));
     // Error inside the contained trigger: the old DELETE still commits.
     await f.db.execute(sql`create function public.fail_revoke_34b() returns trigger language plpgsql as $$ begin raise exception 'simulated revocation failure'; end $$`);
@@ -142,12 +144,69 @@ describe("docs/specs/deal-model.md", () => {
     }
     const [stale] = await f.db.select().from(participants).where(eq(participants.id, old.id));
     expect(stale.removedAt).toBeNull();
-    expect(await requireDealAccess(f.people.agent, f.search.id, f.dealId)).toEqual({ ok: false, code: "not_found" });
+    if (guardFirst) expect(await requireDealAccess(f.people.agent, f.search.id, f.dealId)).toEqual({ ok: false, code: "not_found" });
     await f.db.insert(memberships).values({ searchId: f.search.id, userId: f.people.agent, role: "realtor" });
     const fresh = await enrollAgent(f.people.buyer, f.search.id, f.dealId, f.people.agent);
     expect(fresh).toMatchObject({ ok: true });
     expect(fresh.ok && fresh.participantId).not.toBe(old.id);
     const [step] = await f.db.select().from(steps).where(eq(steps.id, stepId));
     expect(step.assignedUserId).toBeNull();
+    const [planStep] = await f.db.select().from(steps).where(eq(steps.id, planStepId));
+    expect(planStep.assignedUserId).toBeNull();
+  });
+});
+
+describe("docs/specs/deal-model.md", () => {
+  beforeEach(resetApp);
+  it.each(["realtor", "family"])("fences a legacy remove then accepted %s re-invite even when both trigger revocations fail", async restoredRole => {
+    const { mailer } = await resetApp();
+    const f = await room();
+    const stepId = await task(f, { ownerRole: "agent", assignedUserId: f.people.agent });
+    const [old] = await f.db.select().from(participants).where(eq(participants.userId, f.people.agent));
+    await f.db.execute(sql`create function public.fail_epoch_34b() returns trigger language plpgsql as $$ begin raise exception 'epoch fault'; end $$`);
+    await f.db.execute(sql`create trigger fail_epoch_34b before update on participants for each row execute function public.fail_epoch_34b()`);
+    try {
+      await f.db.update(memberships).set({ removedAt: new Date() }).where(eq(memberships.userId, f.people.agent));
+      const invited = await inviteMember(f.people.buyer, f.search.id, "agent@example.com", restoredRole);
+      expect(invited).toMatchObject({ ok: true });
+      const message = mailer.sent.find(m => m.to === "agent@example.com");
+      const token = message?.text.match(/\/invite\/([0-9a-f]{64})/)?.[1];
+      if (!token) throw new Error("missing invite token");
+      expect(await acceptInvite(f.people.agent, token)).toMatchObject({ ok: true });
+    } finally {
+      await f.db.execute(sql`drop trigger fail_epoch_34b on participants`);
+      await f.db.execute(sql`drop function public.fail_epoch_34b()`);
+    }
+    const [stale] = await f.db.select().from(participants).where(eq(participants.id, old.id));
+    expect(stale.removedAt).toBeNull();
+    expect(await requireDealAccess(f.people.agent, f.search.id, f.dealId)).toEqual({ ok: false, code: "not_found" });
+    const [repaired] = await f.db.select().from(participants).where(eq(participants.id, old.id));
+    expect(repaired.removedAt).not.toBeNull();
+    const [step] = await f.db.select().from(steps).where(eq(steps.id, stepId));
+    expect(step.assignedUserId).toBeNull();
+    if (restoredRole === "realtor") expect(await enrollAgent(f.people.buyer, f.search.id, f.dealId, f.people.agent)).toMatchObject({ ok: true });
+    else expect(await enrollAgent(f.people.buyer, f.search.id, f.dealId, f.people.agent)).toEqual({ ok: false, code: "validation" });
+  });
+  it("hides an unassigned light participant's Deal summary even from a lifecycle mutation", async () => {
+    const f = await room();
+    expect(await requireDealAccess(f.people.inspector, f.search.id, f.dealId)).toEqual({ ok: false, code: "not_found" });
+    expect(await closeDeal(f.people.inspector, f.search.id, f.dealId, "2026-11-02")).toEqual({ ok: false, code: "not_found" });
+    await task(f, { assignedUserId: f.people.inspector });
+    expect(await requireDealAccess(f.people.inspector, f.search.id, f.dealId)).toEqual({ ok: true, role: "inspector", deal: { id: f.dealId, status: "under_contract", homeAddress: { addressLine: "1 Main St", city: "Philadelphia", state: "PA", zip: "19107" } } });
+    expect(await closeDeal(f.people.inspector, f.search.id, f.dealId, "2026-11-02")).toEqual({ ok: false, code: "forbidden" });
+  });
+  it("lets professionals complete only their own personally assigned work", async () => {
+    const f = await room();
+    for (const role of ["agent", "lender", "title", "attorney", "inspector", "insurance"]) {
+      const own = await task(f, { ownerRole: role, assignedUserId: f.people[role] });
+      const unassigned = await task(f, { ownerRole: role });
+      const colleague = await task(f, { ownerRole: "buyer", assignedUserId: f.people.buyer });
+      expect(await transitionStep(f.people[role], f.search.id, own, "start")).toMatchObject({ ok: true });
+      expect(await transitionStep(f.people[role], f.search.id, own, "complete")).toMatchObject({ ok: true, step: { completedByUserId: f.people[role] } });
+      expect(await transitionStep(f.people[role], f.search.id, own, "reopen")).toMatchObject({ ok: true });
+      const code = role === "agent" ? "forbidden" : "not_found";
+      expect(await transitionStep(f.people[role], f.search.id, unassigned, "complete")).toEqual({ ok: false, code });
+      expect(await transitionStep(f.people[role], f.search.id, colleague, "complete")).toEqual({ ok: false, code });
+    }
   });
 });

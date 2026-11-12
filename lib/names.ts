@@ -22,9 +22,9 @@ export function listNames(names: readonly string[]): string {
   return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
 }
 
-export const noRealtor = "your realtor";
+export const noRealtor = "your buyer's agent";
 
-// <realtor> in the copy: the realtor's personName, or "your realtor" when the search has none.
+// <realtor> in the copy: the realtor's personName, or "your buyer's agent" when the search has none.
 // A search can have two realtors; every screen names the first by name.
 export function realtorName(members: readonly (NamedPerson & { role: string })[]): string {
   const [first] = members

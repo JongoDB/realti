@@ -192,8 +192,8 @@ describe("docs/specs/family-role.md", () => {
     expect(detailHtml).not.toContain(String(offerPriceCents));
     expect(detailHtml).not.toContain(formatMoney(offerPriceCents));
     expect(detailHtml).not.toContain(sendToRealtorLabel);
-    expect(textContent(detailHtml)).not.toContain(detailCopy.sendTo("your realtor"));
-    expect(textContent(detailHtml)).not.toContain(detailCopy.offerDisclaimer("your realtor"));
+    expect(textContent(detailHtml)).not.toContain(detailCopy.sendTo("your buyer's agent"));
+    expect(textContent(detailHtml)).not.toContain(detailCopy.offerDisclaimer("your buyer's agent"));
     expect(detailHtml).not.toContain(removeHomeLabel);
     expect(textContent(detailHtml)).not.toContain(detailCopy.removeThisHome);
     expect(detailHtml).not.toContain(`/homes/${saved.homeId}/edit`);

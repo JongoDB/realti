@@ -303,12 +303,12 @@ describe("docs/specs/ui-overhaul.md", () => {
     await signIn("buyer@example.com", mailer);
     const aloneHtml = await renderOffers(ids.searchId);
     const alone = textContent(aloneHtml);
-    expect(alone).toContain("Requests for your realtor to write an offer.");
-    expect(alone).toContain("Invite your realtor to send offer requests.");
+    expect(alone).toContain("Requests for your buyer's agent to write an offer.");
+    expect(alone).toContain("Invite your buyer's agent to send offer requests.");
     expect(alone).not.toContain("Open a home and choose");
-    expect(links(aloneHtml)).toContainEqual({ name: "Invite realtor", href: `/s/${ids.searchId}/members?invite=realtor` });
+    expect(links(aloneHtml)).toContainEqual({ name: "Invite buyer's agent", href: `/s/${ids.searchId}/members?invite=realtor` });
     await signIn("partner@example.com", mailer);
-    expect(textContent(await renderOffers(ids.searchId))).toContain("Bea can invite your realtor from People.");
+    expect(textContent(await renderOffers(ids.searchId))).toContain("Bea can invite your buyer's agent from People.");
   });
 
   it("sends, confirms, and withdraws through actions that return results", async () => {

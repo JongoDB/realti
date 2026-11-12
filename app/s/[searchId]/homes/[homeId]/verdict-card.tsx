@@ -9,7 +9,7 @@ import type { VerdictRow } from "@/lib/homes/detail-view";
 import { cn } from "@/lib/utils";
 import { useDetail } from "./detail-state";
 
-const roleWords = { buyer: "buyer", partner: "partner", family: "family/friend", realtor: "realtor" } as const;
+const roleWords = { buyer: "buyer", partner: "partner", family: "family/friend", realtor: "buyer's agent" } as const;
 
 // A pill on phone (Detail.dc.html), the colored word on desktop (DesktopDetail.dc.html).
 const voteLooks: Record<VoteValue, string> = {

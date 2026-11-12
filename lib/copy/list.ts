@@ -68,7 +68,7 @@ export function briefChips(brief: BuyerBrief): string[] {
 
 export type ListPile = "all" | "turn" | "worth" | "check" | "ruled";
 
-const roleWords: Record<Role, string> = { buyer: "buyer", partner: "partner", family: "family", realtor: "realtor" };
+const roleWords: Record<Role, string> = { buyer: "buyer", partner: "partner", family: "family", realtor: "buyer's agent" };
 
 export const listCopy = {
   title: "Homes",
@@ -174,7 +174,7 @@ export const listCopy = {
     steps: {
       home: { title: "Add a home", body: "Paste a link from Zillow, Redfin, or Realtor.com." },
       brief: { title: "Set your brief", body: "Every home is scored against it." },
-      invite: { title: "Invite your household and realtor", body: "They vote and comment with you." },
+      invite: { title: "Invite your household and buyer's agent", body: "They vote and comment with you." },
     },
   },
   rail: {

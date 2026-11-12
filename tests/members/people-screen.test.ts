@@ -83,7 +83,7 @@ describe("docs/specs/ui-overhaul.md", () => {
     const rows = elements(html, "li").map((row) => row.name);
     expect(rows).toContainEqual(expect.stringMatching(/^Bea Lane \(you\) buyer@example\.com Buyer$/));
     expect(rows).toContainEqual(expect.stringMatching(/^Pat partner@example\.com Partner$/));
-    expect(rows).toContainEqual(expect.stringMatching(/^Rae Ortiz realtor@example\.com Realtor$/));
+    expect(rows).toContainEqual(expect.stringMatching(/^Rae Ortiz realtor@example\.com Buyer's agent$/));
     // No display name: the email is the name, shown once.
     expect(rows).toContainEqual(expect.stringMatching(/^gran@example\.com Family\/friend$/));
     expect(rows).toContainEqual(expect.stringMatching(/^sam@example\.com Partner · Expires [A-Z][a-z]{2} \d{1,2}$/));
@@ -113,12 +113,12 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(html).not.toContain('id="invite-email"');
   });
 
-  it("orders the invite roles Partner, Family/friend, Realtor, each with what it can see", () => {
+  it("orders the invite roles Partner, Family/friend, Buyer's agent, each with what it can see", () => {
     const html = renderToStaticMarkup(
       createElement(InviteForm, { searchId: home.searchId, searchName: "Lake Norman search", onSent: () => {} }),
     );
     const radios = elements(html, "button").filter((button) => button.attrs.role === "radio");
-    expect(radios.map((radio) => radio.text)).toEqual(["Partner", "Family/friend", "Realtor"]);
+    expect(radios.map((radio) => radio.text)).toEqual(["Partner", "Family/friend", "Buyer's agent"]);
     expect(radios.map((radio) => radio.attrs["data-value"])).toEqual(["partner", "family", "realtor"]);
     expect(radios[0]?.attrs["aria-checked"]).toBe("true");
     expect(textContent(html)).toContain("Sees everything you see, including household notes and offer drafts.");

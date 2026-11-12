@@ -40,9 +40,9 @@ describe("docs/specs/ui-overhaul.md § Copy: how Realti names people", () => {
       expect(realtorName([{ name: null, email: "rae@example.com", role: "realtor" }])).toBe("rae");
     });
 
-    it("says 'your realtor' when the search has none", () => {
-      expect(realtorName([])).toBe("your realtor");
-      expect(realtorName([{ name: "Bea", email: "buyer@example.com", role: "buyer" }])).toBe("your realtor");
+    it("says 'your buyer's agent' when the search has none", () => {
+      expect(realtorName([])).toBe("your buyer's agent");
+      expect(realtorName([{ name: "Bea", email: "buyer@example.com", role: "buyer" }])).toBe("your buyer's agent");
     });
 
     it("picks the first by name when a search has two, so every screen names the same one", () => {

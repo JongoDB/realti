@@ -126,9 +126,9 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(verdict.text).toContain("Bea (you) Yes The barn could be Pat's shop. Porch faces west.");
     expect(verdict.text).toContain("Pat partner Yes Best layout we've seen. Kitchen needs work.");
     expect(verdict.text).toContain(`Gran family/friend ${detailCopy.notVoted}`);
-    expect(verdict.text).toContain("Rae realtor Maybe Sold comps on this road run lower. Ask about the well.");
+    expect(verdict.text).toContain("Rae buyer's agent Maybe Sold comps on this road run lower. Ask about the well.");
     expect(verdict.text.indexOf("Bea")).toBeLessThan(verdict.text.indexOf("Pat partner"));
-    expect(verdict.text.indexOf("Gran")).toBeLessThan(verdict.text.indexOf("Rae realtor"));
+    expect(verdict.text.indexOf("Gran")).toBeLessThan(verdict.text.indexOf("Rae buyer's agent"));
     const partner = section(await render("partner", "dogwood"), detailCopy.verdictTitle);
     expect(partner.text).toContain("Bea buyer Yes");
     expect(partner.text).toContain("Pat (you) Yes");
@@ -324,7 +324,7 @@ describe("docs/specs/ui-overhaul.md", () => {
     const brantley = await render("buyer", "brantley");
     const text = textContent(brantley);
     expect(text).toContain(detailCopy.inviteRealtorBody);
-    expect(text).not.toContain("Ask your realtor to write an offer");
+    expect(text).not.toContain("Ask your buyer's agent to write an offer");
     const invite = { name: detailCopy.inviteRealtor, href: `/s/${rich.searchId}/members?invite=realtor` };
     // The phone card and the desktop panel.
     expect(links(brantley).filter((link) => link.name === invite.name)).toEqual([invite, invite]);
@@ -332,7 +332,7 @@ describe("docs/specs/ui-overhaul.md", () => {
 
     // A saved draft can't be sent until there is a realtor.
     const saddle = section(await render("buyer", "saddle"), detailCopy.requestTitle);
-    const send = elements(saddle.html, "button").find((button) => button.name === offersCopy.send({ name: "your realtor", you: false }));
+    const send = elements(saddle.html, "button").find((button) => button.name === offersCopy.send({ name: "your buyer's agent", you: false }));
     expect(send?.attrs.disabled).toBeDefined();
     expect(saddle.text).toContain(offersCopy.inviteBeforeSending);
 

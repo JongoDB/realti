@@ -1,9 +1,9 @@
-import "server-only";
+// Also used by legacy commands and local fixture seeders outside Next's RSC loader.
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { deals, invitations, memberships, participants, plans, steps, user } from "../db/schema";
 import { ensurePlan, type DomainTx } from "../plans/commands";
-import { isHousehold, toWorkspaceRole } from "../roles";
+import { isHousehold, isLightRole, toWorkspaceRole } from "../roles";
 
 export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const denied = <C extends "unauthenticated" | "not_found" | "forbidden" | "validation" | "illegal_transition" | "deal_open_exists">(code: C) => ({ ok: false as const, code });
@@ -23,11 +23,11 @@ export async function currentMember(tx: DomainTx, searchId: string, userId: stri
   return row ?? null;
 }
 
-export async function retireParticipant(tx: DomainTx, planId: string, participant: Participant) {
+export async function retireParticipant(tx: DomainTx, planId: string, participant: Participant, scope: "deal" | "search" = "deal") {
   await tx.update(participants).set({ removedAt: new Date(), updatedAt: new Date() }).where(eq(participants.id, participant.id));
   // Completed work and shares retain their historical Participant identity.
   await tx.update(steps).set({ assignedUserId: null, updatedAt: new Date() })
-    .where(and(eq(steps.planId, planId), eq(steps.dealId, participant.dealId), eq(steps.assignedUserId, participant.userId), ne(steps.status, "done")));
+    .where(and(eq(steps.planId, planId), scope === "deal" ? eq(steps.dealId, participant.dealId) : undefined, eq(steps.assignedUserId, participant.userId), ne(steps.status, "done")));
 }
 
 export async function participantEffective(tx: DomainTx, searchId: string, participant: Participant) {
@@ -59,7 +59,7 @@ export async function planContext(tx: DomainTx, actor: string | null, searchId: 
   for (const p of rows) {
     if (p.removedAt) continue;
     if (await participantEffective(tx, searchId, p)) active.push(p);
-    else await retireParticipant(tx, plan.id, p);
+    else await retireParticipant(tx, plan.id, p, "search");
   }
   // Re-read after waiting for the Plan lock: old membership writes may have committed.
   member = await currentMember(tx, searchId, actor);
@@ -77,6 +77,8 @@ export async function planContext(tx: DomainTx, actor: string | null, searchId: 
 export type Context = Extract<Awaited<ReturnType<typeof planContext>>, { ok: true }>;
 
 export async function withContext<T>(actor: string | null, searchId: string, dealId: string | null | undefined, work: (tx: DomainTx, context: Context) => Promise<T>) {
+  if (!actor) return denied("unauthenticated");
+  if (!uuidPattern.test(searchId) || (dealId != null && !uuidPattern.test(dealId))) return denied("not_found");
   return getDb().transaction(async tx => {
     const context = await planContext(tx, actor, searchId, dealId);
     return context.ok ? work(tx, context) : context;
@@ -94,4 +96,11 @@ export async function effectiveAssignment(tx: DomainTx, ctx: Context, step: Step
 export async function stepVisible(tx: DomainTx, ctx: Context, step: Step) {
   if (step.planId !== ctx.plan.id || step.dealId !== (ctx.deal?.id ?? null)) return false;
   return isHousehold(ctx.role) || ctx.role === "agent" || (ctx.role === "lender" && step.domain === "financing") || await effectiveAssignment(tx, ctx, step) === ctx.actor;
+}
+
+export async function dealSummaryVisible(tx: DomainTx, ctx: Context) {
+  if (!isLightRole(ctx.role)) return true;
+  const rows = await tx.select().from(steps).where(eq(steps.dealId, ctx.deal!.id));
+  for (const step of rows) if (await stepVisible(tx, ctx, step)) return true;
+  return false;
 }

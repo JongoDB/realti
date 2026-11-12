@@ -16,3 +16,12 @@ export function isHousehold(role: string | null) {
 export function isLightRole(role: string) {
   return ["title", "attorney", "inspector", "insurance"].includes(role);
 }
+
+export const workspaceRoleLabels: Record<WorkspaceRole, string> = {
+  buyer: "Buyer", partner: "Partner", family: "Family/friend", agent: "Buyer's agent",
+  lender: "Lender", title: "Title", attorney: "Attorney", inspector: "Inspector", insurance: "Insurance",
+};
+export function searchRoleLabel(storedRole: string) {
+  const role = toWorkspaceRole(storedRole);
+  return role ? workspaceRoleLabels[role] : "Member";
+}

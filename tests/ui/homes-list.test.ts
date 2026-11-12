@@ -197,7 +197,7 @@ describe("docs/specs/ui-overhaul.md", () => {
         "Bea buyer 2 to vote",
         "Pat partner 1 to vote",
         "Gran family 4 to vote",
-        "Rae realtor 2 to vote",
+        "Rae buyer's agent 2 to vote",
       ]);
       expect(links(rail.html)).toEqual([
         { name: "Edit brief", href: `/s/${rich.searchId}/criteria` },
@@ -215,7 +215,7 @@ describe("docs/specs/ui-overhaul.md", () => {
       const rail = elements(html, "aside").find((item) => item.attrs["aria-label"] === "Household");
       if (!rail) throw new Error("no rail");
       expect(elements(rail.html, "li").map((item) => item.name)).toEqual(
-        expect.arrayContaining(["pat.kim partner 1 to vote", "Rae realtor 2 to vote"]),
+        expect.arrayContaining(["pat.kim partner 1 to vote", "Rae buyer's agent 2 to vote"]),
       );
       expect(card(html, "118 Dogwood Hollow Rd").text).toContain("pat.kim voted yes");
       expect(html).not.toContain("@example.com");
@@ -310,7 +310,7 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(steps(html)).toEqual([
         "Add a home Paste a link from Zillow, Redfin, or Realtor.com.",
         "Set your brief Every home is scored against it.",
-        "Invite your household and realtor They vote and comment with you.",
+        "Invite your household and buyer's agent They vote and comment with you.",
       ]);
       expect(buttons(html).map((button) => button.name)).toContain("Hide Get started");
       expect(body.text).toContain("No homes yet");

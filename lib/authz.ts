@@ -2,8 +2,12 @@ import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "./db/client";
 import { memberships } from "./db/schema";
 import { logEvent } from "./log";
+import { documents as documentTable, participants as participantTable, steps as stepTable, user as userTable } from "./db/schema";
+import { dealSummaryVisible, denied, stepVisible, withContext } from "./deals/context";
+import { documentAccess, documentVisible, projectStep, stepAccess, type StepAction, type DocumentAction } from "./deals/access";
+import { isHousehold, isLightRole, storedSearchRoles } from "./roles";
 
-const roles = ["buyer", "partner", "family", "realtor"] as const;
+const roles = storedSearchRoles;
 
 export type Role = (typeof roles)[number];
 
@@ -78,11 +82,6 @@ export async function requireMember(
 export { toWorkspaceRole } from "./roles";
 export type { StoredSearchRole, WorkspaceRole } from "./roles";
 
-import { getDb as domainDb } from "./db/client";
-import { documents as documentTable, participants as participantTable, steps as stepTable, user as userTable } from "./db/schema";
-import { denied, stepVisible, withContext } from "./deals/context";
-import { documentAccess, documentVisible, projectStep, stepAccess, type StepAction, type DocumentAction } from "./deals/access";
-import { isHousehold, isLightRole } from "./roles";
 
 export async function requirePlanAccess(actor: string | null, searchId: string) {
   return withContext(actor, searchId, null, async (_tx, ctx) => ({
@@ -92,25 +91,22 @@ export async function requirePlanAccess(actor: string | null, searchId: string) 
 }
 export async function requireDealAccess(actor: string | null, searchId: string, dealId: string) {
   return withContext(actor, searchId, dealId, async (tx, ctx) => {
-    if (isLightRole(ctx.role)) {
-      const rows = await tx.select().from(stepTable).where(eq(stepTable.dealId, dealId));
-      let visible = false;
-      for (const step of rows) if (await stepVisible(tx, ctx, step)) { visible = true; break; }
-      if (!visible) return denied("not_found");
-    }
+    if (!await dealSummaryVisible(tx, ctx)) return denied("not_found");
     const deal = ctx.deal!;
     return { ok: true as const, role: ctx.role, deal: { id: deal.id, status: deal.status, homeAddress: deal.homeSnapshot } };
   });
 }
 export async function requireStepAccess(actor: string | null, searchId: string, stepId: string, action: StepAction) {
-  return domainDb().transaction(async tx => {
+  if (!actor) return denied("unauthenticated");
+  return getDb().transaction(async tx => {
     const r = await stepAccess(tx, actor, searchId, stepId, action);
     if (!r.ok) return r;
     return { ok: true as const, role: r.ctx.role, step: await projectStep(tx, r.ctx, r.step) };
   });
 }
 export async function requireDocumentAccess(actor: string | null, searchId: string, documentId: string, action: DocumentAction) {
-  return domainDb().transaction(async tx => {
+  if (!actor) return denied("unauthenticated");
+  return getDb().transaction(async tx => {
     const r = await documentAccess(tx, actor, searchId, documentId, action);
     return r.ok ? { ok: true as const, role: r.ctx.role, document: r.document } : r;
   });
