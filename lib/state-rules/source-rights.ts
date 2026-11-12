@@ -15,12 +15,14 @@ const sourceSchema = z.strictObject({
 // a public host. Public explanations still require explicit permission notes.
 export function forbiddenForm(url: URL) {
   let path = url.pathname;
-  let query = url.search;
+  let query = url.search.replace(/\+/g," ");
   for (let i = 0; i < 3; i++) {
-    try { path = decodeURIComponent(path); query = decodeURIComponent(query); } catch { throw new IngestionError("invalid_url"); }
+    try { path = decodeURIComponent(path); query = decodeURIComponent(query).replace(/\+/g," "); } catch { throw new IngestionError("invalid_url"); }
   }
+  path=path.replace(/\+/g," ").replace(/([a-z])([0-9])/gi,"$1 $2").replace(/([0-9])([a-z])/gi,"$1 $2");
+  query=query.replace(/([a-z])([0-9])/gi,"$1 $2").replace(/([0-9])([a-z])/gi,"$1 $2");
   const association = /(^|\.)(parealtors\.org|mdrealtor\.org|marylandrealtors\.org|gcaar\.com)$/i.test(url.hostname);
-  return (association && /form|download|\.pdf$|contract|agreement/i.test(path)) ||
+  return (association && (/form|download|\.pdf$|contract|agreement/i.test(path)||/(?:^|[?&])attachment_id=/i.test(query))) ||
     /(?:^|[\/_ .?=&-])(?:par|parealtors|pennsylvania.realtors|mdrealtor|maryland.realtors|gcaar)(?:[\/_ .?=&-]|$)/i.test(`${path}?${query}`);
 }
 export function checkSourceUrl(source: Source, input: string, robots = false): URL {

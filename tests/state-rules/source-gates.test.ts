@@ -95,4 +95,11 @@ describe("docs/specs/state-rules.md: source rights and request gates", () => {
     }finally{vi.useRealTimers();}
   });
 
+  it.each(["https://agency.example.gov/download?file=PAR+agreement-of-sale.pdf","https://agency.example.gov/download?doc=GCAAR1301.pdf","https://www.parealtors.org/?attachment_id=42"])("denies encoded and numbered licensed attachments: %s",canonicalUrl=>{
+    const url=new URL(canonicalUrl);expect(()=>validateSource({...publicPdf,canonicalUrl,allowedHost:url.hostname,allowedPath:url.pathname})).toThrow("members_only");
+  });
+  it("uses decoded rule length for robots precedence",()=>{
+    expect(robotsPolicy("User-agent: *\nDisallow: /%6c%61%77\nAllow: /law.pdf", "/law.pdf").allowed).toBe(true);
+  });
+
 });
