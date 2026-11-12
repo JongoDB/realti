@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { isolatedDb } from "./fixtures";
 import { applyDealSchema } from "../../scripts/apply-deal-schema";
 import { backfillPlans } from "../../scripts/backfill-plans";
 import { rollbackDealMembershipTrigger } from "../../scripts/rollback-deal-membership-trigger";
@@ -106,12 +107,7 @@ describe("docs/specs/deal-model.md", () => {
       `alter function public.revoke_membership_deal_access() set search_path=public`,
     );
     await expect(applyDealSchema(db, true)).rejects.toThrow(/unexpected/i);
-    await expect(rollbackDealMembershipTrigger(db, true)).rejects.toThrow(
-      /unexpected/i,
-    );
-    await db.exec(
-      `alter function public.revoke_membership_deal_access() set search_path=pg_catalog,public`,
-    );
+
     await rollbackDealMembershipTrigger(db, false);
     expect(
       (
@@ -134,4 +130,16 @@ describe("docs/specs/deal-model.md", () => {
     await rollbackDealMembershipTrigger(db, true); // narrow and repeatable
     await applyDealSchema(db, true); // explicit repair, never automatic app rollback/reinstall
   }, 60000);
+  it.each(["function only", "modified function"])("emergency rollback succeeds from %s without definition matching", async (state) => {
+    const local = await isolatedDb();
+    try {
+      if (state === "function only") await local.exec(`drop trigger memberships_deal_access_revoke on public.memberships`);
+      else await local.exec(`alter function public.revoke_membership_deal_access() set search_path=public`);
+      expect(await rollbackDealMembershipTrigger(local,true)).toEqual({triggerRemoved:true});
+      expect((await local.query(`select oid from pg_proc where proname='revoke_membership_deal_access'`)).rows).toEqual([]);
+      expect((await local.query(`select tgname from pg_trigger where tgname='memberships_deal_access_revoke'`)).rows).toEqual([]);
+      expect((await local.query(`select to_regclass('public.plans')::text as name`)).rows).toEqual([{name:'plans'}]);
+    } finally { await local.close(); }
+  });
+
 });

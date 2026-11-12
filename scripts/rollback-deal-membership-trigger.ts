@@ -3,7 +3,6 @@
 // Repair/revalidate revocation and reconcile the overlap before re-enabling access.
 import {
   cli,
-  inspectSchema,
   transaction,
   type SqlConnection,
 } from "./deal-schema-support.ts";
@@ -18,8 +17,7 @@ export async function rollbackDealMembershipTrigger(
 ) {
   if (!apply) return { dryRun: true, sql: rollbackSql };
   return transaction(db, async () => {
-    // A fault-path rollback must work even if unrelated new-table definitions drifted.
-    await inspectSchema(db, false, false);
+    // Emergency removal must work from partial or hot-patched trigger/function states.
     for (const statement of rollbackSql) await db.query(statement);
     return { triggerRemoved: true };
   });

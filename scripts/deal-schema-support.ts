@@ -73,14 +73,12 @@ const same = (a: unknown, b: unknown) =>
 export async function inspectSchema(
   db: SqlConnection,
   requireTables: boolean,
-  checkTables = true,
 ) {
   reference ??= expectedCatalog();
   const expected = await reference;
   const actual = await catalog(db);
   const tablesPresent = actual.tables.length > 0;
   if (
-    checkTables &&
     (requireTables || tablesPresent) &&
     !same(actual.tables, expected.tables)
   ) {
