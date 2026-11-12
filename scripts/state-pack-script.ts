@@ -1,3 +1,5 @@
+import { ZodError } from "zod";
+import { RulesReviewError } from "../lib/state-rules/errors";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Client } from "pg";
@@ -31,9 +33,21 @@ export function printTarget(client?: Client) {
       : "Target host: <not set>; database: <not set>",
   );
 }
-export function scriptFailed() {
-  console.error(
-    "State pack operation failed; no database errors, source text or credentials are logged. Review the input and target locally.",
-  );
+export function scriptFailed(error: unknown) {
+  if (error instanceof RulesReviewError)
+    console.error(`State pack rejected: ${error.message}`);
+  else if (error instanceof ZodError) {
+    const first = error.issues[0];
+    const reason =
+      first?.code === "unrecognized_keys"
+        ? "Unexpected fields"
+        : (first?.message ?? "Invalid pack schema");
+    console.error(
+      `State pack rejected at ${first?.path.join(".") || "pack"}: ${reason}`,
+    );
+  } else
+    console.error(
+      "State pack operation failed; no database errors, source text or credentials are logged. Review the input and target locally.",
+    );
   process.exitCode = 1;
 }

@@ -1,3 +1,4 @@
+import { RulesReviewError } from "./errors";
 // Small SQL boundary shared by pg and isolated PGlite tests. No connection at import.
 export interface RulesConnection {
   query<T = Record<string, unknown>>(
@@ -19,7 +20,7 @@ export async function rulesTransaction<T>(
       "SELECT pg_try_advisory_xact_lock(104,36) AS locked",
     );
     if (!rows[0]?.locked)
-      throw new Error("Another state pack operation holds the lock");
+      throw new RulesReviewError("Another state pack operation holds the lock");
     const result = await work();
     await db.query("COMMIT");
     return result;

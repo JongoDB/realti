@@ -1,3 +1,4 @@
+import { RulesReviewError } from "../lib/state-rules/errors";
 // Owner runs this separately from schema installation and deployment.
 // npx tsx scripts/import-state-pack.ts <path> [--check-db | --apply --imported-by <account-id>]
 import { readFile } from "node:fs/promises";
@@ -28,21 +29,27 @@ export async function importPackCli(
     )
       importedBy = flags[++i];
     else
-      throw new Error(
+      throw new RulesReviewError(
         "Usage: import-state-pack.ts <path> [--check-db | --apply --imported-by <account-id>]",
       );
   }
   if (!path || path.startsWith("--"))
-    throw new Error("A reviewed pack path is required");
+    throw new RulesReviewError("A reviewed pack path is required");
   if (apply && (!env.DATABASE_URL || !importedBy))
-    throw new Error(
+    throw new RulesReviewError(
       "--apply requires an explicit DATABASE_URL and --imported-by account ID; no .env is loaded",
     );
   if (checkDb && (apply || !env.DATABASE_URL))
-    throw new Error(
+    throw new RulesReviewError(
       "--check-db is a dry-run option requiring an explicit DATABASE_URL",
     );
-  const raw: unknown = JSON.parse(await readFile(path, "utf8"));
+  const text = await readFile(path, "utf8");
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new RulesReviewError("Invalid JSON pack");
+  }
   const client = targetClient(env.DATABASE_URL);
   printTarget(client);
   try {

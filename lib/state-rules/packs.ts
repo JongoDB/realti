@@ -1,3 +1,4 @@
+import { RulesReviewError } from "./errors";
 import { createHash } from "node:crypto";
 import {
   assertImportablePack,
@@ -262,7 +263,13 @@ export async function importStatePack(
   options: ImportOptions = {},
 ) {
   const parsed = statePackSchema.parse(raw);
-  assertImportablePack(parsed);
+  try {
+    assertImportablePack(parsed);
+  } catch (error) {
+    throw new RulesReviewError(
+      error instanceof Error ? error.message : "Pack is not importable",
+    );
+  }
   // Even unreferenced snapshots cross the shared evidence boundary.
   if (
     parsed.sources.some(
@@ -270,14 +277,18 @@ export async function importStatePack(
         !["public_government", "permitted_public"].includes(source.rights),
     )
   ) {
-    throw new Error("Only permitted public snapshots can be imported");
+    throw new RulesReviewError(
+      "Only permitted public snapshots can be imported",
+    );
   }
   for (const source of parsed.sources) {
     if (
       new Set(source.snapshots.map((snapshot) => snapshot.hash)).size !==
       source.snapshots.length
     )
-      throw new Error(`Duplicate source snapshot: ${source.sourceId}`);
+      throw new RulesReviewError(
+        `Duplicate source snapshot: ${source.sourceId}`,
+      );
     // A quote validated against raw CRLF/NFD text may stop being an exact
     // substring after persistence normalization. Require reviewed canonical text
     // rather than silently changing a rule's quote or immutable content hash.
@@ -286,7 +297,7 @@ export async function importStatePack(
         (snapshot) => snapshot.text !== normalizedText(snapshot.text),
       )
     )
-      throw new Error(
+      throw new RulesReviewError(
         `Import snapshots must use LF and Unicode NFC: ${source.sourceId}`,
       );
   }
@@ -298,21 +309,23 @@ export async function importStatePack(
       !!options.inspect,
     );
   if (!options.databaseUrl || !options.importedBy || !options.connect)
-    throw new Error(
+    throw new RulesReviewError(
       "--apply requires an explicit DATABASE_URL and importedBy account ID",
     );
   const db = await options.connect();
   return rulesTransaction(db, async () => {
     const existing = await inventory(db);
     const result = plan(pack, existing, true);
-    if (result.conflicts.length) throw new Error(result.conflicts.join("; "));
+    if (result.conflicts.length)
+      throw new RulesReviewError(result.conflicts.join("; "));
     result.mode = "apply";
     if (!result.inserts.state_pack_releases) return result;
     const { rows: actor } = await db.query(
       'SELECT id FROM public."user" WHERE id=$1',
       [options.importedBy],
     );
-    if (!actor.length) throw new Error("Importer account is not on file");
+    if (!actor.length)
+      throw new RulesReviewError("Importer account is not on file");
     const { rows: releases } = await db.query<{ id: string }>(
       `INSERT INTO state_pack_releases (state,release,schema_version,fixture_only,pack,content_hash,imported_by,attribution)
       VALUES ($1,$2,1,false,$3,$4,$5,'recorded') RETURNING id`,
