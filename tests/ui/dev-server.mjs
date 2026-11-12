@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { PGlite } from "@electric-sql/pglite";
-import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
+import { FramedPGliteSocketServer } from "../helpers/pglite-socket.mjs";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { appOrigin, appPort, authSecret, databaseUrl, dbPort } from "./env.mjs";
@@ -8,7 +8,7 @@ import { appOrigin, appPort, authSecret, databaseUrl, dbPort } from "./env.mjs";
 const client = new PGlite();
 const db = drizzle(client);
 await migrate(db, { migrationsFolder: "./drizzle" });
-const socket = new PGLiteSocketServer({
+const socket = new FramedPGliteSocketServer({
   db: client,
   host: "127.0.0.1",
   port: dbPort,
