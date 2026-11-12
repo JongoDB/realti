@@ -85,6 +85,20 @@
       "when": 1794494514604,
       "tag": "0011_home_jurisdictions",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1794499638204,
+      "tag": "0012_deal_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1794499650100,
+      "tag": "0013_membership_deal_access_revoke",
+      "breakpoints": true
     }
   ]
 }

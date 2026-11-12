@@ -10,8 +10,8 @@ export interface SqlConnection {
   ): Promise<{ rows: T[] }>;
 }
 
-export const tableMigration = "0011_deal_tables.sql";
-export const triggerMigration = "0012_membership_deal_access_revoke.sql";
+export const tableMigration = "0012_deal_tables.sql";
+export const triggerMigration = "0013_membership_deal_access_revoke.sql";
 export const tables = [
   "plans",
   "deals",

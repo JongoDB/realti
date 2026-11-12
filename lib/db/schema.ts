@@ -3,8 +3,8 @@ import {
   bigint,
   boolean,
   check,
-  doublePrecision,
   date,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -563,6 +563,7 @@ export const censusCooldown = pgTable("census_cooldown", {
   key: text("key").primaryKey(),
   retryAfter: timestamp("retry_after", { withTimezone: true, mode: "date" }).notNull(),
 }, table => [check("census_cooldown_key_chk", sql`${table.key} = 'geocoder'`)]);
+
 // docs/specs/deal-model.md: additive foundation; scope/enrollment rules live in 34b commands.
 const dealTimestamps = () => ({
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
