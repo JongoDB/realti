@@ -263,6 +263,24 @@ export async function importStatePack(
   ) {
     throw new Error("Only permitted public snapshots can be imported");
   }
+  for (const source of parsed.sources) {
+    if (
+      new Set(source.snapshots.map((snapshot) => snapshot.hash)).size !==
+      source.snapshots.length
+    )
+      throw new Error(`Duplicate source snapshot: ${source.sourceId}`);
+    // A quote validated against raw CRLF/NFD text may stop being an exact
+    // substring after persistence normalization. Require reviewed canonical text
+    // rather than silently changing a rule's quote or immutable content hash.
+    if (
+      source.snapshots.some(
+        (snapshot) => snapshot.text !== normalizedText(snapshot.text),
+      )
+    )
+      throw new Error(
+        `Import snapshots must use LF and Unicode NFC: ${source.sourceId}`,
+      );
+  }
   const pack = immutablePack(parsed);
   if (!options.apply)
     return plan(

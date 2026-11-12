@@ -20,7 +20,11 @@ import {
   publicPack,
   resetStorage,
 } from "./storage-fixtures";
-import { statePackSchema, ruleContentHash } from "../../lib/state-rules/model";
+import {
+  statePackSchema,
+  ruleContentHash,
+  hashText,
+} from "../../lib/state-rules/model";
 import { createRuleEngine } from "../../lib/state-rules/evaluate";
 import { Client } from "pg";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
@@ -114,6 +118,21 @@ describe("docs/specs/state-rules.md: pack persistence", () => {
     p.sources[0].synthetic = true;
     await expect(importStatePack(p, { connect })).rejects.toThrow(/Synthetic/);
     expect(connect).not.toHaveBeenCalled();
+  });
+  it("rejects noncanonical or duplicate snapshot input before writes", async () => {
+    const p = publicPack(),
+      snapshot = p.sources[0].snapshots[0];
+    snapshot.text += "\r\n";
+    snapshot.hash = hashText(snapshot.text);
+    p.rules[0].citations.forEach((c) => (c.snapshotHash = snapshot.hash));
+    await expect(apply(p)).rejects.toThrow(/LF and Unicode NFC/);
+    expect(await count("state_pack_releases")).toBe(0);
+    const duplicate = publicPack();
+    duplicate.sources[0].snapshots.push(
+      structuredClone(duplicate.sources[0].snapshots[0]),
+    );
+    await expect(apply(duplicate)).rejects.toThrow(/Duplicate source snapshot/);
+    expect(await count("state_pack_releases")).toBe(0);
   });
   it("unreferenced restricted snapshots cannot cross the import boundary", async () => {
     const p = publicPack();
