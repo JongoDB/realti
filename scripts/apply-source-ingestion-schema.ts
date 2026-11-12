@@ -4,7 +4,7 @@ import { canonicalJson } from "../lib/state-rules/model";
 import { rulesTransaction, type RulesConnection } from "../lib/state-rules/persistence";
 import { isMain, printTarget, scriptFailed, targetClient } from "./state-pack-script";
 
-export const migration="0015_last_sunset_bain.sql";
+export const migration="0016_numerous_karma.sql";
 export const tables=["rule_jobs","rule_usage"];
 export const schemaStatements=() => readFileSync(new URL(`../drizzle/${migration}`,import.meta.url),"utf8").split("--> statement-breakpoint").map((s) => s.trim()).filter(Boolean);
 const tableCatalog = `SELECT c.relname AS name,jsonb_build_object(

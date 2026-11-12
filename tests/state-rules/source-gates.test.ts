@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkSourceUrl, validateSource } from "../../lib/state-rules/source-rights";
 import { createPreflight, publicAddress, resolvePublic, robotsPolicy } from "../../lib/state-rules/source-preflight";
+import { IngestionError } from "../../lib/state-rules/source-types";
 import { publicPdf } from "./source-fixtures";
 
 describe("docs/specs/state-rules.md: source rights and request gates", () => {
@@ -70,6 +71,10 @@ describe("docs/specs/state-rules.md: source rights and request gates", () => {
     });
     await expect(preflight(publicPdf)).rejects.toThrow("redirect_limit");
     expect(requests).toHaveLength(4);
+  });
+
+  it("postpones when the robots request times out",async () => {
+    await expect(createPreflight(async () => {throw new IngestionError("request_timeout");})(publicPdf)).rejects.toThrow("robots_unavailable");
   });
 
 });

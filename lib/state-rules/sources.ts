@@ -63,7 +63,7 @@ export async function ingestSource(db: SourceDb, sourceId: string, options: Inge
   let credits:number|null=0;
   try {
     const preflight=await options.preflight(source); robots=preflight.robotsDecision;
-    if(await hostDelay(db,source,jobId,preflight.crawlDelayMs,now)) throw new IngestionError("crawl_delay");
+    if(await hostDelay(db,source,jobId,preflight.crawlDelayMs,live?new Date():now)) throw new IngestionError("crawl_delay");
     // From this point until a validated usage result arrives, billing is uncertain.
     credits=null;
     const result=await ingestor.fetch({...source,canonicalUrl:preflight.finalUrl},{maxBytes:ruleSourceMaxBytes,maxTextBytes:ruleTextMaxBytes,maxPages,timeoutMs:ruleRequestTimeoutMs});

@@ -20,7 +20,11 @@ export type Resolver = (host: string) => Promise<Array<{ address: string; family
 export async function resolvePublic(url: URL, resolver: Resolver = (host) => lookup(host,{all:true,verbatim:true})) {
   const host = url.hostname.replace(/^\[|\]$/g, "");
   if (host === "localhost" || /\.(local|localhost|internal)$/i.test(host)) throw new IngestionError("private_address");
-  const addresses = isIP(host) ? [{address:host,family:isIP(host)}] : await resolver(host);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const addresses = isIP(host) ? [{address:host,family:isIP(host)}] : await Promise.race([
+    resolver(host),
+    new Promise<never>((_resolve,reject) => {timer=setTimeout(() => reject(new IngestionError("request_timeout")),ruleRequestTimeoutMs);}),
+  ]).finally(() => {if(timer) clearTimeout(timer);});
   if (!addresses.length || addresses.some(({address}) => !publicAddress(address))) throw new IngestionError("private_address");
   return addresses[0];
 }
@@ -30,6 +34,7 @@ export const controlledRequest: SourceRequest = async (url, headersOnly) => {
   const selected = await resolvePublic(url);
   return new Promise<Response>((resolve,reject) => {
     const req = request(url, {
+      autoSelectFamily: false,
       method: "GET", headers: { "User-Agent": "RealtiRules/1.0", Accept: headersOnly ? "text/html, application/pdf" : "text/plain" },
       lookup: (_hostname,_options,callback) => callback(null,selected.address,selected.family),
     }, (res) => {
@@ -119,7 +124,7 @@ export function createPreflight(send: SourceRequest = controlledRequest): Prefli
           if (!policy.allowed) throw new IngestionError("robots_denied","denied");
           return policy.delayMs;
         }
-      } catch (e) { if(e instanceof IngestionError && e.code !== "response_too_large") throw e; throw new IngestionError("robots_unavailable","unavailable"); }
+      } catch (e) { if(e instanceof IngestionError && ["robots_denied","robots_unavailable","private_address","invalid_url","secret_query","unregistered_url","members_only"].includes(e.code)) throw e; throw new IngestionError("robots_unavailable","unavailable"); }
       throw new IngestionError("robots_unavailable","unavailable");
     };
     for (let hop=0;hop<=ruleMaxRedirects;hop++) {

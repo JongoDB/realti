@@ -10,7 +10,7 @@ import { ingestSourceAction,registerSourceAction,type RulesActionResult } from "
 function Feedback({result,id}:{result:RulesActionResult|null;id:string}) {
   return <div id={id} className="min-h-6 text-sm" role="status" aria-live="polite">{result ? result.ok ? (result.kind==="registered" ? c.saved:c.success):rulesError(result.code):null}</div>;
 }
-export function RegisterSourceForm() {
+export function RegisterSourceForm({existingDemand}:{existingDemand:number}) {
   const [result,action,pending]=useActionState(registerSourceAction,null);
   const [values,setValues]=useState({sourceId:"",canonicalUrl:"",publisher:"",maxPdfPages:"50",intervalDays:"30",permissionNotes:"",rights:"public_government"});
   const ref=useRef<HTMLFormElement>(null);
@@ -38,6 +38,7 @@ export function RegisterSourceForm() {
     <div><Label htmlFor="register-permissionNotes">{c.permissionNotes}</Label>
       <Textarea id="register-permissionNotes" className="mt-1.5 min-h-24 resize-none" name="permissionNotes" value={values.permissionNotes} onChange={(event) => setValues((old) => ({...old,permissionNotes:event.target.value}))} maxLength={2000} required aria-describedby="permissions-help register-feedback" aria-invalid={!!(result && !result.ok && result.field==="permissionNotes")}/>
     </div>
+    <p className="text-sm text-muted">{c.afterRegistration}: {existingDemand+(Number(values.maxPdfPages)||50)+1}</p>
     <Feedback result={result} id="register-feedback"/>
     <Button type="submit" pending={pending} className="self-start">{c.register}</Button>
   </form>;

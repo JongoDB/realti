@@ -24,7 +24,7 @@ export async function reserveIngestion(db: RulesConnection, source: Source, key:
         return {ok:false as const,code:"budget_exhausted",jobId:queued.rows[0].id};
       }
     }
-    const {rows}=await db.query<{id:string}>("INSERT INTO rule_jobs (job_type,idempotency_key,source_id,state,attempts,lease_until,started_at,created_at) VALUES ('ingest',$1,$2,'leased',1,$3,$4,$4) RETURNING id",[key,source.sourceId,new Date(now.getTime()+120000),now]);
+    const {rows}=await db.query<{id:string}>("INSERT INTO rule_jobs (job_type,idempotency_key,source_id,state,attempts,lease_until,started_at,created_at) VALUES ('ingest',$1,$2,'leased',1,$3,NULL,$4) RETURNING id",[key,source.sourceId,new Date(now.getTime()+120000),now]);
     const jobId=rows[0].id;
     await db.query("INSERT INTO rule_usage (job_id,provider,budget_bucket,period,reserved_credits,reserved_at) VALUES ($1,$2,'monthly',$3,$4,$5)",[jobId,live?"firecrawl":"memory",period,credits,now]);
     await db.query("UPDATE rule_sources SET last_attempt_at=$2 WHERE source_id=$1",[source.sourceId,now]);
@@ -36,7 +36,10 @@ export async function settleIngestion(db: RulesConnection, jobId: string, credit
   await db.query("UPDATE rule_jobs SET state=$2,error_code=$3,finished_at=$4,lease_until=NULL WHERE id=$1",[jobId,credits===null?"uncertain":state,code,now]);
 }
 export async function hostDelay(db: RulesConnection, source: Source, jobId: string, delayMs: number, now: Date) {
-  if (!delayMs) return false;
-  const {rows}=await db.query<{latest:Date|null}>("SELECT max(j.started_at) AS latest FROM rule_jobs j JOIN rule_sources s ON s.source_id=j.source_id WHERE s.allowed_host=$1 AND j.id<>$2",[source.allowedHost,jobId]);
-  return !!rows[0]?.latest && new Date(rows[0].latest).getTime()+delayMs>now.getTime();
+  return rulesTransaction(db, async () => {
+    const {rows}=await db.query<{latest:Date|null}>("SELECT max(j.started_at) AS latest FROM rule_jobs j JOIN rule_sources s ON s.source_id=j.source_id WHERE s.allowed_host=$1 AND j.id<>$2",[source.allowedHost,jobId]);
+    if(delayMs>0 && rows[0]?.latest && new Date(rows[0].latest).getTime()+delayMs>now.getTime()) return true;
+    await db.query("UPDATE rule_jobs SET started_at=$2 WHERE id=$1",[jobId,now]);
+    return false;
+  });
 }
