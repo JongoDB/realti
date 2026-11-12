@@ -71,6 +71,17 @@
       "askRole": "agent",
       "min": 0,
       "max": 9007199254740991
+    },
+    {
+      "key": "terms.disclosureRegime",
+      "type": "enum",
+      "label": "Confirmed disclosure regime",
+      "values": [
+        "disclosure",
+        "disclaimer",
+        "caveat_emptor"
+      ],
+      "askRole": "attorney"
     }
   ],
   "rules": [
@@ -520,7 +531,10 @@
       "statement": "Confirm the proposed step with your professional.",
       "reason": "Synthetic calculation fixture only.",
       "appliesWhen": {
-        "all": []
+        "eq": [
+          "terms.disclosureRegime",
+          "disclosure"
+        ]
       },
       "scope": {
         "state": "PA"
@@ -560,7 +574,10 @@
       "statement": "Confirm the proposed step with your professional.",
       "reason": "Synthetic calculation fixture only.",
       "appliesWhen": {
-        "all": []
+        "eq": [
+          "terms.disclosureRegime",
+          "disclaimer"
+        ]
       },
       "scope": {
         "state": "PA"
@@ -600,7 +617,10 @@
       "statement": "Confirm the proposed step with your professional.",
       "reason": "Synthetic calculation fixture only.",
       "appliesWhen": {
-        "all": []
+        "eq": [
+          "terms.disclosureRegime",
+          "caveat_emptor"
+        ]
       },
       "scope": {
         "state": "PA"
