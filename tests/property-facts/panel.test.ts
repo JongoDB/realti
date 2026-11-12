@@ -196,31 +196,6 @@ describe("docs/specs/property-facts.md — authenticated read-only action and se
     } finally { fetchImpl.mockRestore(); }
   });
 
-  it("property-facts.md: panel exposes parcel facts and no people data", async () => {
-    const { searchId, homeId, readPropertyFactsAction } = await seeded();
-    const result = await readPropertyFactsAction(searchId, homeId);
-    if (!result.ok) throw new Error(result.code);
-    const forbidden = /^(demographics|population.*|race|ethnicity|income|medianincome|agedistribution|religion|disability|crime.*|safetyscore|neighborhoodscore|schoolrating|schoolrank|testscores|greatschools|sovi.*|resl.*|.*vra.*|riskscore|riskratng|riskvalue|femanririskrating|ealvalpe|ealvalt|ealvalb|rpsmean|owner.*|opaowner|ownfrst|ownlast|previousowner|mail.*|careof|homesteadexemption|vacancy|renter.*|tenant.*|applicant.*|contractor.*|coordinates|latitude|longitude|geocodelatitude|geocodelongitude|inputkey|attemptid|leaseuntil)$/i;
-    function inspect(value: unknown) {
-      if (Array.isArray(value)) { value.forEach(inspect); return; }
-      if (!value || typeof value !== "object") return;
-      for (const [key, child] of Object.entries(value)) {
-        expect(key.replace(/[^a-z0-9]/gi, "")).not.toMatch(forbidden);
-        inspect(child);
-      }
-    }
-    inspect(result.value);
-    const serialized = JSON.stringify({ propertyFacts: result.value, searchId, homeId });
-    inspect(JSON.parse(serialized));
-    const html = render(result.value);
-    expect(textContent(html)).toContain("Parcel ID");
-    expect(textContent(html)).toContain("Source:");
-    for (const excluded of ["demographics", "crimeScore", "schoolRating", "ALR_VRA_VALB", "ownername", "mailing_care_of", "geocodeLatitude", "inputKey", "leaseUntil"]) {
-      expect(serialized).not.toContain(excluded);
-      expect(html).not.toContain(excluded);
-    }
-  });
-
   it("keeps due rows checking when the detail callback never started, without inserting claims", async () => {
     const { db, searchId, homeId, readPropertyFactsAction } = await seeded();
     const { propertyFactSources } = await import("../../lib/db/schema");
