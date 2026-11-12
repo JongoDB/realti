@@ -2,13 +2,27 @@
 // RLT103_POSTGRES=1 npx vitest run tests/deals/concurrency.pg.test.ts
 // Creates/destroys its OWN Unix-socket-only cluster; never reads DATABASE_URL.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { seed } from "./fixtures";
 import { applyDealSchema } from "../../scripts/apply-deal-schema";
+import {
+  rollbackDealMembershipTrigger,
+  rollbackSql,
+} from "../../scripts/rollback-deal-membership-trigger";
+import {
+  migrationSql,
+  triggerMigration,
+} from "../../scripts/deal-schema-support";
 
 const enabled = process.env.RLT103_POSTGRES === "1";
 let dir: string;
@@ -119,19 +133,196 @@ describe.skipIf(!enabled)(
     });
 
     it("CLI apply through a symlink prints only the resolved local target before work", async () => {
-      const link=join(dir,"backfill-via-link.ts");
-      const target=new URL("postgresql://rlt103_local:never-log-this-password@localhost/postgres");
-      target.searchParams.set("host",dir);
-      target.searchParams.set("port","54342");
-      symlinkSync(resolve("scripts/backfill-plans.ts"),link);
+      const link = join(dir, "backfill-via-link.ts");
+      const target = new URL(
+        "postgresql://rlt103_local:never-log-this-password@localhost/postgres",
+      );
+      target.searchParams.set("host", dir);
+      target.searchParams.set("port", "54342");
+      symlinkSync(resolve("scripts/backfill-plans.ts"), link);
       try {
-        const output=execFileSync(process.execPath,[link,"--apply"],{encoding:"utf8",env:{...process.env,DATABASE_URL:target.href}});
-        expect(output).toContain(`Target host: ${JSON.stringify(dir)}; database: "postgres"`);
+        const output = execFileSync(process.execPath, [link, "--apply"], {
+          encoding: "utf8",
+          env: { ...process.env, FORCE_COLOR: "0", DATABASE_URL: target.href },
+        });
+        expect(output).toContain(
+          `Target host: ${JSON.stringify(dir)}; database: "postgres"`,
+        );
         expect(output).toContain("inserted: 0");
-        expect(output.indexOf("Target host:")).toBeLessThan(output.indexOf("inserted:"));
+        expect(output.indexOf("Target host:")).toBeLessThan(
+          output.indexOf("inserted:"),
+        );
         expect(output).not.toContain("never-log-this-password");
         expect(output).not.toContain("postgresql://");
-      } finally { rmSync(link,{force:true}); }
+      } finally {
+        rmSync(link, { force: true });
+      }
+    });
+
+    it("two legacy writers removing A and accepting B on the same search both commit", async () => {
+      await admin.query(`update memberships set removed_at=now() where id=$1`, [
+        ids.member2,
+      ]);
+      const invitation = crypto.randomUUID();
+      await admin.query(
+        `insert into invitations (id,search_id,email,role,token_hash,invited_by_user_id,expires_at) values ($1,$2,'other@example.com','realtor',$3,$4,now()+interval '14 days')`,
+        [invitation, ids.search, invitation, ids.buyer],
+      );
+      await begin(legacy);
+      await legacy.query(
+        `update memberships set removed_at=now() where id=$1`,
+        [ids.member],
+      );
+      const pid = await begin(domain);
+      await domain.query(
+        `select pg_advisory_xact_lock(hashtext('accept-invite'),hashtext($1))`,
+        [invitation],
+      );
+      expect(
+        (
+          await domain.query(
+            `update invitations set accepted_at=now() where id=$1 and accepted_at is null and revoked_at is null and expires_at>now() returning id`,
+            [invitation],
+          )
+        ).rows,
+      ).toEqual([{ id: invitation }]);
+      const acceptance = domain.query(
+        `update memberships set removed_at=null,role='realtor' where id=$1`,
+        [ids.member2],
+      );
+      await blocked(pid);
+      await legacy.query("commit");
+      await acceptance;
+      await domain.query("commit");
+      expect(
+        (
+          await admin.query(
+            `select removed_at is not null as removed from memberships where id=$1`,
+            [ids.member],
+          )
+        ).rows,
+      ).toEqual([{ removed: true }]);
+      expect(
+        (
+          await admin.query(
+            `select removed_at,role from memberships where id=$1`,
+            [ids.member2],
+          )
+        ).rows,
+      ).toEqual([{ removed_at: null, role: "realtor" }]);
+      expect(
+        (
+          await admin.query(
+            `select accepted_at is not null as accepted from invitations where id=$1`,
+            [invitation],
+          )
+        ).rows,
+      ).toEqual([{ accepted: true }]);
+      expect(
+        (
+          await admin.query(
+            `select id from participants where deal_id=$1 and removed_at is null`,
+            [ids.deal],
+          )
+        ).rows,
+      ).toEqual([]);
+      expect(
+        (
+          await admin.query(`select assigned_user_id from steps where id=$1`, [
+            ids.otherSearchStep,
+          ])
+        ).rows,
+      ).toEqual([{ assigned_user_id: ids.agent }]);
+    });
+
+    it.each(["function only", "modified function"])(
+      "apply refuses %s; emergency rollback repairs it without losing data",
+      async (state) => {
+        try {
+          if (state === "function only")
+            await admin.query(
+              `drop trigger memberships_deal_access_revoke on public.memberships`,
+            );
+          else
+            await admin.query(
+              `alter function public.revoke_membership_deal_access() set lock_timeout='30s'`,
+            );
+          await expect(applyDealSchema(admin, true)).rejects.toThrow(
+            /unexpected/i,
+          );
+          expect(await rollbackDealMembershipTrigger(admin, true)).toEqual({
+            triggerRemoved: true,
+          });
+          expect(
+            (
+              await admin.query(
+                `select oid from pg_proc where proname='revoke_membership_deal_access'`,
+              )
+            ).rows,
+          ).toEqual([]);
+          expect(await applyDealSchema(admin, true)).toEqual({
+            tablesApplied: false,
+            triggerApplied: true,
+          });
+          expect(
+            (
+              await admin.query(`select id from participants where id=$1`, [
+                ids.participant,
+              ])
+            ).rows,
+          ).toEqual([{ id: ids.participant }]);
+        } finally {
+          await admin.query(rollbackSql.join(";"));
+          await admin.query(migrationSql(triggerMigration));
+        }
+      },
+    );
+
+    it("warns on new-table permission failure while a legacy role still commits removal", async () => {
+      const role = "rlt103_legacy_writer";
+      const warnings: string[] = [];
+      const notice = (event: { message?: string }) => {
+        if (event.message) warnings.push(event.message);
+      };
+      legacy.on("notice", notice);
+      await admin.query(`create role ${role}`);
+      await admin.query(`grant select,update on public.memberships to ${role}`);
+      await begin(legacy);
+      try {
+        await legacy.query(`set local role ${role}`);
+        await legacy.query(
+          `update memberships set removed_at=now() where id=$1`,
+          [ids.member],
+        );
+        await legacy.query("commit");
+        expect(warnings).toContainEqual(
+          expect.stringContaining("sqlstate=42501"),
+        );
+        expect(warnings).toContainEqual(
+          expect.stringContaining("permission denied for table plans"),
+        );
+        expect(warnings).toContainEqual(
+          expect.stringContaining(`membership_id=${ids.member}`),
+        );
+        expect(readFileSync(join(dir, "postgres.log"), "utf8")).toContain(
+          `membership_id=${ids.member}`,
+        );
+        expect(
+          (
+            await admin.query(
+              `select removed_at is not null as removed from memberships where id=$1`,
+              [ids.member],
+            )
+          ).rows,
+        ).toEqual([{ removed: true }]);
+      } finally {
+        legacy.off("notice", notice);
+        await legacy.query("rollback");
+        await admin.query(
+          `revoke select,update on public.memberships from ${role}`,
+        );
+        await admin.query(`drop role ${role}`);
+      }
     });
 
     it("serializes removal behind assignment, revokes afterward, and preserves another user's assignment", async () => {
@@ -423,23 +614,45 @@ describe.skipIf(!enabled)(
     });
 
     it("bounds its own lock wait without session lock_timeout and warns before committing the legacy write", async () => {
-      expect((await legacy.query("show lock_timeout")).rows).toEqual([{lock_timeout:"0"}]);
+      expect((await legacy.query("show lock_timeout")).rows).toEqual([
+        { lock_timeout: "0" },
+      ]);
       const warnings: string[] = [];
-      const notice = (event: {message: string}) => { warnings.push(event.message); };
+      const notice = (event: { message?: string }) => {
+        if (event.message) warnings.push(event.message);
+      };
       legacy.on("notice", notice);
       await begin(domain);
       await lockPlan(domain);
       await begin(legacy);
       try {
-        await legacy.query(`update memberships set removed_at=now() where id=$1`, [ids.member]);
+        await legacy.query(
+          `update memberships set removed_at=now() where id=$1`,
+          [ids.member],
+        );
         await legacy.query("commit");
-        expect(warnings).toContainEqual(expect.stringContaining("sqlstate=55P03"));
-        expect(warnings).toContainEqual(expect.stringContaining("canceling statement due to lock timeout"));
-        expect(warnings).toContainEqual(expect.stringContaining(`membership_id=${ids.member}`));
-        expect((await admin.query(`select removed_at is not null as removed from memberships where id=$1`,[ids.member])).rows).toEqual([{removed:true}]);
-        expect((await legacy.query("show lock_timeout")).rows).toEqual([{lock_timeout:"0"}]);
+        expect(warnings).toContainEqual(
+          expect.stringContaining("sqlstate=55P03"),
+        );
+        expect(warnings).toContainEqual(
+          expect.stringContaining("canceling statement due to lock timeout"),
+        );
+        expect(warnings).toContainEqual(
+          expect.stringContaining(`membership_id=${ids.member}`),
+        );
+        expect(
+          (
+            await admin.query(
+              `select removed_at is not null as removed from memberships where id=$1`,
+              [ids.member],
+            )
+          ).rows,
+        ).toEqual([{ removed: true }]);
+        expect((await legacy.query("show lock_timeout")).rows).toEqual([
+          { lock_timeout: "0" },
+        ]);
       } finally {
-        legacy.off("notice",notice);
+        legacy.off("notice", notice);
         await legacy.query("rollback");
         await domain.query("rollback");
       }
@@ -447,21 +660,41 @@ describe.skipIf(!enabled)(
 
     it("contains statement timeout separately from lock timeout and emits its original SQLSTATE", async () => {
       const warnings: string[] = [];
-      const notice = (event: {message: string}) => { warnings.push(event.message); };
-      legacy.on("notice",notice);
+      const notice = (event: { message?: string }) => {
+        if (event.message) warnings.push(event.message);
+      };
+      legacy.on("notice", notice);
       await begin(domain);
       await lockPlan(domain);
       await begin(legacy);
       await legacy.query(`set local statement_timeout='100ms'`);
       try {
-        await legacy.query(`update memberships set removed_at=now() where id=$1`,[ids.member]);
+        await legacy.query(
+          `update memberships set removed_at=now() where id=$1`,
+          [ids.member],
+        );
         await legacy.query("commit");
-        expect(warnings).toContainEqual(expect.stringContaining("sqlstate=57014"));
-        expect(warnings).toContainEqual(expect.stringContaining("canceling statement due to statement timeout"));
-        expect(warnings).toContainEqual(expect.stringContaining(`membership_id=${ids.member}`));
-        expect((await admin.query(`select removed_at is not null as removed from memberships where id=$1`,[ids.member])).rows).toEqual([{removed:true}]);
+        expect(warnings).toContainEqual(
+          expect.stringContaining("sqlstate=57014"),
+        );
+        expect(warnings).toContainEqual(
+          expect.stringContaining(
+            "canceling statement due to statement timeout",
+          ),
+        );
+        expect(warnings).toContainEqual(
+          expect.stringContaining(`membership_id=${ids.member}`),
+        );
+        expect(
+          (
+            await admin.query(
+              `select removed_at is not null as removed from memberships where id=$1`,
+              [ids.member],
+            )
+          ).rows,
+        ).toEqual([{ removed: true }]);
       } finally {
-        legacy.off("notice",notice);
+        legacy.off("notice", notice);
         await legacy.query("rollback");
         await domain.query("rollback");
       }

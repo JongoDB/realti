@@ -70,10 +70,7 @@ async function expectedCatalog() {
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 
-export async function inspectSchema(
-  db: SqlConnection,
-  requireTables: boolean,
-) {
+export async function inspectSchema(db: SqlConnection, requireTables: boolean) {
   reference ??= expectedCatalog();
   const expected = await reference;
   const actual = await catalog(db);
@@ -138,7 +135,10 @@ export async function cli(
   preview: string,
   apply: (db: SqlConnection, apply: boolean) => Promise<unknown>,
 ) {
-  if (!process.argv[1] || realpathSync(fileURLToPath(moduleUrl)) !== realpathSync(process.argv[1]))
+  if (
+    !process.argv[1] ||
+    realpathSync(fileURLToPath(moduleUrl)) !== realpathSync(process.argv[1])
+  )
     return;
   const args = process.argv.slice(2);
   if (args.some((arg) => arg !== "--apply") || args.length > 1)
@@ -154,12 +154,16 @@ export async function cli(
         application_name: "realti-rlt103-owner-rollout",
       });
     } catch {
-      throw new Error("DATABASE_URL must be a valid PostgreSQL connection string");
+      throw new Error(
+        "DATABASE_URL must be a valid PostgreSQL connection string",
+      );
     }
   }
-  console.log(db
-    ? `Target host: ${JSON.stringify(db.host)}; database: ${JSON.stringify(db.database)}`
-    : "Target host: <not set>; database: <not set> (DATABASE_URL is not set)");
+  console.log(
+    db
+      ? `Target host: ${JSON.stringify(db.host)}; database: ${JSON.stringify(db.database)}`
+      : "Target host: <not set>; database: <not set> (DATABASE_URL is not set)",
+  );
   if (!args.includes("--apply")) {
     console.log(
       `DRY RUN: no connection or writes. Owner review/OK required before --apply.\n${preview}`,

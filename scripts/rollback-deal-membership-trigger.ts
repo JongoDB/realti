@@ -1,11 +1,7 @@
 // OWNER FAULT PATH ONLY: first disable/roll back EVERY new professional Deal entry point.
 // App rollback leaves this trigger installed. Retain tables/data/completed revocations.
 // Repair/revalidate revocation and reconcile the overlap before re-enabling access.
-import {
-  cli,
-  transaction,
-  type SqlConnection,
-} from "./deal-schema-support.ts";
+import { cli, transaction, type SqlConnection } from "./deal-schema-support.ts";
 
 export const rollbackSql = [
   "DROP TRIGGER IF EXISTS memberships_deal_access_revoke ON public.memberships",
