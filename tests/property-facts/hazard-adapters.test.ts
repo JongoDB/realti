@@ -45,6 +45,12 @@ describe("docs/specs/property-facts.md — flood and exact dated FIRM matches", 
     expect(result.status).toBe("ready");
     expect(floodRecords(result)).toEqual([{ dfirmId: "420757", zone: "X", sfha: false, subtype: "AREA OF MINIMAL FLOOD HAZARD", versionId: "1.1.1.0", sourceCitation: "420757_FIS1", panels: [{ panelId: "4207570183G", effectiveDate: "2007-01-17" }] }]);
   });
+  it("requires an exact DFIRM identity without whitespace or case substitution", async () => {
+    const result = await loadFlood(context, deps({ features: [{ attributes: { ...zones.response.features[0].attributes, DFIRM_ID: "420757 " } }] }));
+    expect(result.status).toBe("partial");
+    expect(floodRecords(result)[0].dfirmId).toBe("420757 ");
+    expect(floodPeriod(floodRecords(result)[0])).toBeNull();
+  });
   it.each(["missing", "unrelated", "ambiguous", "invalid", "malformed", "failure", "truncated"])("retains the zone with no as-of date for %s panels", async kind => {
     const matched = panels.response.features[1];
     const panelResponse = kind === "failure" ? { error: { message: "unavailable" } } : kind === "truncated" ? { features: [matched], exceededTransferLimit: true } : { features:
