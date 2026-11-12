@@ -10,6 +10,7 @@ import { saveHome } from "../../lib/homes/commands";
 import { resolveHome } from "../../lib/jurisdictions/resolve-home";
 import { readHomeFacts } from "../../lib/property-facts/read";
 import { ensureHomeFacts } from "../../lib/property-facts/resolve-home";
+import * as sourceCatalog from "../../lib/property-facts/sources";
 import { registeredSources } from "../../lib/property-facts/sources";
 import { createSearch } from "../../lib/searches/create-search";
 import { insertUser, resetApp } from "../helpers/db";
@@ -139,5 +140,16 @@ describe("docs/specs/property-facts.md — RLT-53 PA mine subsidence and schools
     expect(hasForbiddenKeys(result.value)).toBe(false);
     const html = renderToStaticMarkup(createElement(PropertyFactsPanel, { value: result.value, searchId, homeId }));
     expect(html).not.toMatch(/owner_1|schoolRating|ALR_VRA_VALB|rings|population|4502/);
+  });
+
+  it("withholds cached DEP facts immediately when an applicable adapter is disabled", async () => {
+    await load(depFetch());
+    const disabled = { ...source(), enabled: false };
+    await ensureHomeFacts(actor, searchId, homeId, { sources: [disabled], fetchImpl: depFetch(), now: () => NOW + 1000 });
+    expect.soft(await stored()).toMatchObject({ status: "disabled", facts: {} });
+    const catalog = vi.spyOn(sourceCatalog, "registeredSources").mockReturnValue([disabled]);
+    try {
+      expect.soft(await row(NOW + 1000)).toMatchObject({ value: null, followUp: "Ask DEP about mining conditions and coverage." });
+    } finally { catalog.mockRestore(); }
   });
 });
