@@ -327,10 +327,12 @@ describe.skipIf(!enabled)(
       await legacy.query("commit");
     });
 
-    it("legacy membership DELETE survives a new-table FK lock timeout before revocation", async () => {
+    it("legacy membership DELETE commits under contention and its orphaned agent fails the membership guard join", async () => {
       await begin(domain);
       await lockPlan(domain);
-      await domain.query(`select id from participants where id=$1 for update`, [ids.participant]);
+      await domain.query(`select id from participants where id=$1 for update`, [
+        ids.participant,
+      ]);
       await begin(legacy);
       await legacy.query(`set local lock_timeout='100ms'`);
       try {
@@ -341,7 +343,67 @@ describe.skipIf(!enabled)(
         await legacy.query("rollback");
         await domain.query("rollback");
       }
-      expect((await admin.query(`select id from memberships where id=$1`, [ids.member])).rows).toEqual([]);
+      expect(
+        (
+          await admin.query(`select id from memberships where id=$1`, [
+            ids.member,
+          ])
+        ).rows,
+      ).toEqual([]);
+      expect(
+        (
+          await admin.query(
+            `select legacy_membership_id,removed_at from participants where id=$1`,
+            [ids.participant],
+          )
+        ).rows,
+      ).toEqual([{ legacy_membership_id: ids.member, removed_at: null }]);
+      // RLT-34b owns the guard; prove its specified authoritative membership predicate.
+      expect(
+        (
+          await admin.query(
+            `select p.id from participants p join deals d on d.id=p.deal_id join plans pl on pl.id=d.plan_id
+        join memberships m on m.id=p.legacy_membership_id and m.user_id=p.user_id and m.search_id=pl.search_id
+        where p.id=$1 and p.removed_at is null and m.removed_at is null and m.role='realtor'`,
+            [ids.participant],
+          )
+        ).rows,
+      ).toEqual([]);
+    });
+
+    it("search deletion waits for locked new rows then cascades the entire Plan atomically", async () => {
+      await begin(domain);
+      await lockPlan(domain);
+      await domain.query(`select id from participants where id=$1 for update`, [
+        ids.participant,
+      ]);
+      const pid = await begin(legacy);
+      const deletion = legacy.query(`delete from searches where id=$1`, [
+        ids.search,
+      ]);
+      await blocked(pid);
+      await domain.query("commit");
+      await deletion;
+      await legacy.query("commit");
+      for (const [table, key] of [
+        ["plans", ids.plan],
+        ["deals", ids.deal],
+        ["participants", ids.participant],
+        ["steps", ids.open],
+        ["documents", ids.document],
+      ]) {
+        expect(
+          (await admin.query(`select id from ${table} where id=$1`, [key]))
+            .rows,
+        ).toEqual([]);
+      }
+      expect(
+        (await admin.query(`select document_id from document_grants`)).rows,
+      ).toEqual([]);
+      expect(
+        (await admin.query(`select id from plans where id=$1`, [ids.plan2]))
+          .rows,
+      ).toEqual([{ id: ids.plan2 }]);
     });
 
     it("contains a Plan lock timeout without aborting the legacy transaction", async () => {

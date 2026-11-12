@@ -37,6 +37,7 @@ describe("docs/specs/deal-model.md", () => {
       'home_snapshot=\'{"addressLine":7,"city":null,"state":null,"zip":null}\'',
     ],
     ["participants", "role='buyer'"],
+    ["participants", "legacy_membership_id=null"],
     ["participants", "role='lender'"],
     ["steps", "title=''"],
     ["steps", "title=repeat('x',201)"],

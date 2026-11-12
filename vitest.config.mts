@@ -8,6 +8,8 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     // Page renders against PGlite can pass 5s when the machine is busy.
     testTimeout: 20000,
+    // Each worker boots PGlite and applies the expanded schema; shared Macs can exceed 10s.
+    hookTimeout: 30000,
   },
   resolve: {
     alias: {

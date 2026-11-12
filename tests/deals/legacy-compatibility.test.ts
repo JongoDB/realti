@@ -85,7 +85,7 @@ describe("docs/specs/deal-model.md", () => {
           [ids.participant2],
         )
       ).rows,
-    ).toEqual([{ legacy_membership_id: null, removed: true }]);
+    ).toEqual([{ legacy_membership_id: ids.member2, removed: true }]);
     await db.query(`delete from offer_intents where id=$1 and search_id=$2`, [
       ids.offer,
       ids.search,
@@ -229,6 +229,41 @@ describe("docs/specs/deal-model.md", () => {
     expect(
       (await db.query(`select count(*)::int as n from plans`)).rows,
     ).toEqual(planCount);
+  });
+
+  it("contains membership DELETE body failures and denies the orphaned agent through its membership join", async () => {
+    const ids = await seed(db);
+    await db.exec(`create function public.fail_participant_update() returns trigger language plpgsql as $$ begin raise exception 'forced'; end $$;
+      create trigger forced_failure before update on public.participants for each row execute function public.fail_participant_update()`);
+    try {
+      await db.query(`delete from memberships where id=$1`, [ids.member]);
+      expect(
+        (await db.query(`select id from memberships where id=$1`, [ids.member]))
+          .rows,
+      ).toEqual([]);
+      expect(
+        (
+          await db.query(
+            `select removed_at,legacy_membership_id from participants where id=$1`,
+            [ids.participant],
+          )
+        ).rows,
+      ).toEqual([{ removed_at: null, legacy_membership_id: ids.member }]);
+      expect(
+        (
+          await db.query(
+            `select p.id from participants p join deals d on d.id=p.deal_id join plans pl on pl.id=d.plan_id
+        join memberships m on m.id=p.legacy_membership_id and m.user_id=p.user_id and m.search_id=pl.search_id
+        where p.id=$1 and p.removed_at is null and m.removed_at is null and m.role='realtor'`,
+            [ids.participant],
+          )
+        ).rows,
+      ).toEqual([]);
+    } finally {
+      await db.exec(
+        `drop trigger forced_failure on public.participants; drop function public.fail_participant_update()`,
+      );
+    }
   });
 
   it("runs only AFTER UPDATE/DELETE ROW with a fixed search_path, and never on search INSERT", async () => {
