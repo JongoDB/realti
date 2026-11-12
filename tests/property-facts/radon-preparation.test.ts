@@ -10,7 +10,7 @@ describe("docs/specs/property-facts.md — EPA radon preparation", () => {
   const names = new Set(input.data.filter(r => /^[123]$/.test(r.Zone)).map(r => r["County,State"]));
   const reviewed = { ...mapping, mapping: mapping.mapping.filter(r => names.has(r.epaName)), gaps: mapping.gaps.filter(r => names.has(r.epaName)) };
   it("keeps only reviewed county FIPS and zones, retaining source periods and hash evidence", () => {
-    const result = prepareRadon(JSON.stringify(raw), census, reviewed, "2026-11-12T12:00:00.000Z");
+    const result = prepareRadon(JSON.stringify(raw), census, JSON.stringify(reviewed), "2026-11-12T12:00:00.000Z");
     expect(result.rows).toEqual([{ countyFips: "01001", zone: 2 }, { countyFips: "01003", zone: 3 }, { countyFips: "42101", zone: 3 }]);
     expect(result.manifest).toMatchObject({ modelPeriod: "1993", artifactPeriod: "2024-06", units: "EPA radon zone (1, 2, 3)", geographyVersion: "Census counties 2020; no successor assignment", verifiedAt: "2026-11-12T12:00:00.000Z" });
     expect(result.manifest.inputs.every(i => /^[a-f0-9]{64}$/.test(i.sha256))).toBe(true);
@@ -23,7 +23,7 @@ describe("docs/specs/property-facts.md — EPA radon preparation", () => {
     if (change === "duplicate") altered.data.push(altered.data[2]);
     if (change === "unreviewed") map.mapping = [];
     if (change === "wrong-fips") map.mapping[0].countyFips = "99999";
-    expect(() => prepareRadon(JSON.stringify(altered), census, map, "2026-11-12T12:00:00.000Z")).toThrow();
+    expect(() => prepareRadon(JSON.stringify(altered), census, JSON.stringify(map), "2026-11-12T12:00:00.000Z")).toThrow();
   });
   it("ships a reduced bundle below 256 KiB with no raw or people fields", () => {
     const file = readFileSync("data/property-facts/radon.json", "utf8");
@@ -32,5 +32,33 @@ describe("docs/specs/property-facts.md — EPA radon preparation", () => {
     expect(bundle.rows.length).toBeGreaterThan(3000);
     expect(bundle.rows.some((r: { countyFips: string }) => /^09/.test(r.countyFips) || ["02063", "02066"].includes(r.countyFips))).toBe(false);
     expect(bundle.rows.every((r: object) => Object.keys(r).sort().join(",") === "countyFips,zone")).toBe(true);
+  });
+});
+
+// Exercise the owner-run command as well as the pure reducer: it must write only the
+// reduced artifact and remove the two ignored raw downloads after successful validation.
+describe("docs/specs/property-facts.md — offline radon preparation command", () => {
+  it("writes a validated reduction and deletes raw inputs after success", async () => {
+    const { mkdtemp, mkdir, writeFile, readFile, access, rm } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { resolve, join } = await import("node:path");
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    const root = await mkdtemp(join(tmpdir(), "realti-radon-prep-"));
+    try {
+      const rawDir = join(root, ".property-facts-raw"); await mkdir(rawDir);
+      const epaFile = join(rawDir, "radon-zones-202406.json"), censusFile = join(rawDir, "national_county2020.txt");
+      const sample = input.data.find(row => row["County,State"] === "Philadelphia, PA")!;
+      await writeFile(epaFile, JSON.stringify({ data: [sample] }));
+      await writeFile(censusFile, "STATE|STATEFP|COUNTYFP|COUNTYNS|COUNTYNAME|CLASSFP|FUNCSTAT\nPA|42|101|01209187|Philadelphia County|H6|C\n");
+      const mapFile = join(root, "mapping.json");
+      await writeFile(mapFile, JSON.stringify({ ...mapping, mapping: mapping.mapping.filter(row => row.countyFips === "42101"), gaps: [] }));
+      const outFile = join(root, "reduced.json");
+      const result = await promisify(execFile)(process.execPath, [resolve("node_modules/tsx/dist/cli.mjs"), resolve("scripts/property-facts/prepare-radon.ts"), "--input", epaFile, "--counties", censusFile, "--mapping", mapFile, "--out", outFile, "--fetched-at", "2026-11-12T12:00:00.000Z"], { cwd: root, timeout: 15000 });
+      expect(result.stdout).toContain("Prepared 1 counties; 0 explicit gaps; raw inputs deleted.");
+      expect(JSON.parse(await readFile(outFile, "utf8")).rows).toEqual([{ countyFips: "42101", zone: 3 }]);
+      await expect(access(epaFile)).rejects.toMatchObject({ code: "ENOENT" });
+      await expect(access(censusFile)).rejects.toMatchObject({ code: "ENOENT" });
+    } finally { await rm(root, { recursive: true, force: true }); }
   });
 });

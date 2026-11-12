@@ -98,14 +98,15 @@ function projectRow(source: PropertyFactSource, key: FactKey, stored: StoredSour
 }
 function sourceRows(source: PropertyFactSource, stored: StoredSource | undefined, context: PropertyFactsContext, scheduled: boolean, now: number): FactRow[] {
   const rows = source.factKeys.map(key => projectRow(source, key, stored, context, scheduled, now));
-  if (source.id !== "fema.flood" || !stored || stored.inputKey !== sourceInputKey(source, context) || stored.schemaVersion !== source.schemaVersion) return rows;
+  if (source.id !== "fema.flood" || rows[0]?.value === null || !stored || stored.inputKey !== sourceInputKey(source, context) || stored.schemaVersion !== source.schemaVersion) return rows;
   const fact = validatedSourceFacts(source, stored.facts)?.["flood.zone"];
   if (!fact || !Array.isArray(fact.value)) return rows;
-  return fact.value.flatMap(record => rows.map(row => {
+  const records = fact.value;
+  return records.flatMap(record => rows.map(row => {
     const value = row.key === "flood.zone" ? record.zone : record.sfha === null ? null : record.sfha ? copy.yes : copy.no;
     const period = floodPeriod(record);
     return { ...row, value, asOf: period, state: value === null && row.state !== "checking" ? "missing" as const : rows[0].state,
-      note: [row.note, copy.notes.flood, copy.floodPanel(record.dfirmId, record.panels.map(panel => panel.panelId)), fact.value!.length > 1 ? copy.notes.floodOverlap : null, !period ? copy.notes.floodDate : null].filter(Boolean).join(" "),
+      note: [row.note, copy.notes.flood, copy.floodPanel(record.dfirmId, record.panels.map(panel => panel.panelId)), records.length > 1 ? copy.notes.floodOverlap : null, !period ? copy.notes.floodDate : null].filter(Boolean).join(" "),
     };
   }));
 }

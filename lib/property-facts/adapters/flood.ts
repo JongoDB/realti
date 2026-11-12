@@ -21,9 +21,15 @@ export const loadFlood: PropertyFactSource["load"] = async (context, deps): Prom
   if (!parsed.success) throw new SourceFailure("bad_response");
   // Sequential requests remain inside the engine's one source deadline/byte budget.
   // Panel failure must not erase a valid zone.
-  let panels: Record<string, unknown>[] = [], panelFailure = false;
-  try { panels = await query(`${firmLayer}/query`, pointQuery(context, "DFIRM_ID,FIRM_PAN,EFF_DATE"), deps); }
-  catch { panelFailure = true; }
+  let panels: Record<string, unknown>[] = [];
+  let panelFailure: SourceFailure | null = null;
+  try {
+    const response = await query(`${firmLayer}/query`, pointQuery(context, "DFIRM_ID,FIRM_PAN,EFF_DATE"), deps);
+    const parsed = z.array(panelSchema).safeParse(response);
+    if (!parsed.success) throw new SourceFailure("bad_response");
+    panels = parsed.data;
+  }
+  catch (error) { panelFailure = error instanceof SourceFailure ? error : new SourceFailure("bad_response"); }
   const records = new Map<string, FloodRecord>();
   for (const zone of parsed.data) {
     const dfirmId = zone.DFIRM_ID?.trim() || null;
@@ -47,7 +53,10 @@ export const loadFlood: PropertyFactSource["load"] = async (context, deps): Prom
   const period = periods.every(p => p !== null && p === periods[0]) ? { value: periods[0]!, precision: "day" as const } : null;
   const provenance = { publisher: "FEMA National Flood Hazard Layer", sourceUrl: floodLayer, sourceRecordId: values.length === 1 ? values[0].dfirmId : null, area: { kind: "point" as const, id: null, name: null }, period, datasetVersion: "nfhl-firm-1", modeled: false, retrievedAt: new Date(deps.now()).toISOString() };
   const partial = panelFailure || periods.some(p => p === null) || values.some(v => v.sfha === null);
-  return { status: partial ? "partial" : "ready", facts: {
+  return { status: partial ? "partial" : "ready", ...(partial ? {
+    reason: panelFailure?.reason ?? "ambiguous",
+    ...(panelFailure?.retryAfter ? { retryAfter: new Date(panelFailure.retryAfter).toISOString() } : {}),
+  } : {}), facts: {
     "flood.zone": { key: "flood.zone", value: values, provenance },
     "flood.sfha": { key: "flood.sfha", value: values.length === 1 ? values[0].sfha : null, provenance },
   } };

@@ -69,6 +69,14 @@ describe("docs/specs/property-facts.md — hazard DTO, failure bounds and copy",
     expect(zonesOnly.every(row => row.note?.includes("Boundary overlap: confirm with FEMA"))).toBe(true);
     expect(projected.filter(row => row.key === "flood.sfha").map(row => row.value).sort()).toEqual(["No", "Yes"]);
   });
+  it("keeps all distinct flood records within the source byte budget visible in the panel", async () => {
+    const flood = nationalSources.find(s => s.id === "fema.flood")!;
+    await ensureHomeFacts(actor, searchId, homeId, { sources: [flood], now: () => NOW, fetchImpl: async input => {
+      if (String(input).includes("/28/query?")) return Response.json({ features: Array.from({ length: 50 }, (_, i) => ({ attributes: { ...zones.response.features[0].attributes, FLD_ZONE: `A${i}` } })) });
+      return fetchImpl(input);
+    } });
+    expect((await rows()).filter(row => row.key === "flood.zone")).toHaveLength(50);
+  });
   it.each(["ambiguous", "source_error", "rate_limit"])("retains a partial zone and retries %s panels using the shared failure cooldown", async reason => {
     const flood = nationalSources.find(s => s.id === "fema.flood")!;
     await ensureHomeFacts(actor, searchId, homeId, { sources: [flood], now: () => NOW, fetchImpl: async input => {
@@ -80,7 +88,7 @@ describe("docs/specs/property-facts.md — hazard DTO, failure bounds and copy",
       return fetchImpl(input);
     } });
     const stored = (await getDb().select().from(propertyFactSources)).find(s => s.sourceId === flood.id)!;
-    expect(stored).toMatchObject({ status: "partial", reason, expiresAt: new Date(NOW + (reason === "rate_limit" ? 3600000 : 86400000)) });
+    expect(stored).toMatchObject({ status: "partial", reason, retryAfter: new Date(NOW + (reason === "rate_limit" ? 3600000 : 86400000)), expiresAt: null });
     expect((await rows()).find(row => row.key === "flood.zone")).toMatchObject({ value: "X", asOf: null, note: expect.stringContaining("confirm the matching FIRM panel") });
   });
   it("every county radon outcome carries the universal testing note and overdue source check", async () => {
