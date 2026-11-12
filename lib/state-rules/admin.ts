@@ -43,6 +43,7 @@ const ingestRequest=z.strictObject({sourceId:z.string().regex(/^[A-Za-z0-9._-]{1
 export async function ingestPublicSource(input:unknown) {
   await requireRulesAdmin();await requireRulesOrigin();
   const value=ingestRequest.parse(input);
+  if(!liveFirecrawl(process.env).enabled) return {status:"disabled" as const,code:"live_disabled"};
   return withDb(async (db) => ingestSource(db,value.sourceId,{
     env:process.env,now:new Date(),idempotencyKey:`admin:${value.requestId}`,expectedLastAttemptAt:value.expectedLastAttemptAt,
     ingestor:new FirecrawlSourceIngestor(process.env),preflight:createPreflight(),

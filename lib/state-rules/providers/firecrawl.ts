@@ -1,4 +1,5 @@
 import "server-only";
+import { canonicalText } from "../source-text";
 import { z } from "zod";
 import { liveFirecrawl } from "../jobs";
 import { boundedText } from "../source-preflight";
@@ -40,7 +41,7 @@ export class FirecrawlSourceIngestor implements SourceIngestor {
       const {data}=parsed.data;
       if(data.metadata.error) return {ok:false,code:"source_http_error",credits};
       return {ok:true,evidence:{
-        text:data.markdown,finalUrl:data.metadata.url,retrievedAt:new Date().toISOString(),
+        text:canonicalText(data.markdown),finalUrl:data.metadata.url,retrievedAt:new Date().toISOString(),
         providerVersion:"firecrawl-rest-v2",parserVersion:"firecrawl-pdf-default-v2",
         statusCode:data.metadata.statusCode,contentType:data.metadata.contentType,
         numPages:data.metadata.numPages ?? null,totalPages:data.metadata.totalPages ?? null,
