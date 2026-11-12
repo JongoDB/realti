@@ -51,10 +51,16 @@ export function evaluateCondition(pack: StatePack, raw: Condition, facts: Facts)
   const result = evaluate(condition);
   return { ...result, questions: result.missing.map(key => missingQuestion(pack, key)) };
 }
+// Supplied only from the current address-aware Census DTO. A failed/absent
+// place lookup never becomes a claim of non-membership.
+export function knownNoPlace(facts: Facts): boolean {
+  return facts["home.placeStatus"]?.provenance === "census" && factValue(facts, "home.placeStatus") === "not_in_place";
+}
 export function evaluateScope(scope: Scope, facts: Facts): { value: Truth; missing: string[] } {
   const missing: string[] = [];
   // Check all known fields before producing questions for unknown ones.
   for (const [key, expected] of Object.entries(scope)) {
+    if (key === "placeGeoid" && knownNoPlace(facts)) return { value: false, missing: [] };
     const value = factValue(facts, `home.${key}`);
     if (value === undefined) missing.push(`home.${key}`);
     else if (value !== expected) return { value: false, missing: [] };
