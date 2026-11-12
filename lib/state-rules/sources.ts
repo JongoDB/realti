@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { logEvent } from "../log";
 import { isIP } from "node:net";
 import { rulePdfMaxPages, ruleRequestTimeoutMs, ruleSourceMaxBytes, ruleTextMaxBytes } from "../limits";
+import { canonicalText } from "./source-text";
 import { hostDelay, liveFirecrawl, reserveIngestion, settleIngestion } from "./jobs";
 import { rulesTransaction } from "./persistence";
 import { publicAddress } from "./source-preflight";
@@ -22,7 +23,7 @@ export async function sourceById(db: SourceDb, sourceId: string): Promise<Source
   if(!rows[0]) throw new IngestionError("source_not_found");
   return validateSource(rows[0]);
 }
-export function canonicalText(text: string) { return text.replace(/\r\n/g,"\n").normalize("NFC"); }
+
 function validateEvidence(e: FetchEvidence, source: Source, finalUrl: string, kind: SourceKind, maxPages: number) {
   const url=checkSourceUrl(source,e.finalUrl);
   const expected=new URL(finalUrl);
@@ -35,9 +36,9 @@ function validateEvidence(e: FetchEvidence, source: Source, finalUrl: string, ki
   const text=canonicalText(e.text);
   if(!text.trim()) throw new IngestionError(kind==="pdf"?"empty_pdf":"empty_source");
   if(Buffer.byteLength(text,"utf8")>ruleTextMaxBytes) throw new IngestionError("text_too_large");
-  if(/[\u0000\ufffd]/.test(text)) throw new IngestionError("invalid_utf8");
+  if(!text.isWellFormed() || /[\u0000\ufffd]/.test(text)) throw new IngestionError("invalid_utf8");
   // Conservative challenge/error detection, never treat an error page as repeal.
-  if(/captcha|verify (?:that )?you are human|checking your browser|access denied|sign in to (?:continue|view)|log ?in (?:required|to (?:continue|view))|(?:^|\n)\s*(?:#{1,6}\s*)?(?:404(?: not found)?|500 internal server error|502 bad gateway|503 service unavailable|page not found)\s*(?:\n|$)/i.test(text)) throw new IngestionError("blocked_content");
+  if(/(?:^|\n)\s*(?:#{1,6}\s*)?(?:sign[ -]?in|log[ -]?in|not found|forbidden|internal server error|bad gateway|service unavailable)\s*(?:\n|$)|captcha|verify (?:that )?you are human|checking your browser|access denied|sign in to (?:continue|view)|log ?in (?:required|to (?:continue|view))|(?:^|\n)\s*(?:#{1,6}\s*)?(?:404(?: not found)?|500 internal server error|502 bad gateway|503 service unavailable|page not found)\s*(?:\n|$)/i.test(text)) throw new IngestionError("blocked_content");
   if(!Number.isFinite(Date.parse(e.retrievedAt))) throw new IngestionError("invalid_metadata");
   // Do not manufacture a page map from text order. A verified physical page is
   // usable only when its exact canonical page text occurs in the evidence.

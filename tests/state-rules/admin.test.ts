@@ -29,4 +29,11 @@ describe("docs/specs/state-rules.md: owner-only ingestion administration",() => 
     setTestRequestHeaders(new Headers({origin:"https://realti.example.com"}));
     await expect(requireRulesOrigin()).resolves.toBeUndefined();
   });
+  it("returns disabled to the owner without opening a database connection",async () => {
+    vi.stubEnv("RULES_ADMIN_EMAIL","owner@example.com");vi.stubEnv("BETTER_AUTH_URL","https://realti.example.com");vi.stubEnv("RULES_LIVE_ENABLED","false");vi.stubEnv("DATABASE_URL","");
+    session.current={user:{id:"owner",email:"owner@example.com",name:"Owner"},session:{id:"session"}};
+    setTestRequestHeaders(new Headers({origin:"https://realti.example.com"}));
+    expect(await ingestPublicSource({sourceId:"public-pdf",requestId:crypto.randomUUID(),expectedLastAttemptAt:null})).toMatchObject({status:"disabled",code:"live_disabled"});
+  });
+
 });

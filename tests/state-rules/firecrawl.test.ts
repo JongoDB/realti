@@ -26,4 +26,9 @@ describe("docs/specs/state-rules.md: basic Firecrawl REST boundary", () => {
   it("unknown billing remains unknown after timeout",async () => {
     expect(await new FirecrawlSourceIngestor(env,async () => {throw new Error("secret provider error");}).fetch(publicPdf,limits)).toEqual({ok:false,code:"provider_unavailable",credits:null});
   });
+  it("returns canonical text through the ingestor interface",async () => {
+    const result=await new FirecrawlSourceIngestor(env,async () => new Response(JSON.stringify({success:true,data:{markdown:"Cafe\u0301\r\n",metadata}}))).fetch(publicPdf,limits);
+    expect(result).toMatchObject({ok:true,evidence:{text:"Café\n"}});
+  });
+
 });
