@@ -54,11 +54,14 @@ function projectRow(source: PropertyFactSource, key: FactKey, stored: StoredSour
   const due = !current || !current.expiresAt || current.expiresAt.getTime() <= now;
   const checking = pending || scheduled && due && !cooling && current?.status !== "disabled" && source.id !== "regrid";
   const failedRefresh = value !== null && (current?.status === "unavailable" || current?.status === "missing");
+  // Claims and locally missing adapters do not establish a source check. Mask
+  // older writers' synthetic dates too, while keeping real fact provenance.
+  const localGap = current?.status === "disabled" || ["disabled", "no_context", "no_dataset"].includes(current?.reason ?? "");
   const row: FactRow = {
     key, label: copy.labels[key], value,
     source: { label: source.publisher, url: fact?.provenance.sourceUrl ?? source.sourceUrl },
     asOf: fact?.provenance.period?.value ?? null,
-    checkedAt: fact?.provenance.retrievedAt ?? current?.attemptedAt?.toISOString() ?? null,
+    checkedAt: fact?.provenance.retrievedAt ?? (localGap ? null : current?.checkedAt?.toISOString() ?? null),
     followUp: followUp(key),
     state: checking ? "checking" : value !== null ? due || failedRefresh ? "stale" : "ready" : current?.status === "unavailable" || current && facts === null ? "unavailable" : "missing",
     area: fact ? fact.provenance.area.name ?? (fact.provenance.area.id ? `${copy.areas[fact.provenance.area.kind]} ${fact.provenance.area.id}` : copy.areas[fact.provenance.area.kind]) : intendedArea(source, context),
