@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { homes, propertyFactSources } from "../db/schema";
-import { sourceUrl as censusUrl } from "../jurisdictions/model";
+import { clearedJurisdictions, sourceUrl as censusUrl } from "../jurisdictions/model";
 import { rawAddressCondition } from "../jurisdictions/resolve-home";
 import { propertyFactsEngineCopy as copy } from "../copy/property-facts";
 import { propertyFactsDTOSchema, statePrefixes, type FactKey, type FactRow, type PropertyFact, type PropertyFactSource, type PropertyFactsContext, type PropertyFactsDTO } from "./model";
@@ -100,30 +100,49 @@ function schoolRows(home: StoredHome, context: PropertyFactsContext, now: number
   result.push({ key: "school.reportCard", label: copy.schoolLabels.reportCard, value: card ? copy.reportCard(card.label) : null, source: card ? { label: card.label, url: card.url } : schoolSource, asOf: null, checkedAt: card?.verifiedAt ?? null, followUp: copy.followUps.reportCard, state: card ? overdue ? "stale" : "ready" : "missing", ...(card ? { area: context.state!, note: [copy.linkVerified(card.verifiedAt), overdue ? copy.notes.sourceOverdue : null].filter(Boolean).join(" ") } : {}) });
   return result;
 }
-export async function readHomeFacts(actor: string | null, searchId: string, homeId: string, options: { scheduled?: boolean; now?: number } = {}): Promise<{ ok: true; value: PropertyFactsDTO } | { ok: false; code: string }> {
-  const access = await authorizedHome(actor, searchId, homeId);
-  if (!access.ok) return access;
-  const now = options.now ?? Date.now();
-  const context = factsContext(access.home, now);
-  const stored = await getDb().select().from(propertyFactSources).where(eq(propertyFactSources.homeId, homeId));
+type ReadOptions = { scheduled?: boolean; now?: number };
+type ReadResult = { ok: true; value: PropertyFactsDTO } | { ok: false; code: string };
+
+function projectHome(home: StoredHome, stored: StoredSource[], options: ReadOptions, now: number): ReadResult {
+  const context = factsContext(home, now);
   const sources = registeredSources().filter(source => coverageMatches(source.coverage, context));
   const rows = sources.flatMap(source => source.factKeys.map(key => projectRow(source, key, stored.find(s => s.sourceId === source.id), context, !!options.scheduled, now)));
   const groups = [
     { id: "hazards", label: copy.groups.hazards, rows: rows.filter(row => ["flood.zone", "flood.sfha", "nri.buildingLossRate", "wildfire.burnProbability", "radon.zone", "noise.map", "pa.mine"].includes(row.key)) },
     { id: "connections", label: copy.groups.connections, rows: rows.filter(row => ["water.supply", "internet.providers", "cell.providers"].includes(row.key)) },
     { id: "parcel", label: copy.groups.parcel, rows: rows.filter(row => row.key.startsWith("parcel.") || row.key.startsWith("pa.") && row.key !== "pa.mine") },
-    { id: "schools", label: copy.groups.schools, rows: schoolRows(access.home, context, now) },
+    { id: "schools", label: copy.groups.schools, rows: schoolRows(home, context, now) },
   ];
+  const dto = propertyFactsDTOSchema.safeParse({ groups, checking: groups.some(group => group.rows.some(row => row.state === "checking")) });
+  return dto.success ? { ok: true, value: dto.data } : { ok: false, code: "invalid_facts" };
+}
+
+export async function readHomeFacts(actor: string | null, searchId: string, homeId: string, options: ReadOptions = {}): Promise<ReadResult> {
+  return readSnapshot(actor, searchId, homeId, options, 1);
+}
+
+async function readSnapshot(actor: string | null, searchId: string, homeId: string, options: ReadOptions, retries: number): Promise<ReadResult> {
+  const access = await authorizedHome(actor, searchId, homeId);
+  if (!access.ok) return access;
+  const now = options.now ?? Date.now();
+  const stored = await getDb().select().from(propertyFactSources).where(eq(propertyFactSources.homeId, homeId));
   // A read never claims or schedules. Recheck access/raw context after its DB read as well.
   const home = access.home;
   const [current] = await getDb().select({ id: homes.id }).from(homes).where(and(
     eq(homes.id, homeId), eq(homes.searchId, searchId), rawAddressCondition(home),
     sql`${homes.jurisdictionAddressKey} is not distinct from ${home.jurisdictionAddressKey}`,
     home.jurisdictionLookup === null ? sql`${homes.jurisdictionLookup} is null` : sql`${homes.jurisdictionLookup} = ${JSON.stringify(home.jurisdictionLookup)}::jsonb`,
-    ...(["jurisdictionState", "stateFips", "countyFips", "countyName", "censusTractGeoid", "geocodeLatitude", "geocodeLongitude", "unifiedSchoolDistrictGeoid", "unifiedSchoolDistrictName", "elementarySchoolDistrictGeoid", "elementarySchoolDistrictName", "secondarySchoolDistrictGeoid", "secondarySchoolDistrictName"] as const).map(key => sql`${homes[key]} is not distinct from ${home[key]}`),
+    ...(["jurisdictionState", "stateFips", "countyFips", "countyName", "countySubdivisionGeoid", "placeGeoid", "censusTractGeoid", "geocodeLatitude", "geocodeLongitude", "unifiedSchoolDistrictGeoid", "unifiedSchoolDistrictName", "elementarySchoolDistrictGeoid", "elementarySchoolDistrictName", "secondarySchoolDistrictGeoid", "secondarySchoolDistrictName"] as const).map(key => sql`${homes[key]} is not distinct from ${home[key]}`),
     sql`exists (select 1 from memberships where user_id = ${access.actor} and search_id = ${searchId} and removed_at is null and role in ('buyer','partner','family','realtor'))`,
   ));
-  if (!current) return { ok: false, code: "not_found" };
-  const dto = propertyFactsDTOSchema.safeParse({ groups, checking: groups.some(group => group.rows.some(row => row.state === "checking")) });
-  return dto.success ? { ok: true, value: dto.data } : { ok: false, code: "invalid_facts" };
+  if (current) return projectHome(home, stored, options, now);
+  // Census may finish, or an older writer may edit the address, between reads.
+  // Reload once; a context change is not an authorization failure.
+  if (retries > 0) return readSnapshot(actor, searchId, homeId, options, retries - 1);
+  const [latest] = await getDb().select().from(homes).where(and(
+    eq(homes.id, homeId), eq(homes.searchId, searchId),
+    sql`exists (select 1 from memberships where user_id = ${access.actor} and search_id = ${searchId} and removed_at is null and role in ('buyer','partner','family','realtor'))`,
+  ));
+  // Repeated edits still get national gaps, without any previous context's facts.
+  return latest ? projectHome({ ...latest, ...clearedJurisdictions }, [], options, now) : { ok: false, code: "not_found" };
 }
