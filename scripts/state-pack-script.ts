@@ -1,0 +1,39 @@
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { Client } from "pg";
+
+export function isMain(moduleUrl: string) {
+  return (
+    !!process.argv[1] &&
+    realpathSync(fileURLToPath(moduleUrl)) === realpathSync(process.argv[1])
+  );
+}
+export function targetClient(databaseUrl?: string) {
+  if (!databaseUrl) return undefined;
+  try {
+    return new Client({
+      connectionString: databaseUrl,
+      connectionTimeoutMillis: 5000,
+      query_timeout: 35000,
+      application_name: "realti-rlt104-owner-import",
+    });
+  } catch {
+    throw new Error(
+      "DATABASE_URL must be a valid PostgreSQL connection string",
+    );
+  }
+}
+export function printTarget(client?: Client) {
+  // Parsed effective target only: never user, password, query options or full URL.
+  console.log(
+    client
+      ? `Target host: ${JSON.stringify(client.host)}; database: ${JSON.stringify(client.database)}`
+      : "Target host: <not set>; database: <not set>",
+  );
+}
+export function scriptFailed() {
+  console.error(
+    "State pack operation failed; no database errors, source text or credentials are logged. Review the input and target locally.",
+  );
+  process.exitCode = 1;
+}

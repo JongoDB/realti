@@ -1,22 +1,380 @@
-import { describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import tx from "../fixtures/state-packs/TX/1.json";
-import { importStatePack } from "../../lib/state-rules/packs";
+import {
+  importStatePack,
+  importedRuleWarnings,
+  readImportedPacks,
+} from "../../lib/state-rules/packs";
+
+import {
+  actorId,
+  historicalDatabase,
+  publicPack,
+  resetStorage,
+} from "./storage-fixtures";
+import { ruleContentHash } from "../../lib/state-rules/model";
+import { createRuleEngine } from "../../lib/state-rules/evaluate";
+import { PGlite } from "@electric-sql/pglite";
+import { importPackCli } from "../../scripts/import-state-pack";
+
+let db: PGlite;
+beforeAll(async () => {
+  db = await historicalDatabase();
+});
+beforeEach(async () => {
+  await resetStorage(db);
+});
+afterAll(async () => {
+  await db.close();
+});
+const apply = (pack: unknown) =>
+  importStatePack(pack, {
+    apply: true,
+    databaseUrl: "postgresql://localhost/isolated-test",
+    importedBy: actorId,
+    connect: async () => db,
+  });
+const count = async (table: string) =>
+  (
+    await db.query<{ count: number }>(
+      `SELECT count(*)::int AS count FROM ${table}`,
+    )
+  ).rows[0].count;
 
 describe("docs/specs/state-rules.md: reviewed pack import", () => {
   it("state-rules.md: pack import dry-runs without writes or provider calls", async () => {
     // Real public evidence from the pure-engine fixture, tested only in memory.
-    const pack = structuredClone(tx);
-    pack.fixtureOnly = false;
-    const connect = vi.fn(() => { throw new Error("Unexpected database access"); });
-    const network = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Unexpected network"));
+    const pack = publicPack();
+    const connect = vi.fn(() => {
+      throw new Error("Unexpected database access");
+    });
+    const network = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("Unexpected network"));
     try {
       const result = await importStatePack(pack, { connect });
       expect(result.mode).toBe("dry-run");
-      expect(result.rules).toContainEqual(expect.objectContaining({ ruleId: "TX.option.review", version: 1 }));
+      expect(result.rules).toContainEqual(
+        expect.objectContaining({ ruleId: "TX.forms.review", version: 1 }),
+      );
       expect(result.conflicts).toEqual([]);
       expect(result.inserts.state_rule_versions).toBe(pack.rules.length);
       expect(connect).not.toHaveBeenCalled();
       expect(network).not.toHaveBeenCalled();
-    } finally { network.mockRestore(); }
+    } finally {
+      network.mockRestore();
+    }
+  });
+});
+
+describe("docs/specs/state-rules.md: pack persistence", () => {
+  it("unchanged input is idempotent, including observations and attribution", async () => {
+    const p = publicPack();
+    const first = await apply(p);
+    const release = (await db.query("SELECT * FROM state_pack_releases")).rows;
+    expect(first.inserts.state_rule_versions).toBe(1);
+    const second = await apply(p);
+    expect(Object.values(second.inserts).every((n) => n === 0)).toBe(true);
+    expect((await db.query("SELECT * FROM state_pack_releases")).rows).toEqual(
+      release,
+    );
+    expect(await count("rule_source_observations")).toBe(1);
+    expect(await count("rule_version_sources")).toBe(1);
+    expect(await count("state_readiness")).toBe(8);
+  });
+  it("changed immutable content under the same ID/version or release is rejected", async () => {
+    const p = publicPack();
+    await apply(p);
+    p.release++;
+    p.rules[0].statement = "Changed content";
+    await expect(apply(p)).rejects.toThrow(/Rule content conflict/);
+    expect(await count("state_pack_releases")).toBe(1);
+    p.rules[0].version++;
+    p.release = 1;
+    await expect(apply(p)).rejects.toThrow(/Release content conflict/);
+  });
+  it("rejects fixture and synthetic packs before connecting", async () => {
+    const connect = vi.fn();
+    await expect(importStatePack(tx, { connect })).rejects.toThrow(
+      /Fixture-only/,
+    );
+    const p = publicPack();
+    p.sources[0].synthetic = true;
+    await expect(importStatePack(p, { connect })).rejects.toThrow(/Synthetic/);
+    expect(connect).not.toHaveBeenCalled();
+  });
+  it("unreferenced restricted snapshots cannot cross the import boundary", async () => {
+    const p = publicPack();
+    const source = structuredClone(p.sources[0]);
+    source.sourceId = "unreferenced-restricted";
+    source.rights = "members_only";
+    p.sources.push(source);
+    const connect = vi.fn();
+    await expect(importStatePack(p, { connect })).rejects.toThrow(
+      /Only permitted public/,
+    );
+    expect(connect).not.toHaveBeenCalled();
+  });
+  it("replay cannot grant Confirmed or import a review/check timestamp", async () => {
+    const p = publicPack();
+    await apply(p);
+    p.rules[0].status = "Confirmed";
+    p.rules[0].reviewer = {
+      userId: actorId,
+      displayName: "Owner",
+      confirmedAt: "2026-11-12T12:00:00Z",
+      basis: "Informational export",
+    };
+    p.rules[0].lastVerifiedAt = "2026-11-12T12:00:00Z";
+    await apply(p);
+    const rows = (
+      await db.query<{ envelope: (typeof p.rules)[0] }>(
+        "SELECT envelope FROM state_rule_versions",
+      )
+    ).rows;
+    expect(rows[0].envelope).toMatchObject({
+      status: "AI-drafted",
+      reviewer: null,
+      lastVerifiedAt: null,
+    });
+    expect(
+      (
+        await db.query<{ pack: typeof p }>(
+          "SELECT pack FROM state_pack_releases",
+        )
+      ).rows[0].pack.rules[0].reviewer,
+    ).toBeNull();
+  });
+  it("records a separate import observation for unchanged evidence in another release, without claiming freshness", async () => {
+    const p = publicPack();
+    await apply(p);
+    p.release++;
+    await apply(p);
+    expect(await count("rule_source_snapshots")).toBe(1);
+    expect(await count("rule_source_observations")).toBe(2);
+    const source = (
+      await db.query("SELECT last_success_at,health FROM rule_sources")
+    ).rows[0];
+    expect(source).toEqual({ last_success_at: null, health: "unknown" });
+  });
+  it("a failed apply rolls back all new rows atomically", async () => {
+    const p = publicPack();
+    await db.exec(`CREATE FUNCTION fail_import_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected failure'; END; $$;
+      CREATE TRIGGER fail_import_test BEFORE INSERT ON state_readiness FOR EACH ROW EXECUTE FUNCTION fail_import_test();`);
+    try {
+      await expect(apply(p)).rejects.toThrow(/injected failure/);
+      for (const table of [
+        "state_pack_releases",
+        "state_rules",
+        "state_rule_versions",
+        "rule_sources",
+        "rule_source_snapshots",
+        "rule_source_observations",
+        "rule_version_sources",
+        "state_readiness",
+      ])
+        expect(await count(table)).toBe(0);
+    } finally {
+      await db.exec(
+        "DROP TRIGGER fail_import_test ON state_readiness; DROP FUNCTION fail_import_test()",
+      );
+    }
+    await expect(apply(p)).resolves.toMatchObject({ mode: "apply" });
+  });
+  it("dry-run can inspect an injected local database without writes and report conflicts", async () => {
+    const p = publicPack();
+    await apply(p);
+    p.release++;
+    p.rules[0].statement = "Changed";
+    const report = await importStatePack(p, { inspect: db });
+    expect(report.conflicts).toContain(
+      "Rule content conflict: TX.forms.review/1",
+    );
+    expect(await count("state_pack_releases")).toBe(1);
+  });
+  it("requires an explicit apply target and importer before connecting", async () => {
+    const connect = vi.fn();
+    await expect(
+      importStatePack(publicPack(), { apply: true, connect }),
+    ).rejects.toThrow(/explicit DATABASE_URL/);
+    expect(connect).not.toHaveBeenCalled();
+    await expect(
+      importPackCli(["ignored.json", "--apply"], {}),
+    ).rejects.toThrow(/explicit DATABASE_URL/);
+  });
+  it("account deletion preserves immutable content and erases importer attribution", async () => {
+    await apply(publicPack());
+    await db.query('DELETE FROM public."user" WHERE id=$1', [actorId]);
+    expect(
+      (
+        await db.query(
+          "SELECT imported_by,attribution FROM state_pack_releases",
+        )
+      ).rows[0],
+    ).toEqual({ imported_by: null, attribution: "erased" });
+    expect(await count("state_rule_versions")).toBe(1);
+  });
+});
+
+function calendarPack() {
+  const p = publicPack(),
+    citation = p.rules[0].citations[0];
+  p.rules[0].effectiveAt = { eventKey: "events.contractEffective" };
+  p.rules[0].effectiveFrom = "2020-01-01";
+  p.rules[0].effect = {
+    kind: "period",
+    anchor: "events.contractEffective",
+    anchorChoice: null,
+    offset: { days: 2, direction: "after" },
+    count: "business",
+    includeAnchor: false,
+    calendarId: "test.calendar",
+    calendarVersion: 1,
+    roll: "none",
+    cutoff: null,
+    zone: "property",
+  };
+  p.calendars.push({
+    calendarId: "test.calendar",
+    version: 1,
+    weekendDays: [0, 6],
+    holidays: [],
+    coverageStart: "2026-01-01",
+    coverageEnd: "2027-12-31",
+    citations: [citation],
+  });
+  return p;
+}
+describe("docs/specs/state-rules.md: calendar invalidation and effective versions", () => {
+  it("a calendar-only import invalidates all dependent versions without recalculating pinned Steps; replay cannot clear the warning", async () => {
+    const p = calendarPack();
+    await apply(p);
+    const second = structuredClone(p);
+    second.release = 2;
+    second.rules[0].version = 2;
+    await apply(second);
+    // Local stand-in for CORE's pinned historical Step (CORE is not merged here).
+    await db.exec(
+      "CREATE TEMP TABLE pinned_steps (rule_id text,version int,due_on date,quote text,counting_convention jsonb,completed boolean,user_edit text)",
+    );
+    await db.query(
+      "INSERT INTO pinned_steps VALUES ($1,1,'2026-11-05',$2,$3,true,'Household edit')",
+      [
+        p.rules[0].ruleId,
+        p.rules[0].citations[0].quote,
+        JSON.stringify(p.rules[0].effect),
+      ],
+    );
+    const before = (await db.query("SELECT * FROM pinned_steps")).rows;
+    const calendars = structuredClone(p);
+    calendars.release = 3;
+    calendars.rules = [];
+    calendars.calendars[0].version = 2;
+    await apply(calendars);
+    expect(await importedRuleWarnings(db)).toEqual(
+      [1, 2].map((version) =>
+        expect.objectContaining({
+          ruleId: p.rules[0].ruleId,
+          version,
+          status: "needs-re-check",
+        }),
+      ),
+    );
+    await apply(p);
+    await apply(calendars);
+    expect(await importedRuleWarnings(db)).toHaveLength(2);
+    expect(
+      (await readImportedPacks(db))
+        .flatMap((p) => p.rules)
+        .every((r) => r.status === "needs-re-check"),
+    ).toBe(true);
+    expect((await db.query("SELECT * FROM pinned_steps")).rows).toEqual(before);
+    expect(
+      (await db.query("SELECT calendar_version FROM rule_version_calendars"))
+        .rows,
+    ).toEqual([{ calendar_version: 1 }, { calendar_version: 1 }]);
+    await db.exec("DROP TABLE pinned_steps");
+  });
+  it("calendar evidence joins every dependent version alongside its direct sources", async () => {
+    const p = calendarPack();
+    const source = tx.sources.find((s) => s.sourceId === "trec-fee")!;
+    p.sources.push(source);
+    p.calendars[0].citations = [
+      {
+        sourceId: source.sourceId,
+        snapshotHash: source.snapshots[0].hash,
+        quote: source.snapshots[0].text,
+        locator: { section: "5A", page: 2 },
+      },
+    ];
+    await apply(p);
+    expect(
+      (
+        await db.query(
+          "SELECT source_id FROM rule_version_sources ORDER BY source_id",
+        )
+      ).rows,
+    ).toEqual([{ source_id: "trec-fee" }, { source_id: "trec-forms" }]);
+  });
+  it("calendar versions cannot be redefined across releases", async () => {
+    const p = calendarPack();
+    await apply(p);
+    p.release++;
+    p.rules = [];
+    p.calendars[0].weekendDays = [0];
+    await expect(apply(p)).rejects.toThrow(/Calendar content conflict/);
+  });
+  it("future-effective greatest-version selection precedes and is separate from status gating", async () => {
+    const p = publicPack();
+    p.rules[0].effectiveFrom = "2020-01-01";
+    await apply(p);
+    const future = structuredClone(p);
+    future.release = 2;
+    future.rules[0].version = 2;
+    future.rules[0].effectiveFrom = "2027-01-01";
+    await apply(future);
+    const packs = await readImportedPacks(db);
+    const checks = packs.flatMap((p) =>
+      p.rules.map((r) => ({
+        ruleId: r.ruleId,
+        version: r.version,
+        contentHash: ruleContentHash(r),
+        result: "pass" as const,
+      })),
+    );
+    const facts = {
+      "home.state": {
+        value: "TX",
+        provenance: "household_confirmed" as const,
+        asOf: "2026-11-12T00:00:00Z",
+      },
+      "terms.agentRelationship": {
+        value: "represented",
+        provenance: "household_confirmed" as const,
+        asOf: "2026-11-12T00:00:00Z",
+      },
+    };
+    const engine = createRuleEngine(packs, checks);
+    expect(
+      engine.evaluateRules(facts, "2026-12-31").proposals[0].rule.version,
+    ).toBe(1);
+    expect(
+      engine.evaluateRules(facts, "2027-01-01").proposals[0].rule.version,
+    ).toBe(2);
+    packs[1].rules[0].status = "needs-re-check";
+    const gated = createRuleEngine(packs, checks).evaluateRules(
+      facts,
+      "2027-01-01",
+    );
+    expect(gated.proposals).toHaveLength(0);
+    expect(gated.gaps.join(" ")).toMatch(/selected version 2/);
   });
 });
