@@ -16,7 +16,7 @@ const inputKey = "a".repeat(64);
 const helper = () => import("../../scripts/apply-property-facts-schema");
 
 async function legacySchema(db: PGlite) {
-  for (const name of (await readdir("drizzle")).filter(name => /^\d{4}_.*\.sql$/.test(name) && name <= "0011_home_jurisdictions.sql").sort()) {
+  for (const name of (await readdir("drizzle")).filter(name => /^\d{4}_.*\.sql$/.test(name) && name < "0015_").sort()) {
     await db.exec(await readFile(`drizzle/${name}`, "utf8"));
   }
 }

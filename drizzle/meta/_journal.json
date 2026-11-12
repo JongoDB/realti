@@ -106,6 +106,13 @@
       "when": 1794501910484,
       "tag": "0014_state_pack_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1794504313292,
+      "tag": "0015_property_facts",
+      "breakpoints": true
     }
   ]
 }
