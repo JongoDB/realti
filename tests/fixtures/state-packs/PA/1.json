@@ -1,0 +1,756 @@
+{
+  "schemaVersion": 1,
+  "state": "PA",
+  "release": 1,
+  "fixtureOnly": true,
+  "facts": [
+    {
+      "key": "events.contractEffective",
+      "type": "event",
+      "label": "Contract effective date",
+      "countsFromKey": "contract_effective",
+      "askRole": "agent"
+    },
+    {
+      "key": "terms.inspectionDays",
+      "type": "integer",
+      "label": "inspection days",
+      "min": 0,
+      "max": 3660,
+      "askRole": "agent"
+    },
+    {
+      "key": "terms.mortgageCommitmentDays",
+      "type": "integer",
+      "label": "mortgageCommitment days",
+      "min": 0,
+      "max": 3660,
+      "askRole": "agent"
+    },
+    {
+      "key": "terms.appraisalDays",
+      "type": "integer",
+      "label": "appraisal days",
+      "min": 0,
+      "max": 3660,
+      "askRole": "agent"
+    },
+    {
+      "key": "terms.attorneyReviewDays",
+      "type": "integer",
+      "min": 0,
+      "max": 3660,
+      "label": "Attorney review days",
+      "askRole": "attorney"
+    },
+    {
+      "key": "events.contractDelivered",
+      "type": "event",
+      "label": "Contract delivery",
+      "askRole": "attorney",
+      "countsFromKey": "contract_delivered"
+    },
+    {
+      "key": "events.condoReceived",
+      "type": "event",
+      "label": "Condo disclosure receipt",
+      "askRole": "attorney",
+      "countsFromKey": "condo_received"
+    },
+    {
+      "key": "events.closing",
+      "type": "event",
+      "label": "Closing date",
+      "askRole": "title",
+      "countsFromKey": "closing"
+    },
+    {
+      "key": "money.sellerFee",
+      "type": "money",
+      "label": "Seller fee",
+      "askRole": "agent",
+      "min": 0,
+      "max": 9007199254740991
+    }
+  ],
+  "rules": [
+    {
+      "ruleId": "PA.inspection",
+      "version": 1,
+      "statement": "Confirm the proposed step with your professional.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "all": []
+      },
+      "scope": {
+        "state": "PA"
+      },
+      "citations": [
+        {
+          "sourceId": "synthetic",
+          "snapshotHash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "locator": {
+            "section": "fixture",
+            "page": null
+          },
+          "quote": "Synthetic test-only evidence. Confirm the period and local costs with your professional."
+        }
+      ],
+      "effectiveFrom": "2020-01-01",
+      "effectiveTo": null,
+      "effectiveDateBasis": "Synthetic fixture boundary, not law.",
+      "effectiveAt": "as_of",
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "explanation",
+      "topic": "periods",
+      "phase": "under_contract",
+      "askRole": "agent",
+      "effect": {
+        "kind": "period",
+        "anchor": "events.contractEffective",
+        "anchorChoice": null,
+        "offset": {
+          "days": {
+            "fact": "terms.inspectionDays"
+          },
+          "direction": "after"
+        },
+        "count": "calendar",
+        "includeAnchor": false,
+        "calendarId": null,
+        "calendarVersion": null,
+        "roll": "none",
+        "cutoff": null,
+        "zone": "property"
+      },
+      "replacesRuleIds": []
+    },
+    {
+      "ruleId": "PA.mortgageCommitment",
+      "version": 1,
+      "statement": "Confirm the proposed step with your professional.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "all": []
+      },
+      "scope": {
+        "state": "PA"
+      },
+      "citations": [
+        {
+          "sourceId": "synthetic",
+          "snapshotHash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "locator": {
+            "section": "fixture",
+            "page": null
+          },
+          "quote": "Synthetic test-only evidence. Confirm the period and local costs with your professional."
+        }
+      ],
+      "effectiveFrom": "2020-01-01",
+      "effectiveTo": null,
+      "effectiveDateBasis": "Synthetic fixture boundary, not law.",
+      "effectiveAt": "as_of",
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "explanation",
+      "topic": "periods",
+      "phase": "under_contract",
+      "askRole": "agent",
+      "effect": {
+        "kind": "period",
+        "anchor": "events.contractEffective",
+        "anchorChoice": null,
+        "offset": {
+          "days": {
+            "fact": "terms.mortgageCommitmentDays"
+          },
+          "direction": "after"
+        },
+        "count": "calendar",
+        "includeAnchor": false,
+        "calendarId": null,
+        "calendarVersion": null,
+        "roll": "none",
+        "cutoff": null,
+        "zone": "property"
+      },
+      "replacesRuleIds": []
+    },
+    {
+      "ruleId": "PA.appraisal",
+      "version": 1,
+      "statement": "Confirm the proposed step with your professional.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "all": []
+      },
+      "scope": {
+        "state": "PA"
+      },
+      "citations": [
+        {
+          "sourceId": "synthetic",
+          "snapshotHash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "locator": {
+            "section": "fixture",
+            "page": null
+          },
+          "quote": "Synthetic test-only evidence. Confirm the period and local costs with your professional."
+        }
+      ],
+      "effectiveFrom": "2020-01-01",
+      "effectiveTo": null,
+      "effectiveDateBasis": "Synthetic fixture boundary, not law.",
+      "effectiveAt": "as_of",
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "explanation",
+      "topic": "periods",
+      "phase": "under_contract",
+      "askRole": "agent",
+      "effect": {
+        "kind": "period",
+        "anchor": "events.contractEffective",
+        "anchorChoice": null,
+        "offset": {
+          "days": {
+            "fact": "terms.appraisalDays"
+          },
+          "direction": "after"
+        },
+        "count": "calendar",
+        "includeAnchor": false,
+        "calendarId": null,
+        "calendarVersion": null,
+        "roll": "none",
+        "cutoff": null,
+        "zone": "property"
+      },
+      "replacesRuleIds": []
+    },
+    {
+      "ruleId": "PA.attorney.review",
+      "version": 1,
+      "statement": "Confirm the proposed step with your professional.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "all": []
+      },
+      "scope": {
+        "state": "PA"
+      },
+      "citations": [
+        {
+          "sourceId": "synthetic",
+          "snapshotHash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "locator": {
+            "section": "fixture",
+            "page": null
+          },
+          "quote": "Synthetic test-only evidence. Confirm the period and local costs with your professional."
+        }
+      ],
+      "effectiveFrom": "2020-01-01",
+      "effectiveTo": null,
+      "effectiveDateBasis": "Synthetic fixture boundary, not law.",
+      "effectiveAt": "as_of",
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "explanation",
+      "topic": "attorney_review",
+      "phase": "under_contract",
+      "askRole": "attorney",
+      "effect": {
+        "kind": "period",
+        "anchor": "events.contractDelivered",
+        "anchorChoice": null,
+        "offset": {
+          "days": {
+            "fact": "terms.attorneyReviewDays"
+          },
+          "direction": "after"
+        },
+        "count": "business",
+        "includeAnchor": false,
+        "calendarId": "PA.synthetic-contract",
+        "calendarVersion": 1,
+        "roll": "none",
+        "cutoff": null,
+        "zone": "property"
+      },
+      "replacesRuleIds": []
+    },
+    {
+      "ruleId": "PA.condo.review",
+      "version": 1,
+      "statement": "Confirm the proposed step with your professional.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "eq": [
+          "home.condo",
+          true
+        ]
+      },
+      "scope": {
+        "state": "PA"
+      },
+      "citations": [
+        {
+          "sourceId": "synthetic",
+          "snapshotHash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "locator": {
+            "section": "fixture",
+            "page": null
+          },
+          "quote": "Synthetic test-only evidence. Confirm the period and local costs with your professional."
+        }
+      ],
+      "effectiveFrom": "2020-01-01",
+      "effectiveTo": null,
+      "effectiveDateBasis": "Synthetic fixture boundary, not law.",
+      "effectiveAt": "as_of",
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "explanation",
+      "topic": "disclosure",
+      "phase": "under_contract",
+      "askRole": "attorney",
+      "effect": {
+        "kind": "period",
+        "anchor": "events.condoReceived",
+        "anchorChoice": null,
+        "offset": {
+          "days": 5,
+          "direction": "after"
+        },
+        "count": "calendar",
+        "includeAnchor": false,
+        "calendarId": null,
+        "calendarVersion": null,
+        "roll": "none",
+        "cutoff": null,
+        "zone": "property"
+      },
+      "replacesRuleIds": []
+    },
+    {
+      "ruleId": "PA.funding.context",
+      "version": 1,
+      "statement": "Confirm the proposed step with your professional.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "all": []
+      },
+      "scope": {
+        "state": "PA"
+      },
+      "citations": [
+        {
+          "sourceId": "synthetic",
+          "snapshotHash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "locator": {
+            "section": "fixture",
+            "page": null
+          },
+          "quote": "Synthetic test-only evidence. Confirm the period and local costs with your professional."
+        }
+      ],
+      "effectiveFrom": "2020-01-01",
+      "effectiveTo": null,
+      "effectiveDateBasis": "Synthetic fixture boundary, not law.",
+      "effectiveAt": "as_of",
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "explanation",
+      "topic": "funding",
+      "phase": "under_contract",
+      "askRole": "agent",
+      "effect": {
+        "kind": "fact",
+        "key": "funding_practice",
+        "value": "wet"
+      },
+      "replacesRuleIds": []
+    },
+    {
+      "ruleId": "PA.funding.confirm",
+      "version": 1,
+      "statement": "Confirm the proposed step with your professional.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "all": []
+      },
+      "scope": {
+        "state": "PA"
+      },
+      "citations": [
+        {
+          "sourceId": "synthetic",
+          "snapshotHash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "locator": {
+            "section": "fixture",
+            "page": null
+          },
+          "quote": "Synthetic test-only evidence. Confirm the period and local costs with your professional."
+        }
+      ],
+      "effectiveFrom": "2020-01-01",
+      "effectiveTo": null,
+      "effectiveDateBasis": "Synthetic fixture boundary, not law.",
+      "effectiveAt": "as_of",
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "explanation",
+      "topic": "funding",
+      "phase": "under_contract",
+      "askRole": "title",
+      "effect": {
+        "kind": "task",
+        "label": "Confirm signing, funding, recording and possession separately.",
+        "requiredDocumentCode": null
+      },
+      "replacesRuleIds": []
+    },
+    {
+      "ruleId": "PA.seller.fee",
+      "version": 1,
+      "statement": "Confirm the proposed step with your professional.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "all": []
+      },
+      "scope": {
+        "state": "PA"
+      },
+      "citations": [
+        {
+          "sourceId": "synthetic",
+          "snapshotHash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "locator": {
+            "section": "fixture",
+            "page": null
+          },
+          "quote": "Synthetic test-only evidence. Confirm the period and local costs with your professional."
+        }
+      ],
+      "effectiveFrom": "2020-01-01",
+      "effectiveTo": null,
+      "effectiveDateBasis": "Synthetic fixture boundary, not law.",
+      "effectiveAt": "as_of",
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "explanation",
+      "topic": "option_due_diligence",
+      "phase": "under_contract",
+      "askRole": "agent",
+      "effect": {
+        "kind": "fee",
+        "amount": {
+          "fact": "money.sellerFee"
+        },
+        "recipient": "seller",
+        "refundable": "conditional",
+        "creditedAtClosing": "conditional",
+        "paymentPeriodRuleId": null
+      },
+      "replacesRuleIds": []
+    },
+    {
+      "ruleId": "PA.annual.filing",
+      "version": 1,
+      "statement": "Confirm the proposed step with your professional.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "all": []
+      },
+      "scope": {
+        "state": "PA"
+      },
+      "citations": [
+        {
+          "sourceId": "synthetic",
+          "snapshotHash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "locator": {
+            "section": "fixture",
+            "page": null
+          },
+          "quote": "Synthetic test-only evidence. Confirm the period and local costs with your professional."
+        }
+      ],
+      "effectiveFrom": "2020-01-01",
+      "effectiveTo": null,
+      "effectiveDateBasis": "Synthetic fixture boundary, not law.",
+      "effectiveAt": "as_of",
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "explanation",
+      "topic": "periods",
+      "phase": "under_contract",
+      "askRole": "agent",
+      "effect": {
+        "kind": "period",
+        "annual": {
+          "month": 4,
+          "day": 15
+        },
+        "anchor": "events.closing",
+        "firstOccurrence": "on_or_after",
+        "calendarId": "PA.synthetic-contract",
+        "calendarVersion": 1,
+        "roll": "next_business",
+        "cutoff": null,
+        "zone": "property"
+      },
+      "replacesRuleIds": []
+    },
+    {
+      "ruleId": "PA.disclosure.disclosure",
+      "version": 1,
+      "statement": "Confirm the proposed step with your professional.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "all": []
+      },
+      "scope": {
+        "state": "PA"
+      },
+      "citations": [
+        {
+          "sourceId": "synthetic",
+          "snapshotHash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "locator": {
+            "section": "fixture",
+            "page": null
+          },
+          "quote": "Synthetic test-only evidence. Confirm the period and local costs with your professional."
+        }
+      ],
+      "effectiveFrom": "2020-01-01",
+      "effectiveTo": null,
+      "effectiveDateBasis": "Synthetic fixture boundary, not law.",
+      "effectiveAt": "as_of",
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "explanation",
+      "topic": "disclosure",
+      "phase": "under_contract",
+      "askRole": "agent",
+      "effect": {
+        "kind": "fact",
+        "key": "disclosure_regime",
+        "value": "disclosure"
+      },
+      "replacesRuleIds": []
+    },
+    {
+      "ruleId": "PA.disclosure.disclaimer",
+      "version": 1,
+      "statement": "Confirm the proposed step with your professional.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "all": []
+      },
+      "scope": {
+        "state": "PA"
+      },
+      "citations": [
+        {
+          "sourceId": "synthetic",
+          "snapshotHash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "locator": {
+            "section": "fixture",
+            "page": null
+          },
+          "quote": "Synthetic test-only evidence. Confirm the period and local costs with your professional."
+        }
+      ],
+      "effectiveFrom": "2020-01-01",
+      "effectiveTo": null,
+      "effectiveDateBasis": "Synthetic fixture boundary, not law.",
+      "effectiveAt": "as_of",
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "explanation",
+      "topic": "disclosure",
+      "phase": "under_contract",
+      "askRole": "agent",
+      "effect": {
+        "kind": "fact",
+        "key": "disclosure_regime",
+        "value": "disclaimer"
+      },
+      "replacesRuleIds": []
+    },
+    {
+      "ruleId": "PA.disclosure.caveat_emptor",
+      "version": 1,
+      "statement": "Confirm the proposed step with your professional.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "all": []
+      },
+      "scope": {
+        "state": "PA"
+      },
+      "citations": [
+        {
+          "sourceId": "synthetic",
+          "snapshotHash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "locator": {
+            "section": "fixture",
+            "page": null
+          },
+          "quote": "Synthetic test-only evidence. Confirm the period and local costs with your professional."
+        }
+      ],
+      "effectiveFrom": "2020-01-01",
+      "effectiveTo": null,
+      "effectiveDateBasis": "Synthetic fixture boundary, not law.",
+      "effectiveAt": "as_of",
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "explanation",
+      "topic": "disclosure",
+      "phase": "under_contract",
+      "askRole": "agent",
+      "effect": {
+        "kind": "fact",
+        "key": "disclosure_regime",
+        "value": "caveat_emptor"
+      },
+      "replacesRuleIds": []
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "synthetic",
+      "url": "https://example.invalid/fixture-only",
+      "publisher": "Fixture author",
+      "rights": "permitted_public",
+      "permissionNotes": "Original synthetic test text; no legal authority.",
+      "synthetic": true,
+      "snapshots": [
+        {
+          "text": "Synthetic test-only evidence. Confirm the period and local costs with your professional.",
+          "hash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "retrievedAt": "2026-11-12T12:00:00Z",
+          "pages": []
+        }
+      ]
+    }
+  ],
+  "calendars": [
+    {
+      "calendarId": "PA.synthetic-contract",
+      "version": 1,
+      "weekendDays": [
+        0,
+        6
+      ],
+      "holidays": [
+        {
+          "date": "2026-11-11",
+          "name": "Synthetic agreed closure"
+        }
+      ],
+      "coverageStart": "2026-01-01",
+      "coverageEnd": "2027-12-31",
+      "citations": [
+        {
+          "sourceId": "synthetic",
+          "snapshotHash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "locator": {
+            "section": "fixture",
+            "page": null
+          },
+          "quote": "Synthetic test-only evidence. Confirm the period and local costs with your professional."
+        }
+      ]
+    }
+  ],
+  "countyTimeZones": [],
+  "coverage": {
+    "topics": [],
+    "taxes": []
+  },
+  "readiness": [
+    {
+      "key": "rules",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "local_costs",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "assistance",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "enrichment",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "mls",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "comps",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "legal",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "buyer_agreement",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    }
+  ]
+}

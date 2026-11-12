@@ -1,0 +1,402 @@
+{
+  "schemaVersion": 1,
+  "state": "MD",
+  "release": 1,
+  "fixtureOnly": true,
+  "facts": [
+    {
+      "key": "money.consideration",
+      "type": "money",
+      "label": "Confirmed consideration",
+      "min": 0,
+      "max": 9007199254740991,
+      "askRole": "title"
+    },
+    {
+      "key": "events.closing",
+      "type": "event",
+      "label": "Closing date",
+      "countsFromKey": "closing",
+      "askRole": "title"
+    },
+    {
+      "key": "terms.stateBuyerBps",
+      "type": "integer",
+      "label": "State transfer buyer agreement share",
+      "min": 0,
+      "max": 10000,
+      "askRole": "title"
+    },
+    {
+      "key": "terms.disclosureStatuteApplies",
+      "type": "boolean",
+      "label": "Disclosure statute applies",
+      "askRole": "attorney"
+    },
+    {
+      "key": "terms.windowStillRelevant",
+      "type": "boolean",
+      "label": "Review window remains relevant",
+      "askRole": "attorney"
+    },
+    {
+      "key": "terms.improvedResidential",
+      "type": "boolean",
+      "label": "Improved residential property",
+      "askRole": "title"
+    },
+    {
+      "key": "events.contractEffective",
+      "type": "event",
+      "label": "Contract effective date",
+      "countsFromKey": "contract_effective",
+      "askRole": "agent"
+    },
+    {
+      "key": "events.disclosureReceived",
+      "type": "event",
+      "label": "Disclosure receipt",
+      "countsFromKey": "disclosure_received",
+      "askRole": "attorney"
+    },
+    {
+      "key": "taxAttestations.mdFirstTimeBuyer",
+      "type": "enum",
+      "values": [
+        "eligible",
+        "ineligible",
+        "unknown"
+      ],
+      "label": "Maryland first-time buyer statutory eligibility and occupancy",
+      "askRole": "title"
+    }
+  ],
+  "rules": [
+    {
+      "ruleId": "MD.state.tax",
+      "version": 1,
+      "statement": "Confirm the proposed step with your professional.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "all": []
+      },
+      "scope": {
+        "state": "MD"
+      },
+      "citations": [
+        {
+          "sourceId": "md-tax",
+          "snapshotHash": "1d148967418d712382163aeb9d4d19af7adb44797cd8a9d423d08fbdff99fac2",
+          "locator": {
+            "section": "§13-203(a)(1), (b)(1)–(3)",
+            "page": null
+          },
+          "quote": "(a)   (1)    Except as provided in subsections\n\n(b)   (1)    In this subsection, “first–time Maryland home buyer” means an\nindividual who has never owned in the State residential real property that has been\nthe individual’s principal residence.\n\n              (2)     If there are two or more grantees, this subsection does not apply\nunless each grantee is a first–time Maryland home buyer or a co–maker or guarantor\nof a purchase money mortgage or purchase money deed of trust as defined in § 12–\n108(i) of this article for the property and the co–maker or guarantor will not occupy\nthe residence as the co–maker’s or guarantor’s principal residence.\n\n              (3)    Notwithstanding any other provision of law, for a sale of improved\nresidential real property to a first–time Maryland home buyer who will occupy the\nproperty as a principal residence, the rate of the transfer tax is 0.25% of the\nconsideration payable for the instrument of writing and the transfer tax shall be paid\nentirely by the seller.\n\n\n\n                                          -1-"
+        }
+      ],
+      "effectiveFrom": null,
+      "effectiveTo": null,
+      "effectiveDateBasis": "Unknown source effective date; descriptor fixture only.",
+      "effectiveAt": {
+        "eventKey": "events.closing"
+      },
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "explanation",
+      "topic": "taxes",
+      "phase": "under_contract",
+      "askRole": "title",
+      "effect": {
+        "kind": "tax",
+        "componentId": "MD.state.transfer",
+        "taxKind": "transfer",
+        "scope": {
+          "state": "MD"
+        },
+        "basis": {
+          "fact": "money.consideration"
+        },
+        "effectiveDateEvent": "events.closing",
+        "formula": {
+          "kind": "rate",
+          "numerator": 1,
+          "denominator": 200
+        },
+        "roundCents": "half_up",
+        "liability": null,
+        "customarySplit": {
+          "buyerNumerator": 1,
+          "sellerNumerator": 1,
+          "denominator": 2,
+          "remainderTo": "seller"
+        },
+        "negotiatedBuyerBpsFact": null,
+        "exemptions": [
+          {
+            "exemptionId": "mdFirstTimeBuyer",
+            "citations": [
+              {
+                "sourceId": "md-tax",
+                "snapshotHash": "1d148967418d712382163aeb9d4d19af7adb44797cd8a9d423d08fbdff99fac2",
+                "locator": {
+                  "section": "§13-203(b)(1)–(3)",
+                  "page": null
+                },
+                "quote": "(a)   (1)    Except as provided in subsections\n\n(b)   (1)    In this subsection, “first–time Maryland home buyer” means an\nindividual who has never owned in the State residential real property that has been\nthe individual’s principal residence.\n\n              (2)     If there are two or more grantees, this subsection does not apply\nunless each grantee is a first–time Maryland home buyer or a co–maker or guarantor\nof a purchase money mortgage or purchase money deed of trust as defined in § 12–\n108(i) of this article for the property and the co–maker or guarantor will not occupy\nthe residence as the co–maker’s or guarantor’s principal residence.\n\n              (3)    Notwithstanding any other provision of law, for a sale of improved\nresidential real property to a first–time Maryland home buyer who will occupy the\nproperty as a principal residence, the rate of the transfer tax is 0.25% of the\nconsideration payable for the instrument of writing and the transfer tax shall be paid\nentirely by the seller.\n\n\n\n                                          -1-"
+              }
+            ],
+            "appliesWhen": {
+              "all": [
+                {
+                  "eq": [
+                    "terms.improvedResidential",
+                    true
+                  ]
+                },
+                {
+                  "eq": [
+                    "household.primaryResidence",
+                    true
+                  ]
+                },
+                {
+                  "eq": [
+                    "taxAttestations.mdFirstTimeBuyer",
+                    "eligible"
+                  ]
+                }
+              ]
+            },
+            "adjustment": {
+              "kind": "reduceRate",
+              "numerator": 1,
+              "denominator": 400
+            },
+            "liabilityOverride": {
+              "split": {
+                "buyerNumerator": 0,
+                "sellerNumerator": 1,
+                "denominator": 1,
+                "remainderTo": "seller"
+              },
+              "overridableByAgreement": false,
+              "citationIndex": 0
+            }
+          }
+        ],
+        "combination": {
+          "groupId": "MD.transfer",
+          "mode": "add",
+          "replacesComponentIds": []
+        }
+      },
+      "replacesRuleIds": []
+    },
+    {
+      "ruleId": "MD.disclosure.review",
+      "version": 1,
+      "statement": "Ask your attorney to verify the review window after the late disclosure.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "all": [
+          {
+            "eq": [
+              "home.state",
+              "MD"
+            ]
+          },
+          {
+            "eq": [
+              "terms.disclosureStatuteApplies",
+              true
+            ]
+          },
+          {
+            "eq": [
+              "terms.windowStillRelevant",
+              true
+            ]
+          },
+          {
+            "after": [
+              "events.disclosureReceived",
+              "events.contractEffective"
+            ]
+          }
+        ]
+      },
+      "scope": {
+        "state": "MD"
+      },
+      "citations": [
+        {
+          "sourceId": "md-disclosure",
+          "snapshotHash": "888e432562b002ba1385cba9c180b4a0264b07c864ba80c755e2e22ac3fe72d4",
+          "locator": {
+            "section": "§10-702(g)–(h)",
+            "page": null
+          },
+          "quote": "(g)   A purchaser who receives the disclosure or disclaimer statement on or\nbefore entering into the contract of sale does not have the right to rescind the contract\nof sale based upon the information contained in the statement.\n\n      (h)   (1)    A purchaser who does not receive the disclosure or disclaimer\nstatement on or before entering into the contract of sale has the unconditional right,\nupon written notice to the vendor or vendor’s agent:\n\n\n\n\n                                          -4-\n\f                     (i)   To rescind the contract of sale at any time before the receipt\nof the disclosure or disclaimer statement or within 5 days following receipt of the\ndisclosure or disclaimer statement; and\n\n                    (ii)   To the immediate return of any deposits made on account\nof the contract.\n\n             (2)  A purchaser’s right to rescind the contract of sale under this\nsubsection terminates if not exercised:\n\n                    (i)   Before making a written application to a lender for a\nmortgage loan, if the lender discloses in writing at or before the time application is\nmade that the right to rescind terminates on submission of the application; or\n\n                    (ii)   Within 5 days following receipt of a written disclosure from\na lender who has received the purchaser’s application for a mortgage loan, if the\nlender’s disclosure states that the purchaser’s right to rescind terminates at the end\nof that 5–day period."
+        }
+      ],
+      "effectiveFrom": null,
+      "effectiveTo": null,
+      "effectiveDateBasis": "Unknown source effective date; descriptor fixture only.",
+      "effectiveAt": {
+        "eventKey": "events.contractEffective"
+      },
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "explanation",
+      "topic": "disclosure",
+      "phase": "under_contract",
+      "askRole": "attorney",
+      "effect": {
+        "kind": "period",
+        "anchor": "events.disclosureReceived",
+        "anchorChoice": null,
+        "offset": {
+          "days": 5,
+          "direction": "after"
+        },
+        "count": "calendar",
+        "includeAnchor": false,
+        "calendarId": null,
+        "calendarVersion": null,
+        "roll": "none",
+        "cutoff": null,
+        "zone": "property"
+      },
+      "replacesRuleIds": []
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "synthetic",
+      "url": "https://example.invalid/fixture-only",
+      "publisher": "Fixture author",
+      "rights": "permitted_public",
+      "permissionNotes": "Original synthetic test text; no legal authority.",
+      "synthetic": true,
+      "snapshots": [
+        {
+          "text": "Synthetic test-only evidence. Confirm the period and local costs with your professional.",
+          "hash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "retrievedAt": "2026-11-12T12:00:00Z",
+          "pages": []
+        }
+      ]
+    },
+    {
+      "sourceId": "md-disclosure",
+      "url": "https://mgaleg.maryland.gov/2026RS/Statute_Web/grp/10-702.pdf",
+      "publisher": "Maryland General Assembly",
+      "rights": "public_government",
+      "permissionNotes": "Public government source. Short fixture-only excerpt, extracted from public HTML or pdftotext -layout; not guidance or confirmation.",
+      "synthetic": false,
+      "snapshots": [
+        {
+          "text": "(g)   A purchaser who receives the disclosure or disclaimer statement on or\nbefore entering into the contract of sale does not have the right to rescind the contract\nof sale based upon the information contained in the statement.\n\n      (h)   (1)    A purchaser who does not receive the disclosure or disclaimer\nstatement on or before entering into the contract of sale has the unconditional right,\nupon written notice to the vendor or vendor’s agent:\n\n\n\n\n                                          -4-\n\f                     (i)   To rescind the contract of sale at any time before the receipt\nof the disclosure or disclaimer statement or within 5 days following receipt of the\ndisclosure or disclaimer statement; and\n\n                    (ii)   To the immediate return of any deposits made on account\nof the contract.\n\n             (2)  A purchaser’s right to rescind the contract of sale under this\nsubsection terminates if not exercised:\n\n                    (i)   Before making a written application to a lender for a\nmortgage loan, if the lender discloses in writing at or before the time application is\nmade that the right to rescind terminates on submission of the application; or\n\n                    (ii)   Within 5 days following receipt of a written disclosure from\na lender who has received the purchaser’s application for a mortgage loan, if the\nlender’s disclosure states that the purchaser’s right to rescind terminates at the end\nof that 5–day period.",
+          "hash": "888e432562b002ba1385cba9c180b4a0264b07c864ba80c755e2e22ac3fe72d4",
+          "retrievedAt": "2026-11-12T14:33:58Z",
+          "pages": [
+            4,
+            5
+          ]
+        }
+      ]
+    },
+    {
+      "sourceId": "md-tax",
+      "url": "https://mgaleg.maryland.gov/2026RS/Statute_Web/gtp/13-203.pdf",
+      "publisher": "Maryland General Assembly",
+      "rights": "public_government",
+      "permissionNotes": "Public government source. Short fixture-only excerpt, extracted from public HTML or pdftotext -layout; not guidance or confirmation.",
+      "synthetic": false,
+      "snapshots": [
+        {
+          "text": "(a)   (1)    Except as provided in subsections\n\n(b)   (1)    In this subsection, “first–time Maryland home buyer” means an\nindividual who has never owned in the State residential real property that has been\nthe individual’s principal residence.\n\n              (2)     If there are two or more grantees, this subsection does not apply\nunless each grantee is a first–time Maryland home buyer or a co–maker or guarantor\nof a purchase money mortgage or purchase money deed of trust as defined in § 12–\n108(i) of this article for the property and the co–maker or guarantor will not occupy\nthe residence as the co–maker’s or guarantor’s principal residence.\n\n              (3)    Notwithstanding any other provision of law, for a sale of improved\nresidential real property to a first–time Maryland home buyer who will occupy the\nproperty as a principal residence, the rate of the transfer tax is 0.25% of the\nconsideration payable for the instrument of writing and the transfer tax shall be paid\nentirely by the seller.\n\n\n\n                                          -1-",
+          "hash": "1d148967418d712382163aeb9d4d19af7adb44797cd8a9d423d08fbdff99fac2",
+          "retrievedAt": "2026-11-12T14:33:58Z",
+          "pages": [
+            1
+          ]
+        }
+      ]
+    }
+  ],
+  "calendars": [],
+  "countyTimeZones": [],
+  "coverage": {
+    "topics": [],
+    "taxes": []
+  },
+  "readiness": [
+    {
+      "key": "rules",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "local_costs",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "assistance",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "enrichment",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "mls",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "comps",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "legal",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "buyer_agreement",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    }
+  ]
+}
