@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "state": "PA",
+  "sources": [
+    {
+      "id": "pa.mine",
+      "adapterId": "pa.mine",
+      "factKeys": ["pa.mine"],
+      "coverage": { "state": "PA" },
+      "sourceUrl": "https://www.pa.gov/services/dep/apply-for-department-of-environmental-protection-mine-subsidence-insurance",
+      "verifiedAt": "2026-11-12",
+      "program": {
+        "coverageCents": 15000000,
+        "annualPremiumCents": 4125,
+        "rateSourceUrl": "https://www.pa.gov/services/dep/apply-for-department-of-environmental-protection-mine-subsidence-insurance",
+        "verifiedAt": "2026-11-12"
+      }
+    }
+  ]
+}

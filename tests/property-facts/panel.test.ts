@@ -216,7 +216,7 @@ describe("docs/specs/property-facts.md — authenticated read-only action and se
     const { propertyFactSources } = await import("../../lib/db/schema");
     const { ensureHomeFacts } = await import("../../lib/property-facts/resolve-home");
     const { and, eq } = await import("drizzle-orm");
-    await ensureHomeFacts(actor, searchId, homeId);
+    await ensureHomeFacts(actor, searchId, homeId, { fetchImpl: async () => Response.json({ features: [] }) });
     const scope = and(eq(propertyFactSources.homeId, homeId), eq(propertyFactSources.sourceId, "fema.nri"));
     await db.update(propertyFactSources).set({ status: "pending", leaseUntil: new Date(Date.now() - 1000), attemptId: crypto.randomUUID(), retryAfter: null, expiresAt: null }).where(scope);
     const [before] = await db.select().from(propertyFactSources).where(scope);
