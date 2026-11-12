@@ -11,6 +11,7 @@ import { resolveHome } from "../../lib/jurisdictions/resolve-home";
 import type { FactRow, PropertyFactSource, SourceResult } from "../../lib/property-facts/model";
 import { readHomeFacts } from "../../lib/property-facts/read";
 import { ensureHomeFacts } from "../../lib/property-facts/resolve-home";
+import * as catalog from "../../lib/property-facts/sources";
 import { nationalSources } from "../../lib/property-facts/sources";
 import { createSearch } from "../../lib/searches/create-search";
 import { insertUser, resetApp } from "../helpers/db";
@@ -42,7 +43,10 @@ describe("docs/specs/property-facts.md — Checked dates represent actual source
   const scope = (id = nri.id) => and(eq(propertyFactSources.homeId, homeId), eq(propertyFactSources.sourceId, id));
   const stored = async () => (await getDb().select().from(propertyFactSources).where(scope()))[0];
   async function row(key = "nri.buildingLossRate", scheduled = false): Promise<FactRow> {
+    // The source under test is enabled; disabled-path cases override its worker separately.
+    const registry = vi.spyOn(catalog, "registeredSources").mockReturnValue(nationalSources.map(source => source.id === nri.id ? { ...source, enabled: true } : source));
     const result = await readHomeFacts(actor, searchId, homeId, { scheduled, now: NOW });
+    registry.mockRestore();
     if (!result.ok) throw new Error(result.code);
     const found = result.value.groups.flatMap(group => group.rows).find(candidate => candidate.key === key);
     if (!found) throw new Error(`Missing row ${key}`);

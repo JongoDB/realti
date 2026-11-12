@@ -8,6 +8,7 @@ import * as factsTransport from "../../app/s/[searchId]/homes/property-facts-tra
 import { propertyFactSources } from "../../lib/db/schema";
 import { saveHome } from "../../lib/homes/commands";
 import type { PropertyFactSource, SourceResult } from "../../lib/property-facts/model";
+import * as catalog from "../../lib/property-facts/sources";
 import { nationalSources } from "../../lib/property-facts/sources";
 import { createSearch } from "../../lib/searches/create-search";
 import { insertUser, resetApp } from "../helpers/db";
@@ -66,6 +67,8 @@ describe("docs/specs/property-facts.md — actual page privacy boundary", () => 
       { ...nri, enabled: true, load: adapterLoad },
       { ...water, enabled: true, load: async () => ({ status: "ready", facts: safeWaterFacts }) },
     ];
+    // The reader must consult the same enabled catalog as the facts worker.
+    vi.spyOn(catalog, "registeredSources").mockReturnValue(sources);
     const noLiveFetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Privacy proof forbids live lookups"));
     vi.spyOn(censusTransport, "censusFetch").mockResolvedValue(fixtureFetch());
     vi.spyOn(factsTransport, "propertyFactsDeps").mockResolvedValue({ sources, fetchImpl: noLiveFetch });

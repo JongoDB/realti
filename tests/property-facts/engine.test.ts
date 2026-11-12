@@ -9,6 +9,7 @@ import { addressKey, newLookup, clearedJurisdictions } from "../../lib/jurisdict
 import { ChainBudget } from "../../lib/property-facts/budget";
 import { ensureHomeFacts } from "../../lib/property-facts/resolve-home";
 import { readHomeFacts } from "../../lib/property-facts/read";
+import * as catalog from "../../lib/property-facts/sources";
 import { nationalSources } from "../../lib/property-facts/sources";
 import type { PropertyFactSource, SourceResult } from "../../lib/property-facts/model";
 import { insertUser, resetApp } from "../helpers/db";
@@ -29,7 +30,10 @@ describe("docs/specs/property-facts.md — national engine, claims and authorize
     await resolveHome(actor, search, home, { fetchImpl: fixtureFetch() });
   });
   const rows = async (scheduled = false, now = NOW) => {
+    // Seeded NRI/radon/water adapters are enabled for both writes and reads.
+    const registry = vi.spyOn(catalog, "registeredSources").mockReturnValue(nationalSources.map(source => ["fema.nri", "epa.radon", "epa.water"].includes(source.id) ? { ...source, enabled: true } : source));
     const result = await readHomeFacts(actor, search, home, { scheduled, now });
+    registry.mockRestore();
     if (!result.ok) throw new Error(result.code);
     return result.value.groups.flatMap(group => group.rows);
   };
