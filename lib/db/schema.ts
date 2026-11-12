@@ -5,6 +5,7 @@ import {
   check,
   date,
   doublePrecision,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -936,5 +937,243 @@ export const documentGrants = pgTable(
     primaryKey({ columns: [t.documentId, t.participantId] }),
     index("document_grants_participant_idx").on(t.participantId),
     index("document_grants_granter_idx").on(t.grantedByUserId),
+  ],
+);
+
+// docs/specs/state-rules.md — additive storage; runtime review/status arrives in RLT-38.
+const rulesTime = (name: string) =>
+  timestamp(name, { withTimezone: true, mode: "date" });
+export const statePackReleases = pgTable(
+  "state_pack_releases",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    state: text("state").notNull(),
+    release: integer("release").notNull(),
+    schemaVersion: integer("schema_version").notNull(),
+    fixtureOnly: boolean("fixture_only").notNull(),
+    pack: jsonb("pack").notNull(),
+    contentHash: text("content_hash").notNull(),
+    importedBy: text("imported_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    attribution: text("attribution").notNull().default("not_recorded"),
+    importedAt: rulesTime("imported_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("state_pack_releases_state_release_idx").on(t.state, t.release),
+    check(
+      "state_pack_releases_valid",
+      sql`${t.release}>0 AND ${t.schemaVersion}=1 AND NOT ${t.fixtureOnly} AND ${t.state} ~ '^[A-Z]{2}$' AND ${t.contentHash} ~ '^[a-f0-9]{64}$'`,
+    ),
+    check(
+      "state_pack_releases_attribution",
+      sql`${t.attribution} IN ('recorded','erased','not_recorded')`,
+    ),
+  ],
+);
+export const stateRules = pgTable(
+  "state_rules",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    ruleId: text("rule_id").notNull(),
+    effectiveAt: jsonb("effective_at").notNull(),
+    createdAt: rulesTime("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("state_rules_rule_id_idx").on(t.ruleId),
+    check("state_rules_id_valid", sql`${t.ruleId} ~ '^[A-Za-z0-9._-]{1,200}$'`),
+  ],
+);
+export const stateRuleVersions = pgTable(
+  "state_rule_versions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    ruleId: text("rule_id")
+      .notNull()
+      .references(() => stateRules.ruleId),
+    version: integer("version").notNull(),
+    envelope: jsonb("envelope").notNull(),
+    contentHash: text("content_hash").notNull(),
+    packId: uuid("pack_id").references(() => statePackReleases.id),
+    origin: text("origin").notNull(),
+    createdAt: rulesTime("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("state_rule_versions_rule_version_idx").on(t.ruleId, t.version),
+    check(
+      "state_rule_versions_valid",
+      sql`${t.version}>0 AND ${t.contentHash} ~ '^[a-f0-9]{64}$' AND ${t.origin} IN ('import','ai','human')`,
+    ),
+  ],
+);
+export const ruleSources = pgTable(
+  "rule_sources",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    sourceId: text("source_id").notNull(),
+    canonicalUrl: text("canonical_url").notNull(),
+    publisher: text("publisher").notNull(),
+    rights: text("rights").notNull(),
+    permissionNotes: text("permission_notes").notNull(),
+    allowedHost: text("allowed_host").notNull(),
+    allowedPath: text("allowed_path").notNull(),
+    maxPdfPages: integer("max_pdf_pages"),
+    intervalDays: integer("interval_days").notNull().default(30),
+    nextDueAt: rulesTime("next_due_at").notNull().defaultNow(),
+    lastAttemptAt: rulesTime("last_attempt_at"),
+    lastSuccessAt: rulesTime("last_success_at"),
+    health: text("health").notNull().default("unknown"),
+  },
+  (t) => [
+    unique("rule_sources_source_id_idx").on(t.sourceId),
+    check(
+      "rule_sources_rights",
+      sql`${t.rights} IN ('public_government','permitted_public','members_only','unknown')`,
+    ),
+    check(
+      "rule_sources_health",
+      sql`${t.health} IN ('unknown','healthy','overdue','failed','blocked')`,
+    ),
+    check(
+      "rule_sources_limits",
+      sql`${t.intervalDays} BETWEEN 1 AND 365 AND (${t.maxPdfPages} IS NULL OR ${t.maxPdfPages} BETWEEN 1 AND 50)`,
+    ),
+  ],
+);
+export const ruleSourceSnapshots = pgTable(
+  "rule_source_snapshots",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    sourceId: text("source_id")
+      .notNull()
+      .references(() => ruleSources.sourceId),
+    hash: text("hash").notNull(),
+    normalizedText: text("normalized_text").notNull(),
+    finalUrl: text("final_url"),
+    fetchedAt: rulesTime("fetched_at").notNull(),
+    providerVersion: text("provider_version"),
+    parserVersion: text("parser_version"),
+    normalizationVersion: integer("normalization_version").notNull().default(1),
+    pageMap: jsonb("page_map").notNull(),
+  },
+  (t) => [
+    unique("rule_source_snapshots_source_hash_idx").on(t.sourceId, t.hash),
+    check("rule_source_snapshots_hash", sql`${t.hash} ~ '^[a-f0-9]{64}$'`),
+  ],
+);
+export const ruleSourceObservations = pgTable(
+  "rule_source_observations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    sourceId: text("source_id")
+      .notNull()
+      .references(() => ruleSources.sourceId),
+    snapshotHash: text("snapshot_hash"),
+    packId: uuid("pack_id").references(() => statePackReleases.id),
+    attemptedAt: rulesTime("attempted_at").notNull(),
+    retrievedAt: rulesTime("retrieved_at"),
+    status: text("status").notNull(),
+    robotsDecision: text("robots_decision").notNull(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.sourceId, t.snapshotHash],
+      foreignColumns: [ruleSourceSnapshots.sourceId, ruleSourceSnapshots.hash],
+    }),
+    check(
+      "rule_source_observations_status",
+      sql`${t.status} IN ('imported','success','failure')`,
+    ),
+    check(
+      "rule_source_observations_robots",
+      sql`${t.robotsDecision} IN ('not_checked','allowed','denied','unavailable')`,
+    ),
+    index("rule_source_observations_source_idx").on(t.sourceId),
+  ],
+);
+export const ruleVersionSources = pgTable(
+  "rule_version_sources",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    ruleId: text("rule_id").notNull(),
+    version: integer("version").notNull(),
+    sourceId: text("source_id").notNull(),
+    snapshotHash: text("snapshot_hash").notNull(),
+    quote: text("quote").notNull(),
+    locator: jsonb("locator").notNull(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.ruleId, t.version],
+      foreignColumns: [stateRuleVersions.ruleId, stateRuleVersions.version],
+    }),
+    foreignKey({
+      columns: [t.sourceId, t.snapshotHash],
+      foreignColumns: [ruleSourceSnapshots.sourceId, ruleSourceSnapshots.hash],
+    }),
+    index("rule_version_sources_evidence_idx").on(t.sourceId, t.snapshotHash),
+  ],
+);
+export const ruleVersionCalendars = pgTable(
+  "rule_version_calendars",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    ruleId: text("rule_id").notNull(),
+    version: integer("version").notNull(),
+    calendarId: text("calendar_id").notNull(),
+    calendarVersion: integer("calendar_version").notNull(),
+    packId: uuid("pack_id")
+      .notNull()
+      .references(() => statePackReleases.id),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.ruleId, t.version],
+      foreignColumns: [stateRuleVersions.ruleId, stateRuleVersions.version],
+    }),
+    uniqueIndex("rule_version_calendars_rule_calendar_idx").on(
+      t.ruleId,
+      t.version,
+      t.calendarId,
+    ),
+    index("rule_version_calendars_calendar_idx").on(
+      t.calendarId,
+      t.calendarVersion,
+    ),
+    check("rule_version_calendars_version", sql`${t.calendarVersion}>0`),
+  ],
+);
+export const ruleCoverage = pgTable(
+  "rule_coverage",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    packId: uuid("pack_id")
+      .notNull()
+      .references(() => statePackReleases.id),
+    kind: text("kind").notNull(),
+    scope: jsonb("scope").notNull(),
+    evidence: jsonb("evidence").notNull(),
+  },
+  (t) => [
+    check("rule_coverage_kind", sql`${t.kind} IN ('topic','tax')`),
+    index("rule_coverage_pack_idx").on(t.packId),
+  ],
+);
+export const stateReadiness = pgTable(
+  "state_readiness",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    packId: uuid("pack_id")
+      .notNull()
+      .references(() => statePackReleases.id),
+    key: text("key").notNull(),
+    evidence: jsonb("evidence").notNull(),
+  },
+  (t) => [
+    uniqueIndex("state_readiness_pack_key_idx").on(t.packId, t.key),
+    check(
+      "state_readiness_key",
+      sql`${t.key} IN ('rules','local_costs','assistance','enrichment','mls','comps','legal','buyer_agreement')`,
+    ),
   ],
 );
