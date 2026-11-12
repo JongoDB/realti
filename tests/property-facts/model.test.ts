@@ -47,3 +47,9 @@ describe("property-facts.md: panel exposes parcel facts and no people data — a
     expect(areaManifestSchema.safeParse({ ...manifest, files: [{ ...manifest.files[0], [key]: "secret" }] }).success).toBe(false);
   });
 });
+
+describe("docs/specs/property-facts.md — structured flood boundary", () => {
+  it("rejects the unstructured flood-zone string representation", () => {
+    expect(factsSchema.safeParse({ "flood.zone": { key: "flood.zone", value: "X", provenance } }).success).toBe(false);
+  });
+});

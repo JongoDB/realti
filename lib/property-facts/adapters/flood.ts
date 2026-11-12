@@ -7,7 +7,8 @@ import { pointQuery, query } from "./arcgis";
 export const floodLayer = "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28";
 export const firmLayer = "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/3";
 const optionalText = z.string().max(1000).nullable();
-const zoneSchema = z.object({ FLD_ZONE: z.string().trim().min(1).max(30), SFHA_TF: optionalText, ZONE_SUBTY: optionalText, DFIRM_ID: optionalText, VERSION_ID: optionalText, SOURCE_CIT: optionalText });
+const blankToNull = optionalText.transform(value => value?.trim() ? value : null);
+const zoneSchema = z.object({ FLD_ZONE: z.string().trim().min(1).max(30), SFHA_TF: optionalText, ZONE_SUBTY: blankToNull, DFIRM_ID: blankToNull, VERSION_ID: blankToNull, SOURCE_CIT: blankToNull });
 const panelSchema = z.object({ DFIRM_ID: z.string().min(1).max(30), FIRM_PAN: z.string().min(1).max(30), EFF_DATE: z.unknown() });
 function date(value: unknown): string | null {
   if (typeof value !== "number" || !Number.isFinite(value)) return null;
@@ -15,23 +16,28 @@ function date(value: unknown): string | null {
   return Number.isFinite(parsed.getTime()) && parsed.getUTCFullYear() >= 1900 && parsed.getUTCFullYear() <= 3000 ? parsed.toISOString().slice(0, 10) : null;
 }
 export const loadFlood: PropertyFactSource["load"] = async (context, deps): Promise<SourceResult> => {
-  const zones = await query(`${floodLayer}/query`, pointQuery(context, "FLD_ZONE,SFHA_TF,ZONE_SUBTY,DFIRM_ID,VERSION_ID,SOURCE_CIT"), deps);
+  const [zoneResult, panelResult] = await Promise.allSettled([
+    query(`${floodLayer}/query`, pointQuery(context, "FLD_ZONE,SFHA_TF,ZONE_SUBTY,DFIRM_ID,VERSION_ID,SOURCE_CIT"), deps),
+    query(`${firmLayer}/query`, pointQuery(context, "DFIRM_ID,FIRM_PAN,EFF_DATE"), deps),
+  ]);
+  if (zoneResult.status === "rejected") throw zoneResult.reason;
+  const zones = zoneResult.value;
   if (!zones.length) return { status: "missing", reason: "no_match", facts: {} };
   const parsed = z.array(zoneSchema).safeParse(zones);
   if (!parsed.success) throw new SourceFailure("bad_response");
-  // Sequential requests remain inside the engine's one source deadline/byte budget.
-  // Panel failure must not erase a valid zone.
+  // Both requests share the engine's concurrency cap, source deadline and byte budget.
   let panels: z.infer<typeof panelSchema>[] = [];
   let panelFailure: SourceFailure | null = null;
   try {
-    const response = await query(`${firmLayer}/query`, pointQuery(context, "DFIRM_ID,FIRM_PAN,EFF_DATE"), deps);
-    const parsed = z.array(panelSchema).safeParse(response);
+    if (panelResult.status === "rejected") throw panelResult.reason;
+    const parsed = z.array(panelSchema).safeParse(panelResult.value);
     if (!parsed.success) throw new SourceFailure("bad_response");
     panels = parsed.data;
   }
   catch (error) { panelFailure = error instanceof SourceFailure ? error : new SourceFailure("bad_response"); }
   const records = new Map<string, FloodRecord>();
-  for (const zone of parsed.data) {
+  // Sort before choosing duplicate metadata; provider feature order has no meaning.
+  for (const zone of [...parsed.data].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))) {
     const dfirmId = zone.DFIRM_ID || null;
     const matching = new Map<string, FloodRecord["panels"][number]>();
     for (const panel of panels) {
@@ -49,9 +55,8 @@ export const loadFlood: PropertyFactSource["load"] = async (context, deps): Prom
   const periods = values.map(floodPeriod);
   const period = periods.every(p => p !== null && p === periods[0]) ? { value: periods[0]!, precision: "day" as const } : null;
   const provenance = { publisher: "FEMA National Flood Hazard Layer", sourceUrl: floodLayer, sourceRecordId: values.length === 1 ? values[0].dfirmId : null, area: { kind: "point" as const, id: null, name: null }, period, datasetVersion: "nfhl-firm-1", modeled: false, retrievedAt: new Date(deps.now()).toISOString() };
-  const partial = !!panelFailure || periods.some(p => p === null) || values.some(v => v.sfha === null);
-  return { status: partial ? "partial" : "ready", ...(partial ? {
-    reason: panelFailure?.reason ?? "ambiguous",
+  return { status: panelFailure ? "partial" : "ready", ...(panelFailure ? {
+    reason: panelFailure.reason,
     ...(panelFailure?.retryAfter ? { retryAfter: new Date(panelFailure.retryAfter).toISOString() } : {}),
   } : {}), facts: {
     "flood.zone": { key: "flood.zone", value: values, provenance },

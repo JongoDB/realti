@@ -34,7 +34,7 @@ function factValue(fact: PropertyFact): string | null {
     case "parcel.area": return copy.areaValue(fact.value.parcelSqft, fact.value.buildingSqft) || null;
     case "parcel.assessment": return copy.assessment(fact.value.valueCents, fact.value.type);
     case "parcel.tax": return copy.tax(fact.value.annualCents, fact.value.year);
-    case "flood.zone": return Array.isArray(fact.value) ? fact.value.map(record => record.zone).join("; ") : fact.value;
+    case "flood.zone": return fact.value.map(record => record.zone).join("; ");
     case "noise.map": case "parcel.id": case "parcel.yearBuilt": return String(fact.value);
     default: return null;
   }
@@ -100,12 +100,12 @@ function sourceRows(source: PropertyFactSource, stored: StoredSource | undefined
   const rows = source.factKeys.map(key => projectRow(source, key, stored, context, scheduled, now));
   if (source.id !== "fema.flood" || rows[0]?.value === null || !stored || stored.inputKey !== sourceInputKey(source, context) || stored.schemaVersion !== source.schemaVersion) return rows;
   const fact = validatedSourceFacts(source, stored.facts)?.["flood.zone"];
-  if (!fact || !Array.isArray(fact.value)) return rows;
+  if (!fact?.value) return rows;
   const records = fact.value;
   return records.flatMap(record => rows.map(row => {
     const value = row.key === "flood.zone" ? record.zone : record.sfha === null ? null : record.sfha ? copy.yes : copy.no;
     const period = floodPeriod(record);
-    return { ...row, value, asOf: period, state: value === null && row.state !== "checking" ? "missing" as const : rows[0].state,
+    return { ...row, label: row.key === "flood.sfha" && records.length > 1 ? copy.floodSfhaLabel(record.zone) : row.label, value, asOf: period, state: value === null && row.state !== "checking" ? "missing" as const : rows[0].state,
       note: [row.note, copy.notes.flood, copy.floodPanel(record.dfirmId, record.panels.map(panel => panel.panelId)), records.length > 1 ? copy.notes.floodOverlap : null, !period ? copy.notes.floodDate : null].filter(Boolean).join(" "),
     };
   }));
