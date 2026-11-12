@@ -167,6 +167,10 @@ describe("docs/specs/property-facts.md — authenticated read-only action and se
     const home = await saveHome(actor.id, search.searchId, { url: "https://example.com/panel-reader" });
     if (!home.ok) throw new Error(home.code);
     await signIn(actor.email, mailer);
+    // Polling fixtures seed an active NRI source, so the read-side catalog must
+    // enable that source too; disabled registrations deliberately never check.
+    const catalog = await import("../../lib/property-facts/sources");
+    vi.spyOn(catalog, "registeredSources").mockReturnValue(catalog.nationalSources.map(source => source.id === "fema.nri" ? { ...source, enabled: true } : source));
     const { readPropertyFactsAction } = await vi.importActual<typeof import("../../app/s/[searchId]/homes/[homeId]/property-facts-actions")>("../../app/s/[searchId]/homes/[homeId]/property-facts-actions");
     return { db, actor: actor.id, searchId: search.searchId, homeId: home.homeId, readPropertyFactsAction };
   }
