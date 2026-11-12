@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getDb } from "../../lib/db/client";
 import { homes } from "../../lib/db/schema";
@@ -14,6 +14,7 @@ import HomeDetailPage from "../../app/s/[searchId]/homes/[homeId]/page";
 
 describe("docs/specs/property-facts.md — add/edit and render fences", () => {
   let actor: string, searchId: string, callbacks: (() => Promise<void>)[];
+  afterEach(() => vi.restoreAllMocks());
   beforeEach(async () => {
     const { mailer } = await resetApp();
     actor = (await insertUser("facts-actions@example.com")).id;
@@ -24,6 +25,8 @@ describe("docs/specs/property-facts.md — add/edit and render fences", () => {
     callbacks = [];
     vi.mocked(after).mockImplementation(callback => callbacks.push(callback as () => Promise<void>));
     vi.spyOn(await import("../../app/s/[searchId]/homes/census-transport"), "censusFetch").mockResolvedValue(fixtureFetch());
+    const { e2ePropertyFactsFetch } = await import("../../app/s/[searchId]/homes/e2e-property-facts-fetch");
+    vi.spyOn(await import("../../app/s/[searchId]/homes/property-facts-transport"), "propertyFactsDeps").mockResolvedValue({ fetchImpl: e2ePropertyFactsFetch });
   });
   function form(homeId?: string) {
     const data = new FormData();

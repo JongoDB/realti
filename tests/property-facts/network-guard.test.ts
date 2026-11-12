@@ -1,0 +1,28 @@
+import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { describe, expect, it } from "vitest";
+
+describe("docs/specs/property-facts.md — test network guard", () => {
+  it("fails swallowed default-fetch calls, permits explicit fixtures, and re-stubs after unstubAllGlobals", async () => {
+    const root = await mkdtemp(join(process.cwd(), "tests/tmp-network-guard-"));
+    try {
+      const testFile = join(root, "guard.test.ts"), report = join(root, "report.json");
+      await writeFile(testFile, `import { it, expect, vi } from "vitest";
+it("swallowed default fetch", async () => { await fetch("https://never.invalid/").catch(() => {}); });
+it("explicit local fixture", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ local: true })));
+  expect(await (await fetch("https://never.invalid/")).json()).toEqual({ local: true });
+  vi.unstubAllGlobals();
+});
+it("guard restored", () => { expect(vi.isMockFunction(globalThis.fetch)).toBe(true); });
+`);
+      await promisify(execFile)(process.execPath, [resolve("node_modules/vitest/vitest.mjs"), "run", testFile, "--maxWorkers=1", "--reporter=json", "--outputFile", report], { timeout: 20000 }).catch(() => {});
+      const result = JSON.parse(await readFile(report, "utf8"));
+      expect(result.testResults[0].assertionResults.map((r: { title: string; status: string }) => [r.title, r.status])).toEqual([
+        ["swallowed default fetch", "failed"], ["explicit local fixture", "passed"], ["guard restored", "passed"],
+      ]);
+    } finally { await rm(root, { recursive: true, force: true }); }
+  });
+});

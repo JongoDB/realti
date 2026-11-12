@@ -1,11 +1,18 @@
-import { vi } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vitest";
 
 process.env.AUTH_SECRET ??= "test-secret-test-secret-test-secret";
 process.env.BETTER_AUTH_URL ??= "http://localhost:3000";
 process.env.EMAIL_FROM ??= "Realti <noreply@example.com>";
 
 // Public-source adapters must receive recorded transports. Never fall back to live HTTP.
-vi.stubGlobal("fetch", async () => { throw new Error("unexpected_test_network_request"); });
+let unexpectedFetch: ReturnType<typeof vi.fn<typeof fetch>>;
+beforeEach(() => {
+  unexpectedFetch = vi.fn<typeof fetch>(async () => { throw new Error("unexpected_test_network_request"); });
+  // A separate outer mock lets tests explicitly replace fetch's implementation
+  // without disguising calls to the default network-forbidding implementation.
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>((...args) => unexpectedFetch(...args)));
+});
+afterEach(() => { expect(unexpectedFetch, "Use an explicit local fetch fixture").not.toHaveBeenCalled(); });
 
 vi.mock("next/headers", async () => {
   const { deletedTestCookies, testRequestHeaders } = await import("./helpers/request-headers");
