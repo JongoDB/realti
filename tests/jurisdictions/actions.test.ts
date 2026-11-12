@@ -1,6 +1,10 @@
+import { asc, eq } from "drizzle-orm";
+import { getDb } from "../../lib/db/client";
+import { homes } from "../../lib/db/schema";
+import { e2eListings } from "../../app/s/[searchId]/homes/e2e-listing-fetch";
 import { after } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { saveHomeAction, updateHomeAction } from "../../app/s/[searchId]/homes/actions";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { importHomesAction, saveHomeAction, updateHomeAction } from "../../app/s/[searchId]/homes/actions";
 import { censusFetch } from "../../app/s/[searchId]/homes/census-transport";
 import { getHome, listHomes, saveHome } from "../../lib/homes/commands";
 import { resolveHome } from "../../lib/jurisdictions/resolve-home";
@@ -22,6 +26,7 @@ describe("docs/specs/deal-model.md — post-response home resolution", () => {
     vi.mocked(after).mockImplementation(callback => { callbacks.push(callback as () => Promise<void>); });
     vi.spyOn(await import("../../app/s/[searchId]/homes/census-transport"), "censusFetch").mockResolvedValue(fixtureFetch("split"));
   });
+  afterEach(() => vi.unstubAllEnvs());
   function form(homeId?: string) {
     const data = new FormData();
     data.set("searchId", search);
@@ -42,8 +47,10 @@ describe("docs/specs/deal-model.md — post-response home resolution", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
     await callbacks.shift()!();
     expect(fetchImpl).toHaveBeenCalledOnce();
-    const detail = await getHome(actor, search, saved.homeId);
-    expect(detail.ok && detail.home.jurisdictions.lookup?.status).toBe("resolved");
+    // Read the persisted row directly: no home detail read has run to repair a missed callback.
+    const [written] = await getDb().select().from(homes).where(eq(homes.id, saved.homeId));
+    expect(written.jurisdictionLookup?.status).toBe("resolved");
+    expect(written.elementarySchoolDistrictGeoid).toBe("0406300");
     const unchanged = form(saved.homeId);
     unchanged.set("price", "500000");
     unchanged.set("city", " Philadelphia ");
@@ -58,7 +65,7 @@ describe("docs/specs/deal-model.md — post-response home resolution", () => {
     const cleared = await getHome(actor, search, saved.homeId);
     expect(cleared.ok && cleared.home.jurisdictions.countyFips).toBeNull();
   });
-  it("rechecks removed membership in callbacks and permits detail repair after an interrupted callback", async () => {
+  it("repairs a missed callback once and reuses the persisted result", async () => {
     const saved = await saveHome(actor, search, { url: "https://example.com/repair", facts: publicAddress });
     if (!saved.ok) throw new Error("save");
     const fetchImpl = vi.fn(fixtureFetch());
@@ -67,4 +74,30 @@ describe("docs/specs/deal-model.md — post-response home resolution", () => {
     await resolveHome(actor, search, saved.homeId, { fetchImpl });
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
+  it("schedules bulk lookups in one after callback, serializes HTTP and stops at the first shared cooldown", async () => {
+    vi.stubEnv("E2E", "1");
+    const data = new FormData();
+    data.set("searchId", search);
+    data.set("links", [e2eListings.read, e2eListings.second, e2eListings.blocked].join("\n"));
+    let release!: (response: Response) => void;
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockImplementationOnce(() => new Promise<Response>(resolve => { release = resolve; }))
+      .mockImplementation(async () => new Response("", { status: 429, headers: { "Retry-After": "900" } }));
+    vi.mocked(censusFetch).mockResolvedValue(fetchImpl);
+    expect((await importHomesAction(null, data))?.ok).toBe(true);
+    expect(callbacks).toHaveLength(1);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    const saved = await getDb().select().from(homes).orderBy(asc(homes.createdAt));
+    expect(saved).toHaveLength(3);
+    const running = callbacks[0]();
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledOnce());
+    release(await fixtureFetch()("https://unused.test"));
+    await running;
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const rows = await getDb().select().from(homes).orderBy(asc(homes.createdAt));
+    expect(rows[0].jurisdictionLookup?.status).toBe("resolved");
+    expect(rows[1].jurisdictionLookup?.errorCode).toBe("http_429");
+    expect(rows[2].jurisdictionLookup).toBeNull();
+  });
+
 });

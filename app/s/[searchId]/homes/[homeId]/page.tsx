@@ -102,7 +102,11 @@ export default async function HomeDetailPage({
   }
   const access = await requireMember(session.user.id, searchId);
   if (!access.ok) notFound();
-  await resolveHome(session.user.id, searchId, homeId, { fetchImpl: await censusFetch() });
+  const repairStarted = new Date().getTime();
+  try { await resolveHome(session.user.id, searchId, homeId, { fetchImpl: await censusFetch() }); }
+  catch {
+    console.info(JSON.stringify({ homeId, status: "unavailable", elapsedMs: Math.max(0, new Date().getTime() - repairStarted), errorCode: "internal" }));
+  }
   const loaded = await getHome(session.user.id, searchId, homeId);
   if (!loaded.ok) notFound();
   const query = await searchParams;

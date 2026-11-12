@@ -71,8 +71,20 @@ export function scheduleHomeResolution(
   schedule: (callback: () => Promise<void>) => void,
   actor: string, searchId: string, homeId: string, options: CensusOptions = {},
 ) {
+  scheduleHomeResolutions(schedule, actor, searchId, [homeId], options);
+}
+
+export function scheduleHomeResolutions(
+  schedule: (callback: () => Promise<void>) => void,
+  actor: string, searchId: string, homeIds: readonly string[], options: CensusOptions = {},
+) {
+  if (!homeIds.length) return;
   schedule(async () => {
-    try { await resolveHome(actor, searchId, homeId, options); }
-    catch { console.info(JSON.stringify({ homeId, status: "unavailable", elapsedMs: 0, errorCode: "internal" })); }
+    for (const homeId of homeIds) {
+      try {
+        const result = await resolveHome(actor, searchId, homeId, options);
+        if (result.errorCode === "http_429") break;
+      } catch { console.info(JSON.stringify({ homeId, status: "unavailable", elapsedMs: 0, errorCode: "internal" })); }
+    }
   });
 }

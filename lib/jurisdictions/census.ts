@@ -84,8 +84,10 @@ class CensusError extends Error {
 }
 function retryDate(header: string | null, now: number): string {
   const target = header && /^\d+$/.test(header.trim()) ? now + Number(header) * 1000 : Date.parse(header ?? "");
-  // PostgreSQL timestamps and JS dates cannot represent unbounded Retry-After values.
-  return new Date(Math.max(now + 900_000, Number.isFinite(target) && target <= 8.64e15 ? target : now + 900_000)).toISOString();
+  // Invalid dates use the default; valid but excessive delays cannot suspend every
+  // household indefinitely. Keep the shared cooldown between 15 minutes and 24 hours.
+  const validated = Number.isFinite(target) && target <= 8.64e15 ? target : now + 900_000;
+  return new Date(Math.min(now + day, Math.max(now + 900_000, validated))).toISOString();
 }
 async function readBody(response: Response): Promise<unknown> {
   if (response.redirected || (response.status >= 300 && response.status < 400)) throw new CensusError("redirect");

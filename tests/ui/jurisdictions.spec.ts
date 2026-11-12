@@ -50,7 +50,7 @@ test.describe("docs/specs/deal-model.md — RLT-35 jurisdictions", () => {
     await expect(page).toHaveURL(/\/login/);
     await expect(page.getByRole("region", { name: copy.title })).toHaveCount(0);
   });
-  test("adds a public address and resolves it through the injected after callback", async ({ page, context }) => {
+  test("adds a public address and displays its persisted Census facts", async ({ page, context }) => {
     const household = await seedHousehold();
     await context.addCookies([{ ...household.cookies.buyer, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: false }]);
     await page.goto(`/s/${household.searchId}/homes/new`);
@@ -69,7 +69,6 @@ test.describe("docs/specs/deal-model.md — RLT-35 jurisdictions", () => {
     const section = page.getByRole("region", { name: copy.title });
     await expect(section.getByText("Philadelphia County", { exact: true })).toBeVisible();
     await section.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: "/tmp/rlt35-jurisdictions-mobile.png" });
     const homeId = new URL(page.url()).pathname.split("/").pop()!;
     const [row] = await getDb().select().from(homes).where(eq(homes.id, homeId));
     expect(row.jurisdictionLookup?.status).toBe("resolved");

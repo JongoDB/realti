@@ -1,7 +1,7 @@
 "use server";
 
 import { after } from "next/server";
-import { scheduleHomeResolution } from "@/lib/jurisdictions/resolve-home";
+import { scheduleHomeResolution, scheduleHomeResolutions } from "@/lib/jurisdictions/resolve-home";
 import { censusFetch } from "./census-transport";
 
 import { revalidatePath } from "next/cache";
@@ -272,9 +272,9 @@ export async function importHomesAction(_previous: ImportFormState, formData: Fo
   if (!session) redirect("/login");
   const links = String(formData.get("links") ?? "");
   const fetchImpl = await censusFetch();
-  const result = await importHomes(session.user.id, searchId, links, await listingFetch(), (homeId) => {
-    scheduleHomeResolution(after, session.user.id, searchId, homeId, { fetchImpl });
-  });
+  const homeIds: string[] = [];
+  const result = await importHomes(session.user.id, searchId, links, await listingFetch(), homeId => { homeIds.push(homeId); });
+  scheduleHomeResolutions(after, session.user.id, searchId, homeIds, { fetchImpl });
   if (!result.ok && result.code === "unauthenticated") redirect("/login");
   if (!result.ok && result.code === "not_found") notFound();
   if (!result.ok) return { ok: false, code: result.code };

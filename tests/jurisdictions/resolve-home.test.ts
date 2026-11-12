@@ -89,7 +89,7 @@ describe("docs/specs/deal-model.md — jurisdiction lease recovery", () => {
     await resolveHome(actor, search.searchId, saved.homeId, { fetchImpl, now: () => 1000000000000 });
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
-  it("checks raw components even for equivalent address edits and fences removed access during HTTP", async () => {
+  it("discards raw-equivalent address edits and skips callbacks for removed members", async () => {
     await resetApp();
     const actor = (await insertUser("fence@example.com")).id;
     const search = await createSearch(actor, "Fence");
@@ -109,5 +109,29 @@ describe("docs/specs/deal-model.md — jurisdiction lease recovery", () => {
     scheduleHomeResolution(callback => callbacks.push(callback), actor, search.searchId, saved.homeId, { fetchImpl });
     await callbacks[0]();
     expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+});
+
+
+describe("docs/specs/deal-model.md — membership fence during lookup", () => {
+  it("discards the response when membership is removed while HTTP is in flight", async () => {
+    await resetApp();
+    const actor = (await insertUser("removed-in-flight@example.com")).id;
+    const search = await createSearch(actor, "Removed in flight");
+    if (!search.ok) throw new Error("search");
+    const saved = await saveHome(actor, search.searchId, { url: "https://example.com/removed-in-flight", facts: publicAddress });
+    if (!saved.ok) throw new Error("save");
+    const { resolveHome } = await import("../../lib/jurisdictions/resolve-home");
+    let release!: (response: Response) => void;
+    const fetchImpl = vi.fn<typeof fetch>(() => new Promise<Response>(resolve => { release = resolve; }));
+    const resolving = resolveHome(actor, search.searchId, saved.homeId, { fetchImpl });
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledOnce());
+    await getDb().execute(sql`update memberships set removed_at = now() where user_id = ${actor}`);
+    release(await fixtureFetch()("https://unused.test"));
+    expect((await resolving).status).toBe("raced");
+    const [row] = await getDb().select().from(homes).where(eq(homes.id, saved.homeId));
+    expect(row.countyFips).toBeNull();
+    expect(row.geocodeLatitude).toBeNull();
+    expect(row.jurisdictionLookup?.status).toBe("pending");
   });
 });

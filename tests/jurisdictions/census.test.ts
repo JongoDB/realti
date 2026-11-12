@@ -136,3 +136,10 @@ it("stores only finite matched coordinates in latitude/longitude order and rejec
   body.result.addressMatches[0].coordinates = { x: -75.1636, y: 91 };
   expect((await read()).facts).toMatchObject({ geocodeLatitude: null, geocodeLongitude: null });
 });
+
+describe("docs/specs/deal-model.md — bounded shared cooldown", () => {
+  it.each(["9999999999", "Thu, 01 Jan 2300 00:00:00 GMT"])("caps a parseable Retry-After at 24 hours: %s", async header => {
+    const result = await lookupAddress(publicAddress, { fetchImpl: async () => new Response("", { status: 429, headers: { "Retry-After": header } }), now: () => 0 });
+    expect(result.lookup.retryAfter).toBe("1970-01-02T00:00:00.000Z");
+  });
+});
