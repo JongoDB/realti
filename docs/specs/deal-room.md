@@ -20,10 +20,11 @@ Decisions made in this spec:
 | --- | --- |
 | Separate pending invitations from account-bound Participants. | A recipient address or bearer link is not enrollment authority. |
 | A pre-contract lender joins one Plan; each Deal requires fresh acceptance. | Pre-approval needs no manufactured Deal or search membership. |
+| Permit scoped Plan lender reads and personal assignment before contract. | The pre-approval participant needs actionable work without a Deal. |
 | Preserve CORE's lender and light-role matrix outside the amendments below. | Professional participation must not expose the household workspace. |
 | The buyer confirms scope, work and attachment sharing before inviting. | Joining must not claim work or silently share a new file. |
 | Invitation email is optional and requires the buyer's recipient-request attestation. | Resend forbids unsolicited mail; copying a link needs no invitation email. |
-| Show the inviting buyer and Deal address only after matching verified sign-in. | The intended professional needs to identify the client before joining. |
+| Show the inviter after verified sign-in, and the Deal address only when work is selected. | The intended professional needs client identity without exceeding the invitation's work scope. |
 | Reuse Better Auth codes and ordinary accounts without a setup form. | The account rule can hold without passwords or a second identity system. |
 | Use a stored opaque return reference for sign-in callbacks. | The raw invitation token must not enter callback queries. |
 | Keep admission metadata server-controlled and check buyer eligibility live. | An invitation must not bypass signup policy or require a LAUNCH backfill. |
@@ -33,9 +34,13 @@ Decisions made in this spec:
 | Put Plan grant controls and recipient eligibility in the adopting ROOM PR. | Both permissions need an implemented control and tested delivery path. |
 | Limit professional uploads to light roles. | RLT-64 requires them; the household can upload lender and agent documents. |
 | Reserve a smaller upload allowance for each light Participant. | One professional must not consume the household's whole DOCS allocation. |
+| Cap all light-role uploads per Plan at 64 MiB and 40 records combined. | Multiple professionals must leave storage and record capacity for household uploads. |
 | An Ask Step is a Step with a `step_questions` row. | Generated gap work must retain its owner, origin and independent completion. |
+| Give Ask Steps a household-question source label. | Their source is the household's question, not missing legal guidance. |
 | Store answers only in `step_question_answers`; use fixed completion notes. | PLAN completion history has a wider audience than question content. |
+| Return no identity for an upload duplicate hidden from the uploader. | Deduplication must not reveal an otherwise inaccessible Document. |
 | Reuse existing PLAN event types and NOTIFY delivery. | ROOM needs neither an event-type migration nor another mail scheduler. |
+| Plan lenders and light roles receive only their own Step reminders in 1.0, not weekly digests. | The digest summarizes household-wide activity they cannot see. |
 | Extend exact trigger-definition checks and retain CORE's emergency rollback. | The function replacement must not weaken the existing apply safeguards. |
 | Closing retains post-closing work; termination freezes history. | CORE's lifecycle remains authoritative without a new retention promise. |
 
@@ -48,12 +53,13 @@ Only these passages change; other upstream permissions remain.
 | Upstream passage | Exact ROOM amendment |
 | --- | --- |
 | [CORE matrix](deal-model.md#authorization-matrix), Document creation, attachment and grant rows | Light roles create and attach a new Document only through an assigned Step upload. They cannot edit existing metadata, detach, remove or issue grants. Explicit grants remain buyer-only. |
+| [CORE pre-contract read matrix](deal-model.md#authorization-matrix), [Plan Step assignment](deal-model.md#ownership-and-leaving) and [PLAN's pre-contract role-owned work](plan.md#rows-sources-and-order) | A Plan lender can read null-Deal Steps F ∪ O and be personally assigned null-Deal work in that Plan. Other Plan access remains denied. Light roles still need a Deal for personal assignment. |
 | [CORE data model](deal-model.md#data-model-rlt-34), Participant and document_grants | Add exclusive Plan or Deal scope. Plan lenders may receive grants to same-Plan null-Deal Documents. Deal grants still require the exact Deal. |
-| [DOCS upload](documents.md#upload-and-refusal-rlt-60), professional read-only rule | Permit only the assigned light-role uploads below. Agents and lenders still ask the household to upload. |
+| [DOCS upload](documents.md#upload-and-refusal-rlt-60), professional read-only rule, and [duplicate response](documents.md#content-checks-and-duplicates) | Permit only the assigned light-role uploads below. Agents and lenders still ask the household to upload. DOCS' Already on file response may return an existing id only when the uploader can read it; a hidden match returns no id or title. |
 | [DOCS visibility](documents.md#vault-visibility-and-notifications), exact-Deal lender row | Add Plan Documents explicitly granted to that Plan lender. Existing agent and Deal lender scope stays unchanged. |
 | [COST visibility](cash-to-close.md#visibility-and-deletion), pre-contract lender exclusion | Allow scoped financing or personally assigned Plan Steps and granted Plan Documents. Estimates and raw money inputs remain household-only. |
-| [PLAN completion](plan.md#completion-and-collaboration-rlt-46) and buyer-agreement panel | Add the shared composer and fixed completion notes for Steps with step_questions. Other professional Steps keep PLAN’s household note. |
-| [NOTIFY eligibility](notifications.md#reminder-eligibility-and-recipients-rlt-55), professional hold | RLT-63b enables accepted Plan lenders; RLT-64 enables accepted light roles. Reminders require assignment and personal opt-in. Pending invitations remain ineligible. |
+| [PLAN completion](plan.md#completion-and-collaboration-rlt-46), buyer-agreement panel, [manual source label](plan.md#rows-sources-and-order) and [CORE manual sources](deal-model.md#sources-and-deadline-derivation) | Add the shared composer and fixed completion notes for Steps with step_questions. For those Ask Steps only, replace Source: Not on file · Ask your agent or attorney with **Source: Household question · Created <date>**. Other professional Steps keep PLAN’s household note and existing source labels. |
+| [NOTIFY eligibility](notifications.md#reminder-eligibility-and-recipients-rlt-55), professional hold, and [weekly digest](notifications.md#weekly-digest-and-whats-new-rlt-56) | RLT-63b enables accepted Plan lenders; RLT-64 enables accepted light roles. Only assigned Step reminders are available after personal opt-in. These ROOM scopes are excluded from weekly digests in 1.0. Pending invitations remain ineligible. |
 
 Reuse CORE’s guards, role adapter, locks and invite epochs. Extract a transaction-taking `enrollFromVerifiedInvite` primitive so enrollment and invitation consumption are atomic. Never expose enrollment by arbitrary account id.
 
@@ -120,7 +126,7 @@ Unauthenticated GET, HEAD and prefetch are inert and expose no recipient, invite
 
 **Send sign-in code** targets only the stored recipient. After success say **We sent a code to the email address the household entered for you.** Failed or capped delivery never claims a send. This copy works for a link received by text.
 
-Matching verified sign-in reveals the inviting buyer’s display name, role, access explanation and scope type, plus the Deal address for Deal scope. Missing name is **The household’s buyer**, never email. This narrow invitation preview exposes no Step, Document or count.
+Matching verified sign-in reveals the inviting buyer’s display name, role, access explanation and scope type. Show the Deal address only when the invitation selects work. An invitation with no selected Steps shows no address. Missing name is **The household’s buyer**, never email. This narrow invitation preview exposes no Step, Document or count.
 
 Offer **Join as <role>** and **Decline invitation**. Wrong email shows **This invitation is for another email address. Switch account to continue**, without recipient or scope details. Sign out returns here.
 
@@ -199,6 +205,8 @@ Only personal assignment selects a professional recipient. F is insufficient; li
 
 Preferences default off and require personal opt-in. Pending invites remain ineligible. Unassigned work still uses NOTIFY’s buyer coordinator rule. No immediate question, answer, Document or people email is added. Existing Step counts and dates contain no private question text.
 
+Accepted Plan lenders and light roles receive only reminders for their own Steps in 1.0. Exclude their ROOM scopes from RLT-56 weekly digest selection and hide digest opt-in for that participation, even if an older preference row has digest enabled. Independently authorized household or search-agent participation retains its own NOTIFY policy. RLT-63b and RLT-64 own this exclusion alongside reminder eligibility.
+
 ## Screens and Plan lender sharing
 
 `/room` lists accepted scopes, never home or search DTOs. One scope opens directly; otherwise choose. Plan card: **Financing checklist**. Deal summaries follow CORE. A light role without O sees **Assigned work** and granted DOCS links, without address, status or hidden counts.
@@ -231,11 +239,13 @@ Keep DOCS categories, PDF checks, quarantine, tokens, reservations, dedupe and r
 
 Per Participant, allow **ten available or outstanding Documents**, **32 MiB of distinct objects** including quarantine and pending disposal, and **five intents per rolling 24 hours**. Reserve atomically with DOCS household limits. Retained files count after detachment or removal; release only on confirmed disposal. This fits inside the 128 MiB Plan cap and bounds concurrent abuse.
 
+Across all light Participants and Deals in one Plan, cap combined usage at **64 MiB and 40 available or outstanding Document records**. Include removed Participants and count retained, quarantined and disposal-pending usage by the same rules. Reserve the aggregate together with Participant and DOCS limits. This leaves at least 64 MiB and 60 record slots of DOCS' Plan capacity protected from professional uploads; all other DOCS limits still apply to the household.
+
 Show **The household can see this document** and require an unchecked confirmation:
 
 > I checked the whole file. This is a deal document. It contains no household bank statements, pay stubs, tax returns, other lender underwriting paperwork, or wire instructions. Underwriting paperwork belongs in the household's lender portal.
 
-Keep association-financials exceptions and screening. Underwriting refusal: **Realti doesn't keep household underwriting paperwork. Ask the household to use its lender's secure portal.** Participant limit: **Your upload limit for this deal has been reached. Ask the household to add the document**. Distinguish household-cap errors; household upload retains its own allowance.
+Keep association-financials exceptions and screening. Underwriting refusal: **Realti doesn't keep household underwriting paperwork. Ask the household to use its lender's secure portal.** Participant limit: **Your upload limit for this deal has been reached. Ask the household to add the document**. Combined light-role limit: **Professional uploads have reached this Plan's shared limit. Ask the household to add the document**. Distinguish DOCS household-cap errors. Household uploads may use the remaining Plan capacity, including its protected share.
 
 Intent binds Step, Participant and assignment revision, with actual session uploader. Reauthorize at prepare, issuance, verification and publish. Changed assignment, removal or termination denies publication. No arbitrary vault upload, overwrite, edit, detach or remove action is added.
 
@@ -264,7 +274,7 @@ Use source_kind manual with null URL and quote. Fixed label: **Source: Household
 | Context | Reference and read behavior |
 | --- | --- |
 | Step | Same-scope source Step id and optional pinned rule id and version. Resolve title, reason, citations and as-of through current guards. Store no copied Step or quote. |
-| Clause | Same-scope Document id, hash, physical page and validated DOCS span or reading-item reference, or DEAL item and version. Resolve through the merged readers. Require every input Document guard; copy no clause into general Step text. |
+| Clause | Store a same-scope Document reference with DOCS citation fields documentId, sha256, pageNumber, startOffset and endOffset. For an AI reading, also store its document_readings id. A DEAL item and version may instead reference its confirmed clause evidence. Resolve through the merged readers and require every input Document guard. Copy no clause into general Step text. |
 | Estimate | COST home and address-context key, revision, hash and optional line UUID. Deal scope requires a matching COST adapter. Household-only resolution; no stored amount, label, intake or estimate snapshot. |
 
 Validate scope and revision under Plan lock; reject self-reference and cycles. Source deletion cannot delete the question or be blocked by it. Missing revision: **Context: Not on file · Ask the household for the original**. Changed estimate: **Estimate changed since this question was asked**. Reconstruct nothing; retain source dates and immutable question scope.
@@ -327,7 +337,7 @@ Use CORE entities and PLAN’s mutation ledger. New UUID tables have indexed FKs
 | room_sign_in_returns | Unique return hash, invitation FK, 15-minute expiry and nullable consumed time and user. Store no raw room token, code or email. Expiry denies access before cleanup. |
 | room_limit_events | Checked scope, subject key, DB time and index as defined above; no raw email or IP. |
 | Auth admission | Nullable user.room_invite_only with the server-only field and creation hook. Null preserves ordinary behavior. |
-| DOCS contribution | Nullable target Step, Participant and assignment revision on document_uploads. Extend reservations for Participant quotas. Keep Participant UUID attribution after parent deletion until disposal; no agent or lender upload authority. |
+| DOCS contribution | Nullable target Step, Participant and assignment revision on document_uploads. Extend reservations for Participant quotas and the combined per-Plan light-role quota. Keep Participant UUID attribution after parent deletion until disposal; no agent or lender upload authority. |
 | step_questions | Cascading Step PK, Plan and nullable Deal, requested role, bounded question and context, revision, current_answer_id, nullable assigned Participant FK or membership UUID snapshot. Step remains sole owner, status, date and completion source. |
 | step_question_answers | UUID, cascading question FK, immutable text, nullable author and Participant FKs SET NULL, historical role value, kind (professional or household_reported), optional received date and server time. Role is not an FK and survives Participant deletion. current_answer_id uses SET NULL. |
 
@@ -338,6 +348,8 @@ Keep CORE lock order: legacy agent KEY SHARE before Plan, then optional Deal, Pa
 ### Existing events only
 
 Reuse step.assignment_changed, step.completed and step.reopened. Extend typed payloads with an id-only question marker and authorizedByUserId where needed. Acceptance actor is professional; authorizer is buyer. Completion has only its fixed note, never private content.
+
+authorizedByUserId is a user identifier in retained event payloads. TRUST RLT-15 must cover it in erasure along with other actor references; an id-only payload is not exempt from erasure.
 
 Create through the manual-Step path and PLAN mutation record. Add no event type or type CHECK change. NOTIFY retains existing step events. All generic CORE completion paths must apply the same question guards.
 
@@ -373,10 +385,12 @@ PLAN dependencies are RLT-44, RLT-45, RLT-110, RLT-111 and RLT-46. DOCS is **RLT
 | --- | --- | --- | --- |
 | **RLT-63a: Plan lender scope.** CORE, PLAN RLT-44, RLT-45, RLT-110 and RLT-46; RULES RLT-36 and RLT-104. | Add exclusive scope, Plan grants and assignment guards. Extend membership cleanup and its definition checks. Extract transaction-taking enrollment and add both ROOM env flags. | `tests/room/scope.test.ts`: **“A Plan lender reads financing work without a Deal or search membership.”** Prove F ∪ O reads, O completion, Plan S, cross-scope denial and unchanged Deal permissions. Test legacy writes, repeated apply, unexpected definitions, trigger rollback and forced-cleanup-failure revocation. | Generate nullable scope SQL and the custom function migration. Owner approves and applies them in that order. Deploy compatible readers before enabling Plan writes. |
 | **RLT-63b: Lender invitations and rooms.** RLT-63a; PLAN RLT-44, RLT-45, RLT-110, RLT-111 and RLT-46; DOCS RLT-60 (60a) and RLT-117 (60b); CI RLT-30; NOTIFY RLT-55a and RLT-55b. | Add invitations, return references, authentication admission, profiles, lender screens and **Share with Plan lender**. Integrate Plan lender reminder eligibility and baseline. Keep professional uploads disabled. | `tests/room/invitations.test.ts`: **“A forwarded link cannot enroll a different mailbox and acceptance assigns only the confirmed work.”** Cover roster conflicts, pending replacement, preview identity, opaque callbacks, stale work, single use and accept-removal races. `tests/room/reminders.test.ts`: **“An assigned Plan lender receives only their own Step reminder after opting in.”** Test mail-off states and phone authentication with axe. | Add invitation, selection, return and limit tables, plus nullable profile and admission fields. Owner approves new SQL and deploys all compatible auth and scope writers before enabling invitations. Existing sender and metering setup remains required. |
-| **RLT-64: Light roles.** RLT-63b; CORE and the same PLAN rows; DOCS RLT-60 (60a) and RLT-117 (60b); NOTIFY RLT-55b. | Add four role choices, O-only screens, assigned DOCS uploads with Participant quotas, terminal states and light-role reminder eligibility. | `tests/room/light-roles.test.ts`: **“An inspector signs in with a code, uploads to their Step and sees nothing from another Step or Deal.”** Parameterize all roles and test publication races, hidden dedupe, shared caps and byte cleanup. `tests/room/reminders.test.ts`: **“An assigned inspector receives only their own Step reminder after opting in.”** Test removal at send and hidden counts. Include household completion without adoption and phone accessibility. | Add nullable DOCS intent fields and Participant reservation attribution. Owner approves generated SQL. Existing DOCS storage and NOTIFY rollout gates apply. |
+| **RLT-64: Light roles.** RLT-63b; CORE and the same PLAN rows; DOCS RLT-60 (60a) and RLT-117 (60b); NOTIFY RLT-55b. | Add four role choices, O-only screens, assigned DOCS uploads with Participant and aggregate Plan quotas, terminal states and light-role reminder eligibility. | `tests/room/light-roles.test.ts`: **“An inspector signs in with a code, uploads to their Step and sees nothing from another Step or Deal.”** Parameterize all roles and test publication races, hidden dedupe, shared caps and byte cleanup. `tests/room/reminders.test.ts`: **“An assigned inspector receives only their own Step reminder after opting in.”** Test removal at send and hidden counts. Include household completion without adoption and phone accessibility. | Add nullable DOCS intent fields and Participant reservation attribution. Owner approves generated SQL. Existing DOCS storage and NOTIFY rollout gates apply. |
 | **RLT-65: Shared Ask task.** RLT-64; CORE and the named PLAN rows. Integrate PLAN RLT-47, COST RLT-48, DEAL RLT-58 and RLT-59, and DOCS RLT-62 entry points as they ship. | Add manual Step questions, private answers, context adapters, household fallback, explicit assignment and fixed completion notes through every entry point. Reuse existing events. | `tests/room/questions.test.ts`: **“An attorney answer stays private when another agent reads Step completion history.”** Assert fixed notes and no text in events, including household-owned completion. Test gap nonconversion, independent source-Step completion, private estimate and clause context, unavailable sources, reopening, reassignment and atomic retries. Test each shipped composer entry point by keyboard and phone. | Add step_questions and step_question_answers. No event-type CHECK change. Owner approves and applies only new SQL. No AI or immediate-mail activation is implied. |
 
-CORE Steps and PLAN components suffice before DEAL’s timeline ships. RLT-65 replaces every shipped Ask panel; later entry points use the same tested adapter. Unavailable readers stay unavailable. NOTIFY RLT-56 consumes existing permitted events when present.
+CORE Steps and PLAN components suffice before DEAL’s timeline ships. RLT-65 replaces every shipped Ask panel; later entry points use the same tested adapter. Unavailable readers stay unavailable. NOTIFY RLT-56 retains its policy for independently authorized household and search-agent scopes; Plan lender and light-role participation receives no digest.
+
+RLT-64 also starts the quota proof **“Combined light uploads preserve half the Plan for the household.”** Across several Participants, accept exactly 64 MiB or 40 records, then reject the next byte or record with the shared-limit copy. Test both boundaries independently and a concurrent last-slot race. Prove household upload can still use the remaining 64 MiB and 60 slots, subject to other DOCS caps. RLT-63b and RLT-64 prove that an enabled legacy digest preference cannot select these ROOM scopes for a weekly email.
 
 Also test live signup eligibility after LAUNCH; rejected admission-field injection; revoked invites with valid codes; scanner and return replay; unchanged legacy invitations; actor versus authorizer; Plan grant revocation; quota races; upload without S creation; and private canaries absent from history and unrelated payloads.
 
