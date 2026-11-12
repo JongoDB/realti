@@ -1,4 +1,4 @@
-import { evaluateCondition, evaluateScope, factValue, missingQuestion } from "./conditions";
+import { evaluateCondition, evaluateScope, factValue, knownNoPlace, missingQuestion } from "./conditions";
 import { canonicalJson, taxSchema, validateFacts, type Facts, type Scope, type StatePack, type Tax } from "./model";
 
 type Fraction = { n: bigint; d: bigint };
@@ -74,7 +74,7 @@ export function calculateTax(pack: StatePack, raw: Tax, facts: Facts): TaxLine {
       const eligible = attestation === "eligible" && facts[`taxAttestations.${exemption.exemptionId}`]?.provenance === "professional_confirmed";
       return { exemption, condition, eligible, relevant: condition.value !== false && attestation !== "ineligible" };
     });
-    const applicable = candidates.filter(candidate => candidate.relevant);
+    const applicable = candidates.filter(candidate => candidate.relevant && candidate.condition.value === true);
     if (applicable.length > 1) { line.gaps.push("Not on file: ask your title company to resolve conflicting exemptions."); return line; }
     const adjusted = (exemption: Tax["exemptions"][number]) => {
       const adjustment = exemption.adjustment;
@@ -83,17 +83,20 @@ export function calculateTax(pack: StatePack, raw: Tax, facts: Facts): TaxLine {
       return Math.min(ordinary, rounded(formulaValue({ kind: "rate", numerator: adjustment.numerator, denominator: adjustment.denominator }, base), tax.roundCents));
     };
     let amount = ordinary, liability = tax.liability;
-    const candidate = applicable[0];
-    if (candidate && candidate.eligible && candidate.condition.value === true) {
-      amount = adjusted(candidate.exemption); liability = candidate.exemption.liabilityOverride ?? liability; line.appliedExemption = candidate.exemption.exemptionId;
-    } else if (candidate) {
+    const applied = applicable.find(candidate => candidate.eligible);
+    if (applied) {
+      amount = adjusted(applied.exemption);
+      liability = applied.exemption.liabilityOverride ?? liability;
+      line.appliedExemption = applied.exemption.exemptionId;
+    }
+    for (const candidate of candidates.filter(candidate => candidate.relevant && candidate !== applied)) {
       const possibleAmount = adjusted(candidate.exemption);
       line.questions.push(...candidate.condition.questions);
       if (!candidate.eligible) line.questions.push(missingQuestion(pack, `taxAttestations.${candidate.exemption.exemptionId}`));
-      line.questions = [...new Set(line.questions)];
-      line.possible.push({ exemptionId: candidate.exemption.exemptionId, amountCents: possibleAmount, confirmed: false, ...allocation(tax, possibleAmount, candidate.exemption.liabilityOverride ?? liability, facts) });
-      line.assumptions.push("Possible exemption reduction/allocation is unconfirmed; ordinary amount retained.");
+      line.possible.push({ exemptionId: candidate.exemption.exemptionId, amountCents: possibleAmount, confirmed: false, ...allocation(tax, possibleAmount, candidate.exemption.liabilityOverride ?? tax.liability, facts) });
     }
+    line.questions = [...new Set(line.questions)];
+    if (line.possible.length) line.assumptions.push("Possible exemption reductions/allocations are unconfirmed alternatives; exemptions are not stacked.");
     line.amountCents = amount;
     const allocated = allocation(tax, amount, liability, facts);
     const assumptions = [...line.assumptions, ...allocated.assumptions];
@@ -109,6 +112,7 @@ export function taxCoverageGaps(pack: StatePack, facts: Facts, lines: TaxLine[])
   if (factValue(facts, "home.state") !== pack.state) return [gap];
   const scopes: Scope[] = [{ state: pack.state }];
   for (const field of ["countyFips", "placeGeoid"]) {
+    if (field === "placeGeoid" && knownNoPlace(facts)) continue;
     const value = factValue(facts, `home.${field}`);
     if (typeof value !== "string") return [gap];
     scopes.push({ state: pack.state, [field]: value });

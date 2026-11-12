@@ -134,6 +134,7 @@ export function ruleContentHash(rule: Rule) {
 export const nationalFacts: Readonly<Record<string, { schema: z.ZodType; label: string; askRole: typeof roles[number]; numeric?: boolean }>> = Object.fromEntries([
   ["home.state", state], ...Object.entries(scopeSchema.shape).filter(([key]) => key !== "state").map(([key, schema]) => [`home.${key}`, schema instanceof z.ZodOptional ? schema.unwrap() : schema]),
   ...["home.placeKind", "home.countySubdivisionLsadc", "home.countySubdivisionFuncstat"].map(key => [key, z.string().min(1).max(200)]),
+  ["home.placeStatus", z.enum(["present", "not_in_place", "unavailable"])],
   ["home.propertyType", z.enum(["single_family", "condo", "townhouse", "multi_family", "manufactured", "land", "other"])], ["home.units", z.number().int().min(1).max(100)], ["home.timeZone", zoneSchema],
   ...["home.hoa", "home.condo", "home.well", "home.septic", "household.firstTimeBuyer", "household.homeToSell", "household.primaryResidence", "household.marriedOrDomesticPartner"].map(key => [key, z.boolean()]),
   ["household.financing", z.enum(["cash", "conventional", "fha", "va", "usda", "other"])],
@@ -158,6 +159,7 @@ export function validateFacts(pack: Pick<StatePack, "facts">, facts: Facts): Fac
     if (fact.value != null) schema.parse(fact.value);
     if (key.startsWith("taxAttestations.") && fact.value != null && fact.value !== "unknown" && fact.provenance !== "professional_confirmed") throw new Error(`Professional confirmation required: ${key}`);
   }
+  if (facts["home.placeStatus"]?.value === "not_in_place" && facts["home.placeGeoid"]?.value != null) throw new Error("Inconsistent place membership");
   const homeState = facts["home.state"]?.value;
   if (typeof homeState === "string") for (const key of Object.keys(scopeSchema.shape).filter(key => key !== "state")) {
     const value = facts[`home.${key}`]?.value;

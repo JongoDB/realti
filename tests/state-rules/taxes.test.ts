@@ -114,4 +114,36 @@ describe("docs/specs/state-rules.md: fees and tax components", () => {
     expect(combineTaxes(p, lines, f)).toMatchObject({ totalCents: null, buyerCents: null, sellerCents: null, label: "Known costs subtotal" });
   });
 
+  it("possible exemptions retain ordinary tax and do not conflict with a true exemption", () => {
+    const p = statePackSchema.parse(taxPack());
+    p.facts.push({ key: "taxAttestations.second", type: "enum", values: ["eligible", "ineligible", "unknown"], label: "Second exemption", askRole: "title" });
+    const t = effect(p);
+    t.exemptions.push({ ...t.exemptions[0], exemptionId: "second", appliesWhen: { eq: ["household.primaryResidence", true] }, adjustment: { kind: "creditCents", cents: 100000 } });
+    const base = { ...inputs(), "taxAttestations.firstTime": confirmed("eligible", "professional_confirmed"), "taxAttestations.second": confirmed("eligible", "professional_confirmed") };
+    const unknown = calculateTax(p, t, base);
+    expect(unknown).toMatchObject({ amountCents: 400000, possible: [{ amountCents: 0 }, { amountCents: 300000 }] });
+    expect(unknown.gaps).toEqual([]);
+    const mixed = calculateTax(p, t, { ...base, "household.firstTimeBuyer": confirmed(true) });
+    expect(mixed).toMatchObject({ amountCents: 0, possible: [{ exemptionId: "second", amountCents: 300000 }] });
+    expect(mixed.gaps).toEqual([]);
+    const both = calculateTax(p, t, { ...base, "household.firstTimeBuyer": confirmed(true), "household.primaryResidence": confirmed(true) });
+    expect(both.amountCents).toBeNull(); expect(both.gaps.join(" ")).toMatch(/conflicting exemptions/);
+  });
+
+  it("resolved no-place homes use county/subdivision coverage while unresolved place stays a gap", () => {
+    const p = statePackSchema.parse(taxPack());
+    const scopes = [{ state: "PA" }, { state: "PA", countyFips: "42003" }, { state: "PA", countySubdivisionGeoid: "4200300001" }];
+    for (const scope of scopes) for (const taxKind of ["transfer", "recordation", "excise"] as const) {
+      const hasComponent = Object.keys(scope).length === 1 && taxKind === "transfer";
+      p.coverage.taxes.push({ scope, taxKind, componentIds: hasComponent ? ["PA.state.transfer"] : [], zero: !hasComponent, citations: [citation], reason: "Synthetic reviewed coverage" });
+    }
+    p.coverage.taxes.push({ scope: { state: "PA", placeGeoid: "4261000" }, taxKind: "transfer", componentIds: [], zero: true, citations: [citation], reason: "Separate place coverage" });
+    const f = { ...inputs(), "home.placeGeoid": undefined, "home.countySubdivisionGeoid": confirmed("4200300001", "census"), "home.placeStatus": confirmed("not_in_place", "census") };
+    const line = calculateTax(p, effect(p), f);
+    expect(combineTaxes(p, [line], f).label).toBe("Estimate");
+    const unresolved = { ...f, "home.placeStatus": confirmed("unavailable", "census") };
+    expect(combineTaxes(p, [line], unresolved).gaps).toContain("Local rule not on file: ask your title company.");
+    expect(combineTaxes(p, [line], { ...f, "home.placeStatus": undefined }).label).toBe("Known costs subtotal");
+  });
+
 });
