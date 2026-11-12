@@ -1,3 +1,4 @@
+import type { PlanEventName } from "./plans/model";
 const invitePath = /\/invite\/[^/?#\s]+/g;
 const callbackQuery = /([?&](?:callbackUrl|callbackURL)=)([^&\s]+)/gi;
 const inviteToken = /^[0-9a-f]{64}$/i;
@@ -24,6 +25,8 @@ export function redactForLog(value: string): string {
 type LogLevel = "info" | "warn" | "error";
 
 type LogEventName =
+  | PlanEventName
+  | "plan.failed"
   | "search.created"
   | "invite.created"
   | "invite.accepted"
@@ -60,6 +63,13 @@ export function logEvent(entry: {
   offerIntentId?: string | null;
   code?: string | null;
   email?: string | null;
+  planId?: string;
+  stepId?: string;
+  dealId?: string;
+  mutationId?: string;
+  revision?: number;
+  count?: number;
+  version?: number;
   ruleId?: string;
   ruleVersion?: number;
   sourceId?: string;
@@ -87,7 +97,11 @@ export function logEvent(entry: {
   if (entry.sourceId && /^[A-Za-z0-9._-]{1,200}$/.test(entry.sourceId)) payload.sourceId = entry.sourceId;
   if (entry.jobId && /^[A-Za-z0-9._-]{1,200}$/.test(entry.jobId)) payload.jobId = entry.jobId;
   if (entry.contentHash && /^[a-f0-9]{64}$/.test(entry.contentHash)) payload.contentHash = entry.contentHash;
-  for (const key of ["ruleVersion", "durationMs", "inputTokens", "outputTokens", "costMicros"] as const) {
+  for (const key of ["planId", "stepId", "dealId", "mutationId"] as const) {
+    const value = entry[key];
+    if (value && /^[0-9a-f-]{36}$/i.test(value)) payload[key] = value;
+  }
+  for (const key of ["revision", "count", "version", "ruleVersion", "durationMs", "inputTokens", "outputTokens", "costMicros"] as const) {
     const value = entry[key];
     if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) payload[key] = value;
   }

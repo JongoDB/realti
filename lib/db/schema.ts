@@ -19,6 +19,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { planEventNames, type Intake, type PlanEventName, type PlanEventPayload } from "../plans/model";
 import type { Lookup } from "../jurisdictions/model";
 import type { BuyerBrief, TraitFacts } from "../brief/model";
 import type { CriterionValue } from "../criteria/fields";
@@ -577,6 +578,7 @@ const dealTimestamps = () => ({
 });
 
 export type PlanFacts = {
+  intake?: Intake;
   financing_type?:
     | "cash"
     | "conventional"
@@ -1273,4 +1275,33 @@ export const ruleUsage = pgTable("rule_usage", {
   unique("rule_usage_job_idx").on(t.jobId),
   index("rule_usage_budget_idx").on(t.provider, t.budgetBucket, t.period),
   check("rule_usage_nonnegative", sql`${t.reservedCredits} >= 0 AND ${t.actualCredits} >= 0 AND ${t.reservedInputTokens} >= 0 AND ${t.reservedOutputTokens} >= 0 AND ${t.actualInputTokens} >= 0 AND ${t.actualOutputTokens} >= 0 AND ${t.reservedCostMicros} >= 0 AND ${t.actualCostMicros} >= 0`),
+]);
+
+
+// PLAN storage is additive. CORE's plans.facts CHECKs deliberately stay unchanged.
+export const planEvents = pgTable("plan_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  planId: uuid("plan_id").notNull().references(() => plans.id, { onDelete: "cascade" }),
+  stepId: uuid("step_id").references(() => steps.id, { onDelete: "set null" }),
+  dealId: uuid("deal_id").references(() => deals.id, { onDelete: "cascade" }),
+  actorUserId: text("actor_user_id").references(() => user.id, { onDelete: "set null" }),
+  actorRole: text("actor_role").notNull(),
+  actorErased: boolean("actor_erased").notNull().default(false),
+  event: text("event").$type<PlanEventName>().notNull(),
+  payload: jsonb("payload").$type<PlanEventPayload>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  mutationId: uuid("mutation_id"),
+  parentEventId: uuid("parent_event_id"),
+}, t => [
+  foreignKey({ columns: [t.parentEventId], foreignColumns: [t.id], name: "plan_events_parent_fk" }).onDelete("set null"),
+  index("plan_events_plan_time_idx").on(t.planId, t.createdAt, t.id),
+  index("plan_events_step_time_idx").on(t.stepId, t.createdAt, t.id),
+  index("plan_events_deal_idx").on(t.dealId),
+  index("plan_events_actor_idx").on(t.actorUserId),
+  index("plan_events_parent_idx").on(t.parentEventId),
+  uniqueIndex("plan_events_mutation_uidx").on(t.planId, t.mutationId),
+  check("plan_events_event_chk", sql`${t.event} in (${sql.raw(planEventNames.map(name => "'" + name + "'").join(", "))})`),
+  check("plan_events_role_chk", sql`${t.actorRole} in ('buyer','partner','agent','lender','title','attorney','inspector','insurance')`),
+  check("plan_events_payload_chk", sql`jsonb_typeof(${t.payload}) = 'object'`),
+  check("plan_events_mutation_parent_chk", sql`${t.mutationId} is null or ${t.parentEventId} is null`),
 ]);

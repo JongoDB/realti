@@ -1,0 +1,15 @@
+export const planCopy = {
+  title: "About your purchase",
+  intro: "Answer what you know. You can leave any answer Not sure and keep using your Plan.",
+  privacy: "Your answers shape steps that invited professionals can see. A step may reveal which circumstances apply. Leave an answer Not sure if you do not want it used.",
+  tooMuch: "Too much saved intake data. Clear unused answers before saving more",
+  confirmation: "I confirmed this answer with this professional",
+  targetHelp: "Your target, not a contract deadline",
+  legacy: "Source and as-of date: Not on file",
+  basis: "Based on confirmed purchase facts",
+  saved: "Facts saved",
+  failed: "Your answers could not be saved. Try again.",
+  stale: "This Plan changed. Reload before saving. Your answers are still here.",
+  contextStale: "This home's address changed. Reload before saving. Your answers are still here.",
+  invalid: "Check your answers and try again.",
+};

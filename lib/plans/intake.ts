@@ -1,0 +1,146 @@
+import { randomUUID } from "node:crypto";
+import { and, desc, eq } from "drizzle-orm";
+import { z } from "zod";
+import { homes, planEvents, plans, statePackReleases, type PlanFacts } from "../db/schema";
+import { withContext, denied } from "../deals/context";
+import { addressKey, currentJurisdictions } from "../jurisdictions/model";
+import { isHousehold } from "../roles";
+import { dateSchema, nationalFacts, statePackSchema, validateFacts, type FactDeclaration } from "../state-rules/model";
+import type { DomainTx } from "./commands";
+import { confirmationStatement, coreHousehold, INTAKE_LIMIT, legacyHome, readIntake, rulesEnvelope, type Answers, type FactChange, type Intake, type IntakeResult } from "./model";
+
+const patchSchema = z.strictObject({
+  mutationId: z.uuid(), expectedRevision: z.number().int().nonnegative().optional(),
+  contextHomeId: z.uuid().nullable().optional(), addressKey: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  targetMoveOn: dateSchema.nullable().optional(), answers: z.record(z.string(), z.unknown()),
+});
+const reportSchema = patchSchema.extend({
+  confirmation: z.strictObject({ role: z.enum(["agent", "attorney", "title", "lender", "inspector", "insurance"]), confirmedOn: dateSchema, statement: z.literal(confirmationStatement) }),
+}).refine(value => Object.keys(value.answers).length === 1, "Confirm one answer at a time");
+const legacySchema = z.strictObject({
+  financing_type: z.enum(["cash", "conventional", "fha", "va", "usda", "other"]).nullable().optional(),
+  first_time_buyer: z.boolean().nullable().optional(), home_to_sell: z.boolean().nullable().optional(),
+  hoa_or_condo: z.boolean().nullable().optional(), well: z.boolean().nullable().optional(), septic: z.boolean().nullable().optional(),
+});
+const failure = <C extends "intake_too_large" | "stale_revision" | "stale_context">(code: C) => ({ ok: false as const, code });
+
+// Declarations are read from imported packs on the server, never from a form.
+export async function intakeDeclarations(tx: DomainTx, state: string | null): Promise<FactDeclaration[]> {
+  if (!state) return [];
+  const releases = await tx.select({ pack: statePackReleases.pack }).from(statePackReleases)
+    .where(eq(statePackReleases.state, state)).orderBy(desc(statePackReleases.release));
+  const declarations = new Map<string, FactDeclaration>();
+  for (const release of releases) {
+    const pack = statePackSchema.parse(release.pack);
+    for (const declaration of pack.facts) if (!declarations.has(declaration.key)) declarations.set(declaration.key, declaration);
+  }
+  return [...declarations.values()];
+}
+
+export function intakeWithinLimit(intake: Intake) {
+  return Buffer.byteLength(JSON.stringify(intake), "utf8") <= INTAKE_LIMIT;
+}
+
+async function writeIntake(actor: string | null, searchId: string, input: unknown, mode: "save" | "report" | "legacy") {
+  return withContext(actor, searchId, null, async (tx, ctx) => {
+    if (!isHousehold(ctx.role)) return denied("forbidden");
+    // Authorize and take CORE's Plan-first lock before replay or stale checks.
+    const identity = z.object({ mutationId: z.uuid() }).safeParse(input);
+    if (!identity.success) return denied("validation");
+    const [previous] = await tx.select().from(planEvents).where(and(eq(planEvents.planId, ctx.plan.id), eq(planEvents.mutationId, identity.data.mutationId)));
+    if (previous?.payload.result) return previous.payload.result;
+    const parsed = (mode === "report" ? reportSchema : patchSchema).safeParse(input);
+    if (!parsed.success) return denied("validation");
+    const patch = parsed.data;
+    const intake = readIntake(ctx.plan.facts);
+    if (patch.expectedRevision !== undefined && patch.expectedRevision !== intake.revision) return failure("stale_revision");
+    const previousContext = intake.contextHomeId;
+    const selected = patch.contextHomeId === undefined ? previousContext : patch.contextHomeId;
+    const [home] = selected ? await tx.select().from(homes).where(and(eq(homes.id, selected), eq(homes.searchId, searchId))) : [];
+    if (selected && !home) return denied("not_found");
+    const key = home ? addressKey(home) : null;
+    if (patch.addressKey && patch.addressKey !== key) return failure("stale_context");
+    // An address-bound write must include the address the household saw.
+    if (Object.keys(patch.answers).some(key => !key.startsWith("household.") && !key.startsWith("legacy.")) && (!home || !patch.addressKey)) return denied("validation");
+    const declarations = await intakeDeclarations(tx, home ? currentJurisdictions(home).jurisdictionState : null);
+    const byKey = new Map(declarations.map(d => [d.key, d]));
+    const stamp = new Date();
+    const asOf = stamp.toISOString();
+    const reported = "confirmation" in patch ? patch.confirmation as z.infer<typeof reportSchema>["confirmation"] : null;
+    if (reported && (reported.confirmedOn > asOf.slice(0, 10) || Object.values(patch.answers).some(v => v == null || v === "unknown"))) return denied("validation");
+    const facts: PlanFacts = { ...ctx.plan.facts };
+    const changes: FactChange[] = [];
+    for (const [answerKey, value] of Object.entries(patch.answers)) {
+      const legacy = Object.values(legacyHome).includes(answerKey as typeof legacyHome[keyof typeof legacyHome]);
+      const national = Object.hasOwn(nationalFacts, answerKey) ? nationalFacts[answerKey] : undefined;
+      const declaration = byKey.get(answerKey);
+      // Geographic fields are read-only Census input. No client provenance is accepted.
+      if ((!national && !declaration && !(mode === "legacy" && legacy)) || (answerKey.startsWith("home.") && !["home.hoa", "home.condo", "home.well", "home.septic", "home.propertyType", "home.units", "home.timeZone"].includes(answerKey))) return denied("validation");
+      if (answerKey === "home.timeZone" && value != null && !reported) return denied("validation");
+      if (reported) {
+        const expected = declaration?.askRole ?? national?.askRole;
+        if ((answerKey.startsWith("taxAttestations.") || answerKey === "home.timeZone") ? !["title", "attorney"].includes(reported.role) : reported.role !== expected) return denied("validation");
+      }
+      const household = answerKey.startsWith("household.") || legacy;
+      let answers: Answers;
+      if (household) answers = intake.household;
+      else {
+        intake.homes[home!.id] ??= {};
+        intake.homes[home!.id][key!] ??= {};
+        answers = intake.homes[home!.id][key!];
+      }
+      const unknown = value == null || (answerKey.startsWith("taxAttestations.") && value === "unknown");
+      if (unknown) delete answers[answerKey];
+      else {
+        const envelope = { value, provenance: reported ? "professional_confirmed" as const : "household_confirmed" as const, asOf, recordedByUserId: ctx.actor,
+          ...(reported ? { professionalConfirmation: { role: reported.role, confirmedOn: reported.confirmedOn } } : {}) };
+        try {
+          if (legacy) z.boolean().parse(value);
+          else validateFacts({ facts: declarations }, { [answerKey]: rulesEnvelope(envelope) });
+        } catch { return denied("validation"); }
+        answers[answerKey] = envelope;
+      }
+      // Keep CORE primitives compatible, but never infer a home from the legacy flags.
+      for (const [core, mapped] of Object.entries({ ...coreHousehold, ...legacyHome })) if (mapped === answerKey) {
+        if (unknown) delete (facts as Record<string, unknown>)[core];
+        else (facts as Record<string, unknown>)[core] = value;
+      }
+      changes.push({ key: answerKey, scope: household ? "household" : `home:${home!.id}:${key}`, provenance: unknown ? null : reported ? "professional_confirmed" : "household_confirmed", reported: !!reported });
+    }
+    if (patch.targetMoveOn !== undefined) {
+      intake.targetMoveOn = patch.targetMoveOn;
+      changes.push({ key: "targetMoveOn", scope: "household", provenance: null, reported: false });
+    }
+    intake.contextHomeId = selected;
+    intake.revision++;
+    if (!intakeWithinLimit(intake)) return failure("intake_too_large");
+    facts.intake = intake;
+    const result: IntakeResult = { ok: true, revision: intake.revision };
+    const contextKey = home ? `home:${home.id}:${key}` : "household";
+    await tx.update(plans).set({ facts, updatedAt: stamp }).where(eq(plans.id, ctx.plan.id));
+    const [event] = await tx.insert(planEvents).values({ planId: ctx.plan.id, actorUserId: ctx.actor, actorRole: ctx.role,
+      event: "plan.facts_saved", mutationId: patch.mutationId, createdAt: stamp,
+      payload: { contextKey, semanticKey: "intake", changes, revision: intake.revision, result },
+    }).returning({ id: planEvents.id });
+    if (previousContext !== selected) await tx.insert(planEvents).values({ planId: ctx.plan.id, actorUserId: ctx.actor, actorRole: ctx.role,
+      event: "plan.context_changed", parentEventId: event.id, createdAt: stamp,
+      payload: { contextKey, semanticKey: "intake", changes: [{ key: "contextHomeId", scope: contextKey, provenance: null, reported: false }], revision: intake.revision },
+    });
+    return result;
+  });
+}
+
+export async function saveIntake(actor: string | null, searchId: string, input: unknown) { return writeIntake(actor, searchId, input, "save"); }
+export async function reportProfessionalConfirmation(actor: string | null, searchId: string, input: unknown) { return writeIntake(actor, searchId, input, "report"); }
+
+// Compatibility boundary only: same authorization, validation, cap, provenance and events.
+export async function saveLegacyPlanFacts(actor: string | null, searchId: string, input: unknown) {
+  const parsed = legacySchema.safeParse(input);
+  if (!parsed.success) {
+    // Preserve CORE's authorization-before-validation result for existing callers.
+    return withContext(actor, searchId, null, async (_tx, ctx) => isHousehold(ctx.role) ? denied("validation") : denied("forbidden"));
+  }
+  const mapping = { ...coreHousehold, ...legacyHome };
+  const answers = Object.fromEntries(Object.entries(parsed.data).map(([key, value]) => [mapping[key as keyof typeof mapping], value]));
+  return writeIntake(actor, searchId, { mutationId: randomUUID(), answers }, "legacy");
+}
