@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { floodPeriod, hasForbiddenKeys, type PropertyFactsContext, type SourceDependencies } from "../../lib/property-facts/model";
 import { loadFlood, floodLayer, firmLayer } from "../../lib/property-facts/adapters/flood";
 import { loadNri, nriLayer } from "../../lib/property-facts/adapters/nri";
@@ -10,29 +10,36 @@ import nri from "../../app/s/[searchId]/homes/e2e-property-facts-fixtures/city-h
 
 const context: PropertyFactsContext = { addressKey: "private", censusAddressKey: "private", state: "PA", stateFips: "42", point: { latitude: 39.9526, longitude: -75.1636 }, countyFips: "42101", countyName: "Philadelphia County", tractGeoid: "42101000500", placeGeoid: null, subdivisionGeoid: null, resolvedAt: null, benchmark: null, vintage: null, censusPending: false };
 const NOW = Date.parse("2026-11-12T12:00:00Z");
-function deps(zoneResponse: unknown = zones.response, panelResponse: unknown = panels.response, nriResponse: unknown = nri.response): SourceDependencies {
-  return { now: () => NOW, datasets: propertyFactsDataset, fetchImpl: async input => {
-    const url = new URL(String(input));
+const recordedRequests: URL[][] = [];
+beforeEach(() => { recordedRequests.length = 0; });
+afterEach(() => {
+  for (const requests of recordedRequests) for (const url of requests) {
     expect(url.searchParams.get("returnGeometry")).toBe("false");
-    if (String(input).startsWith(`${nriLayer}/query?`)) {
+    const layer = `${url.origin}${url.pathname}`;
+    if (layer === `${nriLayer}/query`) {
       expect(url.searchParams.get("where")).toBe("TRACTFIPS='42101000500'");
       expect(url.searchParams.get("outFields")).toBe("TRACTFIPS,NRI_VER,ALR_VALB");
-      return Response.json(nriResponse);
+    } else {
+      expect([`${floodLayer}/query`, `${firmLayer}/query`]).toContain(layer);
+      expect(url.searchParams.get("geometry")).toBe("-75.1636,39.9526");
+      expect(url.searchParams.get("inSR")).toBe("4326");
+      expect(url.searchParams.get("resultRecordCount")).toBe("100");
+      expect(url.searchParams.get("outFields")).toBe(layer === `${floodLayer}/query` ? "FLD_ZONE,SFHA_TF,ZONE_SUBTY,DFIRM_ID,VERSION_ID,SOURCE_CIT" : "DFIRM_ID,FIRM_PAN,EFF_DATE");
     }
-    expect(url.searchParams.get("geometry")).toBe("-75.1636,39.9526");
-    expect(url.searchParams.get("inSR")).toBe("4326");
-    expect(url.searchParams.get("resultRecordCount")).toBe("100");
-    if (String(input).startsWith(`${floodLayer}/query?`)) {
-      expect(url.searchParams.get("outFields")).toBe("FLD_ZONE,SFHA_TF,ZONE_SUBTY,DFIRM_ID,VERSION_ID,SOURCE_CIT");
-      return Response.json(zoneResponse);
-    }
-    if (String(input).startsWith(`${firmLayer}/query?`)) {
-      expect(url.searchParams.get("outFields")).toBe("DFIRM_ID,FIRM_PAN,EFF_DATE");
-      return Response.json(panelResponse);
-    }
+  }
+});
+function deps(zoneResponse: unknown = zones.response, panelResponse: unknown = panels.response, nriResponse: unknown = nri.response): SourceDependencies {
+  const requests: URL[] = []; recordedRequests.push(requests);
+  return { now: () => NOW, datasets: propertyFactsDataset, fetchImpl: async input => {
+    const url = new URL(String(input)); requests.push(url);
+    const layer = `${url.origin}${url.pathname}`;
+    if (layer === `${nriLayer}/query`) return Response.json(nriResponse);
+    if (layer === `${floodLayer}/query`) return Response.json(zoneResponse);
+    if (layer === `${firmLayer}/query`) return Response.json(panelResponse);
     throw new Error("unknown fixture URL");
   } };
 }
+
 function floodRecords(result: Awaited<ReturnType<typeof loadFlood>>) {
   const value = result.facts["flood.zone"]?.value;
   if (!Array.isArray(value)) throw new Error("Expected flood records");
@@ -47,7 +54,7 @@ describe("docs/specs/property-facts.md — flood and exact dated FIRM matches", 
   });
   it("requires an exact DFIRM identity without whitespace or case substitution", async () => {
     const result = await loadFlood(context, deps({ features: [{ attributes: { ...zones.response.features[0].attributes, DFIRM_ID: "420757 " } }] }));
-    expect(result.status).toBe("partial");
+    expect(result.status).toBe("ready");
     expect(floodRecords(result)[0].dfirmId).toBe("420757 ");
     expect(floodPeriod(floodRecords(result)[0])).toBeNull();
   });
@@ -57,7 +64,8 @@ describe("docs/specs/property-facts.md — flood and exact dated FIRM matches", 
       kind === "missing" ? [] : kind === "unrelated" ? [panels.response.features[0]] : kind === "ambiguous" ? [matched, { attributes: { ...matched.attributes, FIRM_PAN: "4207570184G", EFF_DATE: 1577836800000 } }] : kind === "malformed" ? [{ attributes: { DFIRM_ID: "420757" } }] : [{ attributes: { ...matched.attributes, EFF_DATE: "not-a-date" } }],
     };
     const result = await loadFlood(context, deps(undefined, panelResponse));
-    expect(result.status).toBe("partial");
+    expect(result.status).toBe(["malformed", "failure", "truncated"].includes(kind) ? "partial" : "ready");
+    if (!["malformed", "failure", "truncated"].includes(kind)) expect(result.reason).toBeUndefined();
     expect(floodRecords(result)[0].zone).toBe("X");
     expect(floodPeriod(floodRecords(result)[0])).toBeNull();
     expect(result.facts["flood.zone"]?.provenance.period).toBeNull();
@@ -70,6 +78,28 @@ describe("docs/specs/property-facts.md — flood and exact dated FIRM matches", 
     expect(records.find(r => r.zone === "AE")).toMatchObject({ sfha: true, panels: [{ effectiveDate: "2009-11-18" }] });
     expect(records.find(r => r.zone === "A")?.sfha).toBeNull();
     expect(result.facts["flood.zone"]?.provenance.period).toBeNull();
+  });
+  it("normalizes blank optional zone metadata to null", async () => {
+    const result = await loadFlood(context, deps({ features: [{ attributes: { ...zones.response.features[0].attributes, ZONE_SUBTY: "", VERSION_ID: "  ", SOURCE_CIT: "\t" } }] }));
+    expect(result.status).toBe("ready");
+    expect(floodRecords(result)[0]).toMatchObject({ subtype: null, versionId: null, sourceCitation: null });
+  });
+  it("deduplicates zone metadata deterministically across response order", async () => {
+    const attributes = zones.response.features[0].attributes;
+    const features = [{ attributes: { ...attributes, VERSION_ID: "b" } }, { attributes: { ...attributes, VERSION_ID: "a" } }];
+    expect(await loadFlood(context, deps({ features }))).toEqual(await loadFlood(context, deps({ features: [...features].reverse() })));
+  });
+  it("starts zone and panel requests concurrently", async () => {
+    let release!: (r: Response) => void;
+    const started: string[] = [];
+    const pending = loadFlood(context, { ...deps(), fetchImpl: async input => {
+      started.push(new URL(String(input)).pathname);
+      if (String(input).startsWith(`${floodLayer}/query?`)) return new Promise<Response>(resolve => { release = resolve; });
+      return Response.json(panels.response);
+    } });
+    try { expect(started).toHaveLength(2); }
+    finally { release(Response.json(zones.response)); }
+    expect((await pending).status).toBe("ready");
   });
   it("empty zones stay missing rather than Zone X", async () => {
     expect(await loadFlood(context, deps({ features: [] }))).toMatchObject({ status: "missing", reason: "no_match", facts: {} });
@@ -106,9 +136,19 @@ describe("docs/specs/property-facts.md — county radon geography gaps", () => {
     const result = await loadRadon({ ...context, point: null, countyFips }, deps());
     expect(result).toMatchObject({ status: "missing", reason: "no_match", facts: {} });
   });
-  it("county data works without a point and keeps model year separate from artifact/retrieval", async () => {
-    const result = await loadRadon({ ...context, point: null }, deps());
-    expect(result.facts["radon.zone"]).toMatchObject({ value: 3, provenance: { area: { kind: "county", id: "42101", name: "Philadelphia County" }, period: { value: "1993", precision: "year" }, retrievedAt: "2026-11-12T12:00:00.000Z" } });
+  it("county data works without a point and uses dataset verification for Checked", async () => {
+    const { radonDataSchema } = await import("../../lib/property-facts/radon-data");
+    const dataset = radonDataSchema.parse(await propertyFactsDataset("epa.radon"));
+    const result = await loadRadon({ ...context, point: null }, { ...deps(), datasets: async () => ({ ...dataset, manifest: { ...dataset.manifest, verifiedAt: "2026-10-01T00:00:00.000Z" } }) });
+    expect(result.facts["radon.zone"]).toMatchObject({ value: 3, provenance: { area: { kind: "county", id: "42101", name: "Philadelphia County" }, period: { value: "1993", precision: "year" }, retrievedAt: "2026-10-01T00:00:00.000Z" } });
+  });
+  it("changes the radon cache version when verification advances without a zone change", async () => {
+    const { radonDataSchema } = await import("../../lib/property-facts/radon-data");
+    const dataset = radonDataSchema.parse(await propertyFactsDataset("epa.radon"));
+    const first = await loadRadon(context, { ...deps(), datasets: async () => ({ ...dataset, manifest: { ...dataset.manifest, verifiedAt: "2026-10-01T00:00:00.000Z" } }) });
+    const second = await loadRadon(context, { ...deps(), datasets: async () => ({ ...dataset, manifest: { ...dataset.manifest, verifiedAt: "2026-11-01T00:00:00.000Z" } }) });
+    expect(first.facts["radon.zone"]?.value).toBe(second.facts["radon.zone"]?.value);
+    expect(first.facts["radon.zone"]?.provenance.datasetVersion).not.toBe(second.facts["radon.zone"]?.provenance.datasetVersion);
   });
   it("missing or malformed datasets fail independently", async () => {
     expect(await loadRadon(context, { ...deps(), datasets: async () => null })).toMatchObject({ reason: "no_dataset", facts: {} });

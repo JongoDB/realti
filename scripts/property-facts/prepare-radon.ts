@@ -11,7 +11,8 @@ const mappingSchema = z.strictObject({
   mapping: z.array(z.strictObject({ epaName: z.string().min(1), epaLabel: z.string().min(1), countyFips: z.string().regex(/^\d{5}$/), censusName: z.string().min(1) })),
   gaps: z.array(z.strictObject({ epaName: z.string().min(1), epaLabel: z.string().min(1), reason: z.string().min(1) })),
 });
-export function prepareRadon(raw: string, census: string, reviewedRaw: string, fetchedAt: string) {
+export function prepareRadon(raw: string, census: string, reviewedRaw: string, fetchedAt: string, mappingCommit: string) {
+  if (!/^[a-f0-9]{40}$/.test(mappingCommit)) throw new Error("A reviewed 40-character mapping commit SHA is required");
   const rows = z.strictObject({ data: z.array(rawRow) }).parse(JSON.parse(raw.replace(/^\uFEFF/, ""))).data;
   const map = mappingSchema.parse(JSON.parse(reviewedRaw));
   const key = (name: string, label: string) => JSON.stringify([name, label]);
@@ -48,7 +49,7 @@ export function prepareRadon(raw: string, census: string, reviewedRaw: string, f
     publisher: "US Environmental Protection Agency", inputs: [
       { url: radonInputUrl, filename: "radon-zones-202406.json", sha256: sha256(raw) },
       { url: countyInputUrl, filename: "national_county2020.txt", sha256: sha256(census) },
-      { url: "https://github.com/JongoDB/realti/blob/main/scripts/property-facts/radon-county-mapping.json", filename: "radon-county-mapping.json", sha256: sha256(reviewedRaw) },
+      { url: `https://github.com/JongoDB/realti/blob/${mappingCommit}/scripts/property-facts/radon-county-mapping.json`, filename: "radon-county-mapping.json", sha256: sha256(reviewedRaw) },
     ], modelPeriod: "1993", artifactPeriod: "2024-06", fetchedAt, verifiedAt: fetchedAt,
     units: "EPA radon zone (1, 2, 3)", geographyVersion: "Census counties 2020; no successor assignment", outputSchemaVersion: 1,
     attribution: "EPA Map of Radon Zones (1993); June 2024 JSON. EPA recommends testing every home for radon, in every zone.",
@@ -58,8 +59,8 @@ export function prepareRadon(raw: string, census: string, reviewedRaw: string, f
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { input: { type: "string" }, counties: { type: "string" }, mapping: { type: "string", default: "scripts/property-facts/radon-county-mapping.json" }, out: { type: "string", default: "data/property-facts/radon.json" }, "fetched-at": { type: "string" } } });
-  if (!values.input || !values.counties || !values["fetched-at"]) throw new Error("Require --input, --counties, --fetched-at; downloads must be in .property-facts-raw/");
+  const { values } = parseArgs({ options: { input: { type: "string" }, counties: { type: "string" }, mapping: { type: "string", default: "scripts/property-facts/radon-county-mapping.json" }, out: { type: "string", default: "data/property-facts/radon.json" }, "fetched-at": { type: "string" }, "mapping-commit": { type: "string" } } });
+  if (!values.input || !values.counties || !values["fetched-at"] || !values["mapping-commit"]) throw new Error("Require --input, --counties, --fetched-at and --mapping-commit; downloads must be in .property-facts-raw/");
   // macOS resolves /var through /private/var. Compare physical paths and reject
   // symlinked inputs escaping the ignored directory or an output aliasing an input.
   const inputs = await Promise.all([values.input, values.counties].map(file => realpath(file)));
@@ -71,11 +72,19 @@ async function main() {
   if (inputs.some(file => dirname(file) !== rawDirectory) || inputs.includes(outputPath)) throw new Error("Raw inputs must be in ignored .property-facts-raw/");
   if (basename(values.input) !== "radon-zones-202406.json" || basename(values.counties) !== "national_county2020.txt") throw new Error("Unexpected input filename");
   const [raw, census, reviewed] = await Promise.all([readFile(inputs[0], "utf8"), readFile(inputs[1], "utf8"), readFile(values.mapping, "utf8")]);
-  const result = prepareRadon(raw, census, reviewed, values["fetched-at"]);
+  const result = prepareRadon(raw, census, reviewed, values["fetched-at"], values["mapping-commit"]);
   const output = JSON.stringify(result, null, 2) + "\n";
   if (Buffer.byteLength(output) > 256 * 1024) throw new Error("Reduced radon file exceeds 256 KiB");
   await writeFile(outputPath, output);
+  const manifestPath = outputPath.replace(/\.json$/, "") + ".manifest.json";
+  const existingManifest = await realpath(manifestPath).catch(error => { if (error.code !== "ENOENT") throw error; return manifestPath; });
+  if (inputs.includes(existingManifest) || existingManifest === outputPath) throw new Error("Manifest output must not alias an input or the reduced data");
+  await writeFile(existingManifest, JSON.stringify(result.manifest, null, 2) + "\n");
   await Promise.all(inputs.map(file => unlink(file)));
   console.info(`Prepared ${result.rows.length} counties; ${result.manifest.omittedRows} explicit gaps; raw inputs deleted.`);
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) void main().catch(() => { console.error("radon_preparation_failed"); process.exitCode = 1; });
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) void main().catch(error => {
+  const message = error instanceof z.ZodError ? error.issues.map(issue => `${issue.path.join(".") || "input"}: ${issue.code}`).join("; ")
+    : error instanceof SyntaxError ? "Input is not valid JSON" : error instanceof Error ? error.message : "Invalid preparation input";
+  console.error(`radon_preparation_failed: ${message}`); process.exitCode = 1;
+});

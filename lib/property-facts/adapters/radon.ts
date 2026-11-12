@@ -1,6 +1,6 @@
 import "server-only";
 import type { PropertyFactSource, SourceResult } from "../model";
-import { radonDataSchema } from "../radon-data";
+import { radonDataSchema, radonDatasetVersion } from "../radon-data";
 
 export const loadRadon: PropertyFactSource["load"] = async (context, deps): Promise<SourceResult> => {
   if (!context.countyFips) return { status: "missing", reason: "no_context", facts: {} };
@@ -12,6 +12,6 @@ export const loadRadon: PropertyFactSource["load"] = async (context, deps): Prom
   return { status: "ready", facts: { "radon.zone": { key: "radon.zone", value: row.zone, provenance: {
     publisher: "EPA Map of Radon Zones", sourceUrl: "https://www.epa.gov/radon/epa-map-radon-zones-0", sourceRecordId: row.countyFips,
     area: { kind: "county", id: row.countyFips, name: context.countyName }, period: { value: dataset.manifest.modelPeriod, precision: "year" },
-    datasetVersion: dataset.manifest.sha256, modeled: true, retrievedAt: new Date(deps.now()).toISOString(),
+    datasetVersion: radonDatasetVersion(dataset.manifest), modeled: true, retrievedAt: dataset.manifest.verifiedAt,
   } } } };
 };

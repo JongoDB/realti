@@ -63,7 +63,7 @@ describe("docs/specs/property-facts.md — actual page privacy boundary", () => 
     };
     const adapterLoad = vi.fn(async () => hostileAdapterResult as unknown as SourceResult);
     const sources: PropertyFactSource[] = [
-      { ...flood, enabled: true, load: async () => ({ status: "ready", facts: { "flood.zone": { key: "flood.zone", value: "X", provenance: provenance(flood) } } }) },
+      { ...flood, enabled: true, load: async () => ({ status: "ready", facts: { "flood.zone": { key: "flood.zone", value: [{ dfirmId: "420757", zone: "X", sfha: false, subtype: null, versionId: null, sourceCitation: null, panels: [{ panelId: "4207570183G", effectiveDate: "2007-01-17" }] }], provenance: provenance(flood) } } }) },
       { ...nri, enabled: true, load: adapterLoad },
       { ...water, enabled: true, load: async () => ({ status: "ready", facts: safeWaterFacts }) },
     ];
@@ -83,7 +83,7 @@ describe("docs/specs/property-facts.md — actual page privacy boundary", () => 
     const sourceRows = await db.select().from(propertyFactSources).where(eq(propertyFactSources.homeId, homeId));
     expect(adapterLoad).toHaveBeenCalledOnce();
     expect(sourceRows.find(source => source.sourceId === nri.id)).toMatchObject({ status: "unavailable", reason: "bad_response", facts: {} });
-    expect(sourceRows.find(source => source.sourceId === flood.id)?.facts["flood.zone"]).toMatchObject({ value: "X" });
+    expect(sourceRows.find(source => source.sourceId === flood.id)?.facts["flood.zone"]).toMatchObject({ value: [{ zone: "X" }] });
 
     // Simulate a legacy writer bypassing today's write-time parser. Keep the real engine's
     // input key, source version, dates and successful value, so masking cannot pass merely

@@ -61,7 +61,7 @@ export function floodPeriod(record: FloodRecord): string | null {
   return dates.size === 1 ? [...dates][0] : null;
 }
 const values = {
-  "flood.zone": makeFact("flood.zone", z.union([z.string().min(1).max(30), z.array(floodRecordSchema).min(1).max(100)])),
+  "flood.zone": makeFact("flood.zone", z.array(floodRecordSchema).min(1).max(100)),
   "flood.sfha": makeFact("flood.sfha", z.boolean()),
   "nri.buildingLossRate": makeFact("nri.buildingLossRate", nonnegative.max(1)),
   "wildfire.burnProbability": makeFact("wildfire.burnProbability", nonnegative.max(1)),

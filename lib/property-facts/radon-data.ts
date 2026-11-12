@@ -5,6 +5,8 @@ export const radonInputUrl = "https://www.epa.gov/system/files/other-files/2024-
 export const countyInputUrl = "https://www2.census.gov/geo/docs/reference/codes2020/national_county2020.txt";
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 export const sha256 = (data: string) => createHash("sha256").update(data).digest("hex");
+// Re-verifying an unchanged model must refresh stored Checked dates too.
+export const radonDatasetVersion = (manifest: { sha256: string; verifiedAt: string }) => sha256(JSON.stringify([manifest.sha256, manifest.verifiedAt]));
 export const radonRowsSchema = z.array(z.strictObject({ countyFips: z.string().regex(/^\d{5}$/), zone: z.union([z.literal(1), z.literal(2), z.literal(3)]) })).max(4000).superRefine((rows, ctx) => {
   if (new Set(rows.map(row => row.countyFips)).size !== rows.length) ctx.addIssue({ code: "custom", message: "Duplicate county FIPS" });
 });

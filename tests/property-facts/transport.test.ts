@@ -22,3 +22,9 @@ it("bundles the guarded E2E transport without importing any files under tests/",
   const result = await build({ entryPoints: ["app/s/[searchId]/homes/e2e-property-facts-fetch.ts"], bundle: true, platform: "node", format: "esm", write: false, metafile: true, logLevel: "silent" });
   expect(Object.keys(result.metafile!.inputs).filter(path => path.startsWith("tests/"))).toEqual([]);
 });
+
+it("loads the source catalog without bundling all county radon rows for metadata", async () => {
+  const { build } = await import("esbuild");
+  const result = await build({ entryPoints: ["lib/property-facts/sources.ts"], bundle: true, platform: "node", format: "esm", write: false, metafile: true, logLevel: "silent" });
+  expect(Object.keys(result.metafile!.inputs)).not.toContain("data/property-facts/radon.json");
+});

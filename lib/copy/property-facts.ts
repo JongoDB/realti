@@ -70,6 +70,7 @@ export const propertyFactsEngineCopy = {
   reportCard: (site: string) => `Find this district on ${site}`,
   linkVerified: (date: string) => `Link verified ${date}`,
   floodPanel: (dfirm: string | null, panels: string[]) => [`DFIRM ${dfirm ?? "Not on file"}`, panels.length ? `FIRM panel: ${panels.join(", ")}` : "FIRM panel: Not on file"].join("; "),
+  floodSfhaLabel: (zone: string) => `Special Flood Hazard Area · Zone ${zone}`,
   radonArtifact: (period: string, verified: string) => `EPA JSON artifact ${period}; source verified ${verified.slice(0, 10)}.`,
   nri: (rate: number) => {
     const annual = rate * 100_000;

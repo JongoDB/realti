@@ -19,9 +19,10 @@ After reviewing the crosswalk against the input files, run from the repository r
 npx tsx scripts/property-facts/prepare-radon.ts \
   --input .property-facts-raw/radon-zones-202406.json \
   --counties .property-facts-raw/national_county2020.txt \
-  --fetched-at '<YYYY-MM-DDTHH:mm:ss.sssZ>'
+  --fetched-at '<YYYY-MM-DDTHH:mm:ss.sssZ>' \
+  --mapping-commit '<reviewed 40-character commit SHA>'
 ```
 
-The script validates all headers, zones, unique keys and reviewed mappings, writes the reduced file only after validation, and deletes both raw inputs after success. On failure, correct the issue and rerun; remove abandoned raw downloads. The manifest records exact input-file SHA-256 hashes, the reduced-rows hash, source/model periods, geography/schema versions, units, terms, tool version and fetch/verification time. The output must remain at most 256 KiB. Neither raw files nor the crosswalk enter Neon or the browser.
+The script validates all headers, zones, unique keys and reviewed mappings, writes the reduced file and its small `radon.manifest.json` catalog metadata only after validation, and deletes both raw inputs after success. On failure, correct the issue and rerun; remove abandoned raw downloads. The manifest records exact input-file SHA-256 hashes, an immutable reviewed-commit URL for the mapping, the reduced-rows hash, source/model periods, geography/schema versions, units, terms, tool version and fetch/verification time. The output must remain at most 256 KiB. Neither raw files nor the crosswalk enter Neon or the browser.
 
 Check EPA annually or when a revision is announced. Revisions use an ordinary reviewed PR and owner deployment. The owner action for RLT-50a is to review the reduced radon data/crosswalk. No schema step, account, subscription, or spend is required.
