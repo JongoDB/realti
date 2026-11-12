@@ -327,6 +327,23 @@ describe.skipIf(!enabled)(
       await legacy.query("commit");
     });
 
+    it("legacy membership DELETE survives a new-table FK lock timeout before revocation", async () => {
+      await begin(domain);
+      await lockPlan(domain);
+      await domain.query(`select id from participants where id=$1 for update`, [ids.participant]);
+      await begin(legacy);
+      await legacy.query(`set local lock_timeout='100ms'`);
+      try {
+        // Spec: new-table lock/timeouts must never abort a legacy membership write.
+        await legacy.query(`delete from memberships where id=$1`, [ids.member]);
+        await legacy.query("commit");
+      } finally {
+        await legacy.query("rollback");
+        await domain.query("rollback");
+      }
+      expect((await admin.query(`select id from memberships where id=$1`, [ids.member])).rows).toEqual([]);
+    });
+
     it("contains a Plan lock timeout without aborting the legacy transaction", async () => {
       await begin(domain);
       await lockPlan(domain);
