@@ -113,6 +113,13 @@
       "when": 1794504313292,
       "tag": "0015_property_facts",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1794508341612,
+      "tag": "0016_numerous_karma",
+      "breakpoints": true
     }
   ]
 }

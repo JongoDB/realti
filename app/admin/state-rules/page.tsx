@@ -26,7 +26,7 @@ export default async function RulesAdminPage() {
           </section>
           <section aria-labelledby="register-heading" className={card}>
             <h2 id="register-heading" className="mb-4 font-display text-xl font-bold">{c.register}</h2>
-            <RegisterSourceForm/>
+            <RegisterSourceForm existingDemand={view.sources.reduce((n,s) => n+(s.maxPdfPages ?? rulePdfMaxPages)+1,0)}/>
           </section>
         </div>
         <div className="flex min-w-0 flex-col gap-6">
