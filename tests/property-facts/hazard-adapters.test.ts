@@ -4,9 +4,9 @@ import { loadFlood, floodLayer, firmLayer } from "../../lib/property-facts/adapt
 import { loadNri, nriLayer } from "../../lib/property-facts/adapters/nri";
 import { loadRadon } from "../../lib/property-facts/adapters/radon";
 import { propertyFactsDataset } from "../../lib/property-facts/datasets";
-import zones from "./fixtures/city-hall-zones.json";
-import panels from "./fixtures/city-hall-panels.json";
-import nri from "./fixtures/city-hall-nri.json";
+import zones from "../../app/s/[searchId]/homes/e2e-property-facts-fixtures/city-hall-zones.json";
+import panels from "../../app/s/[searchId]/homes/e2e-property-facts-fixtures/city-hall-panels.json";
+import nri from "../../app/s/[searchId]/homes/e2e-property-facts-fixtures/city-hall-nri.json";
 
 const context: PropertyFactsContext = { addressKey: "private", censusAddressKey: "private", state: "PA", stateFips: "42", point: { latitude: 39.9526, longitude: -75.1636 }, countyFips: "42101", countyName: "Philadelphia County", tractGeoid: "42101000500", placeGeoid: null, subdivisionGeoid: null, resolvedAt: null, benchmark: null, vintage: null, censusPending: false };
 const NOW = Date.parse("2026-11-12T12:00:00Z");

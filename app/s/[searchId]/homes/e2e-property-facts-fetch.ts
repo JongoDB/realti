@@ -1,9 +1,9 @@
-import zones from "../../../../tests/property-facts/fixtures/city-hall-zones.json";
-import panels from "../../../../tests/property-facts/fixtures/city-hall-panels.json";
-import nri from "../../../../tests/property-facts/fixtures/city-hall-nri.json";
+import zones from "./e2e-property-facts-fixtures/city-hall-zones.json";
+import panels from "./e2e-property-facts-fixtures/city-hall-panels.json";
+import nri from "./e2e-property-facts-fixtures/city-hall-nri.json";
 
-// Runtime transport stays beside the app boundary; small public recordings live in tests/.
-// RLT-35 uses a synthetic 0,0 point; map results here are fixtures only.
+// Runtime transport and its public recordings stay beside the app boundary.
+// RLT-35 uses a synthetic 0,0 point; these results are fixtures only.
 export const e2ePropertyFactsFetch: typeof fetch = async input => {
   const url = new URL(input instanceof Request ? input.url : String(input));
   const fixed = `${url.origin}${url.pathname}`;

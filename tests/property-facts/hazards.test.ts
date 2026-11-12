@@ -15,9 +15,9 @@ import { insertUser, resetApp } from "../helpers/db";
 import { fixtureFetch, publicAddress } from "../jurisdictions/fixtures";
 
 const NOW = Date.parse("2026-11-12T12:00:00Z");
-import zones from "./fixtures/city-hall-zones.json";
-import panels from "./fixtures/city-hall-panels.json";
-import nri from "./fixtures/city-hall-nri.json";
+import zones from "../../app/s/[searchId]/homes/e2e-property-facts-fixtures/city-hall-zones.json";
+import panels from "../../app/s/[searchId]/homes/e2e-property-facts-fixtures/city-hall-panels.json";
+import nri from "../../app/s/[searchId]/homes/e2e-property-facts-fixtures/city-hall-nri.json";
 const fetchImpl: typeof fetch = async input => {
   const url = new URL(String(input));
   if (url.pathname.endsWith("/28/query")) return Response.json(zones.response);
