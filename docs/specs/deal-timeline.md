@@ -46,12 +46,12 @@ DOCS RLT-60 supplies an **uploaded Document id**. RLT-62, **AI document reading*
 DEAL relies on these server-only DOCS seams:
 
 - `readVerifiedDocument` authorizes the exact Plan or Deal scope and returns a capability to read verified bytes, with their hash and availability.
-- `readDocumentPages` returns canonical per-page text, physical page numbers, parser version and content hash. Text and citations are keyed by that hash.
+- `readDocumentPages(actorUserId, searchId, documentId, {expectedDealId, expectedType, expectedSha256, pages?}, deps)` returns `{documentId, sha256, parserVersion, pages:[{pageNumber, text}]}` or typed denial and unavailable states. Text is canonical, page numbers are physical, and citations are keyed by the returned content hash.
 - `registerDealCopy(tx, actor, searchId, sourceDocumentId, dealId, expectedSha256)` creates a new Deal-scoped Document with the same verified hash inside DEAL's transaction. It changes no source scope or grants.
 - `readDocumentWithAI(actor, searchId, purpose, inputs, outputSchema, options, deps)` is RLT-62's AI reader. It validates a server-owned purpose and output schema, pins inputs by content hash and reserves drafting and checking spend before transmission. DEAL supplies the purchase-contract purpose and date schema; options carry explicit action, notice and idempotency identity.
-- DOCS' privacy gate requires the approved no-retention path, verified private-input coverage and a positive reservation from the owner-approved `household_documents` allowance before transmission. The bucket covers DOCS readers and DEAL extraction across beta and production, defaults to $0 with AI off, and never borrows RULES budgets.
+- The [DOCS privacy gate](https://github.com/JongoDB/realti/blob/99ee7f498e8f03df623a3f9149641a6c360c0419/docs/specs/documents.md#privacy-cost-and-off-states) requires `DOCS_AI_RETENTION_VERIFIED=true` for private excerpts and static output schemas, `DOCS_AI_ENABLED=true`, the approved retention path and key, explicit action and notice, and a positive `household_documents` reservation. This bucket covers DOCS readers and DEAL extraction across beta and production, defaults to $0 with AI off, and never borrows RULES budgets.
 
-DOCS does no OCR. A scanned PDF without usable text shows **AI reading needs a text PDF**; DEAL offers **Enter dates by hand**. Missing storage, disabled AI or an unavailable reader preserves that manual path.
+A scanned PDF without usable text shows **AI reading needs a text PDF**; DEAL offers **Enter dates by hand**. Missing storage, disabled AI or an unavailable reader preserves that manual path.
 
 Buyer and partner get **Add signed contract** on PLAN's `/s/[searchId]/plan` and the saved home's Plan entry. An active Deal instead offers **Review contract and dates** and **Add amendment or replacement**. Household intake lives under `/s/[searchId]/plan/contract`; another home's preview remains read-only. Existing search guards remain; ROOM supplies professional entry, composed from the scoped timeline reader below. No extension of `/s/*` to deal-only roles.
 
