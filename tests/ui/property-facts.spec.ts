@@ -1,0 +1,235 @@
+import AxeBuilder from "@axe-core/playwright";
+import { and, eq } from "drizzle-orm";
+import { expect, test, type Page } from "@playwright/test";
+import { getDb } from "../../lib/db/client";
+import { homes, memberships, propertyFactSources } from "../../lib/db/schema";
+import type { PropertyFactsDTO } from "../../lib/property-facts/model";
+import { createSearch } from "../../lib/searches/create-search";
+import { appOrigin } from "./env.mjs";
+import { seedRichHousehold } from "./session";
+
+async function openFamily(page: Page, publicAddress = false) {
+  const rich = await seedRichHousehold();
+  await page.context().addCookies([{ ...rich.cookies.family, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: false }]);
+  await page.route("**/*", route => ["localhost", "127.0.0.1"].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
+  await getDb().update(homes).set({
+    addressLine: publicAddress ? "1400 John F Kennedy Blvd" : "100 Failed Lookup Rd",
+    city: "Philadelphia", state: "PA", zip: "19107", imageUrl: null, listingPhotoUrls: [],
+  }).where(eq(homes.id, rich.homes.dogwood));
+  return { rich, path: `/s/${rich.searchId}/homes/${rich.homes.dogwood}` };
+}
+
+const pending: PropertyFactsDTO = {
+  checking: true,
+  groups: [{ id: "hazards", label: "Hazards", rows: [{
+    key: "flood.zone", label: "Flood zone", value: null, state: "checking",
+    source: { label: "FEMA", url: "https://msc.fema.gov/portal/home" },
+    asOf: null, checkedAt: null, followUp: "Ask your insurance agent.",
+  }] }],
+};
+
+// Exercise the real client action dispatcher with a fixture Flight result, without scheduling
+// work or introducing test-only entry points in application code.
+async function fixturePolls(page: Page, result: (attempt: number) => { ok: true; value: PropertyFactsDTO }) {
+  const attempts: number[] = [];
+  await page.route("**/s/*/homes/*", async route => {
+    if (!route.request().headers()["next-action"]) return route.fallback();
+    attempts.push(attempts.length + 1);
+    await route.fulfill({ status: 200, contentType: "text/x-component", body: `0:{"a":"$@1","f":"","b":""}\n1:${JSON.stringify(result(attempts.length))}\n` });
+  });
+  return attempts;
+}
+
+async function pendingLease(homeId: string) {
+  const scope = and(eq(propertyFactSources.homeId, homeId), eq(propertyFactSources.sourceId, "fema.nri"));
+  // The detail callback supplies the actual source input key for this persisted Census context.
+  await expect.poll(async () => (await getDb().select().from(propertyFactSources).where(scope))[0]?.status).toBe("disabled");
+  await getDb().update(propertyFactSources).set({
+    status: "pending", attemptId: crypto.randomUUID(), leaseUntil: new Date(Date.now() + 30_000),
+    retryAfter: null, expiresAt: null, reason: null, checkedAt: null, facts: {},
+  }).where(scope);
+  return scope;
+}
+
+test.describe("docs/specs/property-facts.md — RLT-54", () => {
+  test("family sees all national groups and gaps with per-row source, vintage, checked date and follow-up", async ({ page }) => {
+    const { path } = await openFamily(page);
+    await page.goto(path);
+    const panel = page.getByRole("region", { name: "Property facts", exact: true });
+    await expect(panel).toBeVisible();
+    for (const group of ["Hazards", "Water and connections", "Parcel and costs", "Schools"]) {
+      await expect(panel.getByRole("region", { name: group, exact: true })).toBeVisible();
+    }
+    for (const label of ["Flood zone", "Special Flood Hazard Area", "FEMA building-loss rate in this tract", "Wildfire in this county", "Radon zone in this county", "Transportation noise map", "Water supply", "Internet providers in this area", "Cell providers in this area", "Parcel ID", "Recorded parcel/building area", "Year built", "Assessor value/type", "Annual property tax/year", "School district", "Official state report card"]) {
+      await expect(panel.locator("dt").filter({ hasText: new RegExp(`^${label}$`) })).toHaveCount(1);
+    }
+    const rows = panel.locator("dl > div");
+    for (const row of await rows.all()) {
+      await expect(row.getByRole("link", { name: /^Source: / })).toHaveCount(1);
+      await expect(row).toContainText(/As of |As-of date: Not on file/);
+      await expect(row).toContainText(/Checked |Checked: Not on file/);
+      await expect(row).toContainText(/Ask|Confirm|Visit|confirm|visit/);
+    }
+    const flood = rows.filter({ has: page.getByText("Flood zone", { exact: true }) });
+    await expect(flood.getByRole("link", { name: /^Source:/ })).toHaveAttribute("href", /^https:\/\/(hazards\.|msc\.)fema\.gov\//);
+    const parcel = rows.filter({ has: page.getByText("Parcel ID", { exact: true }) });
+    await expect(parcel).toContainText("Not on file");
+    await expect(parcel).toContainText("Ask your county assessor or tax collector");
+    await expect(parcel.getByRole("link", { name: /^Source:/ })).toHaveAttribute("href", /^https:\/\/(support\.)?regrid\.com\//);
+    const schools = panel.getByRole("region", { name: "Schools", exact: true });
+    await expect(schools).toContainText("Ask the school district");
+    await expect(page.getByRole("region", { name: "Jurisdictions", exact: true }).getByText("School district", { exact: true })).toHaveCount(0);
+    expect(await panel.innerText()).not.toMatch(/\blease\b|attempt_id|input_key|geocode_latitude|geocode_longitude|contact the operator/i);
+  });
+
+  test("Census school districts appear once with their source and family has no cross-search access", async ({ page }) => {
+    const { rich, path } = await openFamily(page, true);
+    await page.goto(path);
+    const schools = page.getByRole("region", { name: "Schools", exact: true });
+    await expect(schools.getByText("Unified official name", { exact: true })).toBeVisible();
+    await expect(page.getByText("Unified official name", { exact: true })).toHaveCount(1);
+    await expect(schools.getByRole("link", { name: /Source:.*Census/ }).first()).toHaveAttribute("href", "https://geocoding.geo.census.gov/geocoder/Geocoding_Services_API.html");
+    const other = await createSearch(rich.users.family, "Family's separate search");
+    if (!other.ok) throw new Error(other.code);
+    await page.goto(`/s/${other.searchId}/homes/${rich.homes.dogwood}`);
+    await expect(page.getByRole("heading", { name: "Page not found", exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Property facts", exact: true })).toHaveCount(0);
+  });
+
+  test("phone panel wraps, source links work by keyboard and axe finds no violations", async ({ page }, testInfo) => {
+    const { path } = await openFamily(page, true);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(path);
+    const panel = page.getByRole("region", { name: "Property facts", exact: true });
+    await panel.scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const sources = panel.getByRole("link", { name: /^Source:/ });
+    await sources.first().focus();
+    await expect(sources.first()).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(sources.nth(1)).toBeFocused();
+    expect(await sources.nth(1).evaluate(element => getComputedStyle(element).outlineStyle)).not.toBe("none");
+    const panelId = await panel.getAttribute("aria-labelledby");
+    const axe = await new AxeBuilder({ page }).include(`section[aria-labelledby="${panelId}"]`).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+    expect(axe.violations).toEqual([]);
+    await panel.screenshot({ path: testInfo.outputPath("property-facts-phone.png") });
+  });
+
+  test("six polls stop at 35 seconds, unresolved rows stop checking and Check again refreshes", async ({ page }) => {
+    const { path, rich } = await openFamily(page, true);
+    await page.clock.install();
+    await page.clock.pauseAt(new Date());
+    const attempts = await fixturePolls(page, () => ({ ok: true, value: pending }));
+    await page.goto(path);
+    await pendingLease(rich.homes.dogwood);
+    await page.reload();
+    await page.clock.runFor(1000);
+    const panel = page.getByRole("region", { name: "Property facts", exact: true });
+    await expect(panel.getByRole("status")).toContainText("Checking public records…");
+    let elapsed = 0;
+    for (const [index, target] of [3000, 6000, 10000, 20000, 30000, 35000].entries()) {
+      await page.clock.runFor(target - elapsed);
+      elapsed = target;
+      await expect.poll(() => attempts.length).toBe(index + 1);
+    }
+    await expect(panel.getByRole("status")).not.toContainText("Checking public records…");
+    await expect(panel.locator("dd").first()).toContainText("Not on file");
+    const again = panel.getByRole("button", { name: "Check again", exact: true });
+    await expect(again).toBeVisible();
+    await page.clock.runFor(60_000);
+    expect(attempts).toHaveLength(6);
+    const refreshed = page.waitForResponse(response => response.request().headers().rsc === "1" && !response.request().headers()["next-action"]);
+    await again.focus();
+    await page.keyboard.press("Enter");
+    await refreshed;
+    await page.clock.runFor(1000);
+    await expect(panel.getByRole("region", { name: "Schools", exact: true })).toBeVisible();
+  });
+
+  test("committed terminal facts arrive without refresh and unmount cancels remaining polls", async ({ page }) => {
+    const { path, rich } = await openFamily(page, true);
+    await page.clock.install();
+    await page.clock.pauseAt(new Date());
+    const terminal: PropertyFactsDTO = { ...pending, checking: false, groups: [{ ...pending.groups[0], rows: [{ ...pending.groups[0].rows[0], state: "ready", value: "X", asOf: "2007-01-17", checkedAt: "2026-11-12T00:30:00.000Z", area: "Address location from US Census Geocoder; confirm with the source." }] }] };
+    const attempts = await fixturePolls(page, () => ({ ok: true, value: terminal }));
+    await page.goto(path);
+    await pendingLease(rich.homes.dogwood);
+    await page.reload();
+    await page.clock.runFor(1000);
+    await page.clock.runFor(3000);
+    const panel = page.getByRole("region", { name: "Property facts", exact: true });
+    await expect(panel.getByText("X", { exact: true })).toBeVisible();
+    await expect(panel).toContainText("As of 2007-01-17");
+    await expect(panel).toContainText("Checked 2026-11-12");
+    await expect(panel).toContainText("Area: Address location from US Census Geocoder");
+    await page.clock.runFor(60_000);
+    expect(attempts).toHaveLength(1);
+    // The existing lease still belongs to the first page; revisit with checking still pending.
+    await page.reload();
+    await page.clock.runFor(1000);
+    await expect(panel.getByRole("status")).toContainText("Checking public records…");
+    await page.getByRole("link", { name: "Back to homes", exact: true }).click();
+    await page.clock.runFor(1000);
+    await expect(panel).toHaveCount(0);
+    await page.clock.runFor(60_000);
+    expect(attempts).toHaveLength(1);
+  });
+
+  test("real read-only polling reveals committed PGlite facts while a detail callback respects the pending lease", async ({ page }) => {
+    const { path, rich } = await openFamily(page, true);
+    await page.clock.install();
+    await page.clock.pauseAt(new Date());
+    await page.goto(path);
+    const scope = await pendingLease(rich.homes.dogwood);
+    const [pendingRow] = await getDb().select().from(propertyFactSources).where(scope);
+    await page.reload();
+    await page.clock.runFor(1000);
+    const panel = page.getByRole("region", { name: "Property facts", exact: true });
+    const row = panel.locator("dl > div").filter({ has: page.getByText("FEMA building-loss rate in this tract", { exact: true }) });
+    await expect(row).toContainText("Checking public records…");
+    await expect.poll(async () => (await getDb().select().from(propertyFactSources).where(scope))[0]?.attemptId).toBe(pendingRow.attemptId);
+    const polls: string[] = [];
+    page.on("request", request => { if (request.headers()["next-action"]) polls.push(request.url()); });
+    await page.clock.runFor(3000);
+    await expect.poll(() => polls.length).toBe(1);
+    await expect(row).toContainText("Checking public records…");
+    const checkedAt = new Date("2026-11-12T00:30:00.000Z");
+    await getDb().update(propertyFactSources).set({
+      status: "ready", attemptId: null, leaseUntil: null, checkedAt, expiresAt: new Date(Date.now() + 86_400_000),
+      facts: { "nri.buildingLossRate": {
+        key: "nri.buildingLossRate", value: 0,
+        provenance: { publisher: "FEMA National Risk Index", sourceUrl: "https://www.fema.gov/", sourceRecordId: "42101000500",
+          area: { kind: "tract", id: "42101000500", name: null }, period: { value: "2025-12", precision: "month" },
+          datasetVersion: "rlt54-1", modeled: true, retrievedAt: checkedAt.toISOString() },
+      } },
+    }).where(scope);
+    await page.clock.runFor(3000);
+    await expect(row).toContainText("about $0 per $100,000 of building value per year");
+    await expect(row).toContainText("As of 2025-12");
+    await expect(row).toContainText("Checked 2026-11-12");
+    await expect(panel.getByRole("status")).not.toContainText("Checking public records…");
+    await page.clock.runFor(60_000);
+    expect(polls).toHaveLength(2);
+    const [committed] = await getDb().select().from(propertyFactSources).where(scope);
+    expect(committed.inputKey).toBe(pendingRow.inputKey);
+    expect(committed.status).toBe("ready");
+  });
+
+  test("real polling rechecks family membership and removes the panel's facts when access is revoked", async ({ page }) => {
+    const { path, rich } = await openFamily(page, true);
+    await page.clock.install();
+    await page.clock.pauseAt(new Date());
+    await page.goto(path);
+    await pendingLease(rich.homes.dogwood);
+    await page.reload();
+    await page.clock.runFor(1000);
+    const panel = page.getByRole("region", { name: "Property facts", exact: true });
+    await expect(panel.locator("dt").first()).toBeVisible();
+    await getDb().update(memberships).set({ removedAt: new Date() }).where(and(eq(memberships.searchId, rich.searchId), eq(memberships.userId, rich.users.family)));
+    await page.clock.runFor(3000);
+    await expect(panel.getByRole("status")).toContainText("Property facts are no longer available.");
+    await expect(panel.locator("dt")).toHaveCount(0);
+    await expect(panel.getByRole("link", { name: /^Source:/ })).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: "Check again", exact: true })).toBeVisible();
+  });
+});
