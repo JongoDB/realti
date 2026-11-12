@@ -273,7 +273,7 @@ describe("docs/specs/deal-model.md", () => {
     expect(trigger.rows).toEqual([
       {
         type: 25,
-        proconfig: ["search_path=pg_catalog, public"],
+        proconfig: ["search_path=pg_catalog, public", "lock_timeout=2s"],
         prosecdef: false,
       },
     ]);
