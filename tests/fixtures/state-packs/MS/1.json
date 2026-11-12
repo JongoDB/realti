@@ -1,0 +1,185 @@
+{
+  "schemaVersion": 1,
+  "state": "MS",
+  "release": 1,
+  "fixtureOnly": true,
+  "facts": [
+    {
+      "key": "terms.agentRelationship",
+      "type": "enum",
+      "label": "Agent relationship",
+      "values": [
+        "represented",
+        "showing_only",
+        "none"
+      ],
+      "askRole": "agent"
+    },
+    {
+      "key": "terms.stage",
+      "type": "enum",
+      "label": "Purchase stage",
+      "values": [
+        "pre_offer",
+        "under_contract",
+        "closing",
+        "post_close"
+      ],
+      "askRole": "agent"
+    }
+  ],
+  "rules": [
+    {
+      "ruleId": "MS.synthetic.agreement",
+      "version": 1,
+      "statement": "Confirm the proposed step with your professional.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "all": [
+          {
+            "eq": [
+              "home.state",
+              "MS"
+            ]
+          },
+          {
+            "eq": [
+              "terms.stage",
+              "pre_offer"
+            ]
+          },
+          {
+            "in": [
+              "terms.agentRelationship",
+              [
+                "represented",
+                "showing_only"
+              ]
+            ]
+          }
+        ]
+      },
+      "scope": {
+        "state": "MS"
+      },
+      "citations": [
+        {
+          "sourceId": "synthetic",
+          "snapshotHash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "locator": {
+            "section": "fixture",
+            "page": null
+          },
+          "quote": "Synthetic test-only evidence. Confirm the period and local costs with your professional."
+        }
+      ],
+      "effectiveFrom": "2020-01-01",
+      "effectiveTo": null,
+      "effectiveDateBasis": "Synthetic fixture boundary, not law.",
+      "effectiveAt": "as_of",
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "explanation",
+      "topic": "buyer_agreement",
+      "phase": "under_contract",
+      "askRole": "agent",
+      "effect": {
+        "kind": "task",
+        "label": "Ask your agent about the agreement before a showing.",
+        "requiredDocumentCode": null
+      },
+      "replacesRuleIds": []
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "synthetic",
+      "url": "https://example.invalid/fixture-only",
+      "publisher": "Fixture author",
+      "rights": "permitted_public",
+      "permissionNotes": "Original synthetic test text; no legal authority.",
+      "synthetic": true,
+      "snapshots": [
+        {
+          "text": "Synthetic test-only evidence. Confirm the period and local costs with your professional.",
+          "hash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "retrievedAt": "2026-11-12T12:00:00Z",
+          "pages": []
+        }
+      ]
+    }
+  ],
+  "calendars": [],
+  "countyTimeZones": [],
+  "coverage": {
+    "topics": [],
+    "taxes": []
+  },
+  "readiness": [
+    {
+      "key": "rules",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "local_costs",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "assistance",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "enrichment",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "mls",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "comps",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "legal",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "buyer_agreement",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    }
+  ]
+}

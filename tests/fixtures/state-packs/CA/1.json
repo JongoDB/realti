@@ -1,0 +1,288 @@
+{
+  "schemaVersion": 1,
+  "state": "CA",
+  "release": 1,
+  "fixtureOnly": true,
+  "facts": [],
+  "rules": [
+    {
+      "ruleId": "CA.funding.confirm",
+      "version": 1,
+      "statement": "Signing and funding can occur separately. Ask escrow and your lender to confirm funding and recording.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "all": [
+          {
+            "eq": [
+              "home.state",
+              "CA"
+            ]
+          },
+          {
+            "in": [
+              "household.financing",
+              [
+                "conventional",
+                "fha",
+                "va",
+                "usda",
+                "other"
+              ]
+            ]
+          }
+        ]
+      },
+      "scope": {
+        "state": "CA"
+      },
+      "citations": [
+        {
+          "sourceId": "synthetic",
+          "snapshotHash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "locator": {
+            "section": "fixture",
+            "page": null
+          },
+          "quote": "Synthetic test-only evidence. Confirm the period and local costs with your professional."
+        }
+      ],
+      "effectiveFrom": null,
+      "effectiveTo": null,
+      "effectiveDateBasis": "Unknown; synthetic fixture only",
+      "effectiveAt": "as_of",
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "custom",
+      "topic": "funding",
+      "phase": "under_contract",
+      "askRole": "agent",
+      "effect": {
+        "kind": "fact",
+        "key": "funding_practice",
+        "value": "dry"
+      },
+      "replacesRuleIds": []
+    },
+    {
+      "ruleId": "CA.property.review",
+      "version": 1,
+      "statement": "California has community-property rules. Ask your attorney about title and your circumstances.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "all": [
+          {
+            "eq": [
+              "home.state",
+              "CA"
+            ]
+          },
+          {
+            "eq": [
+              "household.marriedOrDomesticPartner",
+              true
+            ]
+          }
+        ]
+      },
+      "scope": {
+        "state": "CA"
+      },
+      "citations": [
+        {
+          "sourceId": "ca-property",
+          "snapshotHash": "3e6426d09aa2803c7b4724e787b46d856ce78dfb10c6f0f926ef5fc2843d4659",
+          "locator": {
+            "section": "Community and separate property",
+            "page": null
+          },
+          "quote": "California divides property into two categories, community property and separate property ."
+        }
+      ],
+      "effectiveFrom": null,
+      "effectiveTo": null,
+      "effectiveDateBasis": "Unknown",
+      "effectiveAt": "as_of",
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "explanation",
+      "topic": "property_regime",
+      "phase": "under_contract",
+      "askRole": "attorney",
+      "effect": {
+        "kind": "task",
+        "label": "Ask your attorney about title and your circumstances.",
+        "requiredDocumentCode": null
+      },
+      "replacesRuleIds": []
+    },
+    {
+      "ruleId": "CA.property.context",
+      "version": 1,
+      "statement": "California has community-property rules. Ask your attorney about title and your circumstances.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "eq": [
+          "home.state",
+          "CA"
+        ]
+      },
+      "scope": {
+        "state": "CA"
+      },
+      "citations": [
+        {
+          "sourceId": "ca-property",
+          "snapshotHash": "3e6426d09aa2803c7b4724e787b46d856ce78dfb10c6f0f926ef5fc2843d4659",
+          "locator": {
+            "section": "Community and separate property",
+            "page": null
+          },
+          "quote": "California divides property into two categories, community property and separate property ."
+        }
+      ],
+      "effectiveFrom": null,
+      "effectiveTo": null,
+      "effectiveDateBasis": "Unknown",
+      "effectiveAt": "as_of",
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "explanation",
+      "topic": "property_regime",
+      "phase": "under_contract",
+      "askRole": "attorney",
+      "effect": {
+        "kind": "fact",
+        "key": "property_regime",
+        "value": "community"
+      },
+      "replacesRuleIds": []
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "synthetic",
+      "url": "https://example.invalid/fixture-only",
+      "publisher": "Fixture author",
+      "rights": "permitted_public",
+      "permissionNotes": "Original synthetic test text; no legal authority.",
+      "synthetic": true,
+      "snapshots": [
+        {
+          "text": "Synthetic test-only evidence. Confirm the period and local costs with your professional.",
+          "hash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "retrievedAt": "2026-11-12T12:00:00Z",
+          "pages": []
+        }
+      ]
+    },
+    {
+      "sourceId": "ca-property",
+      "url": "https://selfhelp.courts.ca.gov/divorce/property-debts",
+      "publisher": "California Courts",
+      "rights": "public_government",
+      "permissionNotes": "Public government source. Short fixture-only excerpt, extracted from public HTML or pdftotext -layout; not guidance or confirmation.",
+      "synthetic": false,
+      "snapshots": [
+        {
+          "text": "California divides property into two categories, community property and separate property .",
+          "hash": "3e6426d09aa2803c7b4724e787b46d856ce78dfb10c6f0f926ef5fc2843d4659",
+          "retrievedAt": "2026-11-12T14:33:58Z",
+          "pages": []
+        }
+      ]
+    }
+  ],
+  "calendars": [],
+  "countyTimeZones": [
+    {
+      "countyFips": "06037",
+      "zones": [
+        "America/Los_Angeles"
+      ],
+      "citations": [
+        {
+          "sourceId": "synthetic",
+          "snapshotHash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "locator": {
+            "section": "fixture",
+            "page": null
+          },
+          "quote": "Synthetic test-only evidence. Confirm the period and local costs with your professional."
+        }
+      ]
+    }
+  ],
+  "coverage": {
+    "topics": [],
+    "taxes": []
+  },
+  "readiness": [
+    {
+      "key": "rules",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "local_costs",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "assistance",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "enrichment",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "mls",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "comps",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "legal",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "buyer_agreement",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    }
+  ]
+}

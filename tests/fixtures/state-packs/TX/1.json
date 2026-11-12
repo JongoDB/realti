@@ -1,0 +1,755 @@
+{
+  "schemaVersion": 1,
+  "state": "TX",
+  "release": 1,
+  "fixtureOnly": true,
+  "facts": [
+    {
+      "key": "terms.contractFormCode",
+      "type": "enum",
+      "label": "Contract form",
+      "askRole": "agent",
+      "values": [
+        "TREC-20-19",
+        "other"
+      ]
+    },
+    {
+      "key": "terms.agentRelationship",
+      "type": "enum",
+      "label": "Agent relationship",
+      "askRole": "agent",
+      "values": [
+        "none",
+        "represented",
+        "showing_only"
+      ]
+    },
+    {
+      "key": "terms.stage",
+      "type": "enum",
+      "label": "Purchase stage",
+      "askRole": "agent",
+      "values": [
+        "pre_offer",
+        "under_contract",
+        "closing",
+        "post_close"
+      ]
+    },
+    {
+      "key": "terms.optionEnabled",
+      "type": "boolean",
+      "label": "Signed contract includes an option",
+      "askRole": "agent"
+    },
+    {
+      "key": "terms.optionDays",
+      "type": "integer",
+      "label": "Option period days",
+      "askRole": "agent",
+      "min": 0,
+      "max": 3660
+    },
+    {
+      "key": "events.contractEffective",
+      "type": "event",
+      "label": "Contract effective date",
+      "askRole": "agent",
+      "countsFromKey": "contract_effective"
+    },
+    {
+      "key": "events.firstShowing",
+      "type": "event",
+      "label": "First showing",
+      "askRole": "agent",
+      "countsFromKey": "first_showing"
+    },
+    {
+      "key": "events.brokerageServicesStart",
+      "type": "event",
+      "label": "Brokerage services start",
+      "askRole": "agent",
+      "countsFromKey": "brokerage_services_start"
+    },
+    {
+      "key": "money.optionFee",
+      "type": "money",
+      "label": "Option fee",
+      "askRole": "agent",
+      "min": 0,
+      "max": 9007199254740991
+    }
+  ],
+  "rules": [
+    {
+      "ruleId": "TX.option.review",
+      "version": 1,
+      "statement": "Confirm the option deadline in your signed contract with your agent.",
+      "reason": "The form expresses a negotiated day count and a local 5 p.m. notice cutoff. Confirm the signed terms.",
+      "appliesWhen": {
+        "all": [
+          {
+            "eq": [
+              "home.state",
+              "TX"
+            ]
+          },
+          {
+            "eq": [
+              "terms.contractFormCode",
+              "TREC-20-19"
+            ]
+          },
+          {
+            "eq": [
+              "terms.optionEnabled",
+              true
+            ]
+          }
+        ]
+      },
+      "scope": {
+        "state": "TX"
+      },
+      "citations": [
+        {
+          "sourceId": "trec-option",
+          "snapshotHash": "612f5ee6206fa22d763fbb8e740e9a429ed61c739be108387da9b9f3b75eaf4a",
+          "locator": {
+            "section": "§5B",
+            "page": 2
+          },
+          "quote": "B. TERMINATION OPTION: For nominal consideration, the receipt of which Seller acknowledges,\n        and Buyer's agreement to pay the option fee within the time required, Seller grants Buyer the\n        unrestricted right to terminate this contract by giving notice of termination to Seller within\n        _____ days after the Effective Date of this contract (Option Period). Notices under this\n        paragraph must be given by 5:00 p.m. (local time where the Property is located) by the date\n        specified. If Buyer gives notice of termination within the time prescribed: (i) the option fee will\n        not be refunded and Escrow Agent shall release any option fee remaining with Escrow Agent to\n        Seller; and (ii) any earnest money will be refunded to Buyer."
+        },
+        {
+          "sourceId": "trec-effective",
+          "snapshotHash": "0d2976b9035ddf2d5bb0f5a9a3bc81c5260d3a52a0ba9f145a8baf480427c5e3",
+          "locator": {
+            "section": "Effective date",
+            "page": null
+          },
+          "quote": "Effective Date: 07/01/2026"
+        }
+      ],
+      "effectiveFrom": "2026-07-01",
+      "effectiveTo": null,
+      "effectiveDateBasis": "TREC form page effective date 07/01/2026",
+      "effectiveAt": {
+        "eventKey": "events.contractEffective"
+      },
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "public_form",
+      "topic": "option_due_diligence",
+      "phase": "under_contract",
+      "askRole": "agent",
+      "effect": {
+        "kind": "period",
+        "anchor": "events.contractEffective",
+        "anchorChoice": null,
+        "offset": {
+          "days": {
+            "fact": "terms.optionDays"
+          },
+          "direction": "after"
+        },
+        "count": "calendar",
+        "includeAnchor": false,
+        "calendarId": null,
+        "calendarVersion": null,
+        "roll": "none",
+        "cutoff": "17:00:00",
+        "zone": "property"
+      },
+      "replacesRuleIds": []
+    },
+    {
+      "ruleId": "TX.option.fee-delivery",
+      "version": 1,
+      "statement": "Confirm delivery of the option fee with your agent.",
+      "reason": "The form specifies delivery timing and its own selected legal-holiday extension; the calendar dates here are synthetic fixture data.",
+      "appliesWhen": {
+        "all": [
+          {
+            "eq": [
+              "home.state",
+              "TX"
+            ]
+          },
+          {
+            "eq": [
+              "terms.contractFormCode",
+              "TREC-20-19"
+            ]
+          },
+          {
+            "eq": [
+              "terms.optionEnabled",
+              true
+            ]
+          }
+        ]
+      },
+      "scope": {
+        "state": "TX"
+      },
+      "citations": [
+        {
+          "sourceId": "trec-fee",
+          "snapshotHash": "4f4180a4aef7ec779ef72abfc4f7bde36e60d6e904daff8c2eabcb06f15d3106",
+          "locator": {
+            "section": "§5A",
+            "page": 2
+          },
+          "quote": "A. DELIVERY OF EARNEST MONEY AND OPTION FEE: Within 3 days after the Effective Date, Buyer\n        must deliver to                                  (Escrow Agent) at\n                                         (address): $                as earnest money and $\n        as the option fee. The earnest money and option fee shall be made payable to Escrow Agent\n        and may be paid separately or combined in a single payment.\n        (1) Buyer shall deliver additional earnest money of $                       to Escrow Agent within\n                     days after the Effective Date of this contract.\n        (2) If the last day to deliver the earnest money, option fee, or the additional earnest money falls\n            on a Saturday, Sunday, or Legal Holiday, the time to deliver the earnest money, option fee,\n            or the additional earnest money, as applicable, is extended until the end of the next day that\n            is not a Saturday, Sunday, or Legal Holiday. “Legal Holiday” means a legal holiday described\n            in Sections 662.003(a) and 662.003(b)(4) and (6), Texas Government Code.\n        (3) The amount(s) Escrow Agent receives under this paragraph shall be applied first to the\n            option fee, then to the earnest money, and then to the additional earnest money.\n        (4) Buyer authorizes Escrow Agent to release and deliver the option fee to Seller at any time\n            without further notice to or consent from Buyer, and releases Escrow Agent from liability for\n            delivery of the option fee to Seller. The option fee will be credited to the Sales Price at\n            closing."
+        },
+        {
+          "sourceId": "trec-effective",
+          "snapshotHash": "0d2976b9035ddf2d5bb0f5a9a3bc81c5260d3a52a0ba9f145a8baf480427c5e3",
+          "locator": {
+            "section": "Effective date",
+            "page": null
+          },
+          "quote": "Effective Date: 07/01/2026"
+        }
+      ],
+      "effectiveFrom": "2026-07-01",
+      "effectiveTo": null,
+      "effectiveDateBasis": "TREC form page effective date 07/01/2026",
+      "effectiveAt": {
+        "eventKey": "events.contractEffective"
+      },
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "public_form",
+      "topic": "option_due_diligence",
+      "phase": "under_contract",
+      "askRole": "agent",
+      "effect": {
+        "kind": "period",
+        "anchor": "events.contractEffective",
+        "anchorChoice": null,
+        "offset": {
+          "days": 3,
+          "direction": "after"
+        },
+        "count": "calendar",
+        "includeAnchor": false,
+        "calendarId": "TX.fixture-selected-holidays",
+        "calendarVersion": 1,
+        "roll": "next_business",
+        "cutoff": null,
+        "zone": "property"
+      },
+      "replacesRuleIds": []
+    },
+    {
+      "ruleId": "TX.option.fee",
+      "version": 1,
+      "statement": "Confirm the option fee amount and treatment with your agent.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "all": [
+          {
+            "eq": [
+              "home.state",
+              "TX"
+            ]
+          },
+          {
+            "eq": [
+              "terms.contractFormCode",
+              "TREC-20-19"
+            ]
+          },
+          {
+            "eq": [
+              "terms.optionEnabled",
+              true
+            ]
+          }
+        ]
+      },
+      "scope": {
+        "state": "TX"
+      },
+      "citations": [
+        {
+          "sourceId": "trec-fee",
+          "snapshotHash": "4f4180a4aef7ec779ef72abfc4f7bde36e60d6e904daff8c2eabcb06f15d3106",
+          "locator": {
+            "section": "§5A",
+            "page": 2
+          },
+          "quote": "A. DELIVERY OF EARNEST MONEY AND OPTION FEE: Within 3 days after the Effective Date, Buyer\n        must deliver to                                  (Escrow Agent) at\n                                         (address): $                as earnest money and $\n        as the option fee. The earnest money and option fee shall be made payable to Escrow Agent\n        and may be paid separately or combined in a single payment.\n        (1) Buyer shall deliver additional earnest money of $                       to Escrow Agent within\n                     days after the Effective Date of this contract.\n        (2) If the last day to deliver the earnest money, option fee, or the additional earnest money falls\n            on a Saturday, Sunday, or Legal Holiday, the time to deliver the earnest money, option fee,\n            or the additional earnest money, as applicable, is extended until the end of the next day that\n            is not a Saturday, Sunday, or Legal Holiday. “Legal Holiday” means a legal holiday described\n            in Sections 662.003(a) and 662.003(b)(4) and (6), Texas Government Code.\n        (3) The amount(s) Escrow Agent receives under this paragraph shall be applied first to the\n            option fee, then to the earnest money, and then to the additional earnest money.\n        (4) Buyer authorizes Escrow Agent to release and deliver the option fee to Seller at any time\n            without further notice to or consent from Buyer, and releases Escrow Agent from liability for\n            delivery of the option fee to Seller. The option fee will be credited to the Sales Price at\n            closing."
+        },
+        {
+          "sourceId": "trec-effective",
+          "snapshotHash": "0d2976b9035ddf2d5bb0f5a9a3bc81c5260d3a52a0ba9f145a8baf480427c5e3",
+          "locator": {
+            "section": "Effective date",
+            "page": null
+          },
+          "quote": "Effective Date: 07/01/2026"
+        }
+      ],
+      "effectiveFrom": "2026-07-01",
+      "effectiveTo": null,
+      "effectiveDateBasis": "TREC form page effective date 07/01/2026",
+      "effectiveAt": {
+        "eventKey": "events.contractEffective"
+      },
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "public_form",
+      "topic": "option_due_diligence",
+      "phase": "under_contract",
+      "askRole": "agent",
+      "effect": {
+        "kind": "fee",
+        "amount": {
+          "fact": "money.optionFee"
+        },
+        "recipient": "escrow",
+        "refundable": "conditional",
+        "creditedAtClosing": "yes",
+        "paymentPeriodRuleId": "TX.option.fee-delivery"
+      },
+      "replacesRuleIds": []
+    },
+    {
+      "ruleId": "TX.forms.review",
+      "version": 1,
+      "statement": "Ask your agent which TREC forms and exceptions apply.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "all": [
+          {
+            "eq": [
+              "home.state",
+              "TX"
+            ]
+          },
+          {
+            "in": [
+              "terms.agentRelationship",
+              [
+                "represented",
+                "showing_only"
+              ]
+            ]
+          }
+        ]
+      },
+      "scope": {
+        "state": "TX"
+      },
+      "citations": [
+        {
+          "sourceId": "trec-forms",
+          "snapshotHash": "3ff10af08e421aa2bf1dc232f53389fbf6dad92556c2022c4449e884421f8be9",
+          "locator": {
+            "section": "§537.11",
+            "page": null
+          },
+          "quote": "§537.11 Use of Standard Contract Forms; Unauthorized Practice of Law When negotiating contracts binding the sale, exchange, option, or lease of any interest in real property, a license holder shall use only those contract forms approved for mandatory use by the Commission for that type of transaction with the following exceptions: transactions in which the license holder is functioning solely as a principal, not as an agent; transactions in which an agency of the United States government requires a different form to be used; transactions for which a contract form has been prepared by the property owner or prepared by an attorney and required by a property owner; or transactions for which no contract form has been approved for mandatory use by the Commission, and the license holder uses a form: prepared by an attorney licensed by this state, or a trade association in consultation with an attorney licensed by this state that contains: the name of the attorney or trade association who prepared the form; the name of the broker or trade association for whom the form was prepared; a statement indicating the type of transaction for which the attorney or trade association has approved the use of the form; any restrictions on the use of the form; and if applicable, an explanation of how the form changes the rights, obligations, or remedies of a party under a contract form approved for mandatory use by the Commission and a statement that license holders may not practice law or give legal advice; or prepared by the Texas Real Estate Broker-Lawyer Committee and approved by the Commission for voluntary use by license holders."
+        }
+      ],
+      "effectiveFrom": null,
+      "effectiveTo": null,
+      "effectiveDateBasis": "Unknown",
+      "effectiveAt": "as_of",
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "regulation",
+      "topic": "attorney_review",
+      "phase": "under_contract",
+      "askRole": "agent",
+      "effect": {
+        "kind": "task",
+        "label": "Ask your agent which TREC forms and exceptions apply.",
+        "requiredDocumentCode": null
+      },
+      "replacesRuleIds": []
+    },
+    {
+      "ruleId": "TX.sale-prices.context",
+      "version": 1,
+      "statement": "Public sale prices may be unavailable; ask about MLS or vendor comps.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "eq": [
+          "home.state",
+          "TX"
+        ]
+      },
+      "scope": {
+        "state": "TX"
+      },
+      "citations": [
+        {
+          "sourceId": "tx-prices",
+          "snapshotHash": "6708d96f99a9de541f0209730f4a91d0aed9aeb5f39f73f4b66c1f64f984adda",
+          "locator": {
+            "section": "Appraisal methods",
+            "page": null
+          },
+          "quote": "Texas is one of only a handful of states that do not require sales price information to be reported to CADs, however, which sometimes makes determining fair market value more difficult."
+        }
+      ],
+      "effectiveFrom": null,
+      "effectiveTo": null,
+      "effectiveDateBasis": "Unknown",
+      "effectiveAt": "as_of",
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "explanation",
+      "topic": "sale_prices",
+      "phase": "under_contract",
+      "askRole": "agent",
+      "effect": {
+        "kind": "fact",
+        "key": "sale_price_publication",
+        "value": "limited"
+      },
+      "replacesRuleIds": []
+    },
+    {
+      "ruleId": "TX.buyer-agreement.review",
+      "version": 1,
+      "statement": "Review the written agreement before brokerage services or a showing, as applicable; ask about representation, compensation, duration, and exceptions.",
+      "reason": "Synthetic calculation fixture only.",
+      "appliesWhen": {
+        "all": [
+          {
+            "eq": [
+              "home.state",
+              "TX"
+            ]
+          },
+          {
+            "eq": [
+              "terms.stage",
+              "pre_offer"
+            ]
+          },
+          {
+            "in": [
+              "terms.agentRelationship",
+              [
+                "represented",
+                "showing_only"
+              ]
+            ]
+          }
+        ]
+      },
+      "scope": {
+        "state": "TX"
+      },
+      "citations": [
+        {
+          "sourceId": "sb1968",
+          "snapshotHash": "e2cb76675956d4bc1098783b4e0f85d2029022c6b045dae6bd66e5570ae69962",
+          "locator": {
+            "section": "§§1101.562–.563; section 19",
+            "page": null
+          },
+          "quote": "Sec.A1101.562.AAREAL                PROPERTY         SHOWINGS         WITHOUT\n\n18   REPRESENTATION.         (a)    A broker may show real property available for\n\n19   sale or lease to a party without representing the party if the\n\n20   broker:\n\n21                    (1)AAhas not agreed with the party, either orally or in\n\n22   writing, to represent the party;\n\n23                    (2)AAis not otherwise acting as the party ’s agent at the\n\n24   time of showing the real property;\n\n25                    (3)AAdoes not provide to the party opinions or advice\n\n26   regarding the real property or real estate transactions in general;\n\n27   and\n\n\n\n\n                                                 10\n\f                                                                         S.B.ANo.A1968\n\n1                  (4)AAdoes   not    perform     any   other   act   of    real    estate\n\n2    brokerage for the party.\n\n3          (b)AABefore a broker may show real property under Subsection\n\n4    (a), the broker must, as applicable:\n\n5                  (1)AAdisclose     to    the    party   as    required    by     Section\n\n6    1101.558(b)    if   the   broker      represents     the    owner     of    the    real\n\n7    property; or\n\n8                  (2)AAprovide to the party the written notice described\n\n9    by Section 1101.558(b-1) if the broker does not represent the owner\n\n10   of the real property.\n\n11         (c)AANotwithstanding Subsections (a)(3) and (4), a broker\n\n12   showing real property under this section may confirm information to\n\n13   a party regarding the size, price, and terms of the real property\n\n14   available for sale or lease.\n\n15         Sec.A1101.563.AAWRITTEN AGREEMENT REQUIRED.                     (a)     In this\n\n16   section, \"residential real property\" means:\n\n17                 (1)AAa single-family house;\n\n18                 (2)AAa duplex, triplex, or quadraplex; or\n\n19                 (3)AAa unit in a multiunit residential structure in\n\n20   which title to an individual unit is transferred to the owner of the\n\n21   unit under a condominium or cooperative system.\n\n22         (b)AAA license holder who performs any act of real estate\n\n23   brokerage for a prospective buyer of residential real property must\n\n24   enter into a written agreement with the prospective buyer before:\n\n25                 (1)AAshowing      any   residential     real    property        to   the\n\n26   prospective buyer; or\n\n27                 (2)AAif no residential real property will be shown,\n\n\n\n\n                                             11\n\f                                                                           S.B.ANo.A1968\n\n1    presenting an offer to purchase residential real property on behalf\n\n2    of the prospective buyer.\n\n3           (c)AAThe written agreement required by Subsection (b) must:\n\n4                  (1)AAstate:\n\n5                         (A)AAthe services to be provided by the license\n\n6    holder;\n\n7                         (B)AAthe termination date of the agreement;\n\n8                         (C)AAwhether       the     agreement       is    exclusive    or\n\n9    non-exclusive;\n\n10                        (D)AAas applicable, that the license holder:\n\n11                             (i)AArepresents the prospective buyer as the\n\n12   buyer ’s agent; or\n\n13                             (ii)AAdoes          not   represent    the     prospective\n\n14   buyer as the buyer ’s agent if the only act of real estate brokerage\n\n15   being performed is showing real property under Section 1101.562;\n\n16   and\n\n17                        (E)AAthe amount or rate of compensation the broker\n\n18   will receive and how this amount will be determined; and\n\n19                 (2)AAdisclose       in    conspicuous      language       that   broker\n\n20   compensation is not set by law and is fully negotiable.\n\n21          (d)AAA license holder who enters into a written agreement\n\n22   with   a   prospective   buyer    for   the    sole    purpose   of     showing   real\n\n23   property    under    Section     1101.562      shall   enter     into    a   separate\n\n24   agreement with the prospective buyer if additional real estate\n\n25   brokerage acts are to be provided after showing the real property.\n\n26          (e)AAA written agreement with a prospective buyer for showing\n\n27   real property under Section 1101.562 may not:\n\n\n\n\n                                              12\n\f                                                                                  S.B.ANo.A1968\n\n1                    (1)AAbe an exclusive agreement with the license holder;\n\n2    or\n\n3                    (2)AAstate a termination date more than fourteen days\n\n4    from the date the agreement is entered into.\n\n5\n\nSECTIONA19.AAThis Act takes effect January 1, 2026.\n\n\n\n\n                                                  21\n\f                                                       S.B.ANo.A1968"
+        }
+      ],
+      "effectiveFrom": "2026-01-01",
+      "effectiveTo": null,
+      "effectiveDateBasis": "SB 1968 section 19",
+      "effectiveAt": "as_of",
+      "lastVerifiedAt": null,
+      "status": "AI-drafted",
+      "reviewer": null,
+      "authorityKind": "law",
+      "topic": "buyer_agreement",
+      "phase": "pre_offer",
+      "askRole": "agent",
+      "effect": {
+        "kind": "task",
+        "label": "Review the written agreement with your agent.",
+        "requiredDocumentCode": null
+      },
+      "replacesRuleIds": []
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "synthetic",
+      "url": "https://example.invalid/fixture-only",
+      "publisher": "Fixture author",
+      "rights": "permitted_public",
+      "permissionNotes": "Original synthetic test text; no legal authority.",
+      "synthetic": true,
+      "snapshots": [
+        {
+          "text": "Synthetic test-only evidence. Confirm the period and local costs with your professional.",
+          "hash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "retrievedAt": "2026-11-12T12:00:00Z",
+          "pages": []
+        }
+      ]
+    },
+    {
+      "sourceId": "trec-option",
+      "url": "https://www.trec.texas.gov/sites/default/files/pdf-forms/20-19_4.pdf",
+      "publisher": "Texas Real Estate Commission",
+      "rights": "public_government",
+      "permissionNotes": "Public government source. Short fixture-only excerpt, extracted from public HTML or pdftotext -layout; not guidance or confirmation.",
+      "synthetic": false,
+      "snapshots": [
+        {
+          "text": "B. TERMINATION OPTION: For nominal consideration, the receipt of which Seller acknowledges,\n        and Buyer's agreement to pay the option fee within the time required, Seller grants Buyer the\n        unrestricted right to terminate this contract by giving notice of termination to Seller within\n        _____ days after the Effective Date of this contract (Option Period). Notices under this\n        paragraph must be given by 5:00 p.m. (local time where the Property is located) by the date\n        specified. If Buyer gives notice of termination within the time prescribed: (i) the option fee will\n        not be refunded and Escrow Agent shall release any option fee remaining with Escrow Agent to\n        Seller; and (ii) any earnest money will be refunded to Buyer.",
+          "hash": "612f5ee6206fa22d763fbb8e740e9a429ed61c739be108387da9b9f3b75eaf4a",
+          "retrievedAt": "2026-11-12T14:33:58Z",
+          "pages": [
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "sourceId": "trec-fee",
+      "url": "https://www.trec.texas.gov/sites/default/files/pdf-forms/20-19_4.pdf",
+      "publisher": "Texas Real Estate Commission",
+      "rights": "public_government",
+      "permissionNotes": "Public government source. Short fixture-only excerpt, extracted from public HTML or pdftotext -layout; not guidance or confirmation.",
+      "synthetic": false,
+      "snapshots": [
+        {
+          "text": "A. DELIVERY OF EARNEST MONEY AND OPTION FEE: Within 3 days after the Effective Date, Buyer\n        must deliver to                                  (Escrow Agent) at\n                                         (address): $                as earnest money and $\n        as the option fee. The earnest money and option fee shall be made payable to Escrow Agent\n        and may be paid separately or combined in a single payment.\n        (1) Buyer shall deliver additional earnest money of $                       to Escrow Agent within\n                     days after the Effective Date of this contract.\n        (2) If the last day to deliver the earnest money, option fee, or the additional earnest money falls\n            on a Saturday, Sunday, or Legal Holiday, the time to deliver the earnest money, option fee,\n            or the additional earnest money, as applicable, is extended until the end of the next day that\n            is not a Saturday, Sunday, or Legal Holiday. “Legal Holiday” means a legal holiday described\n            in Sections 662.003(a) and 662.003(b)(4) and (6), Texas Government Code.\n        (3) The amount(s) Escrow Agent receives under this paragraph shall be applied first to the\n            option fee, then to the earnest money, and then to the additional earnest money.\n        (4) Buyer authorizes Escrow Agent to release and deliver the option fee to Seller at any time\n            without further notice to or consent from Buyer, and releases Escrow Agent from liability for\n            delivery of the option fee to Seller. The option fee will be credited to the Sales Price at\n            closing.",
+          "hash": "4f4180a4aef7ec779ef72abfc4f7bde36e60d6e904daff8c2eabcb06f15d3106",
+          "retrievedAt": "2026-11-12T14:33:58Z",
+          "pages": [
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "sourceId": "trec-forms",
+      "url": "https://www.trec.texas.gov/agency-information/rules-and-laws/trec-rules",
+      "publisher": "Texas Real Estate Commission",
+      "rights": "public_government",
+      "permissionNotes": "Public government source. Short fixture-only excerpt, extracted from public HTML or pdftotext -layout; not guidance or confirmation.",
+      "synthetic": false,
+      "snapshots": [
+        {
+          "text": "§537.11 Use of Standard Contract Forms; Unauthorized Practice of Law When negotiating contracts binding the sale, exchange, option, or lease of any interest in real property, a license holder shall use only those contract forms approved for mandatory use by the Commission for that type of transaction with the following exceptions: transactions in which the license holder is functioning solely as a principal, not as an agent; transactions in which an agency of the United States government requires a different form to be used; transactions for which a contract form has been prepared by the property owner or prepared by an attorney and required by a property owner; or transactions for which no contract form has been approved for mandatory use by the Commission, and the license holder uses a form: prepared by an attorney licensed by this state, or a trade association in consultation with an attorney licensed by this state that contains: the name of the attorney or trade association who prepared the form; the name of the broker or trade association for whom the form was prepared; a statement indicating the type of transaction for which the attorney or trade association has approved the use of the form; any restrictions on the use of the form; and if applicable, an explanation of how the form changes the rights, obligations, or remedies of a party under a contract form approved for mandatory use by the Commission and a statement that license holders may not practice law or give legal advice; or prepared by the Texas Real Estate Broker-Lawyer Committee and approved by the Commission for voluntary use by license holders.",
+          "hash": "3ff10af08e421aa2bf1dc232f53389fbf6dad92556c2022c4449e884421f8be9",
+          "retrievedAt": "2026-11-12T14:33:58Z",
+          "pages": []
+        }
+      ]
+    },
+    {
+      "sourceId": "tx-prices",
+      "url": "https://comptroller.texas.gov/economy/fiscal-notes/archive/2015/october/proptax.php",
+      "publisher": "Texas Comptroller",
+      "rights": "public_government",
+      "permissionNotes": "Public government source. Short fixture-only excerpt, extracted from public HTML or pdftotext -layout; not guidance or confirmation.",
+      "synthetic": false,
+      "snapshots": [
+        {
+          "text": "Texas is one of only a handful of states that do not require sales price information to be reported to CADs, however, which sometimes makes determining fair market value more difficult.",
+          "hash": "6708d96f99a9de541f0209730f4a91d0aed9aeb5f39f73f4b66c1f64f984adda",
+          "retrievedAt": "2026-11-12T14:33:58Z",
+          "pages": []
+        }
+      ]
+    },
+    {
+      "sourceId": "sb1968",
+      "url": "https://capitol.texas.gov/tlodocs/89R/billtext/pdf/SB01968F.pdf",
+      "publisher": "Texas Legislature",
+      "rights": "public_government",
+      "permissionNotes": "Public government source. Short fixture-only excerpt, extracted from public HTML or pdftotext -layout; not guidance or confirmation.",
+      "synthetic": false,
+      "snapshots": [
+        {
+          "text": "Sec.A1101.562.AAREAL                PROPERTY         SHOWINGS         WITHOUT\n\n18   REPRESENTATION.         (a)    A broker may show real property available for\n\n19   sale or lease to a party without representing the party if the\n\n20   broker:\n\n21                    (1)AAhas not agreed with the party, either orally or in\n\n22   writing, to represent the party;\n\n23                    (2)AAis not otherwise acting as the party ’s agent at the\n\n24   time of showing the real property;\n\n25                    (3)AAdoes not provide to the party opinions or advice\n\n26   regarding the real property or real estate transactions in general;\n\n27   and\n\n\n\n\n                                                 10\n\f                                                                         S.B.ANo.A1968\n\n1                  (4)AAdoes   not    perform     any   other   act   of    real    estate\n\n2    brokerage for the party.\n\n3          (b)AABefore a broker may show real property under Subsection\n\n4    (a), the broker must, as applicable:\n\n5                  (1)AAdisclose     to    the    party   as    required    by     Section\n\n6    1101.558(b)    if   the   broker      represents     the    owner     of    the    real\n\n7    property; or\n\n8                  (2)AAprovide to the party the written notice described\n\n9    by Section 1101.558(b-1) if the broker does not represent the owner\n\n10   of the real property.\n\n11         (c)AANotwithstanding Subsections (a)(3) and (4), a broker\n\n12   showing real property under this section may confirm information to\n\n13   a party regarding the size, price, and terms of the real property\n\n14   available for sale or lease.\n\n15         Sec.A1101.563.AAWRITTEN AGREEMENT REQUIRED.                     (a)     In this\n\n16   section, \"residential real property\" means:\n\n17                 (1)AAa single-family house;\n\n18                 (2)AAa duplex, triplex, or quadraplex; or\n\n19                 (3)AAa unit in a multiunit residential structure in\n\n20   which title to an individual unit is transferred to the owner of the\n\n21   unit under a condominium or cooperative system.\n\n22         (b)AAA license holder who performs any act of real estate\n\n23   brokerage for a prospective buyer of residential real property must\n\n24   enter into a written agreement with the prospective buyer before:\n\n25                 (1)AAshowing      any   residential     real    property        to   the\n\n26   prospective buyer; or\n\n27                 (2)AAif no residential real property will be shown,\n\n\n\n\n                                             11\n\f                                                                           S.B.ANo.A1968\n\n1    presenting an offer to purchase residential real property on behalf\n\n2    of the prospective buyer.\n\n3           (c)AAThe written agreement required by Subsection (b) must:\n\n4                  (1)AAstate:\n\n5                         (A)AAthe services to be provided by the license\n\n6    holder;\n\n7                         (B)AAthe termination date of the agreement;\n\n8                         (C)AAwhether       the     agreement       is    exclusive    or\n\n9    non-exclusive;\n\n10                        (D)AAas applicable, that the license holder:\n\n11                             (i)AArepresents the prospective buyer as the\n\n12   buyer ’s agent; or\n\n13                             (ii)AAdoes          not   represent    the     prospective\n\n14   buyer as the buyer ’s agent if the only act of real estate brokerage\n\n15   being performed is showing real property under Section 1101.562;\n\n16   and\n\n17                        (E)AAthe amount or rate of compensation the broker\n\n18   will receive and how this amount will be determined; and\n\n19                 (2)AAdisclose       in    conspicuous      language       that   broker\n\n20   compensation is not set by law and is fully negotiable.\n\n21          (d)AAA license holder who enters into a written agreement\n\n22   with   a   prospective   buyer    for   the    sole    purpose   of     showing   real\n\n23   property    under    Section     1101.562      shall   enter     into    a   separate\n\n24   agreement with the prospective buyer if additional real estate\n\n25   brokerage acts are to be provided after showing the real property.\n\n26          (e)AAA written agreement with a prospective buyer for showing\n\n27   real property under Section 1101.562 may not:\n\n\n\n\n                                              12\n\f                                                                                  S.B.ANo.A1968\n\n1                    (1)AAbe an exclusive agreement with the license holder;\n\n2    or\n\n3                    (2)AAstate a termination date more than fourteen days\n\n4    from the date the agreement is entered into.\n\n5\n\nSECTIONA19.AAThis Act takes effect January 1, 2026.\n\n\n\n\n                                                  21\n\f                                                       S.B.ANo.A1968",
+          "hash": "e2cb76675956d4bc1098783b4e0f85d2029022c6b045dae6bd66e5570ae69962",
+          "retrievedAt": "2026-11-12T14:33:58Z",
+          "pages": [
+            10,
+            11,
+            12,
+            13,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "sourceId": "trec-effective",
+      "url": "https://www.trec.texas.gov/forms/one-four-family-residential-contract-resale",
+      "publisher": "Texas Real Estate Commission",
+      "rights": "public_government",
+      "permissionNotes": "Public government source. Short fixture-only excerpt, extracted from public HTML or pdftotext -layout; not guidance or confirmation.",
+      "synthetic": false,
+      "snapshots": [
+        {
+          "text": "Effective Date: 07/01/2026",
+          "hash": "0d2976b9035ddf2d5bb0f5a9a3bc81c5260d3a52a0ba9f145a8baf480427c5e3",
+          "retrievedAt": "2026-11-12T14:33:58Z",
+          "pages": []
+        }
+      ]
+    }
+  ],
+  "calendars": [
+    {
+      "calendarId": "TX.fixture-selected-holidays",
+      "version": 1,
+      "weekendDays": [
+        0,
+        6
+      ],
+      "holidays": [
+        {
+          "date": "2026-11-11",
+          "name": "Synthetic fixture closure for the §5A selection"
+        }
+      ],
+      "coverageStart": "2026-11-06",
+      "coverageEnd": "2026-11-12",
+      "citations": [
+        {
+          "sourceId": "trec-fee",
+          "snapshotHash": "4f4180a4aef7ec779ef72abfc4f7bde36e60d6e904daff8c2eabcb06f15d3106",
+          "locator": {
+            "section": "§5A(2)",
+            "page": 2
+          },
+          "quote": "A. DELIVERY OF EARNEST MONEY AND OPTION FEE: Within 3 days after the Effective Date, Buyer\n        must deliver to                                  (Escrow Agent) at\n                                         (address): $                as earnest money and $\n        as the option fee. The earnest money and option fee shall be made payable to Escrow Agent\n        and may be paid separately or combined in a single payment.\n        (1) Buyer shall deliver additional earnest money of $                       to Escrow Agent within\n                     days after the Effective Date of this contract.\n        (2) If the last day to deliver the earnest money, option fee, or the additional earnest money falls\n            on a Saturday, Sunday, or Legal Holiday, the time to deliver the earnest money, option fee,\n            or the additional earnest money, as applicable, is extended until the end of the next day that\n            is not a Saturday, Sunday, or Legal Holiday. “Legal Holiday” means a legal holiday described\n            in Sections 662.003(a) and 662.003(b)(4) and (6), Texas Government Code.\n        (3) The amount(s) Escrow Agent receives under this paragraph shall be applied first to the\n            option fee, then to the earnest money, and then to the additional earnest money.\n        (4) Buyer authorizes Escrow Agent to release and deliver the option fee to Seller at any time\n            without further notice to or consent from Buyer, and releases Escrow Agent from liability for\n            delivery of the option fee to Seller. The option fee will be credited to the Sales Price at\n            closing."
+        },
+        {
+          "sourceId": "synthetic",
+          "snapshotHash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "locator": {
+            "section": "fixture",
+            "page": null
+          },
+          "quote": "Synthetic test-only evidence. Confirm the period and local costs with your professional."
+        }
+      ]
+    }
+  ],
+  "countyTimeZones": [
+    {
+      "countyFips": "48113",
+      "zones": [
+        "America/Chicago"
+      ],
+      "citations": [
+        {
+          "sourceId": "synthetic",
+          "snapshotHash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "locator": {
+            "section": "fixture",
+            "page": null
+          },
+          "quote": "Synthetic test-only evidence. Confirm the period and local costs with your professional."
+        }
+      ]
+    },
+    {
+      "countyFips": "48229",
+      "zones": [
+        "America/Chicago",
+        "America/Denver"
+      ],
+      "citations": [
+        {
+          "sourceId": "synthetic",
+          "snapshotHash": "12d2629c2a866c0fe084f77c568918789c95a31a4685ad090bb5b8bf123dbef7",
+          "locator": {
+            "section": "fixture",
+            "page": null
+          },
+          "quote": "Synthetic test-only evidence. Confirm the period and local costs with your professional."
+        }
+      ]
+    }
+  ],
+  "coverage": {
+    "topics": [],
+    "taxes": []
+  },
+  "readiness": [
+    {
+      "key": "rules",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "local_costs",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "assistance",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "enrichment",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "mls",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "comps",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "legal",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    },
+    {
+      "key": "buyer_agreement",
+      "status": "pending",
+      "reason": "Fixture only; readiness closed.",
+      "source": null,
+      "reviewer": null,
+      "reviewedAt": null
+    }
+  ]
+}
