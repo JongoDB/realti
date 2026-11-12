@@ -124,7 +124,12 @@ export default async function HomeDetailPage({
     const deps = await propertyFactsDeps();
     after(() => ensureHomeFacts(actor, searchId, homeId, deps));
   }
-  const propertyFacts = await readHomeFacts(actor, searchId, homeId, { scheduled: scheduleFacts });
+  let propertyFacts: Awaited<ReturnType<typeof readHomeFacts>> = { ok: false, code: "unavailable" };
+  const factsReadStarted = new Date().getTime();
+  try { propertyFacts = await readHomeFacts(actor, searchId, homeId, { scheduled: scheduleFacts }); }
+  catch {
+    console.info(JSON.stringify({ homeId, status: "unavailable", elapsedMs: Math.max(0, new Date().getTime() - factsReadStarted), errorCode: "property_facts_read" }));
+  }
   const query = await searchParams;
   const { home } = loaded;
   const { facts, can } = home;
@@ -293,7 +298,7 @@ export default async function HomeDetailPage({
               ) : null}
             </div>
 
-            <JurisdictionsCard value={home.jurisdictions} includeSchools={false} />
+            <JurisdictionsCard value={home.jurisdictions} includeSchools={!propertyFacts.ok} />
             <FactsCard
               rows={factRows(facts, home.traits)}
               editHref={editHref}

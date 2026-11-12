@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { asc, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "../../lib/db/client";
-import { homes } from "../../lib/db/schema";
+import { homes, propertyFactSources } from "../../lib/db/schema";
 import { saveHome } from "../../lib/homes/commands";
 import { createSearch } from "../../lib/searches/create-search";
 import { scheduleHomeResolution } from "../../lib/jurisdictions/resolve-home";
@@ -13,6 +13,8 @@ import { fixtureFetch, publicAddress } from "../jurisdictions/fixtures";
 import HomeDetailPage from "../../app/s/[searchId]/homes/[homeId]/page";
 import { importHomesAction } from "../../app/s/[searchId]/homes/actions";
 import { e2eListings } from "../../app/s/[searchId]/homes/e2e-listing-fetch";
+import { propertyFactsElement } from "../helpers/property-facts-tree";
+import { elements } from "../helpers/html";
 
 describe("docs/specs/property-facts.md — RLT-54 shared scheduling proof", () => {
   let actor: string, searchId: string, homeId: string, callbacks: (() => Promise<void>)[];
@@ -34,12 +36,45 @@ describe("docs/specs/property-facts.md — RLT-54 shared scheduling proof", () =
     return renderToStaticMarkup(await HomeDetailPage({ params: Promise.resolve({ searchId, homeId }), searchParams: Promise.resolve({}) }));
   }
   it("National-only panel shows every gap with source and who to ask", async () => {
-    const html = await detail();
-    expect(html).toContain("Property facts");
-    for (const label of ["Flood zone", "Special Flood Hazard Area", "FEMA building-loss rate in this tract", "Wildfire in this county", "Radon zone in this county", "Transportation noise map", "Water supply", "Internet providers in this area", "Cell providers in this area", "Parcel ID", "Recorded parcel/building area", "Year built", "Assessor value/type", "Annual property tax/year", "Official state report card"]) expect(html).toContain(label);
-    expect(html).toContain("Ask your county assessor or tax collector");
-    expect(html).toContain("Source:");
-    expect(html).toContain("Not on file");
+    await detail();
+    expect(callbacks).toHaveLength(1);
+    await callbacks.shift()!();
+    const tree = await HomeDetailPage({ params: Promise.resolve({ searchId, homeId }), searchParams: Promise.resolve({}) });
+    const panel = propertyFactsElement(tree);
+    const html = renderToStaticMarkup(panel);
+    const rows = panel.props.value.groups.flatMap(group => group.rows);
+    expect(panel.props.value.checking).toBe(false);
+    const labels = elements(html, "dt"), values = elements(html, "dd");
+    for (const [label, publisher, followUp, state] of [
+      ["Flood zone", "FEMA", "insurance agent", "missing"],
+      ["Special Flood Hazard Area", "FEMA", "insurance agent", "missing"],
+      ["FEMA building-loss rate in this tract", "FEMA", "insurance agent", "missing"],
+      ["Wildfire in this county", "US Forest Service", "insurance agent", "missing"],
+      ["Radon zone in this county", "EPA", "inspector", "missing"],
+      ["Transportation noise map", "BTS", "different times of day", "ready"],
+      ["Water supply", "EPA", "utility or seller", "missing"],
+      ["Internet providers in this area", "FCC", "provider", "missing"],
+      ["Cell providers in this area", "FCC", "provider", "missing"],
+      ["Parcel ID", "Regrid", "county assessor or tax collector", "missing"],
+      ["Recorded parcel/building area", "Regrid", "county assessor or tax collector", "missing"],
+      ["Year built", "Regrid", "county assessor or tax collector", "missing"],
+      ["Assessor value/type", "Regrid", "county assessor or tax collector", "missing"],
+      ["Annual property tax/year", "Regrid", "county assessor or tax collector", "missing"],
+      ["Unified school district", "US Census", "school district", "ready"],
+      ["Official state report card", "Future Ready PA", "school district", "ready"],
+    ]) {
+      const row = rows.find(row => row.label === label);
+      expect(row, label).toMatchObject({ state });
+      expect(row!.source.label, label).toContain(publisher);
+      expect(row!.source.url, label).toMatch(/^https:\/\//);
+      expect(row!.followUp, label).toContain(followUp);
+      const index = labels.findIndex(item => item.text === label);
+      expect(index, label).toBeGreaterThanOrEqual(0);
+      expect(values[index].text, label).toContain(followUp);
+      expect(elements(values[index].html, "a").map(link => link.text), label).toEqual([`Source: ${row!.source.label}`]);
+      if (state === "missing") expect(values[index].text, label).toContain("Not on file");
+      expect(values[index].text, label).not.toContain("Checking public records");
+    }
   });
   it("one add/edit callback persists Census before loading facts", async () => {
     const hook = vi.fn(async () => {
@@ -63,6 +98,7 @@ describe("docs/specs/property-facts.md — RLT-54 shared scheduling proof", () =
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
   it("import resolves Census serially and defers facts", async () => {
+    const ensure = vi.spyOn(await import("../../lib/property-facts/resolve-home"), "ensureHomeFacts");
     vi.stubEnv("E2E", "1");
     vi.stubEnv("VERCEL_ENV", undefined);
     vi.stubEnv("DATABASE_URL", "postgresql://test:test@127.0.0.1:54346/test");
@@ -80,6 +116,8 @@ describe("docs/specs/property-facts.md — RLT-54 shared scheduling proof", () =
       await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledOnce());
       release(await fixtureFetch()("https://unused.test"));
       await running;
+      expect(ensure).not.toHaveBeenCalled();
+      expect(await getDb().select().from(propertyFactSources)).toHaveLength(0);
       expect(fetchImpl).toHaveBeenCalledTimes(2);
       expect(callbacks).toHaveLength(0);
       const rows = await getDb().select().from(homes).orderBy(asc(homes.createdAt));
@@ -90,7 +128,7 @@ describe("docs/specs/property-facts.md — RLT-54 shared scheduling proof", () =
       homeId = imported[0].id;
       await detail();
       expect(callbacks).toHaveLength(1);
-    } finally { vi.unstubAllEnvs(); }
+    } finally { ensure.mockRestore(); vi.unstubAllEnvs(); }
   });
 });
 
