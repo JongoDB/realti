@@ -78,4 +78,18 @@ describe("docs/specs/state-rules.md: period/calendar/convention", () => {
     expect(calculatePeriod(p, period("events.contractEffective", 1), facts("9999-12-31")).on).toBeNull();
   });
 
+  it("a missing county-zone row cannot be replaced by a professional zone", () => {
+    const p = setup();
+    const f = { ...facts("2026-11-02"), "home.countyFips": confirmed("42005", "census"), "home.timeZone": confirmed("America/New_York", "professional_confirmed") };
+    expect(propertyZone(p, f)).toBeNull();
+    expect(calculatePeriod(p, { ...period(), cutoff: "17:00:00" }, f)).toMatchObject({ on: null, missing: ["home.timeZone"] });
+  });
+
+  it("annual calendar coverage is needed for the computed/rolled date, not the anchor year", () => {
+    const p = setup();
+    const annual: Period = { kind: "period", annual: { month: 4, day: 11 }, anchor: "events.contractEffective", firstOccurrence: "on_or_after", calendarId: "fixture-holidays", calendarVersion: 1, roll: "next_business", cutoff: null, zone: "property" };
+    expect(calculatePeriod(p, annual, facts("2025-11-02")).on).toBe("2026-04-13");
+    expect(calculatePeriod(p, annual, facts("2027-01-01")).on).toBeNull();
+  });
+
 });

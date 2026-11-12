@@ -146,4 +146,17 @@ describe("docs/specs/state-rules.md: fees and tax components", () => {
     expect(combineTaxes(p, [line], { ...f, "home.placeStatus": undefined }).label).toBe("Known costs subtotal");
   });
 
+  it("coverage does not demand tax components whose own conditions are false", () => {
+    const p = statePackSchema.parse(taxPack()); p.rules[0].appliesWhen = { eq: ["home.hoa", true] };
+    for (const scope of [{ state: "PA" }, { state: "PA", countyFips: "42003" }, { state: "PA", placeGeoid: "4261000" }]) for (const taxKind of ["transfer", "recordation", "excise"] as const) {
+      const hasComponent = Object.keys(scope).length === 1 && taxKind === "transfer";
+      p.coverage.taxes.push({ scope, taxKind, componentIds: hasComponent ? ["PA.state.transfer"] : [], zero: !hasComponent, citations: [citation], reason: "Synthetic coverage" });
+    }
+    const f = { ...inputs(), "home.hoa": confirmed(false) };
+    expect(combineTaxes(p, [], f)).toMatchObject({ totalCents: 0, label: "Estimate", gaps: [] });
+    expect(combineTaxes(p, [], { ...f, "events.closing": undefined }).label).toBe("Estimate");
+    expect(combineTaxes(p, [], { ...f, "home.hoa": undefined }).gaps).toContain("Local rule not on file: ask your title company.");
+    expect(combineTaxes(p, [], { ...f, "home.hoa": confirmed(true) }).label).toBe("Known costs subtotal");
+  });
+
 });

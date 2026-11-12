@@ -1,5 +1,5 @@
 import { evaluateCondition, evaluateScope, factValue, knownNoPlace, missingQuestion } from "./conditions";
-import { canonicalJson, taxSchema, validateFacts, type Facts, type Scope, type StatePack, type Tax } from "./model";
+import { canonicalJson, factValueSchema, taxSchema, validateFacts, type Facts, type Scope, type StatePack, type Tax } from "./model";
 
 type Fraction = { n: bigint; d: bigint };
 const add = (a: Fraction, b: Fraction): Fraction => ({ n: a.n * b.d + b.n * a.d, d: a.d * b.d });
@@ -53,13 +53,24 @@ function allocation(tax: Tax, cents: number, liability: Liability, facts: Facts)
   return result;
 }
 export type TaxLine = Allocation & { componentId: string; scope: Scope; taxKind: Tax["taxKind"]; combination: Tax["combination"]; effectiveOn: string | null; ordinaryCents: number | null; amountCents: number | null; possible: (Allocation & { exemptionId: string; amountCents: number; confirmed: false })[]; appliedExemption: string | null; questions: string[] };
+// Negotiated allocation values have a component-level gap contract. Other
+// invalid facts and invalid provenance envelopes still fail normal validation.
+export function factsWithoutInvalidAllocations(pack: StatePack, facts: Facts, additionalKey: string | null = null): Facts {
+  const keys = new Set(pack.rules.flatMap(rule => rule.effect.kind === "tax" && rule.effect.negotiatedBuyerBpsFact ? [rule.effect.negotiatedBuyerBpsFact] : []));
+  if (additionalKey) keys.add(additionalKey);
+  return Object.fromEntries(Object.entries(facts).filter(([key, raw]) => {
+    if (!keys.has(key) || raw == null) return true;
+    const fact = factValueSchema.parse(raw);
+    return fact.value == null || typeof fact.value === "number" && Number.isInteger(fact.value) && fact.value >= 0 && fact.value <= 10000 && fact.provenance !== "census";
+  }));
+}
 export function calculateTax(pack: StatePack, raw: Tax, facts: Facts): TaxLine {
   const tax = taxSchema.parse(raw);
   const closing = factValue(facts, tax.effectiveDateEvent) as { on: string } | undefined;
   const line: TaxLine = { componentId: tax.componentId, scope: tax.scope, taxKind: tax.taxKind, combination: tax.combination, effectiveOn: closing?.on ?? null, ordinaryCents: null, amountCents: null, buyerCents: null, sellerCents: null, allocationBasis: "unknown", statutoryLiability: tax.liability, customarySplit: tax.customarySplit, assumptions: [], gaps: [], possible: [], appliedExemption: null, questions: [] };
   try {
     // Invalid allocation is a line-level gap, even while the base amount is known.
-    const calculationFacts = Object.fromEntries(Object.entries(facts).filter(([key]) => key !== tax.negotiatedBuyerBpsFact));
+    const calculationFacts = factsWithoutInvalidAllocations(pack, facts, tax.negotiatedBuyerBpsFact);
     validateFacts(pack, calculationFacts);
     const rawBase = factValue(facts, tax.basis.fact);
     if (rawBase === undefined) { line.gaps.push(missingQuestion(pack, tax.basis.fact)); return line; }
@@ -107,6 +118,20 @@ export function calculateTax(pack: StatePack, raw: Tax, facts: Facts): TaxLine {
   return line;
 }
 export type TaxTotals = { lines: TaxLine[]; totalCents: number | null; buyerCents: number | null; sellerCents: number | null; label: "Estimate" | "Known costs subtotal"; gaps: string[] };
+function componentMayApply(pack: StatePack, componentId: string, facts: Facts): boolean {
+  const versions = pack.rules.filter(rule => rule.effect.kind === "tax" && rule.effect.componentId === componentId).sort((a, b) => b.version - a.version);
+  const effect = versions[0]?.effect;
+  if (effect?.kind !== "tax") return true;
+  const evaluationFacts = factsWithoutInvalidAllocations(pack, facts);
+  if (versions.every(rule => evaluateScope(rule.scope, facts).value === false || evaluateCondition(pack, rule.appliesWhen, evaluationFacts).value === false)) return false;
+  const on = (factValue(facts, effect.effectiveDateEvent) as { on: string } | undefined)?.on;
+  if (!on) return true;
+  const selected = versions.find(rule => rule.effectiveFrom !== null && rule.effectiveFrom <= on)
+    ?? versions.find(rule => rule.effectiveFrom === null);
+  if (!selected) return true;
+  return evaluateScope(selected.scope, facts).value !== false
+    && evaluateCondition(pack, selected.appliesWhen, factsWithoutInvalidAllocations(pack, facts)).value !== false;
+}
 export function taxCoverageGaps(pack: StatePack, facts: Facts, lines: TaxLine[]): string[] {
   const gap = "Local rule not on file: ask your title company.";
   if (factValue(facts, "home.state") !== pack.state) return [gap];
@@ -122,10 +147,10 @@ export function taxCoverageGaps(pack: StatePack, facts: Facts, lines: TaxLine[])
     const value = factValue(facts, `home.${field}`);
     if (typeof value === "string") scopes.push({ state: pack.state, [field]: value });
   }
-  if (pack.coverage.taxes.some(row => evaluateScope(row.scope, facts).value === "unknown")) return [gap];
+  if (pack.coverage.taxes.some(row => evaluateScope(row.scope, facts).value === "unknown" && (row.zero || row.componentIds.some(id => componentMayApply(pack, id, facts))))) return [gap];
   for (const scope of scopes) for (const taxKind of ["transfer", "recordation", "excise"] as const) {
     const row = pack.coverage.taxes.find(row => canonicalJson(row.scope) === canonicalJson(scope) && row.taxKind === taxKind);
-    if (!row || (!row.zero && row.componentIds.some(componentId => !lines.some(line => line.componentId === componentId && line.amountCents !== null)))) return [gap];
+    if (!row || (!row.zero && row.componentIds.filter(id => componentMayApply(pack, id, facts)).some(componentId => !lines.some(line => line.componentId === componentId && line.amountCents !== null)))) return [gap];
   }
   return [];
 }

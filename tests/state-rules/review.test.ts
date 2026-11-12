@@ -67,6 +67,6 @@ describe("docs/specs/state-rules.md: calculator input boundaries", () => {
   it("possible exemptions ask for their own professional attestation", () => {
     const p = statePackSchema.parse(taxPack()), t = p.rules[0].effect;
     if (t.kind !== "tax") throw new Error("Expected tax");
-    expect(calculateTax(p, t, { "money.consideration": confirmed(40000000), "household.firstTimeBuyer": confirmed(true) })).toMatchObject({ questions: ["Not on file: confirm Professionally confirmed first-time exemption with your title."] });
+    expect(calculateTax(p, t, { "money.consideration": confirmed(40000000), "household.firstTimeBuyer": confirmed(true) })).toMatchObject({ questions: ["Not on file: confirm Professionally confirmed first-time exemption with your title company."] });
   });
 });
