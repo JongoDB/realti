@@ -65,6 +65,18 @@ describe("docs/specs/deal-model.md — post-response home resolution", () => {
     const cleared = await getHome(actor, search, saved.homeId);
     expect(cleared.ok && cleared.home.jurisdictions.countyFips).toBeNull();
   });
+  it.each(["production", "preview"])("rejects Census transport selection before saving a home in %s (RLT-108)", async environment => {
+    vi.stubEnv("E2E", "1");
+    vi.stubEnv("VERCEL_ENV", environment);
+    const { censusFetch: selectTransport } = await vi.importActual<typeof import("../../app/s/[searchId]/homes/census-transport")>("../../app/s/[searchId]/homes/census-transport");
+    vi.mocked(censusFetch).mockImplementationOnce(selectTransport);
+
+    await expect(saveHomeAction(null, form())).rejects.toThrow("local_e2e_only");
+
+    const saved = await getDb().select({ id: homes.id }).from(homes).where(eq(homes.searchId, search));
+    expect(saved).toHaveLength(0);
+    expect(callbacks).toHaveLength(0);
+  });
   it("repairs a missed callback once and reuses the persisted result", async () => {
     const saved = await saveHome(actor, search, { url: "https://example.com/repair", facts: publicAddress });
     if (!saved.ok) throw new Error("save");

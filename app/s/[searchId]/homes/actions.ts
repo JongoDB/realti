@@ -290,6 +290,7 @@ export async function saveHomeAction(_previous: HomeFormState, formData: FormDat
   if (!session) redirect("/login");
   const facts = readFacts(formData);
   if (!facts.ok) return { ok: false, code: "validation", field: facts.field };
+  const fetchImpl = await censusFetch();
   const result = await saveHome(session.user.id, searchId, {
     url: String(formData.get("url") ?? ""),
     facts: facts.facts,
@@ -301,7 +302,7 @@ export async function saveHomeAction(_previous: HomeFormState, formData: FormDat
   if (!result.ok && result.code === "duplicate_home") return { ok: false, code: result.code, homeId: result.homeId };
   if (!result.ok && linkCodes.has(result.code)) return { ok: false, code: result.code, field: "url" };
   if (!result.ok) return { ok: false, code: result.code };
-  scheduleHomeResolution(after, session.user.id, searchId, result.homeId, { fetchImpl: await censusFetch() });
+  scheduleHomeResolution(after, session.user.id, searchId, result.homeId, { fetchImpl });
   return { ok: true, homeId: result.homeId };
 }
 
