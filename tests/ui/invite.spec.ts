@@ -21,6 +21,10 @@ async function signInAs(context: BrowserContext, cookie: SessionCookie) {
 }
 
 async function blockingViolations(page: Page) {
+  // The route body can commit before Next's streamed metadata. Audit the settled
+  // page, and keep a missing document title a failure rather than ignoring it.
+  await page.waitForLoadState("networkidle");
+  await expect(page).toHaveTitle(/\S/);
   const results = await new AxeBuilder({ page }).analyze();
   return results.violations
     .filter((violation) => violation.impact === "serious" || violation.impact === "critical")
