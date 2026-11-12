@@ -146,6 +146,37 @@ describe("docs/specs/state-rules.md: pack persistence", () => {
     );
     expect(connect).not.toHaveBeenCalled();
   });
+  it("file readiness/reviewer claims cannot become imported authority or immutable personal data", async () => {
+    const p = publicPack();
+    for (const entry of p.readiness)
+      Object.assign(entry, {
+        status: "ready",
+        reviewer: "File-claimed private name",
+        reviewedAt: "2026-11-12T00:00:00Z",
+        source: "https://example.org/review",
+      });
+    await apply(p);
+    const release = (
+      await db.query<{ pack: typeof p }>("SELECT pack FROM state_pack_releases")
+    ).rows[0].pack;
+    expect(
+      release.readiness.every(
+        (e) =>
+          e.status === "pending" &&
+          e.reviewer === null &&
+          e.reviewedAt === null,
+      ),
+    ).toBe(true);
+    expect(
+      JSON.stringify(
+        (await db.query("SELECT evidence FROM state_readiness")).rows,
+      ),
+    ).not.toContain("File-claimed private name");
+    p.readiness.forEach((entry) => {
+      entry.reviewer = "A different private name";
+    });
+    expect((await apply(p)).inserts.state_pack_releases).toBe(0);
+  });
   it("replay cannot grant Confirmed or import a review/check timestamp", async () => {
     const p = publicPack();
     await apply(p);
