@@ -5,12 +5,12 @@
 | **Status** | Proposed; implementation requires approval of this spec. |
 | **Spec path** | `docs/specs/plan.md` |
 | **Tracking** | [RLT-7](https://linear.app/jongodb/issue/RLT-7), P1 PLAN; RLT-44–RLT-47 |
-| **Depends on** | [Product vision](product-vision.md), especially The Plan and the timeline, Who is in a deal, and Principles 2, 7, 8, 10–12; [CORE](deal-model.md); [RULES](state-rules.md); [PROP](property-facts.md); [CI](ci-hardening.md) |
-| **Amends** | RULES' Plan-wide well and septic adapter and string gap output as specified below; CORE's Plan read provisioning, bare fact writer and generated-Step mutation and deletion behavior. Other ownership, guards and tables remain CORE's. |
+| **Depends on** | [Product vision](product-vision.md), Plan and roles and Principles 2, 7, 8, 10–12; [CORE](deal-model.md); [RULES](state-rules.md); [PROP](property-facts.md); [CI](ci-hardening.md) |
+| **Amends** | RULES' Plan-wide well and septic mapping, structured gaps and topic-phase metadata; CORE's read provisioning, fact writer and generated-Step guards. Other CORE contracts remain. |
 
 ## Problem and decisions
 
-PLAN turns CORE's enduring Plan and RULES' output into sourced pre-contract work. It must work without an agent, state pack or paid keys. Decisions made in this spec:
+PLAN supplies sourced pre-contract work without requiring an agent, pack or paid key. Decisions made in this spec:
 
 | Decision | Reason |
 | --- | --- |
@@ -19,20 +19,20 @@ PLAN turns CORE's enduring Plan and RULES' output into sourced pre-contract work
 | Intake is the sole fact writer, including CORE calls. | Every answer needs provenance and as-of. |
 | Structured RULES gaps become buyer-owned Ask Steps. | No prose parsing or professional-adoption dependency. |
 | Explicit one-to-one replacement review. | Preserve pins, edits, dates and completion. |
-| Archived work is read-only; removal retains tombstones. | No alternate caller or sync may revive it. |
+| Inactive contexts resume existing work through Use this home; only explicit Move to earlier work sets earlier_at, without restore. | Switching homes must not duplicate Steps or erase history or completion. |
 | Proposals live on origins until date confirmation. | Proposed arithmetic is not a deadline. |
 | Another home's link previews until Use this home. | Exploration must not change context. |
 | Household completion records a note and actual actor. | Professionals need not join to keep work moving. |
 | National explanations stay separate from state rules. | Do not invent law, costs or eligibility. |
 | No Deal-only route or Deal-phase generation. | DEAL and ROOM own that P2 work. |
 
-Use **CORE RLT-34/34b (PR #15)** commands and guards, preserving stored realtor. Reuse **RULES RLT-36/36a + RLT-104/36b** evaluation, source and counting adapters. RLT-37 supplies evidence, 38 checks, 40 presentation and private use. Unchecked imports get no invented pass.
+Use CORE RLT-34 (PR #15) commands and guards and RULES RLT-36 and RLT-104 adapters, preserving stored realtor. RLT-37 supplies evidence, 38 checks, 40 presentation and private use; unchecked imports never get invented passes.
 
-Use CORE jurisdiction DTOs and **RLT-54's spec row**; do no property lookups. COST owns estimates/programs, DOCS bytes/wire safeguards, NOTIFY delivery. **DEAL supplies Deal inputs, generated Steps and dates; no Deal generation or jurisdiction snapshot in plans.facts here.** ROOM owns professional surfaces.
+Consume CORE jurisdiction DTOs and **RLT-54's spec row**, without property lookups. COST owns estimates, DOCS bytes and wire safeguards, NOTIFY delivery. **DEAL supplies Deal inputs, Steps and dates; no Deal generation or jurisdiction snapshot here.** ROOM owns professional surfaces.
 
 ## Plan screen and home previews
 
-Add Plan to search navigation for buyer, partner and active search agent; family gets no Plan payload. Homes remains the landing page. Plan is `/s/[searchId]/plan`; home detail links via View Plan for this home with an authorized homeId.
+Add Plan for buyer, partner and active agent, never family. Homes remains the landing page. `/s/[searchId]/plan` accepts an authorized homeId from View Plan for this home.
 
 Another home's link shows **Preview for <address>**, computed in memory without writes, Step IDs, mutations or history controls. Agents see preview only. Buyer and partner get **Use this home**, a guarded action that saves context and generates. Before first build show preview with **Build my Plan**. Without a home: national preview and **Choose a saved home to see its state and local steps**. Never auto-select or type location overrides.
 
@@ -61,7 +61,7 @@ Rule owner initially uses askRole; domain maps lender→financing, title and att
 
 Reviewed templates hold ID and version, reason, source with short excerpt, verified **2026-11-12**, owner and order. CORE source is manual with URL and quote together. No runtime fetch; revisions require review and source recheck.
 
-| Order / template | Title, owner and source |
+| Order and template | Title, owner and source |
 | --- | --- |
 | 1 · buyer_agreement | **Review the buyer agreement and agent pay**; buyer, general, even without an agent. [NAR guide](https://www.nar.realtor/the-facts/consumer-guide-to-written-buyer-agreements); copy below. |
 | 2 · preapproval | **Get pre-approved if you plan to borrow**; lender, financing for known noncash financing. Unknown gets an intake gap; cash gets no loan task. Underwriting paperwork stays in the lender portal. [CFPB mortgage shopping](https://www.consumerfinance.gov/consumer-tools/mortgages/shopping-for-a-mortgage/). |
@@ -82,7 +82,7 @@ Intake is optional: Yes, No and Not sure booleans, RULES financing enum plus Not
 | Primary residence | Optional `household.primaryResidence`; ask lender. |
 | HOA, condominium, private well, septic | Separate home-scoped booleans: `home.hoa`, `home.condo`, `home.well`, `home.septic`. Ask agent for HOA and condo and inspector for well and septic. Defer until a home is selected. |
 | Location | Read-only CORE resolved state, county, subdivision, place and district with Census source and date. Never typed or inferred from postal city. RULES chooses the legal unit. |
-| Other national and declared facts | Ask only for relevant RULES missing keys, with declared labels/types/bounds. Confirm property type/units explicitly. Marriage or partnership is optional for a relevant title question; collect no spouse identity or ownership shares. |
+| Other national and declared facts | Ask only for relevant RULES missing keys, with declared labels, types and bounds. Confirm property type and units explicitly. Marriage or partnership is optional for a relevant title question; collect no spouse identity or ownership shares. |
 
 Render terms, events, money and taxAttestations generically from pack declarations. RULES validates keys, types and bounds; preserve zero and false. Declared inputs belong to that home and address, never another home or future contract. Reported events are planning inputs, never signing evidence or receipt=upload. DEAL confirms its own effective date.
 
@@ -106,11 +106,11 @@ CORE ensures a Plan on search creation. **GET, render and prefetch never write**
 
 Only buyer and partner Server Actions—intake save, Use this home, Build my Plan and Refresh Plan—ensure and lock the Plan and commit generation and events atomically. Retry interrupted work explicitly. Agents read work and previews with **The household can refresh this Plan**. Read-time calculations and warnings stay in memory.
 
-Evaluate confirmed national and current-pack facts and current jurisdictions against accumulated imported releases and live checks. Retain other historical inputs. Selection as-of is property-local server date, or labeled UTC if zone unknown, never a contract or receipt date. Reuse RULES applicability, version selection, arithmetic and allocation. Materialize pre_offer tasks, periods and gaps only; later phases preview. Readiness uses the full pack. Household fact saves sync the displayed context; other built contexts require explicit Refresh. Switching homes never transfers property completion.
+Evaluate confirmed national and current-pack facts and current jurisdictions against accumulated imported releases and live checks. Retain other historical inputs. Selection as-of is property-local server date, or labeled UTC if zone unknown, never a contract or receipt date. Reuse RULES applicability, version selection, arithmetic and allocation. Materialize pre_offer tasks, periods and gaps only; later phases preview. Readiness uses the full pack. Household fact saves sync the displayed context; other built contexts require explicit Refresh. Switching homes never transfers completion to another context.
 
 ### Structured gaps
 
-RLT-45a changes Evaluation.gaps in lib/state-rules/evaluate.ts to **{text, ruleId:string|null, topic:string|null, askRole}**, with RULES' professional-role enum. Set metadata at creation; text stays **byte-identical** to today's strings. Callers read .text; none parses prose. Internal calculator strings can remain, with metadata attached at the evaluator boundary. Deduplicate identical text: prefer rule metadata, then RULES topic order, then rule ID; other causes remain in unknown and detail. Conflicts reference these same gaps. The first failing test belongs to the state-rules suite and names its spec.
+RLT-45a changes Evaluation.gaps in lib/state-rules/evaluate.ts to **{text, ruleId:string|null, topic:string|null, askRole}**, with RULES' professional-role enum. Set metadata at creation; text stays **byte-identical** to today's strings. Callers read .text; none parses prose. Internal calculator strings can remain, with metadata attached at the evaluator boundary. Deduplicate identical text: prefer rule metadata, then RULES topic order, then rule ID; other causes remain in unknown and detail. Evaluation.conflicts becomes the same structured-gap array type as Evaluation.gaps, referencing those objects. The first failing test belongs to the state-rules suite and names its spec.
 
 Add generic topic-phase metadata alongside RULES' current coverage list (which has none); no pack meaning changes. A referenced rule's phase wins, otherwise topic phase below, otherwise pre_offer.
 
@@ -130,6 +130,8 @@ New **plan_step_origins**: step_id PK and FK cascade; indexed plan_id FK cascade
 
 generated_fields stores original generated text and source, full gap text, input references, as-of and template verification; it holds **no date proposal**. date_proposal stores nullable local date, RULES convention, input hash and pinned rule version. Keep comparison evidence immutable while updating unconfirmed proposals. Professionals never receive raw answer and proposal maps. CORE retains actual rule pin and primary quote; extra citations resolve from that immutable version. National and gap sources are manual; missing evidence has null URL and quote.
 
+input_hash covers relevant fact values and provenance, address context, pack content, status and check revisions and selection date; never names or raw documents.
+
 Semantic keys: template ID, rule ID (not version), gap:<SHA-256(text)>. Metadata cannot change gap identity. Concurrent same-proposal actions create no duplicate Step or event. A dismissed tombstone suppresses that key and context across versions. Keep and earlier choices record the reviewed proposal hash so unchanged refresh cannot recreate work; a changed proposal can be offered for explicit review. Manual Steps have no origin.
 
 ### Missing guidance and changes
@@ -137,12 +139,12 @@ Semantic keys: template ID, rule ID (not version), gap:<SHA-256(text)>. Metadata
 | Situation | Behavior |
 | --- | --- |
 | No home or state | National work; **State and local steps: Not on file · Choose a saved home; ask your agent or title company to confirm its location**. |
-| No usable pack or version | National work, existing Steps and topic/local gaps; **State guidance: Not on file · Ask your agent or attorney**. Never synthetic guidance or fallback to an older version. |
+| No usable pack or version | National work, existing Steps and topic and local gaps; **State guidance: Not on file · Ask your agent or attorney**. Never synthetic guidance or fallback to an older version. |
 | Readiness incomplete | **State guide not ready · Some steps are not on file**, with follow-up. New guidance needs RULES permission; existing work remains. |
 | Private use | Exactly RULES_PRIVATE_USE_ENABLED for the admin-owned search: checked nonfixture AI-drafted or Confirmed guidance with warnings. No other-household or signup bypass. |
 | Local data missing | Eligible state work plus local and date gaps, never zero. Census not_in_place proves absence; stale or unavailable place does not. |
 
-CORE masks stale geography immediately after address edits. Old-context work shows Address changed or Home no longer saved in read-only Earlier work; Refresh creates current work. New evidence, status, calendars and effective dates produce immediate read warnings; Refresh produces review and new work, never rewritten pins or completion. Readiness and absent keys never lock the workspace or hide history. Actions make no external calls.
+CORE masks stale geography after address edits. Group another home's or changed-address work under Earlier work **by context_key at read time**: no writes or earlier_at. It is read-only while inactive. **Use this home** resumes its unarchived Steps with history and completion intact. Generation reuses existing origins, never a fresh Step set for an existing context; Refresh synchronizes newly applicable keys. Evidence changes warn and require review, never rewritten completion. Readiness never hides history; no external calls.
 
 ## Change review and dates (RLT-45b)
 
@@ -150,9 +152,9 @@ Sync adds new work, holding replacements for review; it never silently changes e
 
 **One Step replaces one Step in P1.** Multiple replacesRuleIds, or multiple successors for one predecessor, produce a review gap. A single replacement is held until acceptance. Supersede the predecessor before successor insertion; new Step starts todo, without transferred completion, attachments or grants. Preserve compatible household edits and ownership by default, requiring explicit selection to adopt differences and validating assignments. Reuse an identical existing successor unchanged; different hash rejects stale review. Link IDs in the event; retain original work.
 
-Superseded, dismissed and Earlier work is **read-only**: no start, reset, complete, edit, reopen, reassign or date confirmation. It appears only under Earlier work; exclude it from Next up, actionable lists, NOTIFY and future Deal surfaces. CORE guards and commands deny archived mutations with **step_read_only**, tested directly. After authorization, deleteStep instead uses the generated-Step error below, even when archived. CORE revocation cleanup may clear invalid assignments; users cannot reactivate archived work.
+Superseded, dismissed, explicitly archived and inactive-context work is **read-only**: no start, reset, complete, edit, reopen, reassign or date confirmation. It appears only under Earlier work; exclude it from Next up, actionable lists, NOTIFY and future Deal surfaces. CORE denies these mutations with **step_read_only**, tested directly. After authorization, deleteStep instead uses the generated-Step error below, even when archived. CORE revocation cleanup may clear invalid assignments; users cannot restore explicit archives; selecting an inactive context resumes its unarchived work.
 
-Generated Steps cannot be hard-deleted. **Remove from Plan** sets dismissed_at, moves to Earlier work and leaves a tombstone sync must respect. CORE deleteStep returns **generated_step_requires_removal** for an origin; manual deletion remains. Earlier work uses earlier_at; replacement uses superseded_at. No P1 restore. Each action and event is atomic and claims no requirement ceased to exist.
+Generated Steps cannot be hard-deleted. **Remove from Plan** sets dismissed_at, moves to Earlier work and leaves a tombstone sync must respect. CORE deleteStep returns **generated_step_requires_removal** for an origin; manual deletion remains. Only an explicit **Move to earlier work** sets earlier_at; replacement sets superseded_at. Neither has P1 restore. Archive events commit atomically; none negates a requirement.
 
 ### Dates
 
@@ -171,7 +173,7 @@ A later anchor updates unconfirmed proposals on intake and Refresh **without cha
 | Legacy date without evidence | Retain date; **Date confirmation: Not on file · Ask your <role>**; no invented confirmer or urgency. |
 | Manual date | **Household-set date**, setter and as-of. Store old derivation in history, clear operative counting fields; no legal claim. |
 
-Details use RULES' anchor, direction, includeAnchor, calendar or business basis, exact calendar/version/coverage, roll, cutoff, property zone and DST. Missing receipt, year, zone, mixed precision or ambiguous or nonexistent cutoff yields no computed date. Never business=weekdays, receipt=upload or default midnight. Day-count fields follow CORE all-or-none; resolve integer terms and contractEffective→contract_effective. Annual period_days, day_basis and counts_from_key stay **all null**, annual rule and anchor in convention, never 365 days. Absolute confirmed dates retain independent provenance.
+Details use RULES' anchor, direction, includeAnchor, calendar or business basis, exact calendar, version and coverage, roll, cutoff, property zone and DST. Missing receipt, year, zone, mixed precision or ambiguous or nonexistent cutoff yields no computed date. Never business=weekdays, receipt=upload or default midnight. Day-count fields follow CORE all-or-none; resolve integer terms and contractEffective→contract_effective. Annual period_days, day_basis and counts_from_key stay **all null**, annual rule and anchor in convention, never 365 days. Absolute confirmed dates retain independent provenance.
 
 Show full date with year and any cutoff, IANA property zone and offset. UTC supports ordering and reminders, never replaces due_on. No cutoff: **Time of day: Not on file · Ask your <role>**. Date-only urgency uses property-local date or labeled UTC if zone unknown, no countdown; timed urgency starts after its confirmed instant. Copy: **Past due in the Plan · Confirm status with your <role>**, never an expired-right claim. Confirmation proves no completion, payment, filing or legal interpretation.
 
@@ -181,7 +183,7 @@ Use CORE's matrix, transitions, revocation and origin restrictions. Buyer and pa
 
 Household completion of professional work requires **You're marking a step owned by <role or name> done**, What was completed? (trimmed plain text, 1–1,000 chars), and **Mark done myself**. Help: **Visible to people who can see this step. Do not include bank details, underwriting paperwork or private document text.** Cancel writes nothing. Other completion notes are optional.
 
-One guarded transaction stores done, server completed_at, actual session completed_by_user_id and event/note, preserving owner and assignment. Display **Marked done by <member> for <role> · <date and time>**. Later professionals see history only with current Step access. No invitation, account, upload or payment gate; completion proves no signature or professional action.
+One guarded transaction stores done, server completed_at, actual session completed_by_user_id and event and note, preserving owner and assignment. Display **Marked done by <member> for <role> · <date and time>**. Later professionals see history only with current Step access. No invitation, account, upload or payment gate; completion proves no signature or professional action.
 
 CORE reopen clears current completion and erasure fields, retaining history. Retry preserves actor and time; races return transition failure or **This step changed. Reload before saving**. Revocation clears unfinished assignment, retaining attribution. Terminated and archived work stays read-only; closed work otherwise remains actionable. P1 household and search-agent controls are reused by ROOM's future professional surface.
 
@@ -205,18 +207,18 @@ No agent: **Ask an agent about services and pay; ask an attorney about terms you
 
 ## Events, access and request behavior
 
-New plan_events: UUID PK; plan_id FK cascade; nullable **step_id FK SET NULL**, deal_id FK cascade, actor FK SET NULL; role, erasure marker, typed event/payload, UTC time and mutation UUID. Retain semantic key/context (manual:<step-id>) in payload. Index Plan/time/ID and Step/time/ID. Unique Plan/mutation ID: primary stores result; child events reference it without mutation ID. Under Plan lock, deduplicate before stale checks; retries return recorded result.
+New plan_events: UUID PK; plan_id FK cascade; nullable **step_id FK SET NULL**, deal_id FK cascade, actor FK SET NULL; role, erasure marker, typed event and payload, UTC time and mutation UUID. Retain semantic key and context (manual:<step-id>) in payload. Indexes: (plan_id, created_at, id) and (step_id, created_at, id). Unique Plan and mutation ID: primary stores result; child events reference it without mutation ID. Under Plan lock, deduplicate before stale checks; retries return recorded result.
 
 | Events | History |
 | --- | --- |
 | plan.facts_saved, plan.context_changed | Changed keys, scopes, provenance, report marker and revision; no whole answers. |
-| plan.steps_generated, plan.change_reviewed, plan.step_removed | Step IDs, semantic keys, hashes, versions and keep/replace/earlier/remove choice. |
-| step.date_confirmed, step.date_changed, step.assignment_changed, step.edited | Changed fields, old/new dates, conventions and assignment, source references; no Document text. |
+| plan.steps_generated, plan.change_reviewed, plan.step_removed | Step IDs, semantic keys, hashes, versions and keep, replace, earlier or remove choice. |
+| step.date_confirmed, step.date_changed, step.assignment_changed, step.edited | Changed fields, old and new dates, conventions and assignment, source references; no Document text. |
 | step.started, step.reset, step.completed, step.reopened | Status, actual actor, time and optional note. |
 
-RLT-44 supplies storage; RLT-46 hooks CORE commands for atomic event/mutation commits. Legacy history: **Earlier history: Not on file**. Log no reads, prefetch, no-op sync, copy or repeated warnings. RULES, CORE and ROOM retain their events; TRUST owns erasure.
+RLT-44 supplies storage; RLT-46 hooks CORE commands for atomic event and mutation commits. Legacy history: **Earlier history: Not on file**. Log no reads, prefetch, no-op sync, copy or repeated warnings. RULES, CORE and ROOM retain their events; TRUST owns erasure.
 
-Plan-wide events stay household-only. Professional history uses current Step and Document guards, minimal attribution and scoped counts; omit raw IDs, emails, facts, hashes and proposals. A deleted manual Step's retained event is household-only. Semantic keys grant no access. TRUST owns erasure; no retention or access-log promise. Extend logEvent's union and payload constructor with event names, plan.failed, opaque IDs and numeric revision/count/duration/versions only. Keep authz.denied, fixed messages and CI diagnostics; log no household content or provider bodies. No analytics dependency.
+Plan-wide events stay household-only. Professional history uses current Step and Document guards, minimal attribution and scoped counts; omit raw IDs, emails, facts, hashes and proposals. A deleted manual Step's retained event is household-only. Semantic keys grant no access. TRUST owns erasure; no retention or access-log promise. Extend logEvent's union and payload constructor with event names, plan.failed, opaque IDs and numeric revision, count, duration and versions only. Keep authz.denied, fixed messages and CI diagnostics; log no household content or provider bodies. No analytics dependency.
 
 Installed Next **16.4.6** data, handler, caching and after guides were read after npm ci. Dynamic components read only; Server Actions reauthorize, write and revalidate. Request-local React cache only; no shared auth and facts or cookie cache. Generation and events never use after(). No new Route Handler, schedule or hosting configuration; PROP retains scheduling.
 
@@ -226,20 +228,18 @@ Use existing tokens and lib/copy/plan.ts. One phone column, same desktop order, 
 
 ## Verification and PR plan
 
-Suites name docs/specs/plan.md; gap compatibility also names RULES. Start each row red. Use fake clocks, checks and network, Vitest, PGlite, local Playwright and axe. No external services or Neon. Races need CI's disposable Postgres sessions.
+Suites name docs/specs/plan.md; gap compatibility also names RULES. Start red with fake clocks, checks and network and local Vitest, PGlite, Playwright and axe. No Neon or services; races use disposable Postgres sessions.
 
 | PR and dependencies | Changes | First failing test | Schema; owner action |
 | --- | --- | --- | --- |
 | **RLT-44 Intake:** CORE RLT-34 (34b), RULES RLT-36, merged RLT-35. | Sourced intake, sole writer including updatePlanFacts, event storage. | tests/plans/intake.test.ts: “every fact writer records provenance and unknown is not false”. | New plan_events and JSON extension; owner approves and applies generated SQL before manual deployment. |
-| **RLT-45a Generation:** 44, CORE RLT-34, RULES RLT-36 + RLT-104; RLT-37 evidence, 38/40 checks and presentation. | Structured gaps, topic phases, explicit sync, origins, read-only CORE render mode, sole-writer integration. | **First:** tests/state-rules/evaluate.test.ts, RULES suite: “structured gaps preserve every prior text and carry askRole”. Then PLAN generation suite. | New plan_step_origins; owner approves and applies generated SQL. Existing RULES import and private-use choices only. |
+| **RLT-45a Generation:** 44, CORE RLT-34, RULES RLT-36 + RLT-104; RLT-37 evidence, RLT-38 and RLT-40 checks and presentation. | Structured gaps, topic phases, explicit sync, origins, read-only CORE render mode, sole-writer integration. | **First:** tests/state-rules/evaluate.test.ts, RULES suite: “structured gaps preserve every prior text and carry askRole”. Then PLAN generation test “A → B → A reuses Steps and preserves A completion”, asserting no duplicates. | New plan_step_origins; owner approves and applies generated SQL. Existing RULES import and private-use choices only. |
 | **RLT-45b Review and dates:** 45a. | Replacement, archive and delete guards, tombstones, date proposals and confirmation. | tests/plans/changes.test.ts: “refresh preserves confirmed Steps and archives reject every mutation”. | None; normal manual deployment. |
-| **RLT-45c UI:** 44, 45a, 45b. | Navigation, details, actions and read-only previews. | tests/ui/plan.spec.ts: “another home's link writes nothing until Use this home”. | None; normal manual deployment. |
+| **RLT-45c UI:** 44, 45a, 45b, **RLT-46**. | Navigation, details, actions and read-only previews. | tests/ui/plan.spec.ts: “another home's link writes nothing until Use this home”. | None; normal manual deployment. |
 | **RLT-46 Completion:** 44 storage and CORE RLT-34; **not RLT-45**. | Controls, notes and command history, composed by 45c. | tests/plans/completion.test.ts: “partner completes professional work with a note and actual actor”, using CORE createStep fixtures. | None; normal manual deployment, no professional account or payment gate. |
 | **RLT-47 Agreement:** 45c, 46 and eligible RULES evidence including RLT-37. | Explanation, state gap and question panel. | tests/ui/plan-buyer-agreement.spec.ts: “no-agent review never implies signature”. | None; normal manual deployment, no new service or spend. |
 
-Test the normative contracts: all CORE roles/direct denials, writer delegation, identical gap text, null generated dates, current pinned recalculation, late anchors, calendar/DST/annual cases, tombstones, retained deletion history, privacy, races, readiness, read-only render/preview, accessibility and NAR copy.
-
-After approval split RLT-45 tracker rows; 46 remains independent. Install 45b guards before archiving UI. Require test and zero open /review findings. Schema rows generate/check SQL and test fresh/pre-change PGlite plus legacy writes; rebase concurrent migration metadata.
+Split RLT-45 tracker rows after approval; 46 stays independent. Install 45b guards before archiving UI. Require test and zero /review findings. Schema rows generate and check SQL and test fresh and pre-change PGlite plus legacy writes; rebase metadata.
 
 Production and beta share Neon with **no Drizzle migrations table**. New tables and nullable additions only. Owner reviews, approves and applies only new SQL through an idempotent one-off script with shape checks and timeouts. Never db:migrate, historical replay, startup migration or automatic backfill. Rollback retains data. Only the owner deploys production; merging deploys nothing.
 
