@@ -67,7 +67,7 @@ describe("docs/specs/property-facts.md — RLT-53 PA mine subsidence and schools
   ])("queries both DEP layers and retains only booleans (%j, %j)", async (mining, coal, mappedUndergroundMining, coalPossiblyMined) => {
     const fetchImpl = vi.fn(depFetch(mining, coal));
     await load(fetchImpl);
-    expect((await stored()).facts["pa.mine"]?.value).toEqual({ mappedUndergroundMining, coalPossiblyMined });
+    expect(factsSchema.parse((await stored()).facts)["pa.mine"]?.value).toEqual({ mappedUndergroundMining, coalPossiblyMined });
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     for (const [index, [input, init]] of fetchImpl.mock.calls.entries()) {
       const url = new URL(String(input));
@@ -132,7 +132,7 @@ describe("docs/specs/property-facts.md — RLT-53 PA mine subsidence and schools
     const record = await stored();
     expect(factsSchema.safeParse(record.facts).success).toBe(true);
     expect(hasForbiddenKeys(record.facts)).toBe(false);
-    expect(record.facts["pa.mine"]?.value).toEqual({ mappedUndergroundMining: true, coalPossiblyMined: false });
+    expect(factsSchema.parse(record.facts)["pa.mine"]?.value).toEqual({ mappedUndergroundMining: true, coalPossiblyMined: false });
     const result = await readHomeFacts(actor, searchId, homeId, { now: NOW });
     if (!result.ok) throw new Error(result.code);
     expect(propertyFactsDTOSchema.safeParse(result.value).success).toBe(true);
