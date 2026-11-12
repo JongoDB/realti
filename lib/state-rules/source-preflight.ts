@@ -15,7 +15,7 @@ export function publicAddress(ip: string) {
   const family = isIP(ip);
   return family === 4 ? !denied.check(ip,"ipv4") : family === 6 && globalV6.check(ip,"ipv6") && !denied.check(ip,"ipv6");
 }
-export type SourceRequest = (url: URL, headersOnly: boolean) => Promise<Response>;
+export type SourceRequest = (url: URL, headersOnly: boolean, signal?:AbortSignal) => Promise<Response>;
 export type Resolver = (host: string) => Promise<Array<{ address: string; family: number }>>;
 export async function resolvePublic(url: URL, resolver: Resolver = (host) => lookup(host,{all:true,verbatim:true})) {
   const host = url.hostname.replace(/^\[|\]$/g, "");
@@ -30,11 +30,12 @@ export async function resolvePublic(url: URL, resolver: Resolver = (host) => loo
 }
 // Resolve once, validate ALL answers, and pin the selected address in lookup.
 // TLS SNI/Host remain the registered hostname. No second DNS lookup/rebinding.
-export const controlledRequest: SourceRequest = async (url, headersOnly) => {
+export const controlledRequest: SourceRequest = async (url, headersOnly, signal) => {
   const selected = await resolvePublic(url);
+  signal?.throwIfAborted();
   return new Promise<Response>((resolve,reject) => {
     const req = request(url, {
-      method: "GET", headers: { "User-Agent": "RealtiRules/1.0", Accept: headersOnly ? "text/html, application/pdf" : "text/plain" },
+      signal, method: "GET", headers: { "User-Agent": "RealtiRules/1.0", Accept: headersOnly ? "text/html, application/pdf" : "text/plain" },
       lookup: (_hostname,options,callback) => options.all ? callback(null,[selected]) : callback(null,selected.address,selected.family),
     }, (res) => {
       const headers = new Headers();
@@ -66,6 +67,7 @@ export async function boundedText(response: Response, max: number) {
   } finally { await reader.cancel().catch(() => {}); }
 }
 export function robotsPolicy(text: string, path: string) {
+  try{path=decodeURIComponent(path);}catch{throw new IngestionError("robots_unavailable","unavailable");}
   const groups: Array<{ agents: string[]; rules: Array<{allow:boolean;path:string}>; delay:number }> = [];
   let group = { agents: [] as string[], rules: [] as Array<{allow:boolean;path:string}>, delay: 0 };
   let hasDirectives = false;
@@ -90,7 +92,7 @@ export function robotsPolicy(text: string, path: string) {
   for (const g of applicable) {
     delayMs=Math.max(delayMs,g.delay); let best=-1,permit=true;
     for (const rule of g.rules) {
-      const pattern=rule.path.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g,"\\$&")).join(".*").replace(/\\\$$/,"$");
+      const pattern=decodeURIComponent(rule.path).split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g,"\\$&")).join(".*").replace(/\\\$$/,"$");
       if (new RegExp(`^${pattern}`).test(path)) {
         const length=rule.path.replace(/[*$]/g,"").length;
         if (length>best || (length===best && rule.allow)) {best=length;permit=rule.allow;}
@@ -102,34 +104,51 @@ export function robotsPolicy(text: string, path: string) {
 }
 export function createPreflight(send: SourceRequest = controlledRequest): Preflight {
   return async (source: Source) => {
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),ruleRequestTimeoutMs);
+    timer.unref?.();
+    const signal=controller.signal;
+    try {
+    const within=async<T>(work:Promise<T>):Promise<T>=>{
+      if(signal.aborted) throw new IngestionError("preflight_timeout");
+      let listener:()=>void=()=>{};
+      const timeout=new Promise<never>((_resolve,reject)=>{listener=()=>reject(new IngestionError("preflight_timeout"));signal.addEventListener("abort",listener,{once:true});});
+      try{return await Promise.race([work,timeout]);}finally{signal.removeEventListener("abort",listener);}
+    };
+    const sendWithin=(url:URL,headersOnly:boolean)=>{if(signal.aborted)throw new IngestionError("preflight_timeout");return within(send(url,headersOnly,signal));};
     checkSourceUrl(source,source.canonicalUrl);
+    const policies=new Map<string,{text:string|null;delay:number}>();
     let url = new URL(source.canonicalUrl); let delay=0;
     // Both robots and the source use manual redirects; robots can only redirect
     // to the registered /robots.txt on the same host, never an arbitrary path.
     const robots = async (target: URL) => {
+      const cached=policies.get(target.host);
+      if(cached){if(cached.text!==null&&!robotsPolicy(cached.text,target.pathname+target.search).allowed)throw new IngestionError("robots_denied","denied");return cached.delay;}
       let robotsUrl=new URL("/robots.txt",target); let response:Response|undefined;
       try {
         for (let hop=0;hop<=ruleMaxRedirects;hop++) {
           checkSourceUrl(source,robotsUrl.href,true);
-          response=await send(robotsUrl,false);
+          response=await sendWithin(robotsUrl,false);
           if (response.status >= 300 && response.status < 400) {
             await response.body?.cancel();
             if (hop===ruleMaxRedirects || !response.headers.get("location")) throw new IngestionError("robots_unavailable","unavailable");
             robotsUrl=new URL(response.headers.get("location")!,robotsUrl); continue;
           }
-          if (response.status===404) return 0;
+          if (response.status===404) {policies.set(target.host,{text:null,delay:0});return 0;}
           if (response.status!==200) throw new IngestionError("robots_unavailable","unavailable");
-          const policy=robotsPolicy(await boundedText(response,ruleRobotsMaxBytes),target.pathname+target.search);
+          const text=await within(boundedText(response,ruleRobotsMaxBytes));
+          const policy=robotsPolicy(text,target.pathname+target.search);
+          policies.set(target.host,{text,delay:policy.delayMs});
           if (!policy.allowed) throw new IngestionError("robots_denied","denied");
           return policy.delayMs;
         }
-      } catch (e) { if(e instanceof IngestionError && ["robots_denied","robots_unavailable","private_address","invalid_url","secret_query","unregistered_url","members_only"].includes(e.code)) throw e; throw new IngestionError("robots_unavailable","unavailable"); }
+      } catch (e) { if(e instanceof IngestionError && ["robots_denied","robots_unavailable","preflight_timeout","private_address","invalid_url","secret_query","unregistered_url","members_only"].includes(e.code)) throw e; throw new IngestionError("robots_unavailable","unavailable"); }
       throw new IngestionError("robots_unavailable","unavailable");
     };
     for (let hop=0;hop<=ruleMaxRedirects;hop++) {
       checkSourceUrl(source,url.href);
       delay=Math.max(delay,await robots(url));
-      const response=await send(url,true); await response.body?.cancel();
+      const response=await sendWithin(url,true); await response.body?.cancel();
       if (response.status>=300 && response.status<400) {
         if (hop===ruleMaxRedirects || !response.headers.get("location")) throw new IngestionError("redirect_limit");
         url=new URL(response.headers.get("location")!,url); continue;
@@ -143,5 +162,6 @@ export function createPreflight(send: SourceRequest = controlledRequest): Prefli
       return {finalUrl:url.href,kind:type==="application/pdf" ? "pdf":"html",crawlDelayMs:delay,robotsDecision:"allowed"};
     }
     throw new IngestionError("redirect_limit");
+    } finally {clearTimeout(timer);}
   };
 }

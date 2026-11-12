@@ -1,3 +1,4 @@
+import {rulePdfMaxPages} from "../limits";
 import { z } from "zod";
 import type { Source } from "./source-types";
 import { IngestionError } from "./source-types";
@@ -6,7 +7,7 @@ const sourceSchema = z.strictObject({
   sourceId: z.string().regex(/^[A-Za-z0-9._-]{1,200}$/), canonicalUrl: z.url(),
   publisher: z.string().trim().min(1).max(200), rights: z.enum(["public_government", "permitted_public", "members_only", "unknown"]),
   permissionNotes: z.string().trim().min(1).max(2000), allowedHost: z.string().min(1).max(253),
-  allowedPath: z.string().startsWith("/").max(2000), maxPdfPages: z.number().int().min(1).max(10000).nullable(),
+  allowedPath: z.string().startsWith("/").max(2000), maxPdfPages: z.number().int().min(1).max(rulePdfMaxPages).nullable(),
   intervalDays: z.number().int().min(1).max(365),
 });
 
@@ -14,12 +15,13 @@ const sourceSchema = z.strictObject({
 // a public host. Public explanations still require explicit permission notes.
 export function forbiddenForm(url: URL) {
   let path = url.pathname;
+  let query = url.search;
   for (let i = 0; i < 3; i++) {
-    try { path = decodeURIComponent(path); } catch { throw new IngestionError("invalid_url"); }
+    try { path = decodeURIComponent(path); query = decodeURIComponent(query); } catch { throw new IngestionError("invalid_url"); }
   }
   const association = /(^|\.)(parealtors\.org|mdrealtor\.org|marylandrealtors\.org|gcaar\.com)$/i.test(url.hostname);
-  return (association && /form|\.pdf$|contract|agreement/i.test(path)) ||
-    /(?:^|[\/_ .-])(?:par|parealtors|pennsylvania.realtors|mdrealtor|maryland.realtors|gcaar)(?:[\/_ .-]|$)/i.test(path);
+  return (association && /form|download|\.pdf$|contract|agreement/i.test(path)) ||
+    /(?:^|[\/_ .?=&-])(?:par|parealtors|pennsylvania.realtors|mdrealtor|maryland.realtors|gcaar)(?:[\/_ .?=&-]|$)/i.test(`${path}?${query}`);
 }
 export function checkSourceUrl(source: Source, input: string, robots = false): URL {
   let url: URL;

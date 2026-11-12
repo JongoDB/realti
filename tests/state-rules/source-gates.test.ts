@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { checkSourceUrl, validateSource } from "../../lib/state-rules/source-rights";
 import { createPreflight, publicAddress, resolvePublic, robotsPolicy } from "../../lib/state-rules/source-preflight";
 import { IngestionError } from "../../lib/state-rules/source-types";
@@ -75,6 +75,24 @@ describe("docs/specs/state-rules.md: source rights and request gates", () => {
 
   it("postpones when the robots request times out",async () => {
     await expect(createPreflight(async () => {throw new IngestionError("request_timeout");})(publicPdf)).rejects.toThrow("robots_unavailable");
+  });
+
+  it.each(["https://agency.example.gov/download?file=PAR-agreement-of-sale.pdf","https://www.parealtors.org/download.php?id=42"])("denies query mirrors and association downloads: %s",canonicalUrl=>{
+    const url=new URL(canonicalUrl);expect(()=>validateSource({...publicPdf,canonicalUrl,allowedHost:url.hostname,allowedPath:url.pathname})).toThrow("members_only");
+  });
+  it("percent-decodes paths for robots matching",()=>{expect(robotsPolicy("User-agent: *\nDisallow: /law", "/%6caw.pdf").allowed).toBe(false);});
+  it("caps ordinary registration at 50 PDF pages",()=>{expect(()=>validateSource({...publicPdf,maxPdfPages:51})).toThrow();});
+
+  it("fetches robots once per host across query-only redirects",async()=>{
+    let robots=0,hops=0;
+    const preflight=createPreflight(async url=>{if(url.pathname==="/robots.txt"){robots++;return new Response("",{status:404});}return ++hops<4?new Response(null,{status:302,headers:{location:`${publicPdf.canonicalUrl}?hop=${hops}`}}):new Response(null,{headers:{"content-type":"application/pdf"}});});
+    await preflight(publicPdf);expect(robots).toBe(1);
+  });
+  it("bounds the whole preflight to 30 seconds across redirects",async()=>{
+    vi.useFakeTimers();try{
+      const preflight=createPreflight(async url=>{await new Promise(r=>setTimeout(r,11000));return url.pathname==="/robots.txt"?new Response("",{status:404}):new Response(null,{status:302,headers:{location:`${publicPdf.canonicalUrl}?next=yes`}});});
+      const rejected=expect(preflight(publicPdf)).rejects.toThrow("preflight_timeout");await vi.advanceTimersByTimeAsync(30001);await rejected;
+    }finally{vi.useRealTimers();}
   });
 
 });
