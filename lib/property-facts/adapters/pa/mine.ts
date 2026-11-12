@@ -7,7 +7,7 @@ const service = "https://gis.dep.pa.gov/depgisprd/rest/services/MSI/MSI1/MapServ
 // Strip unrequested fields before building the positive persisted fact.
 const responseSchema = z.object({
   error: z.never().optional(),
-  features: z.array(z.object({ attributes: z.object({ OBJECTID: z.number().int().nonnegative(), ID: z.number().int() }) })).max(100),
+  features: z.array(z.object({ attributes: z.object({ OBJECTID: z.number().int().nonnegative(), ID: z.number().int().nullable() }) })).max(100),
   exceededTransferLimit: z.literal(false).optional(),
 });
 
@@ -21,6 +21,8 @@ export function mineSource(registration: Registration["sources"][number]): Prope
     async load(context, deps) {
       if (!context.point) return { status: "missing", reason: "no_context", facts: {} };
       const matches: boolean[] = [];
+      // A failure on either layer leaves this source Not on file, even if the
+      // other matched: the stored booleans cannot represent an unknown layer.
       // Both requests share the engine's deadline, response-byte budget and limiter.
       for (const layer of [0, 1]) {
         const url = new URL(`${service}/${layer}/query`);
