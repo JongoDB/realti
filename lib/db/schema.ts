@@ -1179,3 +1179,57 @@ export const stateReadiness = pgTable(
     ),
   ],
 );
+
+// docs/specs/property-facts.md. Adapter/read boundaries validate positive fact schemas;
+// these checks bound the persisted container without coupling CORE to the adapters.
+export const propertyFactSources = pgTable(
+  "property_fact_sources",
+  {
+    homeId: uuid("home_id").notNull().references(() => homes.id, { onDelete: "cascade" }),
+    sourceId: text("source_id").notNull(),
+    schemaVersion: integer("schema_version").notNull(),
+    inputKey: text("input_key").notNull(),
+    status: text("status", { enum: ["pending", "ready", "partial", "missing", "unavailable", "disabled"] }).notNull(),
+    attemptId: uuid("attempt_id"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true, mode: "date" }),
+    attemptedAt: timestamp("attempted_at", { withTimezone: true, mode: "date" }),
+    retryAfter: timestamp("retry_after", { withTimezone: true, mode: "date" }),
+    checkedAt: timestamp("checked_at", { withTimezone: true, mode: "date" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }),
+    reason: text("reason", { enum: ["no_context", "no_match", "ambiguous", "disabled", "no_dataset", "timeout", "rate_limit", "bad_response", "source_error"] }),
+    facts: jsonb("facts").$type<Record<string, unknown>>().notNull().default({}),
+  },
+  table => [
+    primaryKey({ columns: [table.homeId, table.sourceId] }),
+    check("property_fact_sources_source_id_chk", sql`char_length(${table.sourceId}) between 1 and 100`),
+    check("property_fact_sources_schema_version_chk", sql`${table.schemaVersion} > 0`),
+    check("property_fact_sources_input_key_chk", sql`${table.inputKey} ~ '^[0-9a-f]{64}$'`),
+    check("property_fact_sources_status_chk", sql`${table.status} in ('pending', 'ready', 'partial', 'missing', 'unavailable', 'disabled')`),
+    check("property_fact_sources_reason_chk", sql`${table.reason} is null or ${table.reason} in ('no_context', 'no_match', 'ambiguous', 'disabled', 'no_dataset', 'timeout', 'rate_limit', 'bad_response', 'source_error')`),
+    check("property_fact_sources_facts_chk", sql`jsonb_typeof(${table.facts}) = 'object' and octet_length(${table.facts}::text) <= 32768`),
+  ],
+);
+
+// The RLT-51 importer/request writer enforces the shared 16 MiB cap under its
+// import lock, including pending metadata. This table bounds each active cell.
+export const propertyFactAreaData = pgTable(
+  "property_fact_area_data",
+  {
+    sourceId: text("source_id", { enum: ["fcc.fixed.hex8", "fcc.mobile.hex9"] }).notNull(),
+    areaKey: text("area_key").notNull(),
+    resolution: smallint("resolution").notNull(),
+    firstRequestedAt: timestamp("first_requested_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    lastRequestedAt: timestamp("last_requested_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    payload: jsonb("payload").$type<Record<string, unknown>>(),
+    manifest: jsonb("manifest").$type<Record<string, unknown>>(),
+    checkedAt: timestamp("checked_at", { withTimezone: true, mode: "date" }),
+    byteSize: integer("byte_size").notNull().default(0),
+  },
+  table => [
+    primaryKey({ columns: [table.sourceId, table.areaKey] }),
+    check("property_fact_area_data_cell_chk", sql`(${table.sourceId} = 'fcc.fixed.hex8' and ${table.resolution} = 8 and ${table.areaKey} ~ '^88[0-9a-f]{13}$') or (${table.sourceId} = 'fcc.mobile.hex9' and ${table.resolution} = 9 and ${table.areaKey} ~ '^89[0-9a-f]{13}$')`),
+    check("property_fact_area_data_release_chk", sql`(${table.payload} is null and ${table.manifest} is null and ${table.checkedAt} is null) or (${table.payload} is not null and ${table.manifest} is not null and ${table.checkedAt} is not null and jsonb_typeof(${table.payload}) = 'object' and jsonb_typeof(${table.manifest}) = 'object')`),
+    check("property_fact_area_data_bytes_chk", sql`${table.byteSize} between 0 and 32768 and octet_length(coalesce(${table.payload}::text, '')) + octet_length(coalesce(${table.manifest}::text, '')) <= ${table.byteSize}`),
+  ],
+);
