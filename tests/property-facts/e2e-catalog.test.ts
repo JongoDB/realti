@@ -18,6 +18,15 @@ describe("docs/specs/property-facts.md — RLT-113 browser catalog fixture guard
     vi.stubEnv("E2E", "1"); vi.stubEnv("VERCEL_ENV", undefined);
     vi.resetModules();
     const { default: config } = await import("../../next.config");
-    expect(config.turbopack?.rules?.["sources.ts"]).toEqual({ loaders: ["./tests/ui/property-facts-catalog-loader.cjs"], as: "*.js" });
+    const rule = config.turbopack?.rules?.["sources.ts"];
+    expect(rule).toEqual({
+      condition: { all: [{ not: "foreign" }, { path: expect.any(RegExp) }] },
+      loaders: ["./tests/ui/property-facts-catalog-loader.cjs"], as: "*.js",
+    });
+    const path = (rule as { condition: { all: [unknown, { path: RegExp }] } }).condition.all[1].path;
+    expect(path.test("lib/property-facts/sources.ts")).toBe(true);
+    expect(path.test("/lib/property-facts/sources.ts")).toBe(true);
+    expect(path.test("lib/state-rules/sources.ts")).toBe(false);
+    expect(path.test("lib/other/sources.ts")).toBe(false);
   });
 });
