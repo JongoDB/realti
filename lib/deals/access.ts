@@ -1,4 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
+import { dealCopy } from "../copy/deals";
 import { documents, documentGrants, stepDocuments, steps } from "../db/schema";
 import { type DomainTx } from "../plans/commands";
 import { isHousehold, isLightRole } from "../roles";
@@ -22,7 +23,7 @@ export async function documentVisible(tx: DomainTx, ctx: Context, doc: typeof do
 }
 
 export async function projectStep(tx: DomainTx, ctx: Context, step: Step) {
-  let sourceAvailable = step.sourceKind !== "document";
+  let sourceAvailable = step.sourceKind !== "document" && step.sourceUrl !== null && step.sourceQuote !== null;
   if (step.sourceKind === "document" && step.sourceDocumentId) {
     const [doc] = await tx.select().from(documents).where(eq(documents.id, step.sourceDocumentId));
     sourceAvailable = !!doc && await documentVisible(tx, ctx, doc);
@@ -34,6 +35,7 @@ export async function projectStep(tx: DomainTx, ctx: Context, step: Step) {
     sourceDocumentId: sourceAvailable ? step.sourceDocumentId : null,
     sourceLocator: sourceAvailable ? step.sourceLocator : null,
     sourceAvailable,
+    sourceNotice: sourceAvailable ? null : step.sourceKind === "manual" ? dealCopy.sourceNotOnFile : dealCopy.sourceUnavailable,
   };
 }
 

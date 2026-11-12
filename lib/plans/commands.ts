@@ -20,3 +20,22 @@ export function validDate(value: unknown): value is string {
   const date = new Date(`${value}T00:00:00Z`);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
+
+// This is a household domain command, with no Plan screen or Server Action in CORE.
+export async function updatePlanFacts(actor: string | null, searchId: string, input: unknown) {
+  const { z } = await import("zod");
+  const { withContext, denied } = await import("../deals/context");
+  const { isHousehold } = await import("../roles");
+  const boolean = z.boolean().nullable().optional();
+  const facts = z.strictObject({
+    financing_type: z.enum(["cash", "conventional", "fha", "va", "usda", "other"]).nullable().optional(),
+    first_time_buyer: boolean, home_to_sell: boolean, hoa_or_condo: boolean, well: boolean, septic: boolean,
+  });
+  return withContext(actor, searchId, null, async (tx, ctx) => {
+    if (!isHousehold(ctx.role)) return denied("forbidden");
+    const parsed = facts.safeParse(input);
+    if (!parsed.success) return denied("validation");
+    await tx.update(plans).set({ facts: { ...ctx.plan.facts, ...parsed.data }, updatedAt: new Date() }).where(eq(plans.id, ctx.plan.id));
+    return { ok: true as const };
+  });
+}

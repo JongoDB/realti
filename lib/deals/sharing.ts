@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { dealCopy } from "../copy/deals";
 import { stepDocuments, user } from "../db/schema";
 import type { DomainTx } from "../plans/commands";
 import { isLightRole } from "../roles";
@@ -10,7 +11,7 @@ export async function attachmentShare(tx: DomainTx, ctx: Context, step: Step) {
     ? ctx.active.find(p => p.userId === assigned && p.dealId === step.dealId && p.role === step.ownerRole) : null;
   if (!participant) return { participantId: null, sharingNotice: null };
   const [person] = await tx.select({ name: user.name }).from(user).where(eq(user.id, participant.userId));
-  return { participantId: participant.id, sharingNotice: `Shared with ${person?.name?.trim() || "this participant"} because it's attached to their step` };
+  return { participantId: participant.id, sharingNotice: dealCopy.attachmentShared(person?.name?.trim() || "this participant") };
 }
 export async function rebindAttachments(tx: DomainTx, ctx: Context, step: Step) {
   const share = await attachmentShare(tx, ctx, step);

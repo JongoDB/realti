@@ -1,5 +1,6 @@
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
+import { planContext } from "./deals/context";
 import { requireMember } from "./authz";
 import { getDb } from "./db/client";
 import { invitations, memberships, searches, user } from "./db/schema";
@@ -7,12 +8,7 @@ import { logEvent } from "./log";
 
 const searchName = z.string().min(1).max(80);
 
-export function roleLabel(role: string) {
-  if (role === "partner") return "Partner";
-  if (role === "family") return "Family/friend";
-  if (role === "realtor") return "Realtor";
-  return "Buyer";
-}
+export { searchRoleLabel as roleLabel } from "./roles";
 
 export function shownName(name: string | null | undefined, email: string) {
   const trimmed = name?.trim();
@@ -107,6 +103,8 @@ export async function removeMember(actorUserId: string | null, searchId: string,
     const [person] = await tx.select({ email: user.email }).from(user).where(eq(user.id, userId));
     if (!person?.email) return { ok: false as const, code: "not_found" as const };
     await tx.update(memberships).set({ removedAt: new Date() }).where(eq(memberships.id, target.id));
+    // Membership lock precedes Plan. Repair even if the compatibility trigger contained a failure.
+    await planContext(tx, actorUserId, searchId);
     const revoked = await tx
       .update(invitations)
       .set({ revokedAt: new Date() })

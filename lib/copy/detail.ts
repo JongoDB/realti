@@ -1,14 +1,14 @@
 // The home detail page (docs/specs/ui-overhaul.md § Home detail, § Copy). Kept apart from
 // lib/copy.ts so the screen PRs that run in parallel don't edit the same file.
 //
-// <realtor> is the realtor's name, or "your realtor" when the search has none (realtorName in
+// <realtor> is the realtor's name, or "your buyer's agent" when the search has none (realtorName in
 // lib/names.ts). Copy that starts a sentence with it capitalizes it first.
 
 import type { VoteValue } from "../homes/collaborate";
 
 const voteWord: Record<VoteValue, string> = { yes: "yes", maybe: "maybe", no: "no" };
 
-// "your realtor" starts a sentence as "Your realtor"; a first name is already capitalized.
+// "your buyer's agent" starts a sentence as "Your buyer's agent"; a first name is already capitalized.
 export function sentenceStart(text: string) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -131,8 +131,8 @@ export const detailCopy = {
     `Tell ${realtor} your price and contingencies. ${sentenceStart(realtor)} writes the offer, and nothing goes to the seller from Realti.`,
   askToWrite: (realtor: string) => `Ask ${realtor} to write an offer`,
   // With no realtor in the search, a request can't go anywhere yet.
-  inviteRealtorBody: "Invite your realtor to send offer requests.",
-  inviteRealtor: "Invite realtor",
+  inviteRealtorBody: "Invite your buyer's agent to send offer requests.",
+  inviteRealtor: "Invite buyer's agent",
   startDraft: "Start a draft",
   offerDisclaimer: (realtor: string) =>
     `An offer request goes to ${realtor} only. It is not an offer, and nothing is sent to the seller.`,

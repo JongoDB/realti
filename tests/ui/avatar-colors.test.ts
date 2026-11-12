@@ -64,7 +64,7 @@ describe("docs/specs/ui-overhaul.md § Components: avatars", () => {
     const peopleRows = elements(people, "li");
 
     for (const [userId, railText, comment, email] of [
-      [rich.users.realtor, "Rae realtor", "Listing agent says two showings this weekend.", "realtor@example.com"],
+      [rich.users.realtor, "Rae buyer's agent", "Listing agent says two showings this weekend.", "realtor@example.com"],
       [rich.users.family, "Rae family", "That porch is lovely.", "family@example.com"],
       [rich.users.partner, "Pat partner", "Saturday works.", "partner@example.com"],
     ] as const) {

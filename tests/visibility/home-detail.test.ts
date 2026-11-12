@@ -214,7 +214,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(two).toContain("Bea (you) Yes");
     expect(two).toContain("Pat partner Maybe near the park");
     expect(count(two, detailCopy.notVoted)).toBe(1);
-    expect(two).toContain(`Rae realtor ${detailCopy.notVoted}`);
+    expect(two).toContain(`Rae buyer's agent ${detailCopy.notVoted}`);
 
     expect(await setVote(realtorId, searchId, homeId, { vote: "no", note: null })).toMatchObject({ ok: true });
     const allVoted = await verdict();

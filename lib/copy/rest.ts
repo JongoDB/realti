@@ -1,5 +1,6 @@
 // Copy for the PR 8 screens (docs/specs/ui-overhaul.md § Offers, § People, § Sign in, check
 // email, invite, switcher): Offers, People, Search settings, Sign in, the invite page, and "/".
+import { searchRoleLabel } from "../roles";
 import { listNames } from "../names";
 import { sentenceStart } from "./detail";
 
@@ -19,7 +20,7 @@ export function shortDate(value: string | Date, now: Date = new Date()): string 
   }).format(date);
 }
 
-// Who a request waits on: the realtor's name (realtorName in lib/names.ts), or "your realtor"
+// Who a request waits on: the realtor's name (realtorName in lib/names.ts), or "your buyer's agent"
 // when the search has none. The realtor reads their own requests as "you".
 export type RealtorRef = { name: string; you: boolean };
 
@@ -65,7 +66,7 @@ export const offersCopy = {
   withdraw: "Withdraw",
   confirm: "Confirm",
   // Send waits for a realtor to send to.
-  inviteBeforeSending: "Invite a realtor before sending.",
+  inviteBeforeSending: "Invite a buyer's agent before sending.",
   confirmNote: (buyer: string) => `Confirming tells ${buyer} you saw it. Nothing is sent to the seller.`,
   withdrawDialog: {
     title: "Withdraw this request?",
@@ -103,9 +104,9 @@ export const offersCopy = {
     realtor: (buyer: string) => `When ${buyer} asks you to write an offer, it shows up here.`,
     toHomes: "Go to homes",
     // No realtor in the search: the buyer invites one; anyone else is told who can.
-    noRealtor: "Invite your realtor to send offer requests.",
-    noRealtorOther: (buyer: string) => `${buyer} can invite your realtor from People.`,
-    inviteRealtor: "Invite realtor",
+    noRealtor: "Invite your buyer's agent to send offer requests.",
+    noRealtorOther: (buyer: string) => `${buyer} can invite your buyer's agent from People.`,
+    inviteRealtor: "Invite buyer's agent",
   },
 } as const;
 
@@ -117,7 +118,7 @@ export const roleNames = {
   buyer: "Buyer",
   partner: "Partner",
   family: "Family/friend",
-  realtor: "Realtor",
+  realtor: searchRoleLabel("realtor"),
 } as const;
 
 // The invite roles in the menu's order (docs/specs/family-role.md: Partner, Family/friend, Realtor).
@@ -297,7 +298,7 @@ export const signInCopy = {
     !code ? null : expiredLinkErrors.has(code) ? linkErrors.expired : linkErrors.failed,
   art: {
     title: "Decide on a home together",
-    body: "Save listings from any site, vote as a household, and ask your realtor when you're ready.",
+    body: "Save listings from any site, vote as a household, and ask your buyer's agent when you're ready.",
   },
 } as const;
 
@@ -345,7 +346,7 @@ export const switcherCopy = {
   title: "Your searches",
   titleNew: "Start a search",
   subtitle: "Open a search to see its homes.",
-  subtitleNew: "Name it for where you're looking. You can invite your household and realtor next.",
+  subtitleNew: "Name it for where you're looking. You can invite your household and buyer's agent next.",
   homes: (count: number) => (count === 0 ? "No homes yet" : count === 1 ? "1 home" : `${count} homes`),
   meta: (role: string, homes: string) => `${role} · ${homes}`,
   waiting: (count: number, realtor: RealtorRef) => `${count} waiting on ${realtor.name}`,

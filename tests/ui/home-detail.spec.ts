@@ -544,14 +544,14 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await offer.getByRole("button", { name: detailCopy.startDraft }).click();
     const sheet = page.getByRole("dialog", { name: detailCopy.startDraft });
     await expect(sheet).toBeVisible();
-    const send = sheet.getByRole("button", { name: detailCopy.sendTo("your realtor") });
+    const send = sheet.getByRole("button", { name: detailCopy.sendTo("your buyer's agent") });
     await expect(send).toBeDisabled();
     await expect(send).toHaveAccessibleDescription(offersCopy.inviteBeforeSending);
     expect(await blockingViolations(page)).toEqual([]);
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
 
-    // Invite realtor opens People with the invite sheet on Realtor.
+    // Invite buyer's agent opens People with the invite sheet on Realtor.
     await offer.getByRole("link", { name: detailCopy.inviteRealtor }).click();
     const invite = page.getByRole("dialog", { name: "Invite someone" });
     await expect(invite).toBeVisible();

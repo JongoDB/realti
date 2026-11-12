@@ -11,7 +11,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { Client } from "pg";
+import { Client, Pool } from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { setTestDb } from "../../lib/db/client";
+import * as schema from "../../lib/db/schema";
+import { createDeal, enrollAgent } from "../../lib/deals/commands";
+import { requireDealAccess } from "../../lib/authz";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { seed } from "./fixtures";
 import { applyDealSchema } from "../../scripts/apply-deal-schema";
@@ -30,6 +35,7 @@ let admin: Client;
 let legacy: Client;
 let domain: Client;
 let ids: Record<string, string>;
+let commandPool: Pool;
 const connect = async () => {
   const db = new Client({
     host: dir,
@@ -98,6 +104,7 @@ describe.skipIf(!enabled)(
       admin = await connect();
       legacy = await connect();
       domain = await connect();
+      commandPool = new Pool({ host: dir, port: 54342, user: "rlt103_local", database: "postgres", max: 4, application_name: "rlt34b-commands", statement_timeout: 5000 });
       for (const name of readdirSync("drizzle")
         .filter((n) => /^\d{4}_.*\.sql$/.test(n))
         .sort()) {
@@ -105,6 +112,8 @@ describe.skipIf(!enabled)(
       }
     }, 60000);
     afterAll(async () => {
+      setTestDb(null);
+      await commandPool?.end();
       await Promise.allSettled([legacy?.end(), domain?.end(), admin?.end()]);
       if (dir) {
         try {
@@ -124,6 +133,44 @@ describe.skipIf(!enabled)(
       await admin.query(`truncate searches cascade`);
       await admin.query('delete from "user"');
       ids = await seed(admin);
+    });
+
+    it("runs concurrent createDeal commands with exactly one winner", async () => {
+      setTestDb(drizzle(commandPool, { schema }));
+      await admin.query(`insert into memberships (search_id,user_id,role) values ($1,$2,'buyer')`, [ids.search, ids.buyer]);
+      await admin.query(`update deals set status='terminated', terminated_on='2026-11-02' where id=$1`, [ids.deal]);
+      const results = await Promise.all([1, 2].map(() => createDeal(ids.buyer, ids.search, { homeId: ids.home, effectiveOn: "2026-11-03" })));
+      expect(results.filter(r => r.ok)).toHaveLength(1);
+      expect(results.filter(r => !r.ok)).toEqual([{ ok: false, code: "deal_open_exists" }]);
+    });
+
+    it("holds the agent membership before Plan so a concurrent legacy DELETE revokes the newly enrolled participant", async () => {
+      setTestDb(drizzle(commandPool, { schema }));
+      await admin.query(`insert into memberships (search_id,user_id,role) values ($1,$2,'buyer')`, [ids.search, ids.buyer]);
+      await admin.query(`update participants set removed_at=now() where id=$1`, [ids.participant]);
+      const holder = await connect();
+      await begin(holder);
+      await lockPlan(holder);
+      const enrollment = enrollAgent(ids.buyer, ids.search, ids.deal, ids.agent);
+      const deadline = Date.now() + 3000;
+      let waiting = false;
+      while (Date.now() < deadline) {
+        const result = await admin.query(`select pid from pg_stat_activity where application_name='rlt34b-commands' and wait_event_type='Lock'`);
+        if (result.rows.length) { waiting = true; break; }
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      expect(waiting).toBe(true);
+      const pid = await begin(legacy);
+      const deletion = legacy.query(`delete from memberships where id=$1`, [ids.member]);
+      await blocked(pid);
+      await holder.query("commit");
+      await holder.end();
+      const enrolled = await enrollment;
+      expect(enrolled).toMatchObject({ ok: true });
+      await deletion;
+      await legacy.query("commit");
+      expect(await requireDealAccess(ids.agent, ids.search, ids.deal)).toEqual({ ok: false, code: "not_found" });
+      expect((await admin.query(`select assigned_user_id from steps where id=$1`, [ids.otherStep])).rows).toEqual([{ assigned_user_id: ids.other }]);
     });
 
     it("validates installed definitions against real PostgreSQL catalogs without replaying DDL", async () => {

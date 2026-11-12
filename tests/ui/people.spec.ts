@@ -67,7 +67,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
         /^B?\s*Bea\s*\(you\)\s*buyer@example\.com\s*Buyer$/,
         /^P?\s*Pat\s*partner@example\.com\s*Partner$/,
         /^G?\s*Gran\s*family@example\.com\s*Family\/friend$/,
-        /^R?\s*Rae\s*realtor@example\.com\s*Realtor$/,
+        /^R?\s*Rae\s*realtor@example\.com\s*Buyer's agent$/,
       ]);
       const invited = region(page, "Invited").getByRole("listitem");
       // The revoked and expired invites are gone; the open ones show their role and expiry.
@@ -102,7 +102,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await invite.click();
     await expect(sheet).toBeVisible();
     const roles = sheet.getByRole("radiogroup", { name: "Role" }).getByRole("radio");
-    await expect(roles).toHaveText(["Partner", "Family/friend", "Realtor"]);
+    await expect(roles).toHaveText(["Partner", "Family/friend", "Buyer's agent"]);
     await expect(sheet.getByRole("radio", { name: "Partner" })).toHaveAttribute("aria-checked", "true");
     await expect(sheet.getByText("Sees everything you see, including household notes and offer drafts.")).toBeVisible();
     await sheet.getByRole("radio", { name: "Family/friend" }).click();

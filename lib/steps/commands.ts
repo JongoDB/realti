@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getDb } from "../db/client";
 import { documents, steps } from "../db/schema";
 import { stepAccess, projectStep } from "../deals/access";
-import { denied, effectiveAssignment, withContext, type Context } from "../deals/context";
+import { currentMember, denied, effectiveAssignment, withContext, type Context } from "../deals/context";
 import { rebindAttachments } from "../deals/sharing";
 import { type DomainTx, validDate } from "../plans/commands";
 import { isHousehold } from "../roles";
@@ -35,15 +35,19 @@ function sourceAndPeriodValid(v: Content, allowMissingDocument = false) {
   if (v.sourceKind === "state_rule") return v.sourceUrl !== null && v.sourceQuote !== null && v.sourceRuleKey !== null && v.sourceRuleVersion !== null && v.sourceDocumentId === null;
   return (allowMissingDocument || v.sourceDocumentId !== null) && v.sourceQuote !== null && v.sourceUrl === null && v.sourceRuleKey === null && v.sourceRuleVersion === null;
 }
-async function validateLinks(tx: DomainTx, ctx: Context, content: Content) {
+async function validateLinks(tx: DomainTx, ctx: Context, content: Content, preserveArchivedSource = false) {
   const scope = ctx.deal?.id ?? null;
   if (content.assignedUserId) {
     const effective = await effectiveAssignment(tx, ctx, { ...content, planId: ctx.plan.id, dealId: scope } as typeof steps.$inferSelect);
-    if (!effective) return denied("validation");
+    if (!effective) {
+      const member = await currentMember(tx, ctx.searchId, content.assignedUserId);
+      const participant = scope && ctx.active.some(p => p.dealId === scope && p.userId === content.assignedUserId);
+      return denied(member || participant ? "validation" : "not_found");
+    }
   }
   if (content.sourceDocumentId) {
     const [doc] = await tx.select().from(documents).where(eq(documents.id, content.sourceDocumentId));
-    if (!doc || doc.deletedAt || doc.planId !== ctx.plan.id || doc.dealId !== scope) return denied("not_found");
+    if (!doc || (doc.deletedAt && !preserveArchivedSource) || doc.planId !== ctx.plan.id || doc.dealId !== scope) return denied("not_found");
   }
   return { ok: true as const };
 }
@@ -68,13 +72,16 @@ export async function updateStep(actor: string | null, searchId: string, stepId:
     if (!access.ok) return access;
     const partial = contentSchema.partial().safeParse(patch);
     if (!partial.success) return denied("validation");
+    // Zod defaults are for creation. A partial edit must preserve every omitted field.
+    const changes = Object.fromEntries(Object.entries(partial.data).filter(([key]) => Object.hasOwn(patch as object, key)));
+    const sourceChanged = Object.keys(changes).some(key => key.startsWith("source"));
     const previous = contentSchema.parse(Object.fromEntries(Object.keys(fields).map(k => [k, access.step[k as keyof typeof access.step]])));
-    const parsed = contentSchema.safeParse({ ...previous, ...partial.data });
-    if (!parsed.success || !sourceAndPeriodValid(parsed.data, access.step.sourceKind === "document" && access.step.sourceDocumentId === null && !Object.keys(partial.data).some(k => k.startsWith("source")))) return denied("validation");
-    const links = await validateLinks(tx, access.ctx, parsed.data);
+    const parsed = contentSchema.safeParse({ ...previous, ...changes });
+    if (!parsed.success || !sourceAndPeriodValid(parsed.data, access.step.sourceKind === "document" && access.step.sourceDocumentId === null && !sourceChanged)) return denied("validation");
+    const links = await validateLinks(tx, access.ctx, parsed.data, !sourceChanged);
     if (!links.ok) return links;
     const [step] = await tx.update(steps).set({ ...parsed.data, updatedAt: new Date() }).where(eq(steps.id, stepId)).returning();
-    const sharingNotice = "assignedUserId" in partial.data || "ownerRole" in partial.data ? await rebindAttachments(tx, access.ctx, step) : null;
+    const sharingNotice = "assignedUserId" in changes || "ownerRole" in changes ? await rebindAttachments(tx, access.ctx, step) : null;
     return { ok: true as const, stepId, sharingNotice };
   });
 }

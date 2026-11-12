@@ -1036,7 +1036,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(detail).not.toContain('data-placeholder="photo"');
     expect(detail).not.toContain("<img");
     expect(detail).not.toContain("Clear vote");
-    expect(detailText).toContain(detailCopy.notesHelper("your realtor"));
+    expect(detailText).toContain(detailCopy.notesHelper("your buyer's agent"));
     expect(detail).not.toContain("Send to realtor");
     expect(detail).not.toContain("Meets criteria");
     expect(detail).toContain("max-w-[1280px]");
