@@ -34,9 +34,8 @@ export const controlledRequest: SourceRequest = async (url, headersOnly) => {
   const selected = await resolvePublic(url);
   return new Promise<Response>((resolve,reject) => {
     const req = request(url, {
-      autoSelectFamily: false,
       method: "GET", headers: { "User-Agent": "RealtiRules/1.0", Accept: headersOnly ? "text/html, application/pdf" : "text/plain" },
-      lookup: (_hostname,_options,callback) => callback(null,selected.address,selected.family),
+      lookup: (_hostname,options,callback) => options.all ? callback(null,[selected]) : callback(null,selected.address,selected.family),
     }, (res) => {
       const headers = new Headers();
       for (const [key,value] of Object.entries(res.headers)) if (value !== undefined) headers.set(key,Array.isArray(value) ? value.join(", ") : value);
