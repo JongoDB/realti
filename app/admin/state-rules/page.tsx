@@ -3,8 +3,9 @@ import { SiteHeader } from "@/components/realti/site-header";
 import { rulesCopy as c,rulesError } from "@/lib/copy/state-rules";
 import { requireRulesAdmin,rulesOverview } from "@/lib/state-rules/admin";
 import { rulePdfMaxPages } from "@/lib/limits";
-import { IngestSourceForm,RegisterSourceForm } from "./source-forms";
+import { IngestSourceForm,RegisterSourceForm,SettleReservationForm } from "./source-forms";
 
+export const maxDuration=180;
 export const dynamic="force-dynamic";
 const date=(value:Date|null) => value ? new Date(value).toISOString().replace("T"," ").replace(/\.\d{3}Z$/," UTC"):c.notOnFile;
 const card="rounded-card border border-line bg-surface p-[18px]";
@@ -45,6 +46,8 @@ export default async function RulesAdminPage() {
           <section aria-labelledby="jobs-heading" className={card}><h2 id="jobs-heading" className="font-display text-xl font-bold">{c.jobs}</h2>
             {!view.jobs.length?<p className="mt-3 text-sm text-muted">{c.noJobs}</p>:<ul className="mt-3 flex flex-col gap-3">{view.jobs.map((job) => <li key={job.id} className="border-t border-line pt-3 text-sm">
               <p className="font-semibold break-words">{job.sourceId}</p><p>{c.states[job.state] ?? c.notOnFile} · {date(job.createdAt)}</p>{job.errorCode?<p className="mt-1 text-no-text">{rulesError(job.errorCode)}</p>:null}
+              <p>{c.recordedCredits}: {view.reservations.find(r=>r.jobId===job.id)?.actualCredits ?? c.notOnFile}</p>
+              {view.reservations.some(r=>r.jobId===job.id&&!r.settledAt)&&(job.state==="uncertain"||job.state==="failed"||(job.state==="leased"&&job.leaseUntil&&new Date(job.leaseUntil)<new Date()))?<SettleReservationForm jobId={job.id}/>:null}
             </li>)}</ul>}
           </section>
           <section aria-labelledby="evidence-heading" className={card}><h2 id="evidence-heading" className="font-display text-xl font-bold">{c.evidence}</h2>

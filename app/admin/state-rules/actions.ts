@@ -1,9 +1,9 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { ingestPublicSource, registerPublicSource, requireRulesAdmin, requireRulesOrigin } from "@/lib/state-rules/admin";
+import { ingestPublicSource, registerPublicSource, settlePublicReservation, requireRulesAdmin, requireRulesOrigin } from "@/lib/state-rules/admin";
 import { IngestionError } from "@/lib/state-rules/source-types";
-export type RulesActionResult = {ok:true;kind:"registered"|"ingested"}|{ok:false;code:string;field?:string};
+export type RulesActionResult = {ok:true;kind:"registered"|"ingested"|"settled"}|{ok:false;code:string;field?:string};
 function failure(error:unknown): RulesActionResult {
   if(error instanceof z.ZodError) return {ok:false,code:"validation",field:String(error.issues[0]?.path[0] ?? "canonicalUrl")};
   if(error instanceof IngestionError) return {ok:false,code:error.code};
@@ -24,4 +24,11 @@ export async function ingestSourceAction(_previous:RulesActionResult|null,form:F
     revalidatePath("/admin/state-rules");
     return result.status==="success" ? {ok:true,kind:"ingested"}:{ok:false,code:result.code ?? "ingestion_failed"};
   } catch(error) {return failure(error);}
+}
+
+export async function settleReservationAction(_previous:RulesActionResult|null,form:FormData):Promise<RulesActionResult>{
+  await requireRulesAdmin();await requireRulesOrigin();
+  try{await settlePublicReservation({jobId:form.get("jobId"),credits:form.get("credits")===""?NaN:Number(form.get("credits"))});}
+  catch(error){return failure(error);}
+  revalidatePath("/admin/state-rules");return {ok:true,kind:"settled"};
 }

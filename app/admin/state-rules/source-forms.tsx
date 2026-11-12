@@ -5,10 +5,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { rulesCopy as c, rulesError } from "@/lib/copy/state-rules";
-import { ingestSourceAction,registerSourceAction,type RulesActionResult } from "./actions";
+import { ingestSourceAction,registerSourceAction,settleReservationAction,type RulesActionResult } from "./actions";
 
 function Feedback({result,id}:{result:RulesActionResult|null;id:string}) {
-  return <div id={id} className="min-h-6 text-sm" role="status" aria-live="polite">{result ? result.ok ? (result.kind==="registered" ? c.saved:c.success):rulesError(result.code):null}</div>;
+  return <div id={id} className="min-h-6 text-sm" role="status" aria-live="polite">{result ? result.ok ? (result.kind==="registered" ? c.saved:result.kind==="settled"?c.settled:c.success):rulesError(result.code):null}</div>;
 }
 export function RegisterSourceForm({existingDemand}:{existingDemand:number}) {
   const [result,action,pending]=useActionState(registerSourceAction,null);
@@ -26,7 +26,7 @@ export function RegisterSourceForm({existingDemand}:{existingDemand:number}) {
     <div className="grid gap-4 md:grid-cols-2">{fields.map((field) => <div className={field==="canonicalUrl"?"md:col-span-2":undefined} key={field}>
       <Label htmlFor={`register-${field}`}>{c[field]}</Label>
       <Input className="mt-1.5" id={`register-${field}`} name={field} type={field==="canonicalUrl"?"url":["maxPdfPages","intervalDays"].includes(field)?"number":"text"}
-        value={values[field]} onChange={(event) => setValues((old) => ({...old,[field]:event.target.value}))} min={1} max={field==="maxPdfPages"?10000:field==="intervalDays"?365:undefined}
+        value={values[field]} onChange={(event) => setValues((old) => ({...old,[field]:event.target.value}))} min={1} max={field==="maxPdfPages"?50:field==="intervalDays"?365:undefined}
         maxLength={field==="sourceId"||field==="publisher"?200:2000} required={field!=="maxPdfPages"}
         aria-invalid={!!(result && !result.ok && (result.field===field || (!result.field && field==="canonicalUrl")))} aria-describedby="register-feedback"/>
     </div>)}</div>
@@ -49,5 +49,20 @@ export function IngestSourceForm({sourceId,requestId,lastAttemptAt,enabled}:{sou
     <input type="hidden" name="sourceId" value={sourceId}/><input type="hidden" name="requestId" value={requestId}/><input type="hidden" name="expectedLastAttemptAt" value={lastAttemptAt ?? ""}/>
     <Button variant="secondary" type="submit" pending={pending} disabled={!enabled}>{c.ingest}</Button>
     <Feedback result={result} id={`ingest-${sourceId}`}/>
+  </form>;
+}
+
+export function SettleReservationForm({jobId}:{jobId:string}){
+  const [result,action,pending]=useActionState(settleReservationAction,null);
+  const [credits,setCredits]=useState("");
+  const input=useRef<HTMLInputElement>(null);
+  useEffect(()=>{if(result&&!result.ok)input.current?.focus();},[result]);
+  return <form action={action} noValidate className="mt-3 flex flex-col gap-2">
+    <input type="hidden" name="jobId" value={jobId}/>
+    <Label htmlFor={`credits-${jobId}`}>{c.actualCredits}</Label>
+    <Input ref={input} aria-invalid={!!(result&&!result.ok)} id={`credits-${jobId}`} name="credits" type="number" min={0} step={1} value={credits} onChange={e=>setCredits(e.target.value)} required aria-describedby={`settle-help-${jobId}`} />
+    <p id={`settle-help-${jobId}`} className="text-xs text-muted">{c.settlementHelp}</p>
+    <Button type="submit" pending={pending} variant="secondary" className="self-start">{c.settle}</Button>
+    <Feedback result={result} id={`settle-result-${jobId}`}/>
   </form>;
 }

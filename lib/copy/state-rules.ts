@@ -1,4 +1,5 @@
 export const rulesCopy = {
+  recordedCredits:"Recorded credits", settle:"Settle", actualCredits:"Actual dashboard credits", settled:"Reservation settled. The source can be retried immediately.", settlementHelp:"Enter the credits billed in the Firecrawl dashboard, including 0 when no credits were billed.",
   title: "Rule sources", back: "All searches", intro: "Register permitted public evidence and check its latest text.",
   budget: "Ingestion budget", disabled: "Live ingestion is off. The owner must approve sources and configure the live flag, key and positive credit cap.",
   enabled: "Live ingestion is enabled. Each check reserves its maximum credits before making a request.",
@@ -19,6 +20,10 @@ export const rulesCopy = {
     rights_denied: "Only permitted public sources can be registered or fetched.", members_only: "Members-only forms and their mirrors cannot be registered or fetched.",
     live_disabled: "Live ingestion is off. Ask the owner to approve and configure it.", budget_exhausted: "The credit cap is reached. Remaining work is postponed.",
     billing_or_job_pending: "A check is in progress or its billing needs reconciliation. No new request was made.",
+    preflight_timeout:"The preflight deadline was reached. This check is postponed.",
+    invalid_credits:"Enter the nonnegative whole number of credits shown in the Firecrawl dashboard.",
+    reservation_not_uncertain:"This reservation is already settled or is still running. Reload to review it.",
+    billing_cooldown:"Billing is uncertain. Wait 24 hours or settle the reservation from the Firecrawl dashboard before retrying.",
     already_attempted: "This request has already been attempted. Reload to review its result.", stale_source: "This source changed. Reload to review it.",
     robots_denied: "The source’s robots policy blocks ingestion.", robots_unavailable: "The robots policy is unavailable. This check is postponed.",
     crawl_delay: "The source’s crawl delay has not elapsed. Try again later.", invalid_url: "Use an HTTPS URL without credentials or fragments.", secret_query: "Source URLs cannot contain credentials or secret query parameters.",

@@ -1,3 +1,5 @@
+import {getDb} from "../../lib/db/client";
+import {ruleJobs,ruleSources,ruleUsage} from "../../lib/db/schema";
 import AxeBuilder from "@axe-core/playwright";
 import { expect,test } from "@playwright/test";
 import { seedHousehold } from "./session";
@@ -16,7 +18,7 @@ test.describe("docs/specs/state-rules.md: source administration",() => {
     await expect(page.getByText("View permitted snapshot")).toHaveCount(0);
   });
   for(const viewport of [{width:390,height:844},{width:1280,height:800}]) {
-    test(`owner can register with the keyboard and sees disabled ingestion at ${viewport.width}px`,async ({page,context}) => {
+    test(`owner can register with the keyboard and sees disabled ingestion at ${viewport.width}px`,async ({page,context},testInfo) => {
       const seed=await seedHousehold();
       await context.addCookies([{...seed.cookies.buyer,url:appOrigin,httpOnly:true,sameSite:"Lax"}]);
       await page.setViewportSize(viewport);await page.goto("/admin/state-rules");
@@ -34,7 +36,7 @@ test.describe("docs/specs/state-rules.md: source administration",() => {
       const axe=await new AxeBuilder({page}).analyze();
       expect(axe.violations.filter((v) => ["serious","critical"].includes(v.impact ?? "")).map((v) => ({id:v.id,nodes:v.nodes.map((n) => n.target)}))).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
-      await page.screenshot({path:`/tmp/rlt37-admin-${viewport.width}.png`,fullPage:true});
+      await page.screenshot({path:testInfo.outputPath(`admin-${viewport.width}.png`),fullPage:true});
     });
   }
   test("registration validation preserves inputs and focuses the invalid field",async ({page,context}) => {
@@ -46,4 +48,16 @@ test.describe("docs/specs/state-rules.md: source administration",() => {
     await expect(page.getByLabel("Source ID",{exact:true})).toHaveValue("preserved-source");
     await expect(page.getByLabel("Public source URL",{exact:true})).toBeFocused();
   });
+  test("owner can settle uncertain dashboard credits while live ingestion is off",async({page,context})=>{
+    const seed=await seedHousehold();const sourceId=`settle-${crypto.randomUUID()}`;const jobId=crypto.randomUUID();
+    await getDb().insert(ruleSources).values({sourceId,canonicalUrl:"https://agency.example.gov/law.pdf",publisher:"Synthetic public agency",rights:"public_government",permissionNotes:"Local synthetic settlement fixture.",allowedHost:"agency.example.gov",allowedPath:"/law.pdf",maxPdfPages:50});
+    await getDb().insert(ruleJobs).values({id:jobId,jobType:"ingest",idempotencyKey:crypto.randomUUID(),sourceId,state:"uncertain",attempts:1,errorCode:"provider_unavailable",finishedAt:new Date()});
+    await getDb().insert(ruleUsage).values({jobId,provider:"firecrawl",budgetBucket:"monthly",period:new Date().toISOString().slice(0,7),reservedCredits:51});
+    await context.addCookies([{...seed.cookies.buyer,url:appOrigin,httpOnly:true,sameSite:"Lax"}]);await page.goto("/admin/state-rules");
+    const job=page.getByRole("region",{name:"Recent ingestion jobs"}).getByRole("listitem").filter({hasText:sourceId});
+    await expect(job.getByRole("button",{name:"Settle",exact:true})).toBeVisible();
+    await job.getByLabel("Actual dashboard credits",{exact:true}).fill("0");await job.getByRole("button",{name:"Settle",exact:true}).click();
+    await expect(job.getByText("Recorded credits: 0",{exact:true})).toBeVisible();await expect(job.getByRole("button",{name:"Settle",exact:true})).toHaveCount(0);
+  });
+
 });
