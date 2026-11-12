@@ -1233,3 +1233,44 @@ export const propertyFactAreaData = pgTable(
     check("property_fact_area_data_bytes_chk", sql`${table.byteSize} between 0 and 32768 and octet_length(coalesce(${table.payload}::text, '')) + octet_length(coalesce(${table.manifest}::text, '')) <= ${table.byteSize}`),
   ],
 );
+// RLT-37: append operational jobs and shared monthly provider reservations.
+export const ruleJobs = pgTable("rule_jobs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  jobType: text("job_type").notNull(),
+  idempotencyKey: text("idempotency_key").notNull(),
+  sourceId: text("source_id").references(() => ruleSources.sourceId),
+  state: text("state").notNull().default("pending"),
+  attempts: integer("attempts").notNull().default(0),
+  cursor: text("cursor"),
+  leaseUntil: rulesTime("lease_until"),
+  startedAt: rulesTime("started_at"),
+  finishedAt: rulesTime("finished_at"),
+  errorCode: text("error_code"),
+  createdAt: rulesTime("created_at").notNull().defaultNow(),
+}, (t) => [
+  unique("rule_jobs_idempotency_idx").on(t.jobType, t.idempotencyKey),
+  index("rule_jobs_source_idx").on(t.sourceId),
+  check("rule_jobs_state", sql`${t.state} IN ('pending','leased','succeeded','failed','postponed','uncertain')`),
+  check("rule_jobs_attempts", sql`${t.attempts} BETWEEN 0 AND 3`),
+]);
+export const ruleUsage = pgTable("rule_usage", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  jobId: uuid("job_id").notNull().references(() => ruleJobs.id),
+  provider: text("provider").notNull(),
+  budgetBucket: text("budget_bucket").notNull(),
+  period: text("period").notNull(),
+  reservedCredits: integer("reserved_credits").notNull().default(0),
+  actualCredits: integer("actual_credits"),
+  reservedInputTokens: integer("reserved_input_tokens").notNull().default(0),
+  reservedOutputTokens: integer("reserved_output_tokens").notNull().default(0),
+  actualInputTokens: integer("actual_input_tokens"),
+  actualOutputTokens: integer("actual_output_tokens"),
+  reservedCostMicros: bigint("reserved_cost_micros", { mode: "number" }).notNull().default(0),
+  actualCostMicros: bigint("actual_cost_micros", { mode: "number" }),
+  reservedAt: rulesTime("reserved_at").notNull().defaultNow(),
+  settledAt: rulesTime("settled_at"),
+}, (t) => [
+  unique("rule_usage_job_idx").on(t.jobId),
+  index("rule_usage_budget_idx").on(t.provider, t.budgetBucket, t.period),
+  check("rule_usage_nonnegative", sql`${t.reservedCredits} >= 0 AND ${t.actualCredits} >= 0 AND ${t.reservedInputTokens} >= 0 AND ${t.reservedOutputTokens} >= 0 AND ${t.actualInputTokens} >= 0 AND ${t.actualOutputTokens} >= 0 AND ${t.reservedCostMicros} >= 0 AND ${t.actualCostMicros} >= 0`),
+]);

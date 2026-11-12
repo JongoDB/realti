@@ -1,0 +1,51 @@
+import "server-only";
+import { z } from "zod";
+import { liveFirecrawl } from "../jobs";
+import { boundedText } from "../source-preflight";
+import { checkSourceUrl } from "../source-rights";
+import type { FetchResult, Source, SourceIngestor, SourceLimits } from "../source-types";
+
+const resultSchema=z.object({success:z.literal(true),data:z.object({
+  markdown:z.string(), pages:z.array(z.object({pageNumber:z.number().int().positive(),markdown:z.string()})).nullish(),
+  warning:z.string().nullish(), metadata:z.object({
+    url:z.url(),statusCode:z.number().int(),contentType:z.string(),
+    numPages:z.number().int().nonnegative().nullish(),totalPages:z.number().int().nonnegative().nullish(),
+    error:z.string().nullish(),
+  }),
+})});
+function reportedCredits(input: unknown): number|null {
+  if(typeof input!=="object" || input===null) return null;
+  const value=input as {creditsUsed?:unknown;data?:{metadata?:{creditsUsed?:unknown}}};
+  const credits=value.data?.metadata?.creditsUsed ?? value.creditsUsed;
+  return typeof credits==="number" && Number.isSafeInteger(credits) && credits>=0 ? credits:null;
+}
+export class FirecrawlSourceIngestor implements SourceIngestor {
+  readonly kind="firecrawl";
+  constructor(private env: Readonly<Record<string,string|undefined>>,private send: typeof fetch=fetch) {}
+  async fetch(source: Source,limits: SourceLimits): Promise<FetchResult> {
+    if(!liveFirecrawl(this.env).enabled) return {ok:false,code:"live_disabled",credits:0};
+    try {checkSourceUrl(source,source.canonicalUrl);} catch {return {ok:false,code:"rights_denied",credits:0};}
+    let credits:number|null=null;
+    try {
+      const response=await this.send("https://api.firecrawl.dev/v2/scrape",{
+        method:"POST",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(limits.timeoutMs+5000),
+        headers:{"Content-Type":"application/json",Authorization:`Bearer ${this.env.FIRECRAWL_API_KEY!.trim()}`},
+        body:JSON.stringify({url:source.canonicalUrl,formats:["markdown"],proxy:"basic",maxAge:0,storeInCache:false,onlyMainContent:false,parsers:[{type:"pdf",maxPages:limits.maxPages,pages:true}],timeout:limits.timeoutMs}),
+      });
+      const payload:unknown=JSON.parse(await boundedText(response,limits.maxTextBytes*4+100000));
+      credits=reportedCredits(payload);
+      if(!response.ok) return {ok:false,code:"provider_http_error",credits};
+      const parsed=resultSchema.safeParse(payload);
+      if(!parsed.success) return {ok:false,code:"invalid_provider_result",credits};
+      const {data}=parsed.data;
+      if(data.metadata.error) return {ok:false,code:"source_http_error",credits};
+      return {ok:true,evidence:{
+        text:data.markdown,finalUrl:data.metadata.url,retrievedAt:new Date().toISOString(),
+        providerVersion:"firecrawl-rest-v2",parserVersion:"firecrawl-pdf-default-v2",
+        statusCode:data.metadata.statusCode,contentType:data.metadata.contentType,
+        numPages:data.metadata.numPages ?? null,totalPages:data.metadata.totalPages ?? null,
+        pages:data.pages ?? [],credits,warning:!!data.warning,
+      }};
+    } catch {return {ok:false,code:"provider_unavailable",credits};}
+  }
+}

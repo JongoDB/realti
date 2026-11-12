@@ -1,0 +1,32 @@
+import { afterEach,describe,expect,it,vi } from "vitest";
+const session=vi.hoisted(() => ({current:null as null|{user:{id:string;email:string;name:string};session:{id:string}}}));
+vi.mock("../../lib/auth",() => ({getSession:async () => session.current}));
+import { requireRulesAdmin, registerPublicSource, ingestPublicSource, rulesOverview, requireRulesOrigin } from "../../lib/state-rules/admin";
+import AdminPage from "../../app/admin/state-rules/page";
+import { setTestRequestHeaders } from "../helpers/request-headers";
+
+describe("docs/specs/state-rules.md: owner-only ingestion administration",() => {
+  afterEach(() => {vi.unstubAllEnvs();session.current=null;setTestRequestHeaders(new Headers());});
+  it("compares the configured and authenticated email case-insensitively",async () => {
+    vi.stubEnv("RULES_ADMIN_EMAIL"," Owner@Example.COM ");session.current={user:{id:"owner",email:"OWNER@example.com",name:"Owner"},session:{id:"session"}};
+    expect((await requireRulesAdmin()).user.id).toBe("owner");
+  });
+  it.each(["","not-an-email","other@example.com"])("denies invalid, unset or different admin config %s",async (email) => {
+    vi.stubEnv("RULES_ADMIN_EMAIL",email);session.current={user:{id:"buyer",email:"buyer@example.com",name:"Buyer"},session:{id:"session"}};
+    await expect(requireRulesAdmin()).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+  it("denies non-admin page, query, registration and ingestion before DB or network",async () => {
+    vi.stubEnv("RULES_ADMIN_EMAIL","owner@example.com");session.current={user:{id:"buyer",email:"buyer@example.com",name:"Buyer"},session:{id:"session"}};
+    for(const operation of [() => AdminPage(),() => rulesOverview(),() => registerPublicSource({}),() => ingestPublicSource({})]) await expect(operation()).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+  it("signed-out requests follow login with the admin callback",async () => {
+    await expect(requireRulesAdmin()).rejects.toThrow("NEXT_REDIRECT");
+  });
+  it("requires the configured same origin for all mutations",async () => {
+    vi.stubEnv("BETTER_AUTH_URL","https://realti.example.com");
+    setTestRequestHeaders(new Headers({origin:"https://evil.example"}));
+    await expect(requireRulesOrigin()).rejects.toThrow("origin_denied");
+    setTestRequestHeaders(new Headers({origin:"https://realti.example.com"}));
+    await expect(requireRulesOrigin()).resolves.toBeUndefined();
+  });
+});

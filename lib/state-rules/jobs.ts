@@ -1,0 +1,42 @@
+import { rulesTransaction, type RulesConnection } from "./persistence";
+import { IngestionError, type Source } from "./source-types";
+
+export function liveFirecrawl(env: Readonly<Record<string,string|undefined>>) {
+  const raw=env.RULES_FIRECRAWL_CREDIT_CAP ?? "0";
+  const cap=/^\d+$/.test(raw) ? Number(raw):0;
+  return { enabled: env.RULES_LIVE_ENABLED === "true" && !!env.FIRECRAWL_API_KEY?.trim() && Number.isSafeInteger(cap) && cap>0, cap };
+}
+export async function reserveIngestion(db: RulesConnection, source: Source, key: string, credits: number, cap: number, live: boolean, now: Date, expectedLastAttemptAt?: string|null) {
+  return rulesTransaction(db,async () => {
+    const {rows:sourceRows}=await db.query<{last_attempt_at:Date|null}>("SELECT last_attempt_at FROM rule_sources WHERE source_id=$1 FOR UPDATE",[source.sourceId]);
+    if(expectedLastAttemptAt!==undefined && (sourceRows[0]?.last_attempt_at ? new Date(sourceRows[0].last_attempt_at).toISOString():null)!==expectedLastAttemptAt) throw new IngestionError("stale_source");
+    const active=await db.query("SELECT id FROM rule_jobs WHERE source_id=$1 AND state IN ('leased','uncertain')",[source.sourceId]);
+    if(active.rows.length) return {ok:false as const,code:"billing_or_job_pending"};
+    const old=await db.query<{id:string;state:string}>("SELECT id,state FROM rule_jobs WHERE job_type='ingest' AND idempotency_key=$1",[key]);
+    if (old.rows.length) return {ok:false as const,code:"already_attempted"};
+    // Reservations are counted for their original UTC month, even after a
+    // timeout or month boundary. Unknown billing is NEVER released/retried.
+    const period=now.toISOString().slice(0,7);
+    if (live) {
+      const usage=await db.query<{used:string}>("SELECT COALESCE(sum(CASE WHEN settled_at IS NULL THEN reserved_credits ELSE actual_credits END),0) AS used FROM rule_usage WHERE provider='firecrawl' AND budget_bucket='monthly' AND period=$1",[period]);
+      if (Number(usage.rows[0].used)+credits>cap) {
+        const queued=await db.query<{id:string}>("INSERT INTO rule_jobs (job_type,idempotency_key,source_id,state,error_code,created_at) VALUES ('ingest',$1,$2,'postponed','budget_exhausted',$3) RETURNING id",[key,source.sourceId,now]);
+        return {ok:false as const,code:"budget_exhausted",jobId:queued.rows[0].id};
+      }
+    }
+    const {rows}=await db.query<{id:string}>("INSERT INTO rule_jobs (job_type,idempotency_key,source_id,state,attempts,lease_until,started_at,created_at) VALUES ('ingest',$1,$2,'leased',1,$3,$4,$4) RETURNING id",[key,source.sourceId,new Date(now.getTime()+120000),now]);
+    const jobId=rows[0].id;
+    await db.query("INSERT INTO rule_usage (job_id,provider,budget_bucket,period,reserved_credits,reserved_at) VALUES ($1,$2,'monthly',$3,$4,$5)",[jobId,live?"firecrawl":"memory",period,credits,now]);
+    await db.query("UPDATE rule_sources SET last_attempt_at=$2 WHERE source_id=$1",[source.sourceId,now]);
+    return {ok:true as const,jobId};
+  });
+}
+export async function settleIngestion(db: RulesConnection, jobId: string, credits: number|null, state: "succeeded"|"failed"|"postponed", code: string|null, now: Date) {
+  await db.query("UPDATE rule_usage SET actual_credits=$2,settled_at=$3 WHERE job_id=$1",[jobId,credits,credits===null?null:now]);
+  await db.query("UPDATE rule_jobs SET state=$2,error_code=$3,finished_at=$4,lease_until=NULL WHERE id=$1",[jobId,credits===null?"uncertain":state,code,now]);
+}
+export async function hostDelay(db: RulesConnection, source: Source, jobId: string, delayMs: number, now: Date) {
+  if (!delayMs) return false;
+  const {rows}=await db.query<{latest:Date|null}>("SELECT max(j.started_at) AS latest FROM rule_jobs j JOIN rule_sources s ON s.source_id=j.source_id WHERE s.allowed_host=$1 AND j.id<>$2",[source.allowedHost,jobId]);
+  return !!rows[0]?.latest && new Date(rows[0].latest).getTime()+delayMs>now.getTime();
+}

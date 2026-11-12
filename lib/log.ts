@@ -43,7 +43,10 @@ type LogEventName =
   | "auth.signup_blocked"
   | "auth.code_failed"
   | "email.failed"
-  | "blob.failed";
+  | "blob.failed"
+  | "rules.source_registered"
+  | "rules.ingested"
+  | "rules.ingestion_failed";
 
 export function logEvent(entry: {
   level?: LogLevel;
@@ -55,8 +58,17 @@ export function logEvent(entry: {
   offerIntentId?: string | null;
   code?: string | null;
   email?: string | null;
+  ruleId?: string;
+  ruleVersion?: number;
+  sourceId?: string;
+  jobId?: string;
+  durationMs?: number;
+  contentHash?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  costMicros?: number;
 }) {
-  const payload: Record<string, string> = {
+  const payload: Record<string, string | number> = {
     level: entry.level ?? "info",
     msg: redactForLog(entry.msg),
     event: entry.event,
@@ -67,5 +79,15 @@ export function logEvent(entry: {
   if (entry.offerIntentId) payload.offerIntentId = entry.offerIntentId;
   if (entry.code) payload.code = entry.code;
   if (entry.email) payload.email = redactForLog(entry.email);
+  // Explicit allowlist: snapshots, quotes, prompts and provider bodies never
+  // become log fields, even when a caller supplies additional runtime keys.
+  if (entry.ruleId && /^[A-Za-z0-9._-]{1,200}$/.test(entry.ruleId)) payload.ruleId = entry.ruleId;
+  if (entry.sourceId && /^[A-Za-z0-9._-]{1,200}$/.test(entry.sourceId)) payload.sourceId = entry.sourceId;
+  if (entry.jobId && /^[A-Za-z0-9._-]{1,200}$/.test(entry.jobId)) payload.jobId = entry.jobId;
+  if (entry.contentHash && /^[a-f0-9]{64}$/.test(entry.contentHash)) payload.contentHash = entry.contentHash;
+  for (const key of ["ruleVersion", "durationMs", "inputTokens", "outputTokens", "costMicros"] as const) {
+    const value = entry[key];
+    if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) payload[key] = value;
+  }
   console.log(JSON.stringify(payload));
 }
