@@ -6,11 +6,11 @@ import { logEvent } from "@/lib/log";
 import { generatePlan } from "@/lib/plans/generation";
 import { usePlanHome } from "@/lib/plans/intake";
 
-async function run(searchId: string, input: unknown, context: boolean) {
+async function run(searchId: string, input: unknown, command: "build" | "refresh" | "context") {
   const session = await getSession();
   if (!session) return { ok: false as const, code: "unauthenticated" as const };
   try {
-    const result = await (context ? usePlanHome : generatePlan)(session.user.id, searchId, input);
+    const result = command === "context" ? await usePlanHome(session.user.id, searchId, input) : await generatePlan(session.user.id, searchId, input, command);
     if (result.ok) {
       revalidatePath(`/s/${searchId}/plan`);
       revalidatePath(`/s/${searchId}/plan/intake`);
@@ -21,6 +21,6 @@ async function run(searchId: string, input: unknown, context: boolean) {
     return { ok: false as const, code: "failed" as const };
   }
 }
-export async function buildPlanAction(searchId: string, input: unknown) { return run(searchId, input, false); }
-export async function refreshPlanAction(searchId: string, input: unknown) { return run(searchId, input, false); }
-export async function usePlanHomeAction(searchId: string, input: unknown) { return run(searchId, input, true); }
+export async function buildPlanAction(searchId: string, input: unknown) { return run(searchId, input, "build"); }
+export async function refreshPlanAction(searchId: string, input: unknown) { return run(searchId, input, "refresh"); }
+export async function usePlanHomeAction(searchId: string, input: unknown) { return run(searchId, input, "context"); }

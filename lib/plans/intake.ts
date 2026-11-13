@@ -7,7 +7,7 @@ import { addressKey, currentJurisdictions } from "../jurisdictions/model";
 import { logEvent } from "../log";
 import { isHousehold } from "../roles";
 import { dateSchema, nationalFacts, validateFacts } from "../state-rules/model";
-import { syncPlan } from "./generation";
+import { hasBuiltPlan, syncPlan } from "./generation";
 import { confirmationMaxOn } from "./confirmation-date";
 import { propertyZone } from "../state-rules/periods";
 import { toRulesFacts } from "../state-rules/intake-adapter";
@@ -162,7 +162,9 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
       event: mode === "context" ? "plan.context_changed" : "plan.facts_saved", mutationId: patch.mutationId, createdAt: stamp,
       payload: { contextKey, semanticKey: "intake", changes, revision: intake.revision, result },
     }).returning();
-    await syncPlan(tx, { ...ctx, plan: { ...ctx.plan, facts } }, { parentEventId: event.id, createdAt: event.createdAt });
+    if (mode === "context" || await hasBuiltPlan(tx, ctx.plan.id)) {
+      await syncPlan(tx, { ...ctx, plan: { ...ctx.plan, facts } }, { parentEventId: event.id, createdAt: event.createdAt });
+    }
     return result;
   });
 }
