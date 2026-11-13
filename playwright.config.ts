@@ -10,6 +10,8 @@ process.env.BETTER_AUTH_URL = appOrigin;
 export default defineConfig({
   testDir: "tests/ui",
   testMatch: "**/*.spec.ts",
+  // These proofs require next start; keep the existing dev suite unchanged before CI wiring lands.
+  testIgnore: process.env.E2E_NEXT === "start" ? [] : ["**/ci-hardening-*.spec.ts"],
   workers: 1,
   timeout: 120_000,
   reporter: [["list"], ["html", { open: "never" }]],
