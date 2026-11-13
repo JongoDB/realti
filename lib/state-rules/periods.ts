@@ -13,7 +13,7 @@ const addDays = (on: string, days: number): string | null => {
 const covered = (calendar: Calendar, on: string) => on >= calendar.coverageStart && on <= calendar.coverageEnd;
 const business = (calendar: Calendar, on: string) => !calendar.weekendDays.includes(new Date(`${on}T12:00:00Z`).getUTCDay()) && !calendar.holidays.some(holiday => holiday.date === on);
 
-export function propertyZone(pack: StatePack, facts: Facts): string | null {
+export function propertyZone(pack: { countyTimeZones: Pick<StatePack["countyTimeZones"][number], "countyFips" | "zones">[] }, facts: Facts): string | null {
   const county = factValue(facts, "home.countyFips");
   const row = pack.countyTimeZones.find(row => row.countyFips === county);
   const explicit = facts["home.timeZone"];

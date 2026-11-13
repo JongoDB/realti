@@ -2,7 +2,7 @@ import { askRoleLabel, conditionSchema, eventSchema, nationalFacts, validateCond
 
 export type Truth = true | false | "unknown";
 export type ConditionResult = { value: Truth; missing: string[]; questions: string[] };
-export function missingQuestion(pack: StatePack, key: string): string {
+export function missingQuestion(pack: Pick<StatePack, "facts">, key: string): string {
   const definition = pack.facts.find(fact => fact.key === key) ?? nationalFacts[key];
   return `Not on file: confirm ${definition?.label ?? key} with your ${askRoleLabel(definition?.askRole ?? "title")}.`;
 }
@@ -18,7 +18,7 @@ export function compareEvents(a: unknown, b: unknown): -1 | 0 | 1 | "unknown" {
   const r = right.at ? Date.parse(right.at) : right.on;
   return l < r ? -1 : l > r ? 1 : 0;
 }
-export function evaluateCondition(pack: StatePack, raw: Condition, facts: Facts): ConditionResult {
+export function evaluateCondition(pack: Pick<StatePack, "facts">, raw: Condition, facts: Facts): ConditionResult {
   const condition = conditionSchema.parse(raw);
   const errors = validateConditionFacts(condition, pack);
   if (errors.length) throw new Error(errors.join("; "));

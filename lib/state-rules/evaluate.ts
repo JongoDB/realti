@@ -1,3 +1,4 @@
+import { selectRuleVersion } from "./selection";
 import { calculatePeriod } from "./periods";
 import { calculateTax, combineTaxes, factsWithoutInvalidAllocations, taxCoverageGaps } from "./taxes";
 import { evaluateCondition, evaluateScope, factValue, missingQuestion } from "./conditions";
@@ -81,13 +82,10 @@ export function createRuleEngine(input: StatePack | StatePack[], checks: RuleChe
     for (const group of grouped.values()) {
       // Scope precedes conditions/selection questions. Versions under one ID may
       // change local scope, but unrelated states never create transaction asks.
-      const relevant = group.filter(rule => evaluateScope(rule.scope, facts).value !== false);
-      if (!relevant.length) continue;
-      const reference = relevant[0];
-      const date = reference.effectiveAt === "as_of" ? asOfDate : (factValue(facts, reference.effectiveAt.eventKey) as { on: string } | undefined)?.on;
+      const selection = selectRuleVersion(group, facts, asOfDate);
+      if (!selection) continue;
+      const { reference, date, selected } = selection;
       if (!date) { unknown(reference, reference.effectiveAt === "as_of" ? [] : [reference.effectiveAt.eventKey]); continue; }
-      const established = group.filter(rule => rule.effectiveFrom !== null && rule.effectiveFrom <= date).sort((a, b) => b.version - a.version);
-      const selected = established[0] ?? group.filter(rule => rule.effectiveFrom === null).sort((a, b) => b.version - a.version)[0];
       if (!selected) { result.gaps.push(`Not on file: ${reference.ruleId} has no effective version for ${date}; ask your ${askRoleLabel(reference.askRole)}.`); continue; }
       const scope = evaluateScope(selected.scope, facts);
       if (scope.value === false) continue;
