@@ -1,3 +1,5 @@
+import { getEnv } from "../env";
+
 export type BlobStore = {
   put(key: string, body: Uint8Array, contentType: string): Promise<void>;
   read(key: string): Promise<{ body: Uint8Array; byteSize: number } | null>;
@@ -58,7 +60,11 @@ const vercelStore: BlobStore = {
 };
 
 export function getBlobStore(): BlobStore {
-  if (testStore) return testStore;
+  const env = getEnv();
+  if (testStore) {
+    if (env.VERCEL_ENV !== undefined) throw new Error("VERCEL_ENV: memory blob storage is local only");
+    return testStore;
+  }
   // Tests inject a store so this process never opens a Vercel client.
   if (process.env.NODE_ENV === "test") throw new Error("blob store is not set");
   return vercelStore;

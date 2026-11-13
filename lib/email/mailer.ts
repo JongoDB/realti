@@ -1,3 +1,6 @@
+import { getEnv } from "../env";
+import { MemoryMailer } from "./memory-mailer";
+
 export type OutboundMail = {
   to: string;
   subject: string;
@@ -19,12 +22,14 @@ export interface Mailer {
 
 let override: Mailer | null = null;
 let production: Mailer | null = null;
+let memory: MemoryMailer | null = null;
 
 export function setMailerForTests(mailer: Mailer | null) {
   override = mailer;
 }
 
 export function getMailer(): Mailer {
+  getEnv();
   return {
     async send(mail) {
       const { meteredSend } = await import("./meter");
@@ -36,7 +41,12 @@ export function getMailer(): Mailer {
 // Transport-only seam. Application senders use getMailer(); envelopes pass their
 // already committed reservation through dispatchReserved instead of charging twice.
 export function getMailTransport(): Mailer {
-  if (override) return override;
+  const env = getEnv();
+  if (override) {
+    if (env.VERCEL_ENV !== undefined) throw new Error("VERCEL_ENV: memory mail is local only");
+    return override;
+  }
+  if (env.mailTransport === "memory") return memory ??= new MemoryMailer();
   production ??= createProductionMailer();
   return production;
 }

@@ -1,3 +1,4 @@
+import { getEnv } from "@/lib/env";
 export const maxDuration = 90;
 
 import { notFound, redirect } from "next/navigation";
@@ -27,7 +28,7 @@ export default async function EditHomePage({
   const focus = focusField((await searchParams)?.focus);
   const session = await getSession();
   if (!session) {
-    const origin = process.env.BETTER_AUTH_URL || "http://localhost:3000";
+    const origin = getEnv().BETTER_AUTH_URL;
     const callback = acceptedCallbackUrl(`/s/${searchId}/homes/${homeId}/edit`, origin);
     redirect(callback === "/" ? "/login" : `/login?callbackUrl=${encodeURIComponent(callback)}`);
   }

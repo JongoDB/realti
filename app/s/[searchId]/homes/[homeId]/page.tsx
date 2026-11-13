@@ -3,6 +3,7 @@ import {
   readRenderBrief,
   listRenderMembers,
 } from "@/lib/request-reads";
+import { getEnv } from "@/lib/env";
 import { resolveHome } from "@/lib/jurisdictions/resolve-home";
 import { after } from "next/server";
 import { ensureHomeFacts } from "@/lib/property-facts/resolve-home";
@@ -104,7 +105,7 @@ export default async function HomeDetailPage({
   const { searchId, homeId } = await params;
   const session = await getRenderSession();
   if (!session) {
-    const origin = process.env.BETTER_AUTH_URL || "http://localhost:3000";
+    const origin = getEnv().BETTER_AUTH_URL;
     const callback = acceptedCallbackUrl(`/s/${searchId}/homes/${homeId}`, origin);
     redirect(callback === "/" ? "/login" : `/login?callbackUrl=${encodeURIComponent(callback)}`);
   }

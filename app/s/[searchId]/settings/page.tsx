@@ -1,3 +1,4 @@
+import { getEnv } from "@/lib/env";
 import Link from "next/link";
 import { planCopy } from "@/lib/copy/plan";
 import { notFound, redirect } from "next/navigation";
@@ -23,7 +24,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ searc
   const { searchId } = await params;
   const session = await getSession();
   if (!session) {
-    const origin = process.env.BETTER_AUTH_URL || "http://localhost:3000";
+    const origin = getEnv().BETTER_AUTH_URL;
     const callback = acceptedCallbackUrl(`/s/${searchId}/settings`, origin);
     redirect(callback === "/" ? "/login" : `/login?callbackUrl=${encodeURIComponent(callback)}`);
   }

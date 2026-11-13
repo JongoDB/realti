@@ -1,0 +1,101 @@
+import { z } from "zod";
+
+// Deployed required names, also used by the owner's private pre-deploy inventory.
+// Local memory services still require the three core DB/auth variables.
+export const requiredEnvNames = [
+  "DATABASE_URL", "AUTH_SECRET", "BETTER_AUTH_URL", "SIGNUP_ALLOWLIST", "AUTH_RESEND_KEY", "EMAIL_FROM",
+] as const;
+
+type EnvInput = Readonly<Record<string, string | undefined>>;
+
+function url(value: string | undefined): URL | null {
+  if (!value || /[\s\\\u0000-\u001f\u007f]/.test(value)) return null;
+  try { return new URL(value); } catch { return null; }
+}
+
+function loopback(hostname: string) {
+  const host = hostname.replace(/\.$/, "");
+  return host === "localhost" || host.endsWith(".localhost") || /^127\.\d+\.\d+\.\d+$/.test(host) || host === "[::1]";
+}
+
+function postgres(value: string | undefined) {
+  const parsed = url(value);
+  return parsed && ["postgres:", "postgresql:"].includes(parsed.protocol) && parsed.hostname && parsed.pathname.length > 1 ? parsed : null;
+}
+
+function authOrigin(value: string, deployed: boolean) {
+  const parsed = url(value);
+  if (!parsed || !/^https?:\/\/[^@/?#]+\/?$/.test(value) || parsed.username || parsed.password || parsed.pathname !== "/") return false;
+  if (deployed && loopback(parsed.hostname)) return false;
+  return parsed.protocol === "https:" || (!deployed && parsed.protocol === "http:" && loopback(parsed.hostname) && /:\d+\/?$/.test(value));
+}
+
+function sender(value: string) {
+  if (/[\r\n\u0000-\u001f\u007f]/.test(value)) return false;
+  if (z.email().safeParse(value).success) return true;
+  const named = /^[^<>]+ <([^<>]+)>$/.exec(value);
+  return !!named && z.email().safeParse(named[1]).success;
+}
+
+// This guard deliberately checks only the local harness boundary. Node registration
+// uses it before installing adapters, then runs the complete schema before readiness.
+export function assertLocalE2E(values: EnvInput) {
+  const database = postgres(values.DATABASE_URL);
+  const origin = url(values.BETTER_AUTH_URL);
+  if (values.VERCEL_ENV !== undefined || values.E2E !== "1" || !database || !loopback(database.hostname) ||
+      !origin || !authOrigin(values.BETTER_AUTH_URL!, false) || !loopback(origin.hostname) ||
+      // pg connection query parameters must not redirect a loopback fixture elsewhere.
+      [...database.searchParams.keys()].some((name) => !["sslmode"].includes(name))) {
+    throw new Error("E2E: requires VERCEL_ENV unset and loopback DATABASE_URL and BETTER_AUTH_URL");
+  }
+}
+
+const optionalBlank = z.string().optional().transform((value) => value?.trim() ? value : undefined);
+
+export const envSchema = z.object({
+  DATABASE_URL: z.string().optional(),
+  AUTH_SECRET: z.string().optional(),
+  BETTER_AUTH_URL: z.string().optional(),
+  SIGNUP_ALLOWLIST: optionalBlank,
+  AUTH_RESEND_KEY: optionalBlank,
+  EMAIL_FROM: optionalBlank,
+  BLOB_READ_WRITE_TOKEN: optionalBlank,
+  LISTING_PROVENANCE_ENABLED: z.string().optional(),
+  VERCEL_ENV: z.string().optional(),
+  E2E: z.string().optional(),
+  E2E_AUTH_LIMITS: z.string().optional(),
+}).superRefine((values, context) => {
+  const deployed = values.VERCEL_ENV !== undefined;
+  const issue = (name: keyof typeof values, reason: string) => context.addIssue({ code: "custom", path: [name], message: reason });
+  if (!postgres(values.DATABASE_URL)) issue("DATABASE_URL", "must be a PostgreSQL URL with a host and database");
+  if (!values.AUTH_SECRET) issue("AUTH_SECRET", "must be nonempty");
+  if (!values.BETTER_AUTH_URL || !authOrigin(values.BETTER_AUTH_URL, deployed)) issue("BETTER_AUTH_URL", "must be an HTTPS origin without credentials, path, query or fragment; loopback HTTP with a port is local only");
+  if (deployed && !values.SIGNUP_ALLOWLIST) issue("SIGNUP_ALLOWLIST", "is required for deployed environments");
+  if (values.SIGNUP_ALLOWLIST && !values.SIGNUP_ALLOWLIST.split(",").every((member) => z.email().safeParse(member.trim().toLowerCase()).success)) issue("SIGNUP_ALLOWLIST", "must be a comma-separated list of valid emails");
+  const realMail = deployed || !!values.AUTH_RESEND_KEY;
+  if (realMail && !values.AUTH_RESEND_KEY) issue("AUTH_RESEND_KEY", "is required for real mail");
+  if ((realMail || values.EMAIL_FROM) && (!values.EMAIL_FROM || !sender(values.EMAIL_FROM))) issue("EMAIL_FROM", "must be an email address or Name <address> sender");
+  if (values.LISTING_PROVENANCE_ENABLED !== undefined && !["true", "false"].includes(values.LISTING_PROVENANCE_ENABLED)) issue("LISTING_PROVENANCE_ENABLED", "must be true or false");
+  if (deployed && values.E2E !== undefined) issue("E2E", "is local only; VERCEL_ENV must be unset");
+  if (values.E2E === "1" && !deployed) {
+    try { assertLocalE2E(values); } catch { issue("E2E", "requires loopback DATABASE_URL and BETTER_AUTH_URL"); }
+  }
+  if (values.E2E_AUTH_LIMITS !== undefined && (deployed || values.E2E !== "1" || !["on", "off"].includes(values.E2E_AUTH_LIMITS))) issue("E2E_AUTH_LIMITS", "requires guarded local E2E and on or off");
+}).transform((values) => ({
+  ...values,
+  DATABASE_URL: values.DATABASE_URL!,
+  AUTH_SECRET: values.AUTH_SECRET!,
+  BETTER_AUTH_URL: values.BETTER_AUTH_URL!,
+  mailTransport: values.VERCEL_ENV !== undefined || values.AUTH_RESEND_KEY ? "resend" as const : "memory" as const,
+  localE2E: values.E2E === "1" && values.VERCEL_ENV === undefined,
+  LISTING_PROVENANCE_ENABLED: values.LISTING_PROVENANCE_ENABLED === "true",
+}));
+
+export type Env = z.output<typeof envSchema>;
+
+export function parseEnv(values: EnvInput): Env {
+  const result = envSchema.safeParse(values);
+  if (result.success) return result.data;
+  // Do not retain the Zod error, its input, or a URL parser's cause.
+  throw new Error(`Invalid configuration: ${result.error.issues.map((issue) => `${String(issue.path[0])}: ${issue.message}`).join("; ")}`);
+}

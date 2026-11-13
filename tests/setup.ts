@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, vi } from "vitest";
 
+process.env.DATABASE_URL = "postgresql://fixture:fixture@127.0.0.1:1/realti_fixture";
 process.env.AUTH_SECRET ??= "test-secret-test-secret-test-secret";
 process.env.BETTER_AUTH_URL ??= "http://localhost:3000";
 process.env.EMAIL_FROM ??= "Realti <noreply@example.com>";

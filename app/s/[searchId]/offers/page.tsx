@@ -1,3 +1,4 @@
+import { getEnv } from "@/lib/env";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { EmptyState } from "@/components/realti/empty-state";
@@ -27,7 +28,7 @@ export default async function OffersPage({
   const { searchId } = await params;
   const session = await getSession();
   if (!session) {
-    const origin = process.env.BETTER_AUTH_URL || "http://localhost:3000";
+    const origin = getEnv().BETTER_AUTH_URL;
     const callback = acceptedCallbackUrl(`/s/${searchId}/offers`, origin);
     redirect(callback === "/" ? "/login" : `/login?callbackUrl=${encodeURIComponent(callback)}`);
   }

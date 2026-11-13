@@ -1,3 +1,4 @@
+import { getEnv } from "./env";
 import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -31,9 +32,9 @@ export function isFreshSession(createdAt: Date, now: Date = new Date()) {
 
 // Passkeys belong to the host in BETTER_AUTH_URL, so beta and production keep separate ones. The
 // origin is pinned too, so the one a passkey is checked against never comes from a request header
-// (docs/specs/sign-in-and-account.md § Auth configuration). Unit tests run without the variable.
-export function passkeyRelyingParty(baseUrl: string | undefined) {
-  const url = new URL(baseUrl || "http://localhost:3000");
+// (docs/specs/sign-in-and-account.md § Auth configuration). Tests supply an explicit origin.
+export function passkeyRelyingParty(baseUrl: string) {
+  const url = new URL(baseUrl);
   return { rpID: url.hostname, origin: url.origin };
 }
 
@@ -53,10 +54,11 @@ export const disabledEmailOtpPaths = [
 ] as const;
 
 function createAuth(database: AppDatabase) {
+  const env = getEnv();
   const secure = process.env.NODE_ENV === "production";
   return betterAuth({
-    baseURL: process.env.BETTER_AUTH_URL,
-    secret: process.env.AUTH_SECRET,
+    baseURL: env.BETTER_AUTH_URL,
+    secret: env.AUTH_SECRET,
     database: drizzleAdapter(database, {
       provider: "pg",
       schema: authSchema,
@@ -107,7 +109,7 @@ function createAuth(database: AppDatabase) {
         },
       }),
       passkey({
-        ...passkeyRelyingParty(process.env.BETTER_AUTH_URL),
+        ...passkeyRelyingParty(env.BETTER_AUTH_URL),
         rpName: "Realti",
         registration: {
           // A new passkey is named for the browser that made it, such as "Safari on iPhone". The
@@ -134,6 +136,7 @@ export function resetAuthForTests() {
 }
 
 export function getAuth() {
+  getEnv();
   cached ??= createAuth(getDb());
   return cached;
 }

@@ -1,3 +1,4 @@
+import { getEnv } from "../env";
 import { drizzle as drizzlePg, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "./schema";
@@ -12,10 +13,13 @@ export function setTestDb(db: AppDatabase | null) {
 }
 
 export function getDb(): AppDatabase {
-  if (testDb) return testDb;
+  const env = getEnv();
+  if (testDb) {
+    if (env.VERCEL_ENV !== undefined) throw new Error("VERCEL_ENV: injected database is local only");
+    return testDb;
+  }
   if (!prodDb) {
-    const url = process.env.DATABASE_URL;
-    if (!url) throw new Error("DATABASE_URL is not set");
+    const url = env.DATABASE_URL;
     const pool = new Pool({ connectionString: url });
     prodDb = drizzlePg(pool, { schema });
   }

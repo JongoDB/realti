@@ -1,3 +1,4 @@
+import { getEnv } from "@/lib/env";
 export const maxDuration = 90;
 
 import { notFound, redirect } from "next/navigation";
@@ -17,7 +18,7 @@ export default async function AddHomePage({ params }: { params: Promise<{ search
   const { searchId } = await params;
   const session = await getSession();
   if (!session) {
-    const origin = process.env.BETTER_AUTH_URL || "http://localhost:3000";
+    const origin = getEnv().BETTER_AUTH_URL;
     const callback = acceptedCallbackUrl(`/s/${searchId}/homes/new`, origin);
     redirect(callback === "/" ? "/login" : `/login?callbackUrl=${encodeURIComponent(callback)}`);
   }

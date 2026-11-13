@@ -1,3 +1,4 @@
+import { getEnv } from "@/lib/env";
 import type { Metadata } from "next";
 import { AuthShell } from "@/components/realti/auth-shell";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
@@ -36,7 +37,7 @@ export default async function LoginPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  const origin = process.env.BETTER_AUTH_URL || "http://localhost:3000";
+  const origin = getEnv().BETTER_AUTH_URL;
   const callbackUrl = acceptedCallbackUrl(one(params.callbackUrl), origin);
   return (
     <AuthShell art={<SignInArt />}>
