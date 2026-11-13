@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -26,6 +26,10 @@ export function StepCompletion({ searchId, view, onSaved }: { searchId: string; 
   const noteInput = useRef<HTMLTextAreaElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
   const id = useId();
+  const dialogOpen = open && current.canChange;
+  useEffect(() => {
+    if (error && (!invalid || !dialogOpen)) alert.current?.focus();
+  }, [error, invalid, dialogOpen]);
 
   function fail(text: string, field = false) {
     setError(text); setInvalid(field);
@@ -68,9 +72,9 @@ export function StepCompletion({ searchId, view, onSaved }: { searchId: string; 
       }}>{current.status === "done" ? "Reopen step" : "Mark done"}</Button>
     </div> : <p className="text-sm text-muted">{completionCopy.readOnly}</p>}
     <p role="status" aria-live="polite" className="text-sm">{message}</p>
-    {!open && error ? <p role="alert" tabIndex={-1} ref={alert}>{error}</p> : null}
-    <Dialog open={open && current.canChange} onOpenChange={next => { if (!pending) { setOpen(next); if (!next) { setError(""); request.current = null; } } }}>
-      <DialogContent className="motion-reduce:animate-none" onCloseAutoFocus={event => { event.preventDefault(); (trigger.current ?? container.current)?.focus(); }}>
+    {!dialogOpen && error ? <p role="alert" tabIndex={-1} ref={alert}>{error}</p> : null}
+    <Dialog open={dialogOpen} onOpenChange={next => { if (!pending) { setOpen(next); if (!next) { setError(""); request.current = null; } } }}>
+      <DialogContent className="motion-reduce:animate-none" onCloseAutoFocus={event => { event.preventDefault(); ((error ? alert.current : null) ?? trigger.current ?? container.current)?.focus(); }}>
         <DialogHeader>
           <DialogTitle>{current.requiresNote ? completionCopy.warning(current.ownerLabel) : "Mark step done"}</DialogTitle>
           <DialogDescription>{current.title}</DialogDescription>
