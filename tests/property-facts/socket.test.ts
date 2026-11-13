@@ -1,12 +1,12 @@
 import { setImmediate as immediate } from "node:timers/promises";
 import type { Socket } from "node:net";
-import { PGlite } from "@electric-sql/pglite";
+import { createTestDatabase } from "../helpers/db-snapshot.mjs";
 import { Client } from "pg";
 import { describe, expect, it } from "vitest";
 import { FramedPGliteSocketServer } from "../helpers/pglite-socket.mjs";
 
 async function connected() {
-  const db = new PGlite();
+  const db = await createTestDatabase({ before: "0000_" });
   const server = new FramedPGliteSocketServer({ db, host: "127.0.0.1", port: 0, maxConnections: 8 });
   await server.start();
   const port = Number(server.getServerConn().split(":").at(-1));

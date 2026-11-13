@@ -33,6 +33,12 @@ describe("docs/specs/ci-hardening.md — RLT-112 migrated clone isolation", () =
       expect((await db.query("SELECT to_regclass('public.state_rules')::text AS name")).rows).toEqual([{ name: "state_rules" }]);
     } finally { await db.close(); }
   });
+  it("provides an initialized empty database without installing application tables", async () => {
+    const db = await createTestDatabase({ before: "0000_" });
+    try {
+      expect((await db.query("SELECT tablename FROM pg_tables WHERE schemaname='public'")).rows).toEqual([]);
+    } finally { await db.close(); }
+  });
 });
 
 describe("docs/specs/ci-hardening.md — RLT-112 migration-content cache key", () => {
