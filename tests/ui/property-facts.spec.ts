@@ -98,6 +98,12 @@ test.describe("docs/specs/property-facts.md — RLT-54", () => {
     await expect(radon).toContainText("As of 1993");
     await expect(radon).toContainText("EPA JSON artifact 2024-06");
     await expect(radon).toContainText("EPA recommends testing every home for radon, in every zone");
+    const wildfire = rows.filter({ has: page.getByText("Wildfire in this county", { exact: true }) });
+    await expect(wildfire).toContainText("Modeled annual burn probability: 0.00767% in this county");
+    await expect(wildfire).toContainText("As of 2026-06-15");
+    await expect(wildfire).toContainText("underlying landscape 2020–2022");
+    await expect(wildfire).toContainText("not a home probability");
+    await expect(wildfire.getByRole("link", { name: /^Source:/ })).toHaveAttribute("href", "https://www.fs.usda.gov/rds/archive/catalog/RDS-2024-0030");
     expect(await panel.innerText()).not.toMatch(/ALR_VRA|EAL_VALB|RISK_SCORE|SOVI|RESL/);
   });
 

@@ -27,4 +27,5 @@ it("loads the source catalog without bundling all county radon rows for metadata
   const { build } = await import("esbuild");
   const result = await build({ entryPoints: ["lib/property-facts/sources.ts"], bundle: true, platform: "node", format: "esm", write: false, metafile: true, logLevel: "silent" });
   expect(Object.keys(result.metafile!.inputs)).not.toContain("data/property-facts/radon.json");
+  expect(Object.keys(result.metafile!.inputs)).not.toContain("data/property-facts/wildfire.json");
 });

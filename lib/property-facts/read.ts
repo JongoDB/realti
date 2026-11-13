@@ -8,7 +8,7 @@ import { rawAddressCondition } from "../jurisdictions/resolve-home";
 import { propertyFactsEngineCopy as copy } from "../copy/property-facts";
 import { floodPeriod, propertyFactsDTOSchema, statePrefixes, type FactKey, type FactRow, type PropertyFact, type PropertyFactSource, type PropertyFactsContext, type PropertyFactsDTO } from "./model";
 import { authorizedHome, factsContext, sourceInputKey, validatedSourceFacts, type StoredHome } from "./context";
-import { btsCatalog, coverageMatches, DAY, mineProgram, radonManifest, registeredSources, reportCardCatalog, sourceDisabled } from "./sources";
+import { btsCatalog, coverageMatches, DAY, mineProgram, radonManifest, registeredSources, reportCardCatalog, sourceDisabled, wildfireManifest } from "./sources";
 
 type StoredSource = typeof propertyFactSources.$inferSelect;
 function followUp(key: FactKey): string {
@@ -86,6 +86,7 @@ function projectRow(source: PropertyFactSource, key: FactKey, stored: StoredSour
   }
   if (key === "water.supply" && value !== null) notes.push(copy.notes.water);
   if (key === "wildfire.burnProbability" && value !== null) notes.push(copy.notes.wildfire);
+  if (key === "wildfire.burnProbability") notes.push(copy.wildfireArtifact(wildfireManifest.modelPeriod, wildfireManifest.artifactPeriod, wildfireManifest.verifiedAt), ...(now > Date.parse(wildfireManifest.verifiedAt) + 90 * DAY ? [copy.notes.sourceOverdue] : []));
   if (key === "nri.buildingLossRate" && value !== null && !failedRefresh) notes.push(copy.notes.nri);
   if (key === "nri.buildingLossRate" && value !== null) notes.push(copy.notes.nriAttribution);
   if (key === "radon.zone") notes.push(copy.radonArtifact(radonManifest.artifactPeriod, radonManifest.verifiedAt), ...(now > Date.parse(radonManifest.verifiedAt) + 365 * DAY ? [copy.notes.sourceOverdue] : []));

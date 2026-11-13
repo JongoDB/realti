@@ -72,6 +72,7 @@ export const propertyFactsEngineCopy = {
   floodPanel: (dfirm: string | null, panels: string[]) => [`DFIRM ${dfirm ?? "Not on file"}`, panels.length ? `FIRM panel: ${panels.join(", ")}` : "FIRM panel: Not on file"].join("; "),
   floodSfhaLabel: (zone: string) => `Special Flood Hazard Area · Zone ${zone}`,
   radonArtifact: (period: string, verified: string) => `EPA JSON artifact ${period}; source verified ${verified.slice(0, 10)}.`,
+  wildfireArtifact: (landscape: string, release: string, verified: string) => `USFS summaries published ${release}; underlying landscape ${landscape}; source verified ${verified.slice(0, 10)}. Dillon et al. (2024), updated 2026, doi:10.2737/RDS-2024-0030. Modeled data carry uncertainty and do not replace local assessments.`,
   nri: (rate: number) => {
     const annual = rate * 100_000;
     const amount = annual > 0 && annual < 1 ? "less than $1" : `about ${formatMoney(Math.round(annual) * 100)}`;
