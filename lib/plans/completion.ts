@@ -1,0 +1,46 @@
+import "server-only";
+import { and, asc, eq, sql } from "drizzle-orm";
+import { getDb } from "../db/client";
+import { planEvents } from "../db/schema";
+import { stepAccess } from "../deals/access";
+import { effectiveAssignment } from "../deals/context";
+import { isHousehold, workspaceRoleLabels, type WorkspaceRole } from "../roles";
+import { stepVersion } from "../steps/events";
+
+export type StepHistoryEntry = {
+  event: string; at: string; actor: string; actorRole: string; ownerRole: string | null;
+  note: string | null; status: string | null; fields: string[];
+};
+export type CompletionView = {
+  stepId: string; title: string; status: string; version: string;
+  ownerRole: string; ownerLabel: string; requiresNote: boolean; canChange: boolean; canReset: boolean;
+  completed: { actor: string; at: string; ownerRole: string } | null;
+  history: StepHistoryEntry[];
+};
+
+// One read transaction rechecks Step visibility. Supplying stale to CORE uses its
+// read path without running revocation repair. An existing Step already has a Plan.
+// Return an allowlisted history DTO: no account IDs, facts, document text or hashes.
+export async function readStepCompletion(actor: string | null, searchId: string, stepId: string) {
+  return getDb().transaction(async tx => {
+    const access = await stepAccess(tx, actor, searchId, stepId, "read", new Set());
+    if (!access.ok) return access;
+    const { step, ctx } = access;
+    const household = isHousehold(ctx.role);
+    const assignment = await effectiveAssignment(tx, ctx, step);
+    const events = await tx.select().from(planEvents).where(and(eq(planEvents.planId, ctx.plan.id), eq(planEvents.stepId, step.id)))
+      .orderBy(asc(planEvents.createdAt), sql`coalesce(${planEvents.parentEventId}, ${planEvents.id})`, sql`case when ${planEvents.parentEventId} is null then 0 else 1 end`, asc(planEvents.id));
+    const person = (id: string | null, erased: boolean) => erased || !id ? "Former member" : ctx.people.get(id)?.name ?? "Member";
+    const label = workspaceRoleLabels[step.ownerRole as WorkspaceRole];
+    const view: CompletionView = {
+      stepId: step.id, title: step.title, status: step.status, version: stepVersion(step),
+      ownerRole: step.ownerRole, ownerLabel: assignment ? ctx.people.get(assignment)?.name ?? label : label,
+      requiresNote: household && !isHousehold(step.ownerRole),
+      canChange: ctx.deal?.status !== "terminated" && (household || assignment === ctx.actor), canReset: household,
+      completed: step.completedAt ? { actor: person(step.completedByUserId, step.completedActorErased), at: step.completedAt.toISOString(), ownerRole: events.findLast(event => event.event === "step.completed")?.payload.ownerRole ?? step.ownerRole } : null,
+      history: events.map(e => ({ event: e.event, at: e.createdAt.toISOString(), actor: person(e.actorUserId, e.actorErased), actorRole: e.actorRole,
+        ownerRole: e.payload.ownerRole ?? null, note: e.payload.note ?? null, status: e.payload.status ?? null, fields: e.payload.fields ?? [] })),
+    };
+    return { ok: true as const, view };
+  });
+}

@@ -74,7 +74,7 @@ describe("docs/specs/deal-model.md", () => {
     const id = created.stepId;
     expect(await transitionStep(f.people.partner, f.search.id, id, "start")).toMatchObject({ ok: true, step: { status: "in_progress" } });
     expect(await transitionStep(f.people.partner, f.search.id, id, "reopen")).toMatchObject({ ok: true, step: { status: "todo" } });
-    const done = await transitionStep(f.people.partner, f.search.id, id, "complete");
+    const done = await transitionStep(f.people.partner, f.search.id, id, "complete", { note: "Reviewed with the attorney" });
     expect(done).toMatchObject({ ok: true, step: { completedByUserId: f.people.partner, status: "done" } });
     expect(await transitionStep(f.people.buyer, f.search.id, id, "complete")).toEqual({ ok: false, code: "illegal_transition" });
     const [stored] = await f.db.select().from(steps).where(eq(steps.id, id));
@@ -128,7 +128,7 @@ describe("docs/specs/deal-model.md", () => {
     await closeDeal(f.people.buyer, f.search.id, next.dealId, "2026-11-04");
     const post = await createStep(f.people.buyer, f.search.id, { ...base, dealId: next.dealId });
     if (!post.ok) throw new Error(post.code);
-    expect(await transitionStep(f.people.partner, f.search.id, post.stepId, "complete")).toMatchObject({ ok: true });
+    expect(await transitionStep(f.people.partner, f.search.id, post.stepId, "complete", { note: "Reviewed after closing" })).toMatchObject({ ok: true });
     expect(await deleteStep(f.people.buyer, f.search.id, post.stepId)).toMatchObject({ ok: true });
     await f.db.update(memberships).set({ removedAt: new Date() }).where(eq(memberships.userId, f.people.agent));
   });

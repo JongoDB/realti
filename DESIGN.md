@@ -37,3 +37,19 @@ provenance and privacy contract is `docs/specs/plan.md` (RLT-44). Browser eviden
 | Select/Listbox | Native select in intake fields | PLAN spec and existing native-control policy | Platform popup | plan-intake.spec.ts |
 | Date | Shared Input with native date type | PLAN date-only preference and confirmation contract | Platform calendar | plan-intake.spec.ts |
 | Form | Shared Input, Label, Button and LeaveGuard | PLAN spec and sibling Brief workflow | Household save and separate report | plan-intake.spec.ts |
+
+Step completion is a reusable control in `components/realti/plan/step-completion.tsx`;
+RLT-45c owns its placement and navigation. Shared Dialog owns modal focus trapping,
+Escape and focus return; Button, Label and Textarea own action and field styling.
+Professional work requires a household note and explicit Mark done myself. Plain
+text notes wrap in the history list; time elements show UTC. Failed saves retain
+input and focus the error; successful saves announce status. The component keeps
+its trigger mounted across completion/reopen. A composing list must keep the
+control mounted or transfer focus when moving its row. `tests/ui/plan-completion.spec.ts`
+exercises the actual controls and Server Action on the existing E2E-only gallery,
+using CORE-created Steps, at phone/desktop widths and 200% zoom.
+
+| Capability | Canonical owner | Source of truth | Allowed variants | Verification |
+| --- | --- | --- | --- | --- |
+| Completion dialog | Shared Dialog, StepCompletion | PLAN completion and CORE transitions | Required professional-work note; optional other note | plan-completion.spec.ts |
+| Step history | StepHistory and readStepCompletion | PLAN events and current CORE Step access | Allowlisted attribution and notes | completion.test.ts, plan-completion.spec.ts |

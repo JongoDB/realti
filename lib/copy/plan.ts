@@ -19,3 +19,17 @@ export const planCopy = {
   contextStale: "This home's address changed. Copy any answers you want to keep, then reload.",
   invalid: "Check your answers and try again.",
 };
+
+export const completionCopy = {
+  warning: (owner: string) => `You're marking a step owned by ${owner} done`,
+  note: "What was completed?",
+  help: "Visible to people who can see this step. Do not include bank details, underwriting paperwork or private document text.",
+  required: "Describe what was completed in 1–1,000 characters.",
+  stale: "This step changed. Reload before saving",
+  failed: "This step could not be saved. Try again.",
+  denied: "You no longer have permission to change this step. Reload to see current access.",
+  readOnly: "This step is read-only.",
+  legacy: "Earlier history: Not on file",
+  saved: "Step saved",
+  marked: (actor: string, role: string) => `Marked done by ${actor} for ${role}`,
+};
