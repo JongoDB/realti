@@ -41,7 +41,7 @@ export const planEventNames = [
 ] as const;
 export type PlanEventName = typeof planEventNames[number];
 export type IntakeResult = { ok: true; revision: number };
-export type FactChange = { key: string; scope: string; provenance: FactValue["provenance"] | null; reported: boolean };
+export type FactChange = { key: string; scope: string; provenance: FactValue["provenance"] | null; reported: boolean; removed?: true };
 export type PlanEventPayload = {
   contextKey: string;
   semanticKey: string;
