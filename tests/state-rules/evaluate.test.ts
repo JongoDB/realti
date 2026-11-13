@@ -7,6 +7,35 @@ import { basePack, confirmed, mdPack, paPack, rule, taxPack } from "../fixtures/
 const event = (on: string, at: string | null = null) => confirmed({ on, at, zone: null });
 const checked = (rules: Rule[]) => rules.map(rule => ({ ruleId: rule.ruleId, version: rule.version, contentHash: ruleContentHash(rule), result: "pass" as const }));
 
+describe("docs/specs/state-rules.md and docs/specs/plan.md: structured gaps", () => {
+  it("structured gaps preserve every prior text and carry askRole", () => {
+    const missing = createRuleEngine([], []).evaluateRules({}, "2026-11-12");
+    expect(missing.gaps).toEqual([
+      ["attorney_review", "attorney review", "attorney"],
+      ["option_due_diligence", "option due diligence", "agent"],
+      ["funding", "funding", "title"],
+      ["disclosure", "disclosure", "attorney"],
+      ["sale_prices", "sale prices", "agent"],
+      ["property_regime", "property regime", "attorney"],
+      ["buyer_agreement", "buyer agreement", "agent"],
+      ["taxes", "taxes", "title"],
+      ["periods", "periods", "agent"],
+    ].map(([topic, label, askRole]) => ({
+      text: `Not on file: confirm ${label} with your ${askRole === "title" ? "title company" : askRole}.`,
+      ruleId: null, topic, askRole,
+    })).concat([{ text: "Local rule not on file: ask your title company.", ruleId: null, topic: null, askRole: "title" }]));
+    const raw = basePack();
+    raw.rules = [rule("PA.missing", { kind: "task", label: "Confirm financing", requiredDocumentCode: null }, {
+      topic: "disclosure", askRole: "attorney", appliesWhen: { eq: ["household.financing", "cash"] },
+    })];
+    const pack = statePackSchema.parse(raw);
+    const unknown = createRuleEngine(pack, []).evaluateRules({ "home.state": confirmed("PA") }, "2026-11-12");
+    expect(unknown.gaps).toContainEqual({ text: "Not on file: confirm financing type with your lender.", ruleId: "PA.missing", topic: "disclosure", askRole: "lender" });
+    const stale = createRuleEngine(pack, []).evaluateRules({ "home.state": confirmed("PA"), "household.financing": confirmed("cash") }, "2026-11-12");
+    expect(stale.gaps).toContainEqual({ text: "Not on file: PA.missing selected version 1 is expired, stale, retired, or unchecked; ask your attorney.", ruleId: "PA.missing", topic: "disclosure", askRole: "attorney" });
+  });
+});
+
 describe("docs/specs/state-rules.md: MD late receipt", () => {
   const pack = statePackSchema.parse(mdPack()), r = pack.rules[1];
   const f = (): Facts => ({ "home.state": confirmed("MD"), "terms.disclosureStatuteApplies": confirmed(true, "professional_confirmed"), "terms.windowStillRelevant": confirmed(true, "professional_confirmed"), "events.contractEffective": event("2026-11-02"), "events.disclosureReceived": event("2026-11-04") });
@@ -15,7 +44,7 @@ describe("docs/specs/state-rules.md: MD late receipt", () => {
     if (r.effect.kind !== "period") throw new Error("Expected period");
     expect(calculatePeriod(pack, r.effect, f())).toMatchObject({ on: "2026-11-09", at: null });
     const result = createRuleEngine(pack, checked(pack.rules)).evaluateRules(f(), "2026-11-12");
-    expect(result.proposals).toHaveLength(0); expect(result.gaps.join(" ")).toMatch(/effective date/);
+    expect(result.proposals).toHaveLength(0); expect(result.gaps.map(gap => gap.text).join(" ")).toMatch(/effective date/);
   });
   it.each(["events.contractEffective", "events.disclosureReceived"])("missing %s stays unknown", key => {
     const facts = f(); delete facts[key];
@@ -60,7 +89,7 @@ describe("docs/specs/state-rules.md: identity and version selection", () => {
     if (condition === "changed_hash") checks[1].contentHash = "0".repeat(64);
     const engine = createRuleEngine(p, checks);
     const result = engine.evaluateRules({ "home.state": confirmed("PA"), "events.contractEffective": event("2026-08-01") }, "2026-11-12");
-    expect(result.proposals).toHaveLength(0); expect(result.gaps.join(" ")).toMatch(/Not on file/);
+    expect(result.proposals).toHaveLength(0); expect(result.gaps.map(gap => gap.text).join(" ")).toMatch(/Not on file/);
   });
   it("same-version content conflicts and selector changes are rejected across packs", () => {
     const p = versions(), q = structuredClone(p); q.rules[0].statement = "Conflicting content";
@@ -84,8 +113,8 @@ describe("docs/specs/state-rules.md: fees, coverage and readiness", () => {
   });
   it("missing topics/state/local coverage produce explicit national Ask tasks", () => {
     const missing = createRuleEngine([], []).evaluateRules({ "home.state": confirmed("NC") }, "2026-11-12");
-    expect(missing.gaps).toContain("Local rule not on file: ask your title company.");
-    expect(missing.gaps.some(gap => gap.includes("Not on file") && gap.includes("attorney"))).toBe(true);
+    expect(missing.gaps.map(gap => gap.text)).toContain("Local rule not on file: ask your title company.");
+    expect(missing.gaps.some(gap => gap.text.includes("Not on file") && gap.askRole === "attorney")).toBe(true);
     const p = statePackSchema.parse(basePack());
     expect(createRuleEngine(p, []).evaluateRules({ "home.state": confirmed("PA") }, "2026-11-12").gaps.length).toBeGreaterThan(8);
   });
@@ -102,7 +131,7 @@ describe("docs/specs/state-rules.md: fees, coverage and readiness", () => {
       const result = engine.evaluateRules({ "home.state": confirmed("PA"), "money.consideration": confirmed(40000000), "events.closing": event("2026-11-12"), "household.firstTimeBuyer": confirmed(false), "terms.stateBuyerBps": allocation }, "2026-11-12");
       expect(result.proposals.some(proposal => proposal.rule.ruleId === "PA.unrelated.task")).toBe(true);
       expect(result.taxes?.lines[0]).toMatchObject({ amountCents: 400000, buyerCents: null, sellerCents: null });
-      expect(result.gaps.join(" ")).toContain("negotiated allocation");
+      expect(result.gaps.map(gap => gap.text).join(" ")).toContain("negotiated allocation");
     }
   });
 

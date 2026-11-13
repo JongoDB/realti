@@ -3,6 +3,11 @@ import { z } from "zod";
 
 export const roles = ["agent", "attorney", "title", "lender", "inspector", "insurance"] as const;
 export const topics = ["attorney_review", "option_due_diligence", "funding", "disclosure", "sale_prices", "property_regime", "buyer_agreement", "taxes", "periods"] as const;
+export const topicPhases: Record<typeof topics[number], "pre_offer" | "under_contract" | "closing" | "post_close"> = {
+  disclosure: "pre_offer", sale_prices: "pre_offer", property_regime: "pre_offer", buyer_agreement: "pre_offer",
+  attorney_review: "under_contract", option_due_diligence: "under_contract", periods: "under_contract",
+  funding: "closing", taxes: "closing",
+};
 export const readinessKeys = ["rules", "local_costs", "assistance", "enrichment", "mls", "comps", "legal", "buyer_agreement"] as const;
 // Census state prefixes are national geography data, not applicability policy.
 export const stateFips: Readonly<Record<string, string>> = Object.fromEntries(

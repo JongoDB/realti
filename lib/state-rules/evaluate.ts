@@ -2,7 +2,7 @@ import { selectRuleVersion } from "./selection";
 import { calculatePeriod } from "./periods";
 import { calculateTax, combineTaxes, factsWithoutInvalidAllocations, taxCoverageGaps } from "./taxes";
 import { evaluateCondition, evaluateScope, factValue, missingQuestion } from "./conditions";
-import { askRoleLabel, canonicalJson, dateSchema, feeSchema, ruleContentHash, topics, validateFacts, type Facts, type Rule, type StatePack } from "./model";
+import { askRoleLabel, canonicalJson, dateSchema, feeSchema, ruleContentHash, topics, validateFacts, nationalFacts, type Facts, type Rule, type StatePack } from "./model";
 
 export type RuleCheck = { ruleId: string; version: number; contentHash: string; result: "pass" | "mismatch" | "insufficient_evidence" };
 export const notice = "AI can make mistakes · Not legal advice · Verify with your agent, attorney, or title company.";
@@ -11,19 +11,32 @@ export function calculateFee(pack: StatePack, raw: Extract<Rule["effect"], { kin
   const value = "fixedCents" in fee.amount ? fee.amount.fixedCents : factValue(facts, fee.amount.fact);
   return { ...fee, amountCents: typeof value === "number" ? value : null, questions: value === undefined && "fact" in fee.amount ? [missingQuestion(pack, fee.amount.fact)] : [], notice, label: "Estimate" as const };
 }
-const topicRole = (topic: typeof topics[number]) => topic === "attorney_review" || topic === "property_regime" || topic === "disclosure" ? "attorney" : topic === "taxes" || topic === "funding" ? "title company" : "agent";
-function topicGaps(pack: StatePack, facts: Facts): string[] {
-  return topics.filter(topic => !pack.coverage.topics.some(entry => entry.topic === topic && evaluateScope(entry.scope, facts).value === true)).map(topic => `Not on file: confirm ${topic.replaceAll("_", " ")} with your ${topicRole(topic)}.`);
+export type StructuredGap = { text: string; ruleId: string | null; topic: string | null; askRole: Rule["askRole"] };
+export const topicAskRole = (topic: typeof topics[number]): Rule["askRole"] => topic === "attorney_review" || topic === "property_regime" || topic === "disclosure" ? "attorney" : topic === "taxes" || topic === "funding" ? "title" : "agent";
+const topicGap = (topic: typeof topics[number]): StructuredGap => ({ text: `Not on file: confirm ${topic.replaceAll("_", " ")} with your ${askRoleLabel(topicAskRole(topic))}.`, ruleId: null, topic, askRole: topicAskRole(topic) });
+function topicGaps(pack: StatePack, facts: Facts): StructuredGap[] {
+  return topics.filter(topic => !pack.coverage.topics.some(entry => entry.topic === topic && evaluateScope(entry.scope, facts).value === true)).map(topicGap);
+}
+const localGap = (text: string): StructuredGap => ({ text, ruleId: null, topic: null, askRole: "title" });
+export function deduplicateGaps(gaps: StructuredGap[]): StructuredGap[] {
+  const rank = (gap: StructuredGap) => gap.topic === null ? topics.length : topics.indexOf(gap.topic as typeof topics[number]);
+  const preferred = (a: StructuredGap, b: StructuredGap) => Number(b.ruleId !== null) - Number(a.ruleId !== null) || rank(a) - rank(b) || (a.ruleId ?? "").localeCompare(b.ruleId ?? "");
+  const byText = new Map<string, StructuredGap>();
+  for (const gap of gaps) {
+    const prior = byText.get(gap.text);
+    if (!prior || preferred(gap, prior) < 0) byText.set(gap.text, gap);
+  }
+  return [...byText.values()];
 }
 export function readiness(pack: StatePack, facts: Facts, currentRules: Rule[], taxLines: ReturnType<typeof calculateTax>[] = []) {
-  const gaps = [...topicGaps(pack, facts), ...taxCoverageGaps(pack, facts, taxLines)];
+  const gaps = [...topicGaps(pack, facts), ...taxCoverageGaps(pack, facts, taxLines).map(localGap)];
   const entriesReady = pack.readiness.every(entry => (entry.status === "ready" || entry.key === "enrichment" && entry.status === "not-applicable") && entry.reviewer && entry.reviewedAt && entry.source);
   const relevantRules = pack.rules.filter(rule => evaluateScope(rule.scope, facts).value !== false);
   const rulesReady = pack.rules.length > 0 && [...new Set(relevantRules.map(rule => rule.ruleId))].every(id => currentRules.some(rule => rule.ruleId === id && rule.status === "Confirmed"));
   return { ready: !pack.fixtureOnly && entriesReady && rulesReady && !gaps.length, fixtureOnly: pack.fixtureOnly, gaps, entries: pack.readiness };
 }
 export type Proposal = { rule: Rule; explanatoryOnly: boolean; effectiveDateLabel: string; calculation: ReturnType<typeof calculatePeriod> | ReturnType<typeof calculateFee> | ReturnType<typeof calculateTax> | null; notice: string; fixtureOnly: boolean };
-export type Evaluation = { proposals: Proposal[]; unknown: { ruleId: string; version: number; missing: string[]; questions: string[] }[]; gaps: string[]; conflicts: string[]; taxes: ReturnType<typeof combineTaxes> | null; readiness: ReturnType<typeof readiness> | null; notice: string };
+export type Evaluation = { proposals: Proposal[]; unknown: { ruleId: string; version: number; missing: string[]; questions: string[] }[]; gaps: StructuredGap[]; conflicts: StructuredGap[]; taxes: ReturnType<typeof combineTaxes> | null; readiness: ReturnType<typeof readiness> | null; notice: string };
 
 // Packs are parsed/validated at the boundary. Runtime status projections/checks
 // are supplied separately by the caller; no IO or implicit trust in a file check.
@@ -67,7 +80,7 @@ export function createRuleEngine(input: StatePack | StatePack[], checks: RuleChe
     const pack = typeof state === "string" ? states.get(state) : undefined;
     if (!pack) {
       validateFacts({ facts: [] }, facts);
-      return { proposals: [], unknown: [], gaps: [...topics.map(topic => `Not on file: confirm ${topic.replaceAll("_", " ")} with your ${topicRole(topic)}.`), "Local rule not on file: ask your title company."], conflicts: [], taxes: null, readiness: null, notice };
+      return { proposals: [], unknown: [], gaps: [...topics.map(topicGap), localGap("Local rule not on file: ask your title company.")], conflicts: [], taxes: null, readiness: null, notice };
     }
     const evaluationFacts = factsWithoutInvalidAllocations(pack, facts);
     validateFacts(pack, evaluationFacts);
@@ -75,9 +88,17 @@ export function createRuleEngine(input: StatePack | StatePack[], checks: RuleChe
     const currentRules: Rule[] = [];
     const grouped = new Map<string, Rule[]>();
     for (const rule of pack.rules) grouped.set(rule.ruleId, [...grouped.get(rule.ruleId) ?? [], rule]);
+    const roleForKey = (key: string) => pack.facts.find(fact => fact.key === key)?.askRole ?? nationalFacts[key]?.askRole;
+    const gapFor = (rule: Rule, text: string, askRole = rule.askRole): StructuredGap => ({ text, ruleId: rule.ruleId, topic: rule.topic, askRole });
+    const calculationGap = (rule: Rule, text: string) => {
+      // Calculators may retain strings; attach declared input metadata at this boundary.
+      const key = [...Object.keys(nationalFacts), ...pack.facts.map(fact => fact.key)].find(key => missingQuestion(pack, key) === text);
+      return gapFor(rule, text, key ? roleForKey(key) ?? rule.askRole : rule.askRole);
+    };
     const unknown = (rule: Rule, missing: string[]) => {
       const questions = missing.map(key => missingQuestion(pack, key));
-      result.unknown.push({ ruleId: rule.ruleId, version: rule.version, missing, questions }); result.gaps.push(...questions);
+      result.unknown.push({ ruleId: rule.ruleId, version: rule.version, missing, questions });
+      result.gaps.push(...questions.map((text, index) => gapFor(rule, text, roleForKey(missing[index]) ?? rule.askRole)));
     };
     for (const group of grouped.values()) {
       // Scope precedes conditions/selection questions. Versions under one ID may
@@ -86,7 +107,7 @@ export function createRuleEngine(input: StatePack | StatePack[], checks: RuleChe
       if (!selection) continue;
       const { reference, date, selected } = selection;
       if (!date) { unknown(reference, reference.effectiveAt === "as_of" ? [] : [reference.effectiveAt.eventKey]); continue; }
-      if (!selected) { result.gaps.push(`Not on file: ${reference.ruleId} has no effective version for ${date}; ask your ${askRoleLabel(reference.askRole)}.`); continue; }
+      if (!selected) { result.gaps.push(gapFor(reference, `Not on file: ${reference.ruleId} has no effective version for ${date}; ask your ${askRoleLabel(reference.askRole)}.`)); continue; }
       const scope = evaluateScope(selected.scope, facts);
       if (scope.value === false) continue;
       if (scope.value === "unknown") { unknown(selected, scope.missing); continue; }
@@ -100,23 +121,23 @@ export function createRuleEngine(input: StatePack | StatePack[], checks: RuleChe
       if (condition.value === false) continue;
       if (condition.value === "unknown") { unknown(selected, condition.missing); continue; }
       if (!usable) {
-        result.gaps.push(`Not on file: ${selected.ruleId} selected version ${selected.version} is expired, stale, retired, or unchecked; ask your ${askRoleLabel(selected.askRole)}.`); continue;
+        result.gaps.push(gapFor(selected, `Not on file: ${selected.ruleId} selected version ${selected.version} is expired, stale, retired, or unchecked; ask your ${askRoleLabel(selected.askRole)}.`)); continue;
       }
-      if (!operativeDateKnown) { result.gaps.push(`Not on file: confirm the source effective date for ${selected.ruleId} with your ${askRoleLabel(selected.askRole)}.`); continue; }
+      if (!operativeDateKnown) { result.gaps.push(gapFor(selected, `Not on file: confirm the source effective date for ${selected.ruleId} with your ${askRoleLabel(selected.askRole)}.`)); continue; }
       const effect = selected.effect;
       const calculation = effect.kind === "period" ? calculatePeriod(pack, effect, evaluationFacts) : effect.kind === "fee" ? calculateFee(pack, effect, evaluationFacts) : effect.kind === "tax" ? calculateTax(pack, effect, facts) : null;
       if (calculation) {
-        if ("gaps" in calculation) result.gaps.push(...calculation.gaps);
-        if ("questions" in calculation) result.gaps.push(...calculation.questions);
+        if ("gaps" in calculation) result.gaps.push(...calculation.gaps.map(text => calculationGap(selected, text)));
+        if ("questions" in calculation) result.gaps.push(...calculation.questions.map(text => calculationGap(selected, text)));
       }
       result.proposals.push({ rule: structuredClone(selected), calculation, explanatoryOnly, effectiveDateLabel: selected.effectiveFrom ?? "Not on file", notice, fixtureOnly: pack.fixtureOnly });
     }
     const lines = result.proposals.flatMap(proposal => proposal.calculation && "componentId" in proposal.calculation ? [proposal.calculation] : []);
     result.taxes = combineTaxes(pack, lines, facts);
-    result.gaps.push(...result.taxes.gaps);
-    result.conflicts.push(...result.taxes.gaps.filter(gap => /conflict|ambiguous/.test(gap)));
+    result.gaps.push(...result.taxes.gaps.map(text => ({ ...localGap(text), topic: text === "Local rule not on file: ask your title company." ? null : "taxes" })));
+    result.gaps = deduplicateGaps(result.gaps);
+    result.conflicts = result.gaps.filter(gap => result.taxes!.conflicts.includes(gap.text));
     result.readiness = readiness(pack, facts, currentRules, lines);
-    result.gaps = [...new Set(result.gaps)];
     return result;
   } };
 }
