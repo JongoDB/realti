@@ -30,6 +30,9 @@ export async function loadGenerationEvidence(tx: DomainTx, state: string | null)
   };
   return { packs: await readImportedPacks(connection), checks: [] as RuleCheck[] };
 }
+// Injectable server-side evidence boundary. Actions never accept packs or checks
+// from clients; tests substitute this loader to exercise checked rule storage.
+export const generationEvidence = { load: loadGenerationEvidence };
 export async function privateUseForSearch(tx: DomainTx, searchId: string) {
   const email = process.env.RULES_ADMIN_EMAIL?.trim().toLowerCase();
   if (process.env.RULES_PRIVATE_USE_ENABLED !== "true" || !email || !z.email().safeParse(email).success) return false;
@@ -45,7 +48,7 @@ async function proposalsInContext(tx: DomainTx, ctx: Context) {
   const homeId = displayedHomeId(intake.contextHomeId, ctx.dealRows);
   const [home] = homeId ? await tx.select().from(homes).where(and(eq(homes.id, homeId), eq(homes.searchId, ctx.searchId))) : [];
   const state = home ? currentJurisdictions(home).jurisdictionState : null;
-  const evidence = await loadGenerationEvidence(tx, state);
+  const evidence = await generationEvidence.load(tx, state);
   return proposePlan({ facts: ctx.plan.facts, home: home ?? null, packs: evidence.packs.filter(pack => pack.state === state), checks: evidence.checks, privateUse: await privateUseForSearch(tx, ctx.searchId), now: new Date() });
 }
 
@@ -127,7 +130,7 @@ export async function readPlanPreview(actor: string | null, searchId: string, ho
     const [home] = selected ? await tx.select().from(homes).where(and(eq(homes.id, selected), eq(homes.searchId, searchId))) : [];
     if (homeId && !home) return denied("not_found");
     const state = home ? currentJurisdictions(home).jurisdictionState : null;
-    const evidence = await loadGenerationEvidence(tx, state);
+    const evidence = await generationEvidence.load(tx, state);
     const proposal = proposePlan({ facts: plan?.facts ?? {}, home: home ?? null, packs: evidence.packs.filter(pack => pack.state === state), checks: evidence.checks, privateUse: await privateUseForSearch(tx, searchId), now: new Date() });
     const project = (candidate: typeof proposal.candidates[number]) => ({
       title: candidate.generatedFields.title, reason: candidate.generatedFields.reason, phase: candidate.phase,
