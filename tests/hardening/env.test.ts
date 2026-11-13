@@ -173,3 +173,15 @@ describe("docs/specs/ci-hardening.md · RLT-28 runtime readiness and local servi
     } finally { setMailerForTests(null); setBlobStoreForTests(null); }
   });
 });
+
+describe("docs/specs/ci-hardening.md · RLT-28 origin and fixture boundary", () => {
+  it.each(["https://@app.example.com", "https://localhost.", "https://127.0.0.2"])("rejects credentials or deployed loopback aliases (%#)", async (origin) => {
+    const { parseEnv } = await import("../../lib/env-schema");
+    expect(() => parseEnv({ ...deployed, VERCEL_ENV: "preview", BETTER_AUTH_URL: origin })).toThrow("BETTER_AUTH_URL");
+  });
+
+  it("rejects a database query override in local E2E", async () => {
+    const { parseEnv } = await import("../../lib/env-schema");
+    expect(() => parseEnv({ ...deployed, E2E: "1", BETTER_AUTH_URL: "http://localhost:3338", DATABASE_URL: "postgresql://fixture:fixture@127.0.0.1/fixture?host=remote.example.com" })).toThrow("E2E");
+  });
+});

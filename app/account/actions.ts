@@ -1,5 +1,6 @@
 "use server";
 
+import { getEnv } from "@/lib/env";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect, RedirectType } from "next/navigation";
@@ -73,7 +74,7 @@ export async function removePasskeyAction(id: string): Promise<{ ok: true } | Fa
 
 // Confirm it's you's Email me a code.
 export async function sendConfirmCodeAction(): Promise<{ ok: true } | Fail> {
-  const origin = process.env.BETTER_AUTH_URL || "http://localhost:3000";
+  const origin = getEnv().BETTER_AUTH_URL;
   return sendConfirmCode(await headers(), origin);
 }
 

@@ -27,7 +27,7 @@ function setCookies(headers: Headers) {
   return headers.getSetCookie();
 }
 
-describe("docs/specs/sign-in-and-account.md: passkey and last-login configuration", () => {
+describe("docs/specs/sign-in-and-account.md and docs/specs/ci-hardening.md · RLT-28: passkey and last-login configuration", () => {
   let mailer: MemoryMailer;
 
   beforeEach(async () => {
@@ -63,12 +63,10 @@ describe("docs/specs/sign-in-and-account.md: passkey and last-login configuratio
     expect(passkeyOptions()).toMatchObject({ rpID: "realti.jondevs.com", origin: "https://realti.jondevs.com" });
   });
 
-  it("uses localhost when BETTER_AUTH_URL is unset", () => {
-    expect(passkeyRelyingParty(undefined)).toEqual({ rpID: "localhost", origin: "http://localhost:3000" });
-    expect(passkeyRelyingParty("")).toEqual({ rpID: "localhost", origin: "http://localhost:3000" });
+  it("docs/specs/ci-hardening.md · RLT-28 refuses a missing auth origin", () => {
     delete process.env.BETTER_AUTH_URL;
     resetAuthForTests();
-    expect(passkeyOptions()).toMatchObject({ rpID: "localhost", origin: "http://localhost:3000" });
+    expect(() => passkeyOptions()).toThrow("BETTER_AUTH_URL");
   });
 
   it("keeps the last login method in its default cookie only", () => {

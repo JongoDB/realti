@@ -1,3 +1,4 @@
+import { getEnv } from "@/lib/env";
 import { getSession } from "@/lib/auth";
 import { preparePhoto } from "@/lib/photos/complete";
 
@@ -7,7 +8,7 @@ function allowedOrigin(request: Request) {
   const origin = request.headers.get("origin");
   if (!origin) return false;
   try {
-    const allowed = new URL(process.env.BETTER_AUTH_URL || "http://localhost:3000");
+    const allowed = new URL(getEnv().BETTER_AUTH_URL);
     return new URL(origin).origin === allowed.origin;
   } catch {
     return false;

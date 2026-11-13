@@ -1,3 +1,4 @@
+import { getEnv } from "@/lib/env";
 import { Lock } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { BriefEditor } from "@/components/realti/brief/brief-editor";
@@ -35,7 +36,7 @@ export default async function CriteriaPage({
   const { searchId } = await params;
   const session = await getSession();
   if (!session) {
-    const origin = process.env.BETTER_AUTH_URL || "http://localhost:3000";
+    const origin = getEnv().BETTER_AUTH_URL;
     const callback = acceptedCallbackUrl(`/s/${searchId}/criteria`, origin);
     redirect(callback === "/" ? "/login" : `/login?callbackUrl=${encodeURIComponent(callback)}`);
   }

@@ -1,3 +1,4 @@
+import { getEnv } from "@/lib/env";
 import { createHash, randomBytes } from "node:crypto";
 import { and, count, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -31,7 +32,7 @@ function hashToken(rawToken: string) {
 }
 
 function appOrigin() {
-  return (process.env.BETTER_AUTH_URL || "http://localhost:3000").replace(/\/$/, "");
+  return (getEnv().BETTER_AUTH_URL).replace(/\/$/, "");
 }
 
 function oneLine(value: string) {

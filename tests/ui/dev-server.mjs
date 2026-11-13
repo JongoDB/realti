@@ -25,8 +25,11 @@ const env = {
   E2E_QUERY_COUNTER_FILE: queryCounterFile,
   AUTH_SECRET: authSecret,
   BETTER_AUTH_URL: appOrigin,
-  EMAIL_FROM: "Realti <noreply@example.com>",
+  // Only local memory services; never inherit real provider credentials.
   AUTH_RESEND_KEY: "",
+  EMAIL_FROM: "",
+  BLOB_READ_WRITE_TOKEN: "",
+  SIGNUP_ALLOWLIST: "",
   MAIL_HASH_KEY: mailHashKey,
   MAIL_UNSUBSCRIBE_KEY: mailUnsubscribeKey,
   // Test-only owner selector; live provider work is always disabled.

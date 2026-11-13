@@ -5,6 +5,7 @@ import {
   listRenderSearchSwitcher,
   listRenderMembers,
 } from "@/lib/request-reads";
+import { getEnv } from "@/lib/env";
 export const maxDuration = 90;
 
 import { notFound, redirect } from "next/navigation";
@@ -36,7 +37,7 @@ function isRole(role: string): role is Role {
 }
 
 function signInFirst(searchId: string, query: Query): never {
-  const origin = process.env.BETTER_AUTH_URL || "http://localhost:3000";
+  const origin = getEnv().BETTER_AUTH_URL;
   const paramsText = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (typeof value === "string") paramsText.append(key, value);

@@ -1,5 +1,6 @@
 "use server";
 
+import { getEnv } from "@/lib/env";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { endSession, getSession, requestMagicLink, signInWithCode, type SignInCodeError } from "@/lib/auth";
@@ -24,7 +25,7 @@ export async function sendInviteMagicLinkAction(formData: FormData) {
   if (!path) redirect("/login");
   const invite = await loadInvite(token);
   if (invite.state !== "open") redirect(path);
-  const origin = process.env.BETTER_AUTH_URL || "http://localhost:3000";
+  const origin = getEnv().BETTER_AUTH_URL;
   await requestMagicLink({
     email: invite.email,
     callbackUrl: path,

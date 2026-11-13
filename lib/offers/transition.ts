@@ -1,3 +1,4 @@
+import { getEnv } from "@/lib/env";
 import { and, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { requireMember, type Role } from "../authz";
 import { buyerWithdrewRequest, offerAcknowledgedEmail } from "../copy";
@@ -139,7 +140,7 @@ function readTerms(payload: OfferPayload | undefined): { ok: true; terms: Terms 
 }
 
 function appOrigin() {
-  return (process.env.BETTER_AUTH_URL || "http://localhost:3000").replace(/\/$/, "");
+  return (getEnv().BETTER_AUTH_URL).replace(/\/$/, "");
 }
 
 function oneLine(value: string) {
