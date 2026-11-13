@@ -63,18 +63,25 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
       intake = stored.data;
     }
     const changes: FactChange[] = [];
+    const savedHomes = await tx.select().from(homes).where(eq(homes.searchId, searchId));
+    const currentAddresses = new Map(savedHomes.map(home => [home.id, addressKey(home)]));
+    for (const [homeId, addresses] of Object.entries(intake.homes)) {
+      for (const [savedKey, answers] of Object.entries(addresses)) {
+        if (currentAddresses.get(homeId) === savedKey) continue;
+        for (const answerKey of Object.keys(answers)) changes.push({ key: answerKey, scope: `home:${homeId}:${savedKey}`, provenance: null, reported: false, removed: true });
+        delete addresses[savedKey];
+      }
+      if (!Object.keys(addresses).length) delete intake.homes[homeId];
+    }
     if (intake.contextHomeId) {
-      const [contextHome] = await tx.select({ id: homes.id }).from(homes)
-        .where(and(eq(homes.id, intake.contextHomeId), eq(homes.searchId, searchId)));
-      if (!contextHome) {
+      if (!currentAddresses.has(intake.contextHomeId)) {
         intake.contextHomeId = null;
         changes.push({ key: "contextHomeId", scope: "household", provenance: null, reported: false });
       }
     }
     const hasHomeAnswers = Object.keys(patch.answers).some(key => !key.startsWith("household.") && !key.startsWith("legacy."));
     if (hasHomeAnswers && (!patch.homeId || !patch.addressKey)) return denied("validation");
-    const [home] = hasHomeAnswers ? await tx.select().from(homes)
-      .where(and(eq(homes.id, patch.homeId!), eq(homes.searchId, searchId))) : [];
+    const home = hasHomeAnswers ? savedHomes.find(home => home.id === patch.homeId) : undefined;
     if (hasHomeAnswers && !home) return denied("not_found");
     const key = home ? addressKey(home) : null;
     if (home && patch.addressKey !== key) return failure("stale_context");
@@ -125,6 +132,10 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
     if (patch.targetMoveOn !== undefined && patch.targetMoveOn !== intake.targetMoveOn) {
       intake.targetMoveOn = patch.targetMoveOn;
       changes.push({ key: "targetMoveOn", scope: "household", provenance: null, reported: false });
+    }
+    for (const [homeId, addresses] of Object.entries(intake.homes)) {
+      for (const [savedKey, answers] of Object.entries(addresses)) if (!Object.keys(answers).length) delete addresses[savedKey];
+      if (!Object.keys(addresses).length) delete intake.homes[homeId];
     }
     if (changes.length === 0) return { ok: true as const, revision: intake.revision };
     if (patch.expectedRevision !== undefined && patch.expectedRevision !== intake.revision) return failure("stale_revision");
