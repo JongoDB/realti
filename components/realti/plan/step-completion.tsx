@@ -74,7 +74,7 @@ export function StepCompletion({ searchId, view, onSaved }: { searchId: string; 
     <p role="status" aria-live="polite" className="text-sm">{message}</p>
     {!dialogOpen && error ? <p role="alert" tabIndex={-1} ref={alert}>{error}</p> : null}
     <Dialog open={dialogOpen} onOpenChange={next => { if (!pending) { setOpen(next); if (!next) { setError(""); request.current = null; } } }}>
-      <DialogContent className="motion-reduce:animate-none" onCloseAutoFocus={event => { event.preventDefault(); ((error ? alert.current : null) ?? trigger.current ?? container.current)?.focus(); }}>
+      <DialogContent className="max-h-[calc(100%-2rem)] motion-reduce:animate-none" onCloseAutoFocus={event => { event.preventDefault(); ((error ? alert.current : null) ?? trigger.current ?? container.current)?.focus(); }}>
         <DialogHeader>
           <DialogTitle>{current.requiresNote ? completionCopy.warning(current.ownerLabel) : "Mark step done"}</DialogTitle>
           <DialogDescription>{current.title}</DialogDescription>
