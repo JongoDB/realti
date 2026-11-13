@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { homes, memberships, planStepOrigins, searches, steps } from "@/lib/db/schema";
+import { homes, memberships, planEvents, planStepOrigins, searches, steps } from "@/lib/db/schema";
 import { addressKey, newLookup } from "@/lib/jurisdictions/model";
 import { ruleContentHash, statePackSchema } from "@/lib/state-rules/model";
 import { generatePlan, generationEvidence } from "@/lib/plans/generation";
@@ -34,6 +34,12 @@ describe("docs/specs/plan.md — imported rule Steps in the database", () => {
     expect(await use(a)).toMatchObject({ ok: true });
     const original = (await f.db.select().from(steps)).find(row => row.sourceRuleKey === "PA.review");
     expect(original).toBeDefined();
+    const generated = (await f.db.select().from(planEvents)).find(row => row.event === "plan.steps_generated")!;
+    const created = await f.db.select().from(steps);
+    expect(generated.payload.versions).toEqual(generated.payload.stepIds!.map(id => {
+      const step = created.find(row => row.id === id)!;
+      return step.sourceKind === "state_rule" ? Number(step.sourceRuleVersion) : null;
+    }));
     await transitionStep(f.people.partner, f.search.id, original!.id, "complete");
     const [completed] = await f.db.select().from(steps).where(eq(steps.id, original!.id));
     await use(b);

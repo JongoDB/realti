@@ -1,29 +1,46 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { statePackSchema, ruleContentHash, type Facts, type Rule } from "@/lib/state-rules/model";
 import { createRuleEngine, calculateFee, readiness } from "@/lib/state-rules/evaluate";
 import { calculatePeriod } from "@/lib/state-rules/periods";
 import { evaluateCondition } from "@/lib/state-rules/conditions";
 import { basePack, confirmed, mdPack, paPack, rule, taxPack } from "../fixtures/state-packs/builders";
+import { gapCompatibilityCases } from "./gap-compatibility-cases";
 const event = (on: string, at: string | null = null) => confirmed({ on, at, zone: null });
 const checked = (rules: Rule[]) => rules.map(rule => ({ ruleId: rule.ruleId, version: rule.version, contentHash: ruleContentHash(rule), result: "pass" as const }));
 
 describe("docs/specs/state-rules.md and docs/specs/plan.md: structured gaps", () => {
   it("structured gaps preserve every prior text and carry askRole", () => {
-    const missing = createRuleEngine([], []).evaluateRules({}, "2026-11-12");
-    expect(missing.gaps).toEqual([
-      ["attorney_review", "attorney review", "attorney"],
-      ["option_due_diligence", "option due diligence", "agent"],
-      ["funding", "funding", "title"],
-      ["disclosure", "disclosure", "attorney"],
-      ["sale_prices", "sale prices", "agent"],
-      ["property_regime", "property regime", "attorney"],
-      ["buyer_agreement", "buyer agreement", "agent"],
-      ["taxes", "taxes", "title"],
-      ["periods", "periods", "agent"],
-    ].map(([topic, label, askRole]) => ({
-      text: `Not on file: confirm ${label} with your ${askRole === "title" ? "title company" : askRole}.`,
-      ruleId: null, topic: topic as string | null, askRole,
-    })).concat([{ text: "Local rule not on file: ask your title company.", ruleId: null, topic: null, askRole: "title" }]));
+    type RecordedOutcome = { gaps: number[]; conflicts: number[]; readiness: { ready: boolean; fixtureOnly: boolean; gaps: number[] } | null };
+    const recorded: { provenance: { baseline: string }; strings: string[]; outcomes: RecordedOutcome[]; cases: [string, number][] } = JSON.parse(readFileSync(new URL("../fixtures/state-packs/gap-compatibility.json", import.meta.url), "utf8"));
+    const cases = gapCompatibilityCases();
+    expect(recorded.provenance.baseline).toBe("5e79726d50fb402205a1cf52a1156cb5205a406d");
+    expect(cases.map(input => input.id)).toEqual(recorded.cases.map(([id]) => id));
+    expect(recorded.outcomes.some(outcome => outcome.conflicts.length > 0)).toBe(true);
+    const rolesSeen = new Set<string>();
+    const texts = (ids: number[]) => ids.map(id => recorded.strings[id]);
+    for (const [index, input] of cases.entries()) {
+      const checks = input.checks === "unchecked" ? [] : checked(input.pack!.rules).map(check => ({ ...check, result: input.checks === "mismatch" ? "mismatch" as const : check.result }));
+      const result = createRuleEngine(input.pack ?? [], checks).evaluateRules(input.facts, input.asOf);
+      const expected = recorded.outcomes[recorded.cases[index][1]];
+      expect({
+        gaps: result.gaps.map(gap => gap.text), conflicts: result.conflicts.map(gap => gap.text),
+        readiness: result.readiness ? { ready: result.readiness.ready, fixtureOnly: result.readiness.fixtureOnly, gaps: result.readiness.gaps.map(gap => gap.text) } : null,
+      }, input.id).toEqual({
+        gaps: texts(expected.gaps), conflicts: texts(expected.conflicts),
+        readiness: expected.readiness ? { ...expected.readiness, gaps: texts(expected.readiness.gaps) } : null,
+      });
+      for (const gap of [...result.gaps, ...result.conflicts, ...(result.readiness?.gaps ?? [])]) {
+        expect(["agent", "attorney", "title", "lender", "inspector", "insurance"], input.id).toContain(gap.askRole);
+        const label = gap.askRole === "title" ? "title company" : gap.askRole;
+        expect(gap.text, `${input.id}: ${gap.text}`).toMatch(new RegExp(`\\b(?:ask|with) your ${label}\\b`, "i"));
+        rolesSeen.add(gap.askRole);
+      }
+      for (const conflict of result.conflicts) expect(result.gaps, input.id).toContain(conflict);
+    }
+    expect([...rolesSeen].sort()).toEqual(["agent", "attorney", "inspector", "insurance", "lender", "title"]);
+  });
+  it("missing-input and unchecked-rule gaps retain their rule and topic metadata", () => {
     const raw = basePack();
     raw.rules = [rule("PA.missing", { kind: "task", label: "Confirm financing", requiredDocumentCode: null }, {
       topic: "disclosure", askRole: "attorney", appliesWhen: { eq: ["household.financing", "cash"] },

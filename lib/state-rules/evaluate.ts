@@ -137,7 +137,7 @@ export function createRuleEngine(input: StatePack | StatePack[], checks: RuleChe
     result.taxes = combineTaxes(pack, lines, facts);
     result.gaps.push(...result.taxes.gaps.map(text => ({ ...localGap(text), topic: text === "Local rule not on file: ask your title company." ? null : "taxes" })));
     result.gaps = deduplicateGaps(result.gaps);
-    result.conflicts = result.gaps.filter(gap => result.taxes!.conflicts.includes(gap.text));
+    result.conflicts = result.taxes.conflicts.map(text => result.gaps.find(gap => gap.text === text)!);
     result.readiness = readiness(pack, facts, currentRules, lines);
     return result;
   } };

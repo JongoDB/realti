@@ -40,7 +40,7 @@ describe.skipIf(!enabled)("docs/specs/plan.md — intake Plan-lock races on loca
       finally { rmSync(dir, { recursive: true, force: true }); }
     }
   });
-  it("concurrent retries wait for the Plan lock and return the single recorded mutation before checking stale revision", async () => {
+  it("concurrent actors wait for the Plan lock and only the original actor replays before stale checks", async () => {
     const f = await commandFixture();
     const plan = await ensurePlan(f.search.id);
     await blocker.query("begin");
@@ -64,6 +64,7 @@ describe.skipIf(!enabled)("docs/specs/plan.md — intake Plan-lock races on loca
     expect(events.rows).toHaveLength(1);
     expect(events.rows[0].mutation_id).toBe(input.mutationId);
     expect(events.rows[0].payload.result).toEqual({ ok: true, revision: 1 });
+    expect(await saveIntake(events.rows[0].actor_user_id, f.search.id, { ...input, expectedRevision: 999 })).toEqual({ ok: true, revision: 1 });
     const saved = (await admin.query("select facts from plans where id=$1", [plan!.id])).rows[0].facts;
     expect(saved.intake.revision).toBe(1);
     expect(saved.intake.household["household.homeToSell"].recordedByUserId).toBe(events.rows[0].actor_user_id);
