@@ -84,13 +84,15 @@ Intake is optional: Yes, No and Not sure booleans, RULES financing enum plus Not
 | Location | Read-only CORE resolved state, county, subdivision, place and district with Census source and date. Never typed or inferred from postal city. RULES chooses the legal unit. |
 | Other national and declared facts | Ask only for relevant RULES missing keys, with declared labels, types and bounds. Confirm property type and units explicitly. Marriage or partnership is optional for a relevant title question; collect no spouse identity or ownership shares. |
 
+When a rule's condition is known false, intake asks neither its missing scope keys nor its effective-date event, because that rule cannot apply.
+
 Render terms, events, money and taxAttestations generically from pack declarations. RULES validates keys, types and bounds; preserve zero and false. Declared inputs belong to that home and address, never another home or future contract. Reported events are planning inputs, never signing evidence or receipt=upload. DEAL confirms its own effective date.
 
 ### Storage and provenance
 
 CORE plans.facts gains optional `intake`: schemaVersion 1, integer revision, nullable contextHomeId and targetMoveOn, household map and homes map keyed by home UUID plus address key. Values use RULES `{value,provenance,asOf}` with nullable recordedByUserId and optional professional-confirmation metadata. Locked patches preserve unrelated namespaces and synchronize the three CORE household primitives with their envelopes. Reject >128 KiB without truncating: **Too much saved intake data. Clear unused answers before saving more**.
 
-Review decisions approved on 2026-11-12: intake's selected home scopes answers only. Saving never switches the active `contextHomeId`; **Use this home** owns that change and `plan.context_changed`. A deleted stored context becomes null without blocking household saves. Resolve a required answer home only for home-scoped answers. On a successful save, remove answers for deleted homes and changed address keys, remove empty containers, and list removed keys in the facts event without values. An empty patch with no preference or scope cleanup returns the current revision without a write or event.
+Review decisions approved on 2026-11-12: intake's selected home scopes answers only. Saving never switches the active `contextHomeId`; **Use this home** owns that change and `plan.context_changed`. A deleted stored context becomes null without blocking household saves. Resolve a required answer home only for home-scoped answers. On a successful save, remove answers for deleted homes and changed address keys, remove empty containers, and list removed keys in the facts event without values. Revision checks precede no-op returns. A current-revision empty patch with no preference or scope cleanup returns the current revision without a write or event; clearing an already unknown answer also writes nothing.
 
 An existing but unreadable intake must fail closed: return `intake_unreadable`, show **Saved answers could not be read, so nothing was saved.**, log only the static code, and preserve all saved data. Empty defaults apply only when intake is absent in the write path; reads may remain lenient.
 
