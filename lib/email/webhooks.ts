@@ -8,7 +8,7 @@ import { databaseNow, lockMailRuntime, maintainMail } from "./meter";
 
 const statuses: Record<string, string> = { "email.sent": "sent", "email.delivered": "delivered", "email.delivery_delayed": "delayed", "email.failed": "failed", "email.bounced": "bounced", "email.complained": "complained", "email.suppressed": "suppressed" };
 const negative = ["failed", "bounced", "complained", "suppressed"];
-const projection = z.object({ type: z.string(), data: z.object({ email_id: z.string().min(1).max(200), to: z.array(z.email()).max(100).optional(), bounce: z.object({ type: z.string() }).optional() }) });
+const projection = z.object({ type: z.string(), data: z.object({ email_id: z.string().min(1).max(200), to: z.array(z.unknown()).catch([]), bounce: z.object({ type: z.string() }).optional() }) });
 
 export async function projectMailWebhook(eventId: string, raw: unknown) {
   // Unknown signed types, including tracking events, retain nothing.
@@ -21,7 +21,11 @@ export async function projectMailWebhook(eventId: string, raw: unknown) {
   await getDb().transaction(async tx => {
     await lockMailRuntime(tx);
     const attempts = await tx.select().from(mailAttempts).where(eq(mailAttempts.providerId, event.data.email_id));
-    const hashes = (event.data.to ?? []).map(email => activeRecipientHash(email));
+    // Recipients only enrich a receipt; malformed entries cannot lose an outcome.
+    const hashes = event.data.to.flatMap(value => {
+      const email = z.email().safeParse(value);
+      return email.success ? [activeRecipientHash(email.data)] : [];
+    });
     const first = hashes[0] ?? (attempts[0] ? { hash: attempts[0].recipientHash, version: attempts[0].hashKeyVersion } : undefined);
     const [receipt] = await tx.insert(mailWebhookReceipts).values({ eventId, providerId: event.data.email_id, status,
       recipientHash: first?.hash, hashKeyVersion: first?.version, processedAt: await databaseNow(tx),
