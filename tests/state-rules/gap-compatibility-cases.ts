@@ -111,4 +111,3 @@ export function gapCompatibilityCases(): CompatibilityCase[] {
   }
   return cases;
 }
-
