@@ -1,0 +1,31 @@
+{
+  "publisher": "US Forest Service",
+  "inputs": [
+    {
+      "url": "https://www.fs.usda.gov/rds/archive/products/RDS-2024-0030/RDS-2024-0030_Supplements.zip",
+      "filename": "Supplements/Summaries/CSV/2026/WRC_V2_County_Summary_2026.csv",
+      "sha256": "5e1d9d87cdbe1c6aafdce996b8e4e5cfad8fef06d8469390bc8dca23e3d9c79c"
+    },
+    {
+      "url": "https://www.fs.usda.gov/rds/archive/products/RDS-2024-0030/RDS-2024-0030_Supplements.zip",
+      "filename": "Supplements/Summaries/CSV/WRC_V2_SummaryTableFieldDescriptions.csv",
+      "sha256": "150a31418f20c328dbefd0d8bb66b3428ad28c1967aa12901c83eb18eb9c39b8"
+    }
+  ],
+  "modelPeriod": "2020–2022",
+  "artifactPeriod": "2026-06-15",
+  "fetchedAt": "2026-11-13T01:35:58.000Z",
+  "verifiedAt": "2026-11-13T01:35:58.000Z",
+  "units": "Mean annual burn probability (fraction, 0–1)",
+  "geographyVersion": "USFS 2026 buffered county summaries; no successor assignment",
+  "outputSchemaVersion": 1,
+  "attribution": "Dillon, Gregory K.; Lazarz, Mitchell T.; Karau, Eva C.; Story, Scott J.; Pohl, Kelly A. 2024. Wildfire Risk to Communities: Community Wildfire Risk Reduction Zones for the United States. Updated 15 June 2026. Fort Collins, CO: Forest Service Research Data Archive. https://doi.org/10.2737/RDS-2024-0030",
+  "terms": "USFS federally funded data may be used without additional permission or fees. Modeled data carry error and uncertainty; no warranty of accuracy, reliability or completeness. Not a replacement for locally calibrated assessments. https://www.fs.usda.gov/rds/archive/catalog/RDS-2024-0030",
+  "notes": "BP_MEAN is the mean for buffered county Direct, Indirect and Wildfire Transmission zones; excludes Minimal Exposure and unmapped pixels, not a home probability. DC (11001) is blank and retained as null. The published 2024, 2025 and 2026 county files contain no numeric zeros; minimum positive is 0.000000627 (FIPS 39161). Tests use a clearly labeled synthetic zero row, never included in the production bundle.",
+  "toolVersions": {
+    "node": "24.22.3",
+    "preparation": "realti-wildfire-1"
+  },
+  "sha256": "1e5097932837e718492dc8462aec2908b7d367a7d1e3d313da8bb8d50ceb0fa7",
+  "omittedRows": 0
+}
