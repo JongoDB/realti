@@ -47,7 +47,7 @@ describe("docs/specs/property-facts.md — RLT-52 exact Philadelphia contracts",
   it.each(["pa.permits", "pa.violations"])("%s rejects error envelopes, missing rows, excess rows and invalid current fields", async id => {
     const row = id === "pa.permits" ? permits.rows[0] : violations.rows[0];
     const invalid = id === "pa.permits" ? { ...row, permitissuedate: "2026-02-30" } : { ...row, violationcodetitle: undefined };
-    for (const body of [{ error: ["private SQL"] }, {}, { rows: null }, { rows: Array(22).fill(row) }, { rows: [invalid] }]) {
+    for (const body of [{ error: ["private SQL"] }, {}, { rows: null }, { rows: Array(22).fill(row) }, { rows: [row], total_rows: 2 }, { rows: [invalid] }]) {
       const fetchImpl = philadelphiaFetch(opa, body, body);
       await expect(source(id).load(context, deps(fetchImpl))).rejects.toThrow();
     }
