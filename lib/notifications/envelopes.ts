@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, count, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client";
 import { mailAttempts, notificationDeliveries as deliveries, notificationOpportunities as opportunities, notificationPreferences as preferences, notificationRuntime as runtimeTable, user, type NotificationCounts, type NotificationDigestCounts } from "../db/schema";
@@ -8,7 +8,7 @@ import { mailOrigin } from "../email/config";
 import { MailFailure, safeMailFailure } from "../email/failure";
 import { activeRecipientHash, mailKeyring } from "../email/keys";
 import { getMailTransport, type Mailer, type MailReceipt, type OutboundMail } from "../email/mailer";
-import { databaseNow, dayMs, dispatchTransport, finalizeMailAttempt, isSuppressed, lockMailRuntime, reserveMailAttempt } from "../email/meter";
+import { databaseNow, dispatchTransport, finalizeMailAttempt, isSuppressed, lockMailRuntime, reserveMailAttempt } from "../email/meter";
 import { logEvent } from "../log";
 import { validDate, type DomainTx } from "../plans/commands";
 import { accessEpochKey, lockNotificationUser, notificationAccess } from "./preferences";
@@ -112,13 +112,6 @@ export async function claimNotificationRun(deps: EnvelopeDependencies): Promise<
     return { token, generation: runtime.generation };
   });
 }
-async function optionalBudget(tx: DomainTx, envelope: Delivery, now: Date) {
-  if (envelope.firstAttemptAt) return;
-  const [totals] = await tx.select({ monthly: count(), daily: sql<number>`count(*) filter (where ${deliveries.firstAttemptAt} > ${new Date(now.getTime() - dayMs)})`,
-    recipient: sql<number>`count(*) filter (where ${deliveries.firstAttemptAt} > ${new Date(now.getTime() - dayMs)} and ${deliveries.userId} = ${envelope.userId})`,
-  }).from(deliveries).where(gt(deliveries.firstAttemptAt, new Date(now.getTime() - 31 * dayMs)));
-  if (Number(totals.monthly) >= 1800 || Number(totals.daily) >= 60 || Number(totals.recipient) >= 6) throw new MailFailure("budget");
-}
 async function skip(tx: DomainTx, envelope: Delivery, reason: string) {
   await tx.update(deliveries).set({ state: "skipped", reason, leaseToken: null, leaseExpiresAt: null }).where(eq(deliveries.id, envelope.id));
   const rows = await tx.select().from(opportunities).where(eq(opportunities.envelopeId, envelope.id));
@@ -152,7 +145,6 @@ async function claimEnvelope(id: string, run: NotificationRun, deps: EnvelopeDep
     if (!group.rows.length) return skip(tx, envelope, "ineligible");
     const hash = activeRecipientHash(auth.email);
     if (envelope.firstAttemptAt && (group.rows.length !== selected.length || group.fingerprint !== envelope.fingerprint || envelope.preferenceRevision !== auth.pref.revision || envelope.userRevision !== auth.state.revision || envelope.senderFingerprint !== config.fingerprint || envelope.recipientHash !== hash.hash || envelope.hashKeyVersion !== hash.version)) return skip(tx, envelope, "ineligible");
-    await optionalBudget(tx, envelope, now);
     const attempt = await reserveMailAttempt(tx, { to: auth.email, kind: "notification", userId: envelope.userId, envelopeId: id }, now);
     const claimToken = crypto.randomUUID();
     const first = envelope.firstAttemptAt ?? now;

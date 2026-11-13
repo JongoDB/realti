@@ -1456,7 +1456,7 @@ export const notificationOpportunities = pgTable("notification_opportunities", {
   index("notification_opportunities_search_state").on(t.searchId, t.state, t.expiresAt),
   index("notification_opportunities_envelope").on(t.envelopeId),
   check("notification_opportunities_state", sql`${t.state} in ('pending','selected','accepted','delivered','skipped','failed','unknown')`),
-  check("notification_opportunities_kind", sql`(${t.kind} = 'reminder' and ${t.stepId} is not null and ${t.dueOn} is not null and ${t.lead} in (0,1,3) and ${t.windowStart} is null and ${t.windowEnd} is null and ${t.reportingFrom} is null) or (${t.kind} = 'digest' and ${t.stepId} is null and ${t.dueOn} is null and ${t.lead} is null and ${t.zone} is null and ${t.cutoff} is null and ${t.windowStart} is not null and ${t.windowEnd} > ${t.windowStart} and ${t.reportingFrom} is not null)`)]);
+  check("notification_opportunities_kind", sql`(${t.kind} = 'reminder' and ${t.stepId} is not null and ${t.dueOn} is not null and ${t.lead} is not null and ${t.lead} in (0,1,3) and ${t.windowStart} is null and ${t.windowEnd} is null and ${t.reportingFrom} is null) or (${t.kind} = 'digest' and ${t.stepId} is null and ${t.dueOn} is null and ${t.lead} is null and ${t.zone} is null and ${t.cutoff} is null and ${t.windowStart} is not null and ${t.windowEnd} is not null and ${t.windowEnd} > ${t.windowStart} and ${t.reportingFrom} is not null)`)]);
 
 export const mailAttempts = pgTable("mail_attempts", {
   id: uuid("id").primaryKey().defaultRandom(),

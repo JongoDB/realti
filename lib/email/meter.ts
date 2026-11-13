@@ -42,6 +42,20 @@ export async function reserveMailAttempt(tx: DomainTx, input: { to: string; kind
     daily: sql<number>`count(*) filter (where ${mailAttempts.reservedAt} > ${new Date(now.getTime() - dayMs)})`, monthly: count(),
   }).from(mailAttempts).where(gt(mailAttempts.reservedAt, new Date(now.getTime() - 31 * dayMs)));
   if (Number(totals.daily) >= 100 || Number(totals.monthly) >= 3000) throw new MailFailure("budget");
+  if (input.kind === "notification" || input.kind === "security_notice") {
+    const [previous] = input.envelopeId ? await tx.select({ id: mailAttempts.id }).from(mailAttempts).where(eq(mailAttempts.envelopeId, input.envelopeId)).limit(1) : [];
+    if (!previous) {
+      const matchingRecipient = or(...recipientHashes(input.to).map(h => and(eq(mailAttempts.hashKeyVersion, h.version), eq(mailAttempts.recipientHash, h.hash))));
+      // Retained attempts remain authoritative after erasure clears envelope/user
+      // FKs. Null envelope IDs conservatively count each retained reservation.
+      const unit = sql`coalesce(${mailAttempts.envelopeId}, ${mailAttempts.id})`;
+      const [optional] = await tx.select({ monthly: sql<number>`count(distinct ${unit})`,
+        daily: sql<number>`count(distinct ${unit}) filter (where ${mailAttempts.reservedAt} > ${new Date(now.getTime() - dayMs)})`,
+        recipient: sql<number>`count(distinct ${unit}) filter (where ${mailAttempts.reservedAt} > ${new Date(now.getTime() - dayMs)} and ${matchingRecipient})`,
+      }).from(mailAttempts).where(and(gt(mailAttempts.reservedAt, new Date(now.getTime() - 31 * dayMs)), or(eq(mailAttempts.kind, "notification"), eq(mailAttempts.kind, "security_notice"))));
+      if (Number(optional.monthly) >= 1800 || Number(optional.daily) >= 60 || Number(optional.recipient) >= 6) throw new MailFailure("budget");
+    }
+  }
   const [attempt] = await tx.insert(mailAttempts).values({
     kind: input.kind, userId: input.userId, envelopeId: input.envelopeId,
     recipientHash: hash.hash, hashKeyVersion: hash.version, reservedAt: now,
