@@ -121,7 +121,7 @@ async function skip(tx: DomainTx, envelope: Delivery, reason: string, now: Date)
   let state = "skipped";
   if (envelope.firstAttemptAt) {
     const attempts = await tx.select({ outcome: mailAttempts.outcome }).from(mailAttempts).where(eq(mailAttempts.envelopeId, envelope.id));
-    state = envelope.state === "claimed" || !attempts.length || attempts.some(a => a.outcome === "reserved" || a.outcome === "unknown") ? "unknown" : "failed";
+    state = envelope.state === "claimed" || !attempts.length || attempts.some(a => ["reserved", "unknown", "accepted", "delivered"].includes(a.outcome)) ? "unknown" : "failed";
   }
   await tx.update(deliveries).set({ state, reason, leaseToken: null, leaseExpiresAt: null }).where(eq(deliveries.id, envelope.id));
   const rows = await tx.select().from(opportunities).where(eq(opportunities.envelopeId, envelope.id));
@@ -142,6 +142,7 @@ async function claimEnvelope(id: string, run: NotificationRun, deps: EnvelopeDep
     if (!initial) return { state: "skipped" };
     const auth = await personalAuthorization(tx, initial.searchId, initial.userId);
     const [envelope] = await tx.select().from(deliveries).where(eq(deliveries.id, id)).for("update");
+    if (!envelope) return { state: "skipped" };
     if (["accepted", "delivered", "failed", "unknown"].includes(envelope.state) || (envelope.state === "skipped" && envelope.firstAttemptAt)) return { state: envelope.state };
     if (envelope.leaseExpiresAt && envelope.leaseExpiresAt > now) return { state: "pending" };
     if (!auth) return skip(tx, envelope, "ineligible", now);
@@ -189,7 +190,7 @@ export async function dispatchEnvelope(id: string, run: NotificationRun, deps: E
   catch (error) { failure = safeMailFailure(error); }
   return getDb().transaction(async tx => {
     const runtime = await lockMailRuntime(tx); const now = await time(tx, deps);
-    await finalizeMailAttempt(tx, claim.attemptId, receipt, failure);
+    await finalizeMailAttempt(tx, claim.attemptId, receipt, failure, now);
     await lockNotificationUser(tx, claim.envelope.userId);
     const [envelope] = await tx.select().from(deliveries).where(eq(deliveries.id, id)).for("update");
     if (!envelope || !runOwns(runtime, run, now) || envelope.leaseToken !== claim.claimToken || envelope.runtimeGeneration !== run.generation || !envelope.leaseExpiresAt || envelope.leaseExpiresAt <= now) return "stale";

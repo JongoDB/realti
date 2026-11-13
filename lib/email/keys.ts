@@ -27,3 +27,10 @@ export function constantTimeEqual(a: string, b: string) {
   const aa = Buffer.from(a); const bb = Buffer.from(b);
   return aa.length === bb.length && timingSafeEqual(aa, bb);
 }
+
+// Domain-separated from recipient hashes; this reveals no key or address.
+export function mailHashKeyChecks(ring = mailKeyring("MAIL_HASH_KEY")) {
+  return { active: ring.active, checks: Object.fromEntries(Object.entries(ring.keys).map(([version, key]) => [
+    version, createHmac("sha256", key).update("realti:mail-key-check:v1").digest("hex"),
+  ])) };
+}

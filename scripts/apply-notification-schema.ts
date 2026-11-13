@@ -3,7 +3,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { cli, executeMigration, transaction, type SqlConnection } from "./deal-schema-support.ts";
 
-export const notificationMigration = "0018_email_delivery_foundations.sql";
+export const migration = "0018_email_delivery_foundations.sql";
+export const notificationMigration = migration;
 export const notificationTables = ["mail_attempts", "mail_suppressions", "mail_webhook_receipts", "notification_deliveries", "notification_opportunities", "notification_preferences", "notification_runtime", "notification_users"];
 const sqlText = readFileSync(new URL(`../drizzle/${notificationMigration}`, import.meta.url), "utf8");
 const catalogSql = `select c.relname as name, jsonb_build_object(

@@ -1,8 +1,9 @@
 import { and, count, eq, gt, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { mailAttempts, mailSuppressions, mailWebhookReceipts, notificationRuntime, notificationDeliveries } from "../db/schema";
+import { logEvent } from "../log";
 import type { DomainTx } from "../plans/commands";
-import { activeRecipientHash, recipientHashes } from "./keys";
+import { activeRecipientHash, recipientHashes, mailHashKeyChecks, constantTimeEqual } from "./keys";
 import { MailFailure, safeMailFailure } from "./failure";
 import type { Mailer, MailKind, MailReceipt, OutboundMail } from "./mailer";
 
@@ -25,6 +26,18 @@ export async function lockMailRuntime(tx: DomainTx) {
   const [runtime] = await tx.select().from(notificationRuntime).where(eq(notificationRuntime.id, 1)).for("update");
   return runtime;
 }
+// Caller owns the runtime lock. Pin first-seen versions, never overwrite them.
+// Core writers remain available on mismatch while NOTIFY refuses handoff.
+export async function checkMailHashKeys(tx: DomainTx) {
+  const ring = mailHashKeyChecks();
+  const [runtime] = await tx.select().from(notificationRuntime).where(eq(notificationRuntime.id, 1));
+  const stored = runtime.hashKeyChecks;
+  const matches = !stored[ring.active] || constantTimeEqual(stored[ring.active], ring.checks[ring.active]);
+  const merged = { ...ring.checks, ...stored };
+  if (Object.keys(merged).length !== Object.keys(stored).length) await tx.update(notificationRuntime).set({ hashKeyChecks: merged }).where(eq(notificationRuntime.id, 1));
+  if (!matches) logEvent({ event: "notification.failed", msg: "", reason: "mail_key_mismatch" });
+  return matches;
+}
 export async function isSuppressed(tx: DomainTx, email: string) {
   const hashes = recipientHashes(email);
   const rows = await tx.select({ hash: mailSuppressions.recipientHash }).from(mailSuppressions)
@@ -34,10 +47,12 @@ export async function isSuppressed(tx: DomainTx, email: string) {
 
 // Caller holds the singleton runtime lock; commit this reservation before HTTP.
 export async function reserveMailAttempt(tx: DomainTx, input: { to: string; kind: MailKind; userId?: string; envelopeId?: string }, now: Date) {
+  const keysMatch = await checkMailHashKeys(tx);
+  if (!keysMatch && (input.kind === "notification" || input.kind === "security_notice")) throw new MailFailure("budget");
   const hash = activeRecipientHash(input.to);
   if (await isSuppressed(tx, input.to)) throw new MailFailure("suppressed");
   const [runtime] = await tx.select().from(notificationRuntime).where(eq(notificationRuntime.id, 1));
-  if (runtime.pauseReason && (!runtime.pausedUntil || runtime.pausedUntil > now)) throw new MailFailure("budget");
+  if ((input.kind === "notification" || input.kind === "security_notice") && runtime.pauseReason && (!runtime.pausedUntil || runtime.pausedUntil > now)) throw new MailFailure("budget");
   const [totals] = await tx.select({
     daily: sql<number>`count(*) filter (where ${mailAttempts.reservedAt} > ${new Date(now.getTime() - dayMs)})`, monthly: count(),
   }).from(mailAttempts).where(gt(mailAttempts.reservedAt, new Date(now.getTime() - 31 * dayMs)));
@@ -64,7 +79,7 @@ export async function reserveMailAttempt(tx: DomainTx, input: { to: string; kind
 }
 
 const negativeOutcomes = ["failed", "bounced", "complained", "suppressed"];
-export async function finalizeMailAttempt(tx: DomainTx, id: string, result: void | MailReceipt, failure?: MailFailure) {
+export async function finalizeMailAttempt(tx: DomainTx, id: string, result: void | MailReceipt, failure?: MailFailure, now?: Date) {
   const [attempt] = await tx.select().from(mailAttempts).where(eq(mailAttempts.id, id)).for("update");
   if (!attempt || negativeOutcomes.includes(attempt.outcome)) return;
   let outcome = failure ? (failure.uncertain ? "unknown" : "failed") : "accepted";
@@ -76,11 +91,12 @@ export async function finalizeMailAttempt(tx: DomainTx, id: string, result: void
     else if (receipts.some(r => r.status === "delivered")) outcome = "delivered";
   }
   await tx.update(mailAttempts).set({ outcome, providerId }).where(eq(mailAttempts.id, id));
-  if (failure && ["daily_quota", "monthly_quota", "configuration", "payload_mismatch"].includes(failure.code)) {
-    // Retry-After can describe the team's request rate; it is not quota-reset
-    // evidence. An owner reconciliation clears these pauses explicitly.
+  const quotaDays = failure?.code === "daily_quota" ? 1 : failure?.code === "monthly_quota" ? 31 : 0;
+  const notifyFailure = (attempt.kind === "notification" || attempt.kind === "security_notice") && failure?.source === "provider" && ["configuration", "payload_mismatch"].includes(failure.code);
+  if (failure && (quotaDays || notifyFailure)) {
+    const failedAt = now ?? await databaseNow(tx);
     await tx.update(notificationRuntime).set({ pauseReason: failure.code,
-      pausedUntil: null,
+      pausedUntil: quotaDays ? new Date(failedAt.getTime() + quotaDays * dayMs) : null,
     }).where(eq(notificationRuntime.id, 1));
   }
 }

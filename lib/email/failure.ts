@@ -1,13 +1,13 @@
 export type MailFailureCode = "transport" | "timeout" | "server" | "concurrent" | "rate_limit" | "daily_quota" | "monthly_quota" | "configuration" | "payload_mismatch" | "recipient" | "schema" | "suppressed" | "budget";
 export class MailFailure extends Error {
-  constructor(readonly code: MailFailureCode, readonly retryAfterMs: number | null = null) {
+  constructor(readonly code: MailFailureCode, readonly retryAfterMs: number | null = null, readonly source: "local" | "provider" | "transport" = "local") {
     super(code); this.name = "MailFailure";
   }
   get retryable() { return ["transport", "timeout", "server", "concurrent", "rate_limit"].includes(this.code); }
-  get uncertain() { return ["transport", "timeout", "server"].includes(this.code); }
+  get uncertain() { return ["transport", "timeout", "server", "concurrent"].includes(this.code); }
 }
 export function safeMailFailure(error: unknown) {
-  return error instanceof MailFailure ? error : new MailFailure("transport");
+  return error instanceof MailFailure ? error : new MailFailure("transport", null, "transport");
 }
 export function providerFailure(name: string, status: number | null, retryAfter: string | null): MailFailure {
   const codes: Record<string, MailFailureCode> = {
@@ -19,5 +19,5 @@ export function providerFailure(name: string, status: number | null, retryAfter:
   };
   const seconds = retryAfter && /^\d+(\.\d+)?$/.test(retryAfter) ? Number(retryAfter) * 1000 : retryAfter ? Date.parse(retryAfter) - Date.now() : NaN;
   const transportFailure = name === "application_error" && status === null;
-  return new MailFailure(transportFailure ? "transport" : codes[name] ?? (status && status >= 500 ? "server" : status === 401 || status === 403 ? "configuration" : "recipient"), Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds) : null);
+  return new MailFailure(transportFailure ? "transport" : codes[name] ?? (status && status >= 500 ? "server" : status === 401 || status === 403 ? "configuration" : status === 429 ? "rate_limit" : "recipient"), Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds) : null, status === null ? "transport" : "provider");
 }

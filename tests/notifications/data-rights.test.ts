@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
 import { getDb } from "../../lib/db/client";
 import { mailAttempts, mailSuppressions, notificationDeliveries, notificationPreferences } from "../../lib/db/schema";
 import { activeRecipientHash } from "../../lib/email/keys";
@@ -11,6 +11,7 @@ import { mailWebhookReceipts } from "../../lib/db/schema";
 
 describe("docs/specs/notifications.md", () => {
   beforeEach(async () => { await resetApp(); });
+  afterEach(() => vi.unstubAllEnvs());
   it("exports only the buyer's personal notification data and erases scope without resetting shared anti-abuse state", async () => {
     const db = getDb(); const owner = await insertUser("owner@example.com"); const other = await insertUser("other@example.com");
     const search = await createSearch(owner.id, "Private search"); if (!search.ok) throw new Error("fixture");
@@ -45,6 +46,14 @@ describe("docs/specs/notifications.md", () => {
       expect(attempts.filter(a => a.providerId === null)).toHaveLength(2);
       expect(attempts.filter(a => a.providerId !== null)).toHaveLength(1);
     } finally { process.env.MAIL_HASH_KEY = JSON.stringify(old); }
+  });
+  it.each(["", "invalid"])("erasure completes when mail hash configuration is %j", async key => {
+    const db = getDb(); const owner = await insertUser("erase@example.com");
+    const search = await createSearch(owner.id, "Synthetic"); if (!search.ok) throw new Error("fixture");
+    await db.insert(notificationPreferences).values({ searchId: search.searchId, userId: owner.id });
+    vi.stubEnv("MAIL_HASH_KEY", key);
+    await expect(db.transaction(tx => eraseNotificationData(tx, { userId: owner.id }))).resolves.toBeUndefined();
+    expect(await db.select().from(notificationPreferences)).toHaveLength(0);
   });
   it("active sender maintenance removes expired anti-abuse rows and clears payloads while retaining daily identity", async () => {
     const db = getDb(); const now = new Date(); const hash = activeRecipientHash("old@example.com");

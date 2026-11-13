@@ -1364,7 +1364,9 @@ export const notificationRuntime = pgTable("notification_runtime", {
   mailLeaseExpiresAt: mailTime("mail_lease_expires_at"),
   pausedUntil: mailTime("paused_until"),
   pauseReason: text("pause_reason"),
-}, t => [check("notification_runtime_singleton", sql`${t.id} = 1`),
+  hashKeyChecks: jsonb("hash_key_checks").$type<Record<string, string>>().notNull().default({}),
+}, t => [check("notification_runtime_key_checks", sql`jsonb_typeof(${t.hashKeyChecks}) = 'object'`),
+  check("notification_runtime_singleton", sql`${t.id} = 1`),
   check("notification_runtime_generation", sql`${t.generation} >= 0`),
   check("notification_runtime_pause_reason", sql`${t.pauseReason} in ('daily_quota','monthly_quota','configuration','payload_mismatch')`)]);
 

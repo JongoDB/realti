@@ -4,7 +4,7 @@ import { getDb } from "../db/client";
 import { mailAttempts, mailSuppressions, mailWebhookReceipts, notificationDeliveries, notificationOpportunities } from "../db/schema";
 import { logEvent } from "../log";
 import { activeRecipientHash } from "./keys";
-import { databaseNow, lockMailRuntime, maintainMail } from "./meter";
+import { checkMailHashKeys, databaseNow, lockMailRuntime, maintainMail } from "./meter";
 
 const statuses: Record<string, string> = { "email.sent": "sent", "email.delivered": "delivered", "email.delivery_delayed": "delayed", "email.failed": "failed", "email.bounced": "bounced", "email.complained": "complained", "email.suppressed": "suppressed" };
 const negative = ["failed", "bounced", "complained", "suppressed"];
@@ -20,6 +20,7 @@ export async function projectMailWebhook(eventId: string, raw: unknown) {
   await maintainMail();
   await getDb().transaction(async tx => {
     await lockMailRuntime(tx);
+    await checkMailHashKeys(tx);
     const attempts = await tx.select().from(mailAttempts).where(eq(mailAttempts.providerId, event.data.email_id));
     // Recipients only enrich a receipt; malformed entries cannot lose an outcome.
     const hashes = event.data.to.flatMap(value => {

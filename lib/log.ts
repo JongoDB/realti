@@ -100,10 +100,10 @@ export function logEvent(entry: {
       "notification.webhook": "Mail webhook processed",
     };
     const msg = messages[entry.event]; if (!msg) return;
-    const safe: Record<string, string | number> = { level: "info", event: entry.event, msg };
+    const safe: Record<string, string | number> = { level: ["notification.failed", "notification.unknown"].includes(entry.event) ? "warn" : "info", event: entry.event, msg };
     for (const key of ["runId", "deliveryId"] as const) if (entry[key] && /^[0-9a-f-]{36}$/i.test(entry[key])) safe[key] = entry[key];
     for (const key of ["count", "durationMs"] as const) if (Number.isSafeInteger(entry[key]) && entry[key]! >= 0) safe[key] = entry[key]!;
-    if (entry.reason && ["sent", "delivered", "delayed", "failed", "bounced", "complained", "suppressed", "ineligible", "expired", "transport", "timeout", "server", "concurrent", "rate_limit", "daily_quota", "monthly_quota", "configuration", "payload_mismatch", "recipient", "schema", "retry_window", "attempt_limit"].includes(entry.reason)) safe.reason = entry.reason;
+    if (entry.reason && ["mail_key_unavailable", "mail_key_mismatch", "sent", "delivered", "delayed", "failed", "bounced", "complained", "suppressed", "ineligible", "expired", "transport", "timeout", "server", "concurrent", "rate_limit", "daily_quota", "monthly_quota", "configuration", "payload_mismatch", "recipient", "schema", "retry_window", "attempt_limit"].includes(entry.reason)) safe.reason = entry.reason;
     console.log(JSON.stringify(safe)); return;
   }
   const payload: Record<string, string | number> = {

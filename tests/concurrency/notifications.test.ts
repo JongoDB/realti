@@ -169,6 +169,20 @@ describe("docs/specs/notifications.md · real Postgres delivery races", () => {
     } finally { await cleanupHolder(holder); }
   });
 
+  it("a delivery deleted while final authorization waits is skipped safely", async () => {
+    const { fixture, run, deps, envelope } = await queued();
+    const holder = await hold("select user_id from notification_users where user_id=$1 for update", [fixture.owner.id]);
+    const sending = dispatchEnvelope(envelope.id, run, deps);
+    try {
+      await blockedAtLeast(1);
+      await pool.query("delete from notification_deliveries where id=$1", [envelope.id]);
+      await release(holder);
+      expect(await sending).toBe("skipped");
+      expect(memory.sent).toHaveLength(0);
+      expect(await getDb().select().from(schema.mailAttempts)).toHaveLength(0);
+    } finally { await cleanupHolder(holder); }
+  });
+
   it("opt-out completes during handed-off HTTP because no send lock crosses the network", async () => {
     const { fixture, run, deps, envelope } = await queued(); const gate = gatedTransport(memory);
     const sending = dispatchEnvelope(envelope.id, run, { ...deps, transport: gate.transport });
@@ -233,7 +247,7 @@ describe("docs/specs/notifications.md · real Postgres delivery races", () => {
     expect(await dispatchEnvelope(envelope.id, run, deps)).toBe("pending");
     const [runtime] = await getDb().select().from(schema.notificationRuntime);
     expect(runtime.pauseReason).toBe("daily_quota");
-    expect(runtime.pausedUntil).toBeNull();
+    expect(runtime.pausedUntil?.getTime()).toBe(clock.getTime() + 86400000);
     expect(await getDb().select().from(schema.mailAttempts)).toHaveLength(1);
     expect(memory.sent).toHaveLength(0);
   });
