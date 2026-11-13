@@ -108,6 +108,7 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
         answers = intake.homes[home!.id][key!];
       }
       const unknown = value == null || (answerKey.startsWith("taxAttestations.") && value === "unknown");
+      let answerChanged = !unknown || Object.hasOwn(answers, answerKey);
       if (unknown) delete answers[answerKey];
       else {
         const envelope = { value, provenance: reported ? "professional_confirmed" as const : "household_confirmed" as const, asOf, recordedByUserId: ctx.actor,
@@ -120,10 +121,13 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
       }
       // Keep CORE primitives compatible, but never infer a home from the legacy flags.
       for (const [core, mapped] of Object.entries({ ...coreHousehold, ...legacyHome })) if (mapped === answerKey) {
-        if (unknown) delete (facts as Record<string, unknown>)[core];
+        if (unknown) {
+          if (Object.hasOwn(facts, core)) answerChanged = true;
+          delete (facts as Record<string, unknown>)[core];
+        }
         else (facts as Record<string, unknown>)[core] = value;
       }
-      changes.push({ key: answerKey, scope: household ? "household" : `home:${home!.id}:${key}`, provenance: unknown ? null : reported ? "professional_confirmed" : "household_confirmed", reported: !!reported });
+      if (answerChanged) changes.push({ key: answerKey, scope: household ? "household" : `home:${home!.id}:${key}`, provenance: unknown ? null : reported ? "professional_confirmed" : "household_confirmed", reported: !!reported });
     }
     if (patch.targetMoveOn !== undefined && patch.targetMoveOn !== intake.targetMoveOn) {
       intake.targetMoveOn = patch.targetMoveOn;
@@ -133,8 +137,8 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
       for (const [savedKey, answers] of Object.entries(addresses)) if (!Object.keys(answers).length) delete addresses[savedKey];
       if (!Object.keys(addresses).length) delete intake.homes[homeId];
     }
-    if (changes.length === 0) return { ok: true as const, revision: intake.revision };
     if (patch.expectedRevision !== undefined && patch.expectedRevision !== intake.revision) return failure("stale_revision");
+    if (changes.length === 0) return { ok: true as const, revision: intake.revision };
     intake.revision++;
     if (!intakeWithinLimit(intake)) return failure("intake_too_large");
     facts.intake = intake;

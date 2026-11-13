@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { addressKey } from "../../lib/jurisdictions/model";
 import { plans, planEvents } from "../../lib/db/schema";
 import { ensurePlan, updatePlanFacts } from "../../lib/plans/commands";
 import { saveIntake } from "../../lib/plans/intake";
@@ -19,7 +20,7 @@ describe("docs/specs/plan.md — intake no-op saves", () => {
     const after = await f.db.select().from(plans);
     const events = await f.db.select().from(planEvents);
     expect(await updatePlanFacts(f.people.buyer, f.search.id, {})).toEqual({ ok: true, revision: 1 });
-    expect(await saveIntake(f.people.partner, f.search.id, patch({}, { expectedRevision: 0 }))).toEqual({ ok: true, revision: 1 });
+    expect(await saveIntake(f.people.partner, f.search.id, patch({}, { expectedRevision: 0 }))).toEqual({ ok: false, code: "stale_revision" });
     expect(await f.db.select().from(plans)).toEqual(after);
     expect(await f.db.select().from(planEvents)).toEqual(events);
   });
@@ -32,4 +33,15 @@ describe("docs/specs/plan.md — intake no-op saves", () => {
     expect(await f.db.select().from(plans)).toEqual(before);
     expect(await f.db.select().from(planEvents)).toEqual(events);
   });
+  it("clearing already unknown household, home and legacy answers writes nothing", async () => {
+    const f = await commandFixture();
+    await ensurePlan(f.search.id);
+    const before = await f.db.select().from(plans);
+    const scope = { homeId: f.home.id, addressKey: addressKey(f.home), expectedRevision: 0 };
+    expect(await saveIntake(f.people.buyer, f.search.id, patch({ "household.firstTimeBuyer": null, "home.well": null }, scope))).toEqual({ ok: true, revision: 0 });
+    expect(await updatePlanFacts(f.people.partner, f.search.id, { first_time_buyer: null, well: null })).toEqual({ ok: true, revision: 0 });
+    expect(await f.db.select().from(plans)).toEqual(before);
+    expect(await f.db.select().from(planEvents)).toEqual([]);
+  });
+
 });
