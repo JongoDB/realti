@@ -19,6 +19,7 @@ export type Candidate = {
   contextKey: string; originKind: "national" | "rule" | "gap"; semanticKey: string;
   originVersion: string | null; phase: Phase; inputHash: string; generatedFields: GeneratedFields;
   replacesRuleIds: string[];
+  materialize: boolean;
 };
 export type GenerationInput = { facts: PlanFacts; home: typeof homes.$inferSelect | null; packs: StatePack[]; checks: RuleCheck[]; privateUse: boolean; now: Date };
 function referencedFacts(rule: Rule, facts: Facts, pack: Pick<StatePack, "facts">) {
@@ -65,7 +66,7 @@ export function proposePlan(input: GenerationInput) {
       source: { ...manualSource, url: template.url, quote: template.quote }, templateVerifiedOn,
       inputReferences: template.id === "preapproval" ? ["household.financing"] : [],
     };
-    candidates.push({ contextKey: "household", originKind: "national", semanticKey: template.id, originVersion: template.version, phase: "pre_offer", inputHash: hash({ template, asOf, facts: template.id === "preapproval" ? facts["household.financing"] : null }), generatedFields, replacesRuleIds: [] });
+    candidates.push({ contextKey: "household", originKind: "national", semanticKey: template.id, originVersion: template.version, phase: "pre_offer", inputHash: hash({ template, asOf, facts: template.id === "preapproval" ? facts["household.financing"] : null }), generatedFields, replacesRuleIds: [], materialize: true });
   }
   // The national intake question remains pre-offer even when a later rule has
   // the same missing input. Other causes remain in evaluation.unknown.
@@ -88,7 +89,7 @@ export function proposePlan(input: GenerationInput) {
     generatedFields.inputReferences = Object.keys(relevant);
     generatedFields.requiredDocumentCode = rule.effect.kind === "task" ? rule.effect.requiredDocumentCode : null;
     candidates.push({ contextKey: context, originKind: "rule", semanticKey: rule.ruleId, originVersion: String(rule.version), phase: rule.phase,
-      inputHash: hash({ ...evidence, rule: ruleContentHash(rule), status: rule.status, facts: relevant }), generatedFields, replacesRuleIds: rule.replacesRuleIds });
+      inputHash: hash({ ...evidence, rule: ruleContentHash(rule), status: rule.status, facts: relevant }), generatedFields, replacesRuleIds: rule.replacesRuleIds, materialize: Boolean(input.home && factValue(facts, "home.state")) });
   }
   const gapTexts = new Set<string>();
   for (const gap of gaps) {
@@ -103,8 +104,9 @@ export function proposePlan(input: GenerationInput) {
       : Object.fromEntries(Object.keys(nationalFacts).filter(key => key.startsWith("home.") && !["home.hoa", "home.condo", "home.well", "home.septic", "home.propertyType", "home.units"].includes(key)).sort().map(key => [key, facts[key] ?? null]));
     const generatedFields = fields(gap.text, planCopy.gapReason(askRoleLabel(gap.askRole)), "buyer", "general", gap.topic ? topics.indexOf(gap.topic as typeof topics[number]) : topics.length, gap.askRole);
     generatedFields.inputReferences = Object.keys(gapFacts);
-    candidates.push({ contextKey: context, originKind: "gap", semanticKey: `gap:${createHash("sha256").update(gap.text).digest("hex")}`, originVersion: null, phase,
-      inputHash: hash({ ...evidence, gap, facts: gapFacts }), generatedFields, replacesRuleIds: [] });
+    const nationalFinancing = gap.text === financingQuestion && financing === undefined;
+    candidates.push({ contextKey: nationalFinancing ? "household" : context, originKind: "gap", semanticKey: `gap:${createHash("sha256").update(gap.text).digest("hex")}`, originVersion: null, phase,
+      inputHash: hash({ ...(nationalFinancing ? { context: "household", asOf } : evidence), gap, facts: gapFacts }), generatedFields, replacesRuleIds: [], materialize: nationalFinancing || Boolean(input.home && factValue(facts, "home.state")) });
   }
   return { candidates, later: [...candidates.filter(candidate => candidate.phase !== "pre_offer"), homesteadPreview], evaluation, asOf, asOfZone: zone ?? "UTC", notice,
     guidance: !input.home || !facts["home.state"] ? planCopy.noLocation : !pack ? planCopy.noGuidance : !permitted ? planCopy.guideNotReady : null };

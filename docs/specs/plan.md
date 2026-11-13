@@ -114,6 +114,8 @@ Only buyer and partner Server Actions—intake save, Use this home, Build my Pla
 
 Evaluate confirmed national and current-pack facts and current jurisdictions against accumulated imported releases and live checks. Retain other historical inputs. Selection as-of is property-local server date, or labeled UTC if zone unknown, never a contract or receipt date. Reuse RULES applicability, version selection, arithmetic and allocation. Materialize pre_offer tasks, periods and gaps only; later phases preview. Readiness uses the full pack. Household fact saves sync the displayed context; other built contexts require explicit Refresh. Switching homes never transfers completion to another context.
 
+Review decision 2026-11-13: without a selected home or resolved state, only national templates and the national financing Ask materialize; RULES topic and local gaps remain read-only previews with the location notice. The national financing Ask always has household context, so selecting or switching homes cannot duplicate it.
+
 ### Structured gaps
 
 RLT-45a changes Evaluation.gaps in lib/state-rules/evaluate.ts to **{text, ruleId:string|null, topic:string|null, askRole}**, with RULES' professional-role enum. Set metadata at creation; text stays **byte-identical** to today's strings. Callers read .text; none parses prose. Internal calculator strings can remain, with metadata attached at the evaluator boundary. Deduplicate identical text: prefer rule metadata, then RULES topic order, then rule ID; other causes remain in unknown and detail. Evaluation.conflicts becomes the same structured-gap array type as Evaluation.gaps, referencing those objects. The first failing test belongs to the state-rules suite and names its spec.
