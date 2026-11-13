@@ -149,6 +149,10 @@ export async function listAccessibleSteps(actor: string | null, searchId: string
   });
 }
 export async function listAccessibleDocuments(actor: string | null, searchId: string, dealId: string | null = null, options: ReadOptions = {}) {
+  if (options.mode === "render" && !dealId) {
+    const legacy = await legacyRenderAccess(actor, searchId);
+    if (legacy) return legacy.ok ? { ok: true as const, documents: [] } : legacy;
+  }
   return (options.mode === "render" ? withRenderContext : withReadContext)(actor, searchId, dealId, async (tx, ctx) => {
     const rows = await tx.select().from(documentTable).where(and(eq(documentTable.planId, ctx.plan.id), dealId ? eq(documentTable.dealId, dealId) : isNull(documentTable.dealId), isNull(documentTable.deletedAt)));
     const result = [];
