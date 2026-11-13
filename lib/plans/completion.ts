@@ -28,6 +28,9 @@ export async function readStepCompletion(actor: string | null, searchId: string,
     const { step, ctx } = access;
     const household = isHousehold(ctx.role);
     const assignment = await effectiveAssignment(tx, ctx, step);
+    // Ask CORE for the mutation hint as well, so future archive/origin guards
+    // remain the authority when RLT-45b adds them.
+    const mutation = await stepAccess(tx, actor, searchId, stepId, step.status === "done" ? "reopen" : "complete", new Set());
     const events = await tx.select().from(planEvents).where(and(eq(planEvents.planId, ctx.plan.id), eq(planEvents.stepId, step.id)))
       .orderBy(asc(planEvents.createdAt), sql`coalesce(${planEvents.parentEventId}, ${planEvents.id})`, sql`case when ${planEvents.parentEventId} is null then 0 else 1 end`, asc(planEvents.id));
     const person = (id: string | null, erased: boolean) => erased || !id ? "Former member" : ctx.people.get(id)?.name ?? "Member";
@@ -36,9 +39,9 @@ export async function readStepCompletion(actor: string | null, searchId: string,
       stepId: step.id, title: step.title, status: step.status, version: stepVersion(step),
       ownerRole: step.ownerRole, ownerLabel: assignment ? ctx.people.get(assignment)?.name ?? label : label,
       requiresNote: household && !isHousehold(step.ownerRole),
-      canChange: ctx.deal?.status !== "terminated" && (household || assignment === ctx.actor), canReset: household,
+      canChange: mutation.ok, canReset: household,
       completed: step.completedAt ? { actor: person(step.completedByUserId, step.completedActorErased), at: step.completedAt.toISOString(), ownerRole: events.findLast(event => event.event === "step.completed")?.payload.ownerRole ?? step.ownerRole } : null,
-      history: events.map(e => ({ event: e.event, at: e.createdAt.toISOString(), actor: person(e.actorUserId, e.actorErased), actorRole: e.actorRole,
+      history: events.filter(e => e.event !== "step.edited" || e.payload.fields?.length !== 0).map(e => ({ event: e.event, at: e.createdAt.toISOString(), actor: person(e.actorUserId, e.actorErased), actorRole: e.actorRole,
         ownerRole: e.payload.ownerRole ?? null, note: e.payload.note ?? null, status: e.payload.status ?? null, fields: e.payload.fields ?? [] })),
     };
     return { ok: true as const, view };
