@@ -1,15 +1,28 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Client } from "pg";
-import type { PGlite } from "@electric-sql/pglite";
+import { PGlite } from "@electric-sql/pglite";
 import { historicalDatabase } from "../state-rules/storage-fixtures";
 import { seed, legacyAccept } from "../deals/fixtures";
 import { applyPlanEventsSchema, applySchemaCli, migration } from "../../scripts/apply-plan-events-schema";
 
 let db: PGlite;
-beforeAll(async () => { db = await historicalDatabase(migration); }, 60000);
+beforeAll(async () => { db = await historicalDatabase(migration); }, 120000);
 afterAll(async () => { await db?.close(); });
 
 describe("docs/specs/plan.md — additive Plan events schema", () => {
+  it("lists missing CORE prerequisites before applying or probing an empty database", async () => {
+    const empty = new PGlite();
+    try {
+      await expect(applyPlanEventsSchema(empty)).rejects.toThrow("Missing Plan events schema prerequisites: plans, steps, deals");
+      expect((await empty.query("select tablename from pg_tables where schemaname='public'")).rows).toEqual([]);
+      await empty.exec("create table plans (id uuid primary key)");
+      await expect(applyPlanEventsSchema(empty)).rejects.toThrow("Missing Plan events schema prerequisites: steps, deals");
+      await empty.exec("create table steps (id uuid primary key)");
+      await expect(applyPlanEventsSchema(empty)).rejects.toThrow("Missing Plan events schema prerequisites: deals");
+      expect((await empty.query("select nspname from pg_namespace where nspname like 'rlt44_reference_%'")).rows).toEqual([]);
+    } finally { await empty.close(); }
+  });
+
   it("upgrades a pre-change PGlite database idempotently and preserves CORE JSON CHECKs and legacy writes", async () => {
     const ids = await seed(db);
     const checks = (await db.query("select conname,pg_get_constraintdef(oid) as definition from pg_constraint where conrelid='public.plans'::regclass order by conname")).rows;
@@ -25,9 +38,20 @@ describe("docs/specs/plan.md — additive Plan events schema", () => {
     await db.query("update memberships set removed_at=now() where id=$1", [ids.member]);
     await legacyAccept(db, ids);
     const event = crypto.randomUUID();
-    await db.query("insert into plan_events (id,plan_id,step_id,actor_user_id,actor_role,event,payload,mutation_id) values ($1,$2,$3,$4,'buyer','step.edited',$5::jsonb,$6)", [event, ids.plan, ids.open, ids.buyer, JSON.stringify({ contextKey: "household", semanticKey: `manual:${ids.open}` }), crypto.randomUUID()]);
+    // This actor has no CORE completion attribution, whose CHECKs outlive users.
+    const actor = crypto.randomUUID();
+    await db.query('insert into "user" (id,email,email_verified,created_at,updated_at) values ($1,\'erased@example.com\',true,now(),now())', [actor]);
+    await db.query("insert into plan_events (id,plan_id,step_id,actor_user_id,actor_role,event,payload,mutation_id) values ($1,$2,$3,$4,'partner','step.edited',$5::jsonb,$6)", [event, ids.plan, ids.open, actor, JSON.stringify({ contextKey: "household", semanticKey: `manual:${ids.open}` }), crypto.randomUUID()]);
+    await db.query("update plan_events set actor_erased=true where actor_user_id=$1", [actor]);
+    await db.query('delete from "user" where id=$1', [actor]);
+    expect((await db.query("select actor_user_id,actor_erased,actor_role from plan_events where id=$1", [event])).rows).toEqual([{ actor_user_id: null, actor_erased: true, actor_role: "partner" }]);
     await db.query("delete from steps where id=$1", [ids.open]);
     expect((await db.query("select step_id,payload->>'semanticKey' as key from plan_events where id=$1", [event])).rows).toEqual([{ step_id: null, key: `manual:${ids.open}` }]);
+    const dealEvent = crypto.randomUUID();
+    await db.query("insert into plan_events (id,plan_id,deal_id,actor_role,event,payload) values ($1,$2,$3,'buyer','plan.steps_generated','{\"contextKey\":\"household\",\"semanticKey\":\"generation\"}')", [dealEvent, ids.plan, ids.deal]);
+    await db.query("delete from deals where id=$1", [ids.deal]);
+    expect((await db.query("select id from plan_events where id=$1", [dealEvent])).rows).toEqual([]);
+    expect((await db.query("select id from plan_events where id=$1", [event])).rows).toEqual([{ id: event }]);
     await db.query("delete from homes where id=$1", [ids.home]);
     await db.query("delete from offer_intents where id=$1", [ids.offer]);
     expect((await db.query("select facts->'intake' as intake from plans where id=$1", [ids.plan])).rows).toEqual([{ intake }]);

@@ -40,6 +40,12 @@ async function schemaTransaction<T>(db: RulesConnection, work: () => Promise<T>)
 }
 export async function applyPlanEventsSchema(db: RulesConnection) {
   return schemaTransaction(db,async () => {
+    const prerequisites = ["plans", "steps", "deals"];
+    const existing = (await db.query<{ name: string }>(`SELECT c.relname AS name
+      FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+      WHERE n.nspname='public' AND c.relname=ANY($1::text[]) AND c.relkind IN ('r','p')`, [prerequisites])).rows;
+    const missing = prerequisites.filter(name => !existing.some(row => row.name === name));
+    if (missing.length) throw new Error(`Missing Plan events schema prerequisites: ${missing.join(", ")}; stop for owner review`);
     const actual=await catalog(db);
     if(actual.length!==0 && actual.length!==tables.length) throw new Error("Partial Plan events schema installation; stop for owner review");
     // Build reference definitions on THIS PostgreSQL version, under the same
