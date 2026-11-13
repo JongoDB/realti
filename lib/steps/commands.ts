@@ -9,7 +9,7 @@ import { currentMember, denied, effectiveAssignment, withContext, type Context }
 import { rebindAttachments } from "../deals/sharing";
 import { type DomainTx, validDate } from "../plans/commands";
 import { isHousehold } from "../roles";
-import { mutationOptions, previousStepMutation, withStepEvents, stepVersion, stepCommandResult, nextStepUpdatedAt, type StepEvents } from "./events";
+import { mutationOptions, previousStepMutation, withStepEvents, currentStepVersion, stepCommandResult, nextStepUpdatedAt, type StepEvents } from "./events";
 
 const nullableText = (max: number) => z.string().max(max).nullable().default(null);
 const date = z.string().refine(validDate).nullable().default(null);
@@ -80,7 +80,7 @@ export async function updateStep(actor: string | null, searchId: string, stepId:
         ? { ok: true as const, stepId, sharingNotice: null } : denied("validation");
     }
     if (opts.data.mutationId && opts.data.expectedVersion === undefined) return denied("validation");
-    if (opts.data.expectedVersion !== undefined && opts.data.expectedVersion !== stepVersion(access.step)) return { ok: false as const, code: "stale_step" as const };
+    if (opts.data.expectedVersion !== undefined && opts.data.expectedVersion !== await currentStepVersion(tx, access.ctx, access.step)) return { ok: false as const, code: "stale_step" as const };
     const partial = contentSchema.partial().safeParse(patch);
     if (!partial.success) return denied("validation");
     // Zod defaults are for creation. A partial edit must preserve every omitted field.
@@ -147,7 +147,7 @@ export async function transitionStep(actor: string | null, searchId: string, ste
     }
     const parsed = mutationOptions.safeParse(options);
     if (!parsed.success) return denied("validation");
-    if (parsed.data.expectedVersion !== undefined && parsed.data.expectedVersion !== stepVersion(step)) return { ok: false as const, code: "stale_step" as const };
+    if (parsed.data.expectedVersion !== undefined && parsed.data.expectedVersion !== await currentStepVersion(tx, ctx, step)) return { ok: false as const, code: "stale_step" as const };
     const next = action === "start" && step.status === "todo" ? "in_progress"
       : action === "complete" && ["todo", "in_progress"].includes(step.status) ? "done"
       : action === "reopen" && (step.status === "done" || (step.status === "in_progress" && isHousehold(ctx.role))) ? "todo" : null;

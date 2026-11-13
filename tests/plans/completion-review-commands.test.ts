@@ -26,8 +26,9 @@ describe("docs/specs/plan.md — reviewed command privacy and retries", () => {
   beforeEach(resetApp);
   it("does not retain a display name in any event payload after user erasure", async () => {
     const f = await inspection();
-    const [current] = await f.db.select().from(steps).where(eq(steps.id, f.stepId));
-    const input = { mutationId: crypto.randomUUID(), expectedVersion: stepVersion(current) };
+    const current = await readStepCompletion(f.people.buyer, f.search.id, f.stepId);
+    if (!current.ok) throw new Error(current.code);
+    const input = { mutationId: crypto.randomUUID(), expectedVersion: current.view.version };
     expect(await updateStep(f.people.buyer, f.search.id, f.stepId, { assignedUserId: f.people.inspector }, input)).toMatchObject({ ok: true, sharingNotice: expect.stringContaining("Private Inspector Name") });
     await f.db.delete(user).where(eq(user.id, f.people.inspector));
     const events = await f.db.select().from(planEvents);
@@ -54,8 +55,9 @@ describe("docs/specs/plan.md — reviewed command privacy and retries", () => {
     const options = { mutationId: crypto.randomUUID() };
     expect(await transitionStep(f.people.partner, f.search.id, created.stepId, "complete", options)).toMatchObject({ ok: true });
     expect(await transitionStep(f.people.buyer, f.search.id, created.stepId, "complete", options)).toEqual({ ok: false, code: "validation" });
-    const [current] = await f.db.select().from(steps).where(eq(steps.id, created.stepId));
-    const edit = { mutationId: crypto.randomUUID(), expectedVersion: stepVersion(current) };
+    const current = await readStepCompletion(f.people.partner, f.search.id, created.stepId);
+    if (!current.ok) throw new Error(current.code);
+    const edit = { mutationId: crypto.randomUUID(), expectedVersion: current.view.version };
     expect(await updateStep(f.people.partner, f.search.id, created.stepId, { title: "Edited" }, edit)).toMatchObject({ ok: true });
     expect(await updateStep(f.people.buyer, f.search.id, created.stepId, { title: "Edited" }, edit)).toEqual({ ok: false, code: "validation" });
   });
@@ -99,7 +101,7 @@ describe("docs/specs/plan.md — reviewed command privacy and retries", () => {
     const created = await createStep(f.people.buyer, f.search.id, { title: "Work", reason: "Review", ownerRole: "agent", assignedUserId: f.people.agent, domain: "general", sourceKind: "document", sourceDocumentId: doc.documentId, sourceQuote: "HIDDEN TEXT" });
     if (!created.ok) throw new Error(created.code);
     const [step] = await f.db.select().from(steps).where(eq(steps.id, created.stepId));
-    expect(stepVersion({ ...step, sourceQuote: "OTHER HIDDEN TEXT" })).toBe(stepVersion(step));
+    expect(stepVersion({ ...step, sourceQuote: "OTHER HIDDEN TEXT" }, 0, true)).toBe(stepVersion(step, 0, true));
     const read = await readStepCompletion(f.people.agent, f.search.id, created.stepId);
     if (!read.ok) throw new Error(read.code);
     vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(step.updatedAt);
@@ -107,5 +109,26 @@ describe("docs/specs/plan.md — reviewed command privacy and retries", () => {
       await updateStep(f.people.buyer, f.search.id, created.stepId, { sourceQuote: "Changed hidden text" });
       expect(await transitionStep(f.people.agent, f.search.id, created.stepId, "complete", { mutationId: crypto.randomUUID(), expectedVersion: read.view.version })).toEqual({ ok: false, code: "stale_step" });
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe("docs/specs/plan.md — legacy revocation version safety", () => {
+  beforeEach(resetApp);
+  it.each([false, true])("a legacy revocation cannot recreate an old token (initially unassigned: %s)", async initiallyUnassigned => {
+    const f = await inspection();
+    if (!initiallyUnassigned) await updateStep(f.people.buyer, f.search.id, f.stepId, { assignedUserId: f.people.inspector });
+    const [original] = await f.db.select().from(steps).where(eq(steps.id, f.stepId));
+    const read = await readStepCompletion(f.people.partner, f.search.id, f.stepId);
+    if (!read.ok) throw new Error(read.code);
+    if (initiallyUnassigned) {
+      await updateStep(f.people.buyer, f.search.id, f.stepId, { assignedUserId: f.people.inspector, reason: "Changed during the assignment" });
+    }
+    // Reproduce the legacy trigger's assignment clear and reused timestamp.
+    // This is an isolated PGlite fixture, not a new migration or live DB write.
+    await f.db.update(steps).set({ assignedUserId: null, updatedAt: original.updatedAt }).where(eq(steps.id, f.stepId));
+    const current = await readStepCompletion(f.people.partner, f.search.id, f.stepId);
+    if (!current.ok) throw new Error(current.code);
+    expect(current.view.version).not.toBe(read.view.version);
+    expect(await transitionStep(f.people.partner, f.search.id, f.stepId, "complete", { mutationId: crypto.randomUUID(), expectedVersion: read.view.version, note: "Reviewed" })).toEqual({ ok: false, code: "stale_step" });
   });
 });

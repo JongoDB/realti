@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, count, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client";
 import { planEvents } from "../db/schema";
-import type { Context, Step } from "../deals/context";
+import { effectiveAssignment, type Context, type Step } from "../deals/context";
 import { logEvent } from "../log";
 import type { DomainTx } from "../plans/commands";
 import type { PlanEventName, PlanEventPayload } from "../plans/model";
@@ -12,10 +12,18 @@ export const mutationOptions = z.strictObject({
   mutationId: z.uuid().optional(), expectedVersion: z.string().optional(),
   note: z.string().trim().refine(value => [...value].length <= 1000).optional(),
 });
-// Opaque concurrency token from public identity and mutation time only.
-// No hidden content, assignment identity or content digest enters this token.
-export function stepVersion(step: Step) {
-  return Buffer.from(`${step.id}:${step.updatedAt.toISOString()}`).toString("base64url");
+export const stepHistoryEvents: PlanEventName[] = [
+  "step.started", "step.reset", "step.completed", "step.reopened", "step.edited", "step.assignment_changed", "step.date_changed", "step.date_confirmed",
+];
+// Public concurrency metadata only. Event revision and effective assignment keep
+// old tokens invalid even when the legacy revocation trigger rewinds updated_at.
+export function stepVersion(step: Step, revision: number, assigned: boolean) {
+  return Buffer.from(JSON.stringify([step.id, step.updatedAt.toISOString(), revision, assigned, step.completedActorErased])).toString("base64url");
+}
+export async function currentStepVersion(tx: DomainTx, ctx: Context, step: Step) {
+  const [row] = await tx.select({ revision: count() }).from(planEvents)
+    .where(and(eq(planEvents.stepId, step.id), inArray(planEvents.event, stepHistoryEvents)));
+  return stepVersion(step, row.revision, (await effectiveAssignment(tx, ctx, step)) !== null);
 }
 export function nextStepUpdatedAt(step: Step, stamp: Date) {
   return new Date(Math.max(stamp.getTime(), step.updatedAt.getTime() + 1));
