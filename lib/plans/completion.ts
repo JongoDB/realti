@@ -3,7 +3,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { planEvents } from "../db/schema";
 import { stepAccess } from "../deals/access";
-import { effectiveAssignment } from "../deals/context";
+import { denied, effectiveAssignment } from "../deals/context";
 import { isHousehold, workspaceRoleLabels, type WorkspaceRole } from "../roles";
 import { stepVersion } from "../steps/events";
 
@@ -22,6 +22,7 @@ export type CompletionView = {
 // read path without running revocation repair. An existing Step already has a Plan.
 // Return an allowlisted history DTO: no account IDs, facts, document text or hashes.
 export async function readStepCompletion(actor: string | null, searchId: string, stepId: string) {
+  if (!actor) return denied("unauthenticated");
   return getDb().transaction(async tx => {
     const access = await stepAccess(tx, actor, searchId, stepId, "read", new Set());
     if (!access.ok) return access;
