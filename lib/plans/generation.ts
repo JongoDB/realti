@@ -56,7 +56,7 @@ export async function syncPlan(tx: DomainTx, ctx: Context, event: { parentEventI
   const origins = await tx.select().from(planStepOrigins).where(eq(planStepOrigins.planId, ctx.plan.id));
   const stepIds: string[] = [], semanticKeys: string[] = [], hashes: string[] = [], versions: number[] = [];
   for (const candidate of proposal.candidates) {
-    if (candidate.phase !== "pre_offer") continue;
+    if (!candidate.materialize || candidate.phase !== "pre_offer") continue;
     // All history/tombstones reserve identity. Review/archives belong to 45b.
     if (origins.some(origin => origin.contextKey === candidate.contextKey && origin.semanticKey === candidate.semanticKey)) continue;
     // An explicit replacement is held for review; never create it beside its predecessor.
