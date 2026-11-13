@@ -1,7 +1,5 @@
-import { PGlite } from "@electric-sql/pglite";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { resetAuthForTests } from "../../lib/auth";
 import { getDb, setTestDb, type AppDatabase } from "../../lib/db/client";
 import * as schema from "../../lib/db/schema";
@@ -9,14 +7,14 @@ import { user } from "../../lib/db/schema";
 import { setMailerForTests } from "../../lib/email/mailer";
 import { MemoryMailer } from "../../lib/email/memory-mailer";
 import { setTestRequestHeaders } from "./request-headers";
+import { createTestDatabase } from "./db-snapshot.mjs";
 
 let ready: Promise<void> | null = null;
 
 export async function prepareTestDb() {
   ready ??= (async () => {
-    const client = new PGlite();
+    const client = await createTestDatabase();
     const db = drizzle(client, { schema });
-    await migrate(db, { migrationsFolder: "./drizzle" });
     setTestDb(db as unknown as AppDatabase);
     resetAuthForTests();
   })();
