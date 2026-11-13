@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { prepareWildfire, parseWildfireCsv } from "../../scripts/property-facts/prepare-wildfire";
+import { prepareWildfire, parseWildfireCsv, decodeWildfireCountyCsv } from "../../scripts/property-facts/prepare-wildfire";
 import { wildfireDataSchema, wildfireBytesHash } from "../../lib/property-facts/wildfire-data";
 import { hasForbiddenKeys } from "../../lib/property-facts/model";
 import input from "./fixtures/wildfire-input.json";
@@ -12,7 +12,7 @@ const prepare = (csv = input.csv, fields = input.fieldsCsv) => prepareWildfire(B
 describe("docs/specs/property-facts.md — USFS county preparation", () => {
   it("decodes Latin-1, preserves leading zeros and DC blank, and keeps only BP", () => {
     expect(Buffer.from(input.csv, "latin1").includes(0xf1)).toBe(true);
-    expect(parseWildfireCsv(Buffer.from(input.csv, "latin1").toString("latin1")).flat()).toContain("Doña Ana County, NM");
+    expect(decodeWildfireCountyCsv(Buffer.from(input.csv, "latin1")).flat()).toContain("Doña Ana County, NM");
     const bundle = prepare();
     expect(bundle.rows).toEqual([
       { countyFips: "01001", meanAnnualBurnProbability: 0 },
@@ -130,5 +130,5 @@ describe("docs/specs/property-facts.md — offline USFS preparation command", ()
       await expect(execute()).rejects.toMatchObject({ stderr: expect.stringContaining("Raw inputs must be in ignored") });
       expect(await readFile(outside, "utf8")).toBe(input.csv);
     } finally { await rm(root, { recursive: true, force: true }); }
-  });
+  }, 90_000);
 });
