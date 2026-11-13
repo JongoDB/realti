@@ -2,104 +2,92 @@
 
 | | |
 | --- | --- |
-| **Status** | Proposed; documentation only. Approval precedes implementation. |
+| **Status** | Proposed; approval precedes implementation. |
 | **Spec path** | `docs/specs/state-md.md` |
-| **Product** | realti |
-| **Tracking** | [RLT-16](https://linear.app/jongodb/issue/RLT-16), P3 MD; outcomes [RLT-72](https://linear.app/jongodb/issue/RLT-72), [RLT-73](https://linear.app/jongodb/issue/RLT-73), [RLT-74](https://linear.app/jongodb/issue/RLT-74). Full issue descriptions checked 2026-11-12. |
-| **Depends on** | [Vision](product-vision.md), State guides, Property facts, Cash to close, P3 MD; Principles 7, 8, 10–12; [CORE](deal-model.md), [RULES](state-rules.md), [PA](state-pa.md), [PLAN](plan.md), [NOTIFY](notifications.md), [COST](cash-to-close.md), [PROP](property-facts.md), [DEAL](deal-timeline.md), [DOCS](documents.md), [ROOM](deal-room.md), [OFFER](offer-options.md), [CI](ci-hardening.md). |
-| **Scope** | Maryland pack data, the 24-jurisdiction cost inventory, MMP references and optional enrichment. No Maryland evaluator, tax calculator, timeline, intake, mailer or source-ingestion engine. |
+| **Tracking** | [RLT-16](https://linear.app/jongodb/issue/RLT-16), P3 MD. Outcomes: RLT-72, RLT-73 and RLT-74. |
+| **Depends on** | [Vision](product-vision.md), especially State guides, Property facts, Cash to close and Principles 7, 8, 10–12; [CORE](deal-model.md), [RULES](state-rules.md), [PA](state-pa.md), [PLAN](plan.md), [NOTIFY](notifications.md), [COST](cash-to-close.md), [PROP](property-facts.md), [DEAL](deal-timeline.md), [DOCS](documents.md), [ROOM](deal-room.md), [OFFER](offer-options.md) and [CI](ci-hardening.md). |
+| **Scope** | Maryland pack and catalog data, county costs, and optional property adapters. Their shared engines remain authoritative. |
 
 ## Problem
 
-Maryland buyers need to distinguish representation from disclosure, complete-package receipt from upload, statutory review windows from contract terms, and a buyer's exemption from a tax disappearing altogether. County tables alone cannot establish municipal coverage or today's rates. A parcel record cannot establish eligibility, a current tax bill or school enrollment.
-
-Maryland is data in the engine established by RULES and PA. This spec defines the three MD outcomes without changing their upstream contracts. Research is not a loaded pack, a passing independent check, Confirmed status or public readiness.
+Maryland needs cited representation, review-window and closing-cost data in PA’s engine. Assessments cannot establish eligibility or future taxes; school polygons cannot promise enrollment. Missing local evidence stays visible.
 
 ## Existing interfaces and decisions
 
-At main **4d42d65**, CORE/RULES/PROP, Census and Property facts exist; Plan/Deal commands do not. Read RLT-34's `feature/rlt-34-deal-commands` (**a0f0871**) and RLT-37's `feature/rlt-37-source-ingestion` (**7ff8714**); neither is assumed merged. Reuse their guards/commands, registered ingestion and PROP's existing panel/continuation.
+At reviewed main **e5fbe9c**, CORE RLT-34 commands and RULES RLT-37 ingestion are merged. Reuse those modules and PROP. Its PA-only source schema needs the additive MD contracts below.
 
 Decisions made in this spec:
 
 | Decision | Reason |
 | --- | --- |
-| Use `data/state-packs/MD/<release>.json`, schemaVersion 1, and PA's import/review/coverage workflow unchanged. | Principle 11; no MD route, enum of transaction keys or calculator branch. |
-| Ship statutory review windows as cited, undated tasks. | DEAL already requires this fallback for bounded rights and the unresolved Maryland counting conflict. |
-| Keep tax, recordation and legal allocation separate. | A buyer paying $0 does not mean no tax; negotiated local allocation cannot override mandatory state liability. |
-| Preserve FY2026 as a dated inventory, with a current-evidence gate. | Its fiscal-year label cannot establish rates for a November 2026 closing. |
-| Reuse OFFER's Parcel Points registration and disabled Socrata candidate. | Parcel, assessment and transfer facts must not create another fetch/cache path to the same inventory. |
-| Keep unavailable attendance data visibly unavailable. | A historical schema or URL containing 2026 cannot prove current assignments, rights or school year. |
-| Read only positive property fields; retain each record's dates. | Principle 10 excludes owner/occupancy data, and a service-modified date is not a property's as-of date. |
-| Use COST's program catalog and privacy/freshness behavior. | MMP needs reference rows, not an eligibility engine or another financial profile. |
+| Reuse PA and ship undated tasks without an MD calendar. | RULES owns counting and bounded rights. |
+| Use disjoint bases and one composed exemption. | A second applicable exemption conflicts. |
+| Bound FY2026 rates by their evidence period. | Retrieval cannot prove current rates. |
+| Share Parcel Points; parcel TTL seven days. | Avoid duplicate or daily assessment fetches. |
+| Gate sales output, not subject matching. | OFFER off must preserve ordinary facts. |
+| Verify repeated access to the 2026 school layer. | One response is not reliable access. |
+| Generalize agency copy and targeted limits in COST. | PHFA-only shapes cannot represent MMP. |
 
 ## Pack contract and observable behavior
 
-Candidate: MD release 1, schemaVersion 1, fixtureOnly false, rule versions 1. Reuse RULES/PA identities, declarations, evidence, import/check/review and RULES 36c unchanged. Readiness starts pending. Import resets review/status; RLT-72 requires an actual passing independent check and owner confirmation of every required rule/effective date. Drafting off does not bypass checking.
-
-Keep RULES' badges, provenance, warnings and **AI can make mistakes · Not legal advice · Verify with your agent, attorney, or title company.** Missing facts show **Not on file** and whom to ask. Source changes warn on pinned history; retrieval dates never become effective dates.
-
-PLAN owns pre-offer Steps/gaps; DEAL owns Deal Steps/dates. Tasks below have null due/counting fields until an explicit shared date-setting action; entered dates are reminders, not computed cancellation deadlines. NOTIFY alone mails; DOCS owns signed private copies; ROOM owns professional answers. No automatic notice, payment or professional assignment. Household completion and CORE/ROOM access remain unchanged; family receives public facts, no Plan/private money/Documents.
+Use `data/state-packs/MD/<release>.json`, schemaVersion 1, release 1, fixtureOnly false, rule versions 1. Inherit RULES and PA’s lifecycle, notices, authorization and warnings. Readiness starts pending; import never confers Confirmed. RLT-72 needs a passing independent check and owner confirmation even with drafting off.
 
 ### Statewide rule inventory (RLT-72)
 
-Prefix IDs with `MD.`. Unless stated: scope `{state:"MD"}`, authorityKind law, effect task, `effectiveAt:"as_of"`; conjoin the state and indicated `terms.stage` condition. The role is `askRole` and initial Step owner, with no assigned person. Each row's statement is original product copy. Source keys refer to the evidence register; **all research verified 2026-11-12**. Effective dates identify the cited version/provision, not the original beginning of every duty.
+Verified **2026-11-12**. Prefix IDs with MD. Default: state MD, law, task, effectiveAt as_of; conjoin indicated stage. Role means askRole and initial Step role, never an assigned person. PLAN owns pre-offer Steps, DEAL contract Steps and NOTIFY mail. All tasks are undated. Dates below identify the cited provision’s current version.
 
-| ID; topic / phase / role | Declared applicability | Statement, timing and source excerpt | Effective basis |
+Default task metadata below is periods, under_contract, attorney; overrides follow the ID. Stage matches phase unless stated.
+
+| ID and overrides | Applies when | Statement and timing; source quote | Effective date |
 | --- | --- | --- | --- |
-| `agency.disclosure`; buyer_agreement / pre_offer / agent | licenseeInvolved=true; pre_offer | Review **Understanding Whom Real Estate Agents Represent** and representation. Written disclosure by first scheduled face-to-face; initial remote seller-agent contact also discloses through that medium. Existing written-agreement and conspicuous open-house notice exceptions apply. Quote: “not later than the first scheduled face–to–face contact” [A1,A5]. No day period. | **2016-10-01**, Ch.311 §2 [E1]. |
-| `agency.buyer-agreement`; buyer_agreement / pre_offer / agent | pre_offer; agentRelationship considering/represented/showing_only | Review written buyer brokerage agreement before buyer-representation services, including touring in that capacity. Nonagency touring-only agreement cannot establish buyer representation; unrepresented seller-agent/subagent/open-house access is distinct. Review services/end/pay/third-party-payment/cancellation. Quote: “a written agreement between a broker and a client” [A2,A4]. No default term/commission. | Definitions **2019-10-01** [E2]; current agreement content **2024-10-01** [E3]. Combined rule uses later date, pins both. |
-| `escrow.verify`; periods / under_contract / agent | under_contract; brokerHoldsDeposit=true | Confirm broker's prompt handling/separate trust deposit within **7 business days after both parties accept**, except authorized contrary written directions. Quote: “7 business days after the acceptance of a contract of sale by both parties” [A3]. Anchor events.contractAccepted; not buyer delivery/office receipt. Undated pending applicable calendar evidence. | **2001-10-01**, Ch.228 §2 [E4]. |
-| `disclosure.review`; disclosure / pre_offer / agent | pre_offer; disclosureStatuteApplies=true | Review disclosure **or disclaimer**, including known latent defects, by contracting; land-installment/options before buyer execution. Single-family property with ≤4 single-family units; §10-702(b)(2) exceptions require confirmation. Quote: “on or before entering into a contract of sale” [D1]. No period. | Current section **2013-07-01** [E5]. |
-| `disclosure.late-review`; periods / under_contract / attorney | under_contract; disclosureStatuteApplies=true; windowStillRelevant=true | Verify written rescission before receipt or **5 days following receipt**, subject to lender-application notices (h)(2), ending at the earlier of closing/occupancy (k). Anchor events.disclosureReceived; late means after events.contractEffective. Missing receipt preserves the question. Quote: “within 5 days following receipt of the disclosure or disclaimer statement” [D1]. Counting unresolved below, no timer. | Current version **2013-07-01** [E5], not original five-day enactment. |
-| `condo.resale-review`; periods / under_contract / attorney | under_contract; home.condo=true; condoResaleApplies=true; windowStillRelevant=true | Confirm **7 days following all required resale information**, ending at closing. Anchor events.condoPackageReceived, not upload; package differs for <7 units. Exclude developer initial/nonresidential/foreclosure transactions; ordinary delivery ≥15 days before closing is separate. Quote: “within 7 days following receipt of all of the information” [D2]. Counting unresolved, no timer. | **2024-10-01**, Chs.291/292 [E6]; complete-package asbestos change. |
-| `hoa.initial-review`; periods / under_contract / attorney | under_contract; home.hoa=true; hoaDisclosureApplies=true; hoaInitialWindowApplies=true; windowStillRelevant=true | Verify **5 calendar days after all MHAA information**, if not received ≥5 calendar days before contract. Anchor events.hoaPackageReceived. Resales, or initial sales in ≤12-lot developments, for residential occupancy/rental; delivery by contract or within 20 calendar days after it. §11B-108 covers missing disclosure/settlement/foreclosure. Quote: “after receiving all of the MHAA information” [D3,D4]. | Current §11B-106 **2019-07-01** [E7]; window predates technical amendment. |
-| `hoa.change-review`; periods / under_contract / attorney | under_contract; home.hoa=true; hoaDisclosureApplies=true; hoaAdverseChangeApplies=true; windowStillRelevant=true | Verify **3 calendar days after receipt** of mandatory-fee/payment change >10% or substantial material amendment adversely affecting buyer; settlement ends right. Anchor events.hoaChangeReceived; not every update qualifies. Quote: “3 calendar days to cancel this contract” [D3,D4]. No automatic refund/notice. | §11B-106 **2019-07-01** [E7]; pin §11B-108 too. |
-| `title.choice`; buyer_agreement / pre_offer / title | pre_offer; singleFamilyContractByLicensee=true | Confirm buyer choice of title insurer, settlement/escrow provider, lender/title lawyer. Licensee-submitted single-family contract needs bold notice; omission alone does not invalidate. Quote: “the buyer has the right to select” [A6]. No deadline/referral. | Current numbering **1994-02-28**, Ch.3 §13 [E8]. |
-| `tax.first-time-review`; taxes / closing / title | under_contract or closing | Confirm first-time **Maryland** status, occupancy, grantees/affidavits before COST treatment. Quote: “the transfer tax shall be paid entirely by the seller” [T1]. Review Step, separate tax effect below; no eligibility conclusion. | Current wording **2013-07-01**, Chs.531/532 [E9]. |
+| `agency.disclosure`: buyer_agreement, pre_offer, agent | licenseeInvolved=true | Review the public representation notice by first scheduled face-to-face. Initial remote seller-agent contact also discloses; written-agreement and open-house exceptions apply. “not later than the first scheduled face–to–face contact” [A1,A5]. | **2016-10-01** [E1] |
+| `agency.buyer-agreement`: buyer_agreement, pre_offer, agent | agentRelationship considering, represented or showing_only | Review written services, pay, term and cancellation before representation. Nonagency touring-only agreements do not suffice; seller-agent assistance differs. “a written agreement between a broker and a client” [A2,A4]. | **2019-10-01** definitions [E2]; **2024-10-01** content [E3], combined rule date |
+| `escrow.verify`: agent | brokerHoldsDeposit=true | Confirm prompt trust deposit within **7 business days after both parties accept**. Anchor contractAccepted; authorized written directions can differ. “7 business days after the acceptance of a contract of sale by both parties” [A3]. | **2001-10-01** [E4] |
+| `disclosure.review`: disclosure, pre_offer, agent | disclosureStatuteApplies=true | Review disclosure or disclaimer, including known latent defects. ≤4 single-family units; confirm (b)(2) exceptions and land-installment timing. “on or before entering into a contract of sale” [D1]. | **2013-07-01**, current section [E5] |
+| `disclosure.late-review` | disclosureStatuteApplies=true; windowStillRelevant=true; `after(events.disclosureReceived, events.contractEffective)` | Verify rescission before receipt or **5 days following receipt**, subject to (h)(2) lender notices and earlier closing or occupancy. Anchor disclosureReceived. “within 5 days following receipt of the disclosure or disclaimer statement” [D1]. | **2013-07-01** [E5] |
+| `condo.resale-review` | home.condo=true; condoResaleApplies=true; windowStillRelevant=true | Verify **7 days after complete receipt**, ending at closing; anchor condoPackageReceived. Package differs below seven units. Exclude developer initial, nonresidential and foreclosure cases; 15-day seller delivery is separate. “within 7 days following receipt of all of the information” [D2]. | **2024-10-01**, asbestos change [E6] |
+| `hoa.initial-review` | home.hoa=true; hoaDisclosureApplies=true; hoaInitialWindowApplies=true; windowStillRelevant=true | Verify **5 calendar days after all information** unless received ≥5 calendar days before contract. Anchor hoaPackageReceived. Resales or initial sales in ≤12-lot developments, residential use; delivery within 20 calendar days after contract. “after receiving all of the MHAA information” [D3,D4]. | **2019-07-01**, current §11B-106 [E7] |
+| `hoa.change-review` | home.hoa=true; hoaDisclosureApplies=true; hoaAdverseChangeApplies=true; windowStillRelevant=true | Verify **3 calendar days after notice**, anchor hoaChangeReceived. Mandatory-charge change >10% or substantial material adverse amendment; settlement ends right. “3 calendar days to cancel this contract” [D3,D4]. | **2019-07-01** [E7]; pin D4 |
+| `title.choice`: buyer_agreement, pre_offer, title | singleFamilyContractByLicensee=true | Confirm buyer choice of title insurer, settlement company, escrow provider, lender and title lawyer. Bold notice required; omission alone does not invalidate. “the buyer has the right to select” [A6]. | **1994-02-28**, numbering [E8] |
+| `tax.first-time-review`: taxes, closing, title | stage under_contract or closing | Confirm Maryland status, occupancy and sworn statements before COST treatment. “the transfer tax shall be paid entirely by the seller” [T1]. | **2013-07-01** [E9] |
 
-Add `disclosure.scope` (pre_offer / attorney, disclosureStatuteApplies=false): **Confirm the disclosure exception and other duties with your attorney**, same D1/date. Unknown is not false. Late disclosure intentionally has no `after` gate that would hide pre-receipt rights.
+Late-receipt after gate: timely or equal receipt is false; missing receipt is **unknown**, producing the Ask-attorney gap that explains pre-receipt rights. `disclosure.scope`, disclosure, pre_offer and attorney, covers disclosureStatuteApplies=false [D1]. D4 also governs missing HOA information, foreclosures and qualified refunds; no automatic exercise of rights.
 
-Reuse PA's declared negotiated task rows `contract.inspection`, inspection-response, mortgage-commitment, appraisal, deposit-delivery and title-order, with the same gates/roles and actual MD contract evidence (A2/D5), no PAR clauses/defaults. Supporting tasks: `contract.review` (under_contract / agent) confirms signed form/edition and negotiated terms through DEAL/DOCS; `settlement.prepare` (funding / closing / title) distinguishes settlement, funding, recording and keys. `homestead.ask` (taxes / post_close / title, primaryResidence=true) links [SDAT guidance](https://dat.maryland.gov/realproperty/Pages/Maryland-Homestead-Tax-Credit.aspx) and TP §9-105 [H1], without computing eligibility, filing deadline or future tax. No members-only form text/defaults.
+Reuse PA’s gated `contract.inspection`, inspection-response, mortgage-commitment, appraisal, deposit-delivery and title-order rows with their roles and **C1/C2** evidence. Keep PA’s supporting task metadata: `contract.review` confirms signed terms; `settlement.prepare` distinguishes settlement, funding, recording and keys [C2]. DOCS owns private copies, never members-only form text or defaults. `homestead.ask`: taxes, post_close, title, primaryResidence=true; confirm application and tax year with [SDAT](https://dat.maryland.gov/realproperty/Pages/Maryland-Homestead-Tax-Credit.aspx) and H1. No computed filing date or tax.
 
-Supporting explanations may have visibly unknown effective dates; they fill no operative rate/deadline gap. Map document codes to DOCS' existing categories; identifiers grant no access.
+### Declarations and RULES open items
 
-### Declarations, counting and RULES open items
+Reuse PA’s stage, licenseeInvolved, brokerHoldsDeposit and national facts. Grouped keys share the first namespace. PLAN writes them; title confirmation binds property, county, rule version and effective basis.
 
-Reuse PA's `terms.stage`, licenseeInvolved, brokerHoldsDeposit and national facts. MD's `terms.agentRelationship` enum is none/considering/represented/showing_only; contractFormCode is enum other and contractEdition text maxLength 80, no ASR default. Grouped keys use their first key's namespace. Declarations are pack data; never change an existing MD key's meaning.
-
-| Declared keys | Type / role and meaning |
+| Keys | Type and role |
 | --- | --- |
-| `terms.disclosureStatuteApplies`, `windowStillRelevant`, `condoResaleApplies`, `hoaDisclosureApplies`, `hoaInitialWindowApplies`, `hoaAdverseChangeApplies` | Separate booleans, attorney. Reported professional confirmation covers exceptions, complete receipt, prior delivery, lender notices, settlement/occupancy and materiality as appropriate. No personal narrative. |
-| `terms.singleFamilyContractByLicensee`, `initialSale`, `deferredWaterSewerApplies`, `localNoticeApplies` | Separate booleans, title; disclosure/notice scope, not PROP inference. |
-| `terms.improvedResidential`, `taxSale` | Booleans, title. Tax-sale exception is separate from property type. |
-| `terms.stateTransferBuyerBps`, `countyTransferBuyerBps`, `recordationBuyerBps` | Integers 0–10000, title; independent negotiated components. Montgomery subcomponents share only the expressly confirmed allocation for that single recordation levy. |
-| `taxAttestations.mdFirstTimeBuyer` | Enum eligible/ineligible/unknown, title; full TP §13-203 conditions, not national firstTimeBuyer or MMP status; local allocation separately gates RP §14-104/tax-sale scope. |
-| `money.consideration`, `countyTransferTaxable`, `recordationTaxable` | Money, integer cents 0–9007199254740991, title. Independently confirmed bases; never auto-copy listing price, loan, assessment or recorded sale. |
-| `events.contractEffective`, `contractAccepted`, `disclosureReceived`, `condoPackageReceived`, `hoaPackageReceived`, `hoaChangeReceived`, `closingPlanned`, `closing`, `occupancy` | Event shape from RULES, agent except complete association receipts (attorney) and closing/occupancy (title). `countsFromKey` is respectively contract_effective, contract_accepted, disclosure_received, condo_package_received, hoa_package_received, hoa_change_received, closing_planned, closing, occupancy. Actual receipt is not upload. |
+| `terms.agentRelationship`; `contractEdition` | Enum none, considering, represented, showing_only; text ≤80. Agent. Drop contractFormCode. |
+| `terms.inspectionEnabled`, `inspectionResponseEnabled`, `appraisalEnabled`, `mortgageCommitmentEnabled`, `depositDeliveryRequired`, `titleOrderRequired` | Booleans; inherited PA roles and meanings. |
+| `terms.disclosureStatuteApplies`, `windowStillRelevant`, `condoResaleApplies`, `hoaDisclosureApplies`, `hoaInitialWindowApplies`, `hoaAdverseChangeApplies` | Booleans, attorney; confirm scope and receipt, not private narratives. |
+| `terms.singleFamilyContractByLicensee`, `initialSale`, `deferredWaterSewerApplies`, `localNoticeApplies`, `improvedResidential`, `taxSale` | Booleans, title; no enrichment inference. |
+| `terms.stateTransferBuyerBps`, `countyTransferBuyerBps`, `recordationBuyerBps` | Integers 0–10000, title. Montgomery slices share the recordation allocation. |
+| `taxAttestations.mdFirstTimeBuyer` | Enum eligible, ineligible, unknown; title, full TP criteria. |
+| `terms.recordationPrincipalResidence<FIPS>` for **24001, 24005, 24011, 24019, 24023, 24031, 24037, 24041, 24043, 24047, 24510** | Eleven separate enum declarations, eligible, ineligible, unknown; title. Confirm cited county criteria and affidavits. Eligible selects reduced base; ineligible ordinary; unknown gap. Never default from primaryResidence. |
+| `money.consideration`, `countyTransferTaxable`, `recordationTaxable` | Integer cents 0–9007199254740991, title; independently confirmed. |
+| `events.contractEffective`, `contractAccepted`, `disclosureReceived`, `condoPackageReceived`, `hoaPackageReceived`, `hoaChangeReceived`, `closingPlanned`, `closing`, `occupancy` | RULES event shape; countsFromKey is corresponding snake_case literal. Agent except association receipts (attorney) and actual closing or occupancy (title). |
 
-Local topics declare only necessary bounded keys/askRole. PLAN alone writes facts; unknown stays unknown. `countyTimeZones` maps the table's 24 FIPS to **America/New_York**, [49 CFR §71.4](https://www.ecfr.gov/current/title-49/subtitle-A/part-71/section-71.4); retain RULES' unknown-zone handling.
+`countyTimeZones`: all 24 FIPS use America/New_York [49 CFR §71.4](https://www.ecfr.gov/current/title-49/subtitle-A/part-71/section-71.4). **No MD calendar in release 1.** A future calendar is RULES pack data under [GP §1-111](https://mgaleg.maryland.gov/2026RS/Statute_Web/ggp/1-111.pdf); DEAL only consumes it.
 
-**Open for RULES:** preserve DEAL's [MD counting conflict](deal-timeline.md#day-counting-and-public-evidence). [GP §1-302](https://mgaleg.maryland.gov/2026RS/Statute_Web/ggp/1-302.pdf) excludes the anchor and intermediate Sundays/legal holidays for short statutory periods. HOA expressly says calendar days; disclosure/condo say days. RULES must resolve controlling authority/calendar before automation; its old five-calendar-day fixture is not statutory proof. Reuse DEAL's exact imported [GP §1-111](https://mgaleg.maryland.gov/2026RS/Statute_Web/ggp/1-111.pdf) calendar, without another MD holiday list.
+**Open for RULES — counting and bounded rights.** [DEAL’s conflict](deal-timeline.md#day-counting-and-public-evidence) remains: [GP §1-302](https://mgaleg.maryland.gov/2026RS/Statute_Web/ggp/1-302.pdf) excludes anchor and intermediate Sundays and holidays for periods ≤7 days; HOA expressly says calendar days. Schema 1 cannot bound receipt-plus-period by closing, occupancy or lender termination, or compare HOA prior receipt. Keep tasks and reviewed scope facts. RULES owns any calculation and broker calendar; its old five-calendar-day fixture is not law.
 
-Schema 1 cannot express `min(receipt + period, closing/occupancy/lender termination)` or HOA's five-days-before-contract comparison. Use reviewed applicability booleans and undated tasks. Future bounded calculations require a generic RULES change; RLT-72 can confirm accurate legal explanations without it. Broker business-day handling also needs applicable calendar evidence, distinct from contractual buyer delivery.
-
-**2025–2026 review:** MGA's Statutes Affected indexes for [2025](https://mgaleg.maryland.gov/mgawebsite/Laws/StatutesAffected?archived=True&statuteValue=grp&ys=2025RS) and [2026](https://mgaleg.maryland.gov/mgawebsite/Laws/StatutesAffected?archived=True&statuteValue=grp&ys=2026RS) list introduced bills as well as chapters. Proposed HB449 (2025)/SB332 (2026) condo insurance changes are not proof of enacted changes; the checked §11-135 still supplies the quoted seven-day rule. Matching BOP/TP indexes and consolidated PDFs establish no enacted 2025–2026 change to the required agency/escrow/rescission/state-transfer provisions. RP §14-117's notice index changed under Chs.508/509 of 2025 (wholesaling disclosure reference); TP §9-105 has Chs.718/719 of 2026 affecting homestead provisions. RLT-72 checks current consolidated text plus enacted chapters, not a proposed bill's advertised effective date. The public MREC notice [A5] is revised **2025-10-14**; pin that edition separately from statutory effectiveness. These changes grant no automatic deadline or homestead estimate.
+**2025–2026:** [MGA 2025](https://mgaleg.maryland.gov/mgawebsite/Laws/StatutesAffected?archived=True&statuteValue=grp&ys=2025RS) and [2026](https://mgaleg.maryland.gov/mgawebsite/Laws/StatutesAffected?archived=True&statuteValue=grp&ys=2026RS), including BOP and TP indexes, establish no enacted change to the required agency, escrow, rescission or state-transfer provisions. Check chapters, not introduced bills. RP §14-117 added the wholesaling reference in 2025 Chs.508/509; TP §9-105 has 2026 Chs.718/719. MREC notice revision: **2025-10-14**. Unknown effective dates allow explanatory context only.
 
 ## Local coverage and costs (RLT-73)
 
-RLT-35's current address-key-aware Census DTO supplies county, subdivision, place/CDP classification, placeStatus, tract and districts. No typed county, postal-city or SDAT override. Baltimore City **24510** differs from Baltimore County **24005**; CDP is not incorporated municipality.
+RLT-35’s current Census DTO supplies jurisdictions, never postal city or SDAT. City **24510** differs from County **24005**. Reuse PA’s saved-home and active-Deal coverage report; unresolved or unmeasured coverage stays a gap.
 
-Use PA's privacy-safe coverage report over every saved home and active Deal property; unresolved/stale geography and an unmeasured inventory remain gaps. RULES 36c `coverage.localTopics` requires disclosure at **countyFips and placeGeoid**, including its existing not_in_place treatment. County coverage cannot certify municipal research; CDP not-applicable needs evidence.
+Use RULES 36c disclosure coverage at countyFips and placeGeoid, with its not_in_place handling. D5 covers water and sewer, recorded covenants, critical-area and military notices with local exceptions. Include applicable Prince George’s private-assessment and impact-fee, Charles and St. Mary’s agricultural, and Anne Arundel enforcement notices. Local ordinances still need evidence; PROP establishes none of these duties.
 
-RP §14-117 [D5] requires initial/deferred-water-sewer and recorded-covenant resale notices, allowing substantially similar local requirements; its bounded five-day remedy also stays an attorney task. County rows must cover Prince George's private-assessment/impact-fee, Charles/St. Mary's agricultural and Anne Arundel enforcement notices where applicable, plus sourced critical-area/military geographic exceptions. PROP flags establish none of these. Actual county/municipal ordinances still need research; D5 is not exhaustive coverage.
-
-Missing local coverage creates PLAN's single gap Step: **Local rule not on file: ask your title company**. Keep statewide guidance and COST's **Known costs subtotal**. Household completion changes no coverage. `coverage.taxes` retains RULES' exact scopes and evidenced zeros; county zero proves nothing about place/district/tract/excise.
+Missing scope shows **Local rule not on file: ask your title company** and COST’s **Known costs subtotal**. Inherit RULES tax scopes and evidenced-zero requirements.
 
 ### DLS FY2026 inventory
 
-Each row's source is **[T3], physical p.3, FY2026 columns**, verified **2026-11-12**. Recordation is **dollars per $500 or fraction** [T4]; county transfer adds to state. Preserve source/date on every component.
-
-Source period: **2025-07-01–2026-06-30**, not original rate enactment. FY2026-only versions end `effectiveTo=2026-07-01`; RLT-73 must establish actual commencement/current continuation with collector/enactment evidence for later closings. The guessed FY2027 URL returned 404 on 2026-11-12; retrieval cannot extend the period.
+**Each row:** T3 p.3, FY2026; verified **2026-11-12**; source period **2025-07-01–2026-06-30**. FY2026-only versions end effectiveTo 2026-07-01. RLT-73 establishes current collector and commencement evidence before later use. Recordation is per $500 **or fraction** [T4]; county transfer adds to state.
 
 | Jurisdiction | County FIPS | Recordation $ / $500 | County transfer |
 | --- | --- | ---: | ---: |
@@ -128,167 +116,194 @@ Source period: **2025-07-01–2026-06-30**, not original rate enactment. FY2026-
 | Wicomico | 24045 | 3.50 | 0.0% |
 | Worcester | 24047 | 3.30 | 0.5% |
 
-Charles rose **$5 → $7** between the two FY columns. DLS lists only Montgomery/Anne Arundel transfer/recordation footnotes, **no municipal add-ons**. Absence is not zero: research in-use municipalities/exemptions. Exclude its income, hotel, amusement and annual property-tax columns.
+Charles rose $5 → $7 between FY columns. DLS footnotes cover only Montgomery and Anne Arundel; **no municipal add-on is listed**, not proof of zero. Exclude unrelated tax columns.
 
-### COST rows, allocation and exemptions
+### Tax envelopes, allocation and county relief
 
-Use COST RLT-48/PLAN/RULES and LE precedence unchanged. As PA, tax effects select `events.closingPlanned` through `effectiveAt`/`effectiveDateEvent`; no silent substitution of actual closing. IDs: `MD.state.transfer`, `MD.county.<FIPS>.transfer`, `MD.county.<FIPS>.recordation[.<part>]`; groups MD.transfer/MD.recordation. Never add a levy's total to its parts.
+Tax envelopes: topic taxes, phase closing, askRole title; effectiveAt and effectiveDateEvent both select events.closingPlanned. IDs: `MD.tax.transfer.state`, `MD.tax.transfer.<FIPS>`, `MD.tax.recordation.<FIPS>[.<slice>][.<variant>]`. Component IDs: MD.state.transfer and MD.county.<FIPS>.transfer or recordation[.<slice>]; disjoint variants share the component. Groups MD.transfer and MD.recordation add parts, never totals again.
 
-| COST data | RULES representation and conditions |
+| Data | Representation |
 | --- | --- |
-| State transfer | `money.consideration`, rate **1/200 (0.5%)**, half_up estimate cents, source T1, current wording effective **2013-07-01** [E9]. Consideration includes assumed debt as the statute provides; title confirms the base. |
-| County transfer | `money.countyTransferTaxable`; exact rational percentage from T3 plus actual effective evidence; sourced fixed zeros. Anne Arundel uses disjoint rate variants 1/100 or 3/200, selected by title-confirmed `terms.anneArundelTransferBand` enum below_one_million/at_least_one_million/other. Classification uses gross transaction total, not a reduced taxable base; unknown/other stays a gap. |
-| County recordation | `money.recordationTaxable`, `perUnit{unitCents:50000,chargeCents:<table dollars × 100>,roundUnits:"up"}`. No percentage approximation at odd-dollar bases. T4 supplies the unit; the county supplies rate, instrument scope, exemptions and effective date. |
-| Ordinary deed allocation | T2, RP §14-104(b): legal presumption half buyer/half seller, **overridable by express agreement/law**, not an unsourced custom. `liability` carries that sourced split and overridable flag; `customarySplit=null` unless separately sourced. Each component has its own negotiated BPS key. Mortgages/deeds of trust are outside this presumption; confirm instrument treatment/duplicate tax with title rather than adding the deed's tax twice. |
-| First-time state treatment | Reuse RULES' **mdFirstTimeBuyer** reduction to **1/400 (0.25%)**, with mandatory seller-only `liabilityOverride`, overridableByAgreement false [T1]. Eligible professionally confirmed attestation, improved residential property and primaryResidence true are all required. This is not a waiver of the levy. |
-| First-time local allocation | T2 §14-104(c): qualifying local transfer/recordation costs default entirely to seller, **overridable by an express agreement**; tax-sale exception applies. The eligible attestation plus `terms.taxSale=false` gates each component's `creditCents:0` adjustment plus seller-only liabilityOverride with overridableByAgreement true. This existing neutral adjustment changes allocation only; label it **First-time buyer allocation**, never county tax exemption. No local rate reduction is inferred. |
+| State | money.consideration, rate 1/200, half_up [T1,E9]. |
+| County transfer | money.countyTransferTaxable, sourced rational rate or fixed zero. |
+| Recordation | money.recordationTaxable, perUnit unitCents 50000, chargeCents table dollars ×100, roundUnits up [T4]. Title confirms instrument and base. |
+| Ordinary deed liability | Equal, overridable by agreement [T2]. CustomarySplit null unless sourced; mortgage instruments excluded. |
+| First-time state | exemptionId mdFirstTimeBuyer; reduceRate 1/400, seller-only liabilityOverride, non-overridable [T1]. Professional eligible attestation, improvedResidential and primaryResidence required. |
+| First-time local | Same mdFirstTimeBuyer ID and attestation; applicable T2 scope and taxSale=false. Without local rate relief, creditCents 0 with seller-only, overridable liabilityOverride. Label allocation, not exemption. |
 
-TP attestation means no previous **Maryland principal residence**, intended principal occupancy, improved residential property, all grantees qualifying or permitted nonoccupying purchase-money co-makers/guarantors, and required sworn statements (agent: diligent inquiry). Local allocation additionally gates `terms.taxSale=false`; that exception does not change state eligibility. No names/history/affidavits in public data. National/MMP first-time answers do not qualify. Unknown keeps ordinary amounts/possible unconfirmed relief; exemption or mandatory-allocation conflicts remain gaps.
+TP attestation: no prior Maryland principal residence, intended principal occupancy, every grantee qualifying or a permitted nonoccupying purchase-money co-maker or guarantor, and required sworn statements; agent statements need diligent inquiry. National and MMP first-time answers do not qualify. Inherit RULES’ unknown-eligibility and conflicting-allocation gaps.
 
-At $400,000 the ordinary state levy is **$2,000**; eligible treatment is **$1,000, buyer $0 / seller $1,000**, replacing the ordinary presumption. A contradictory negotiated state split creates a gap. County levies/allocation remain separate. Unsourced title/proration customs stay Not on file; assessment never becomes a closing-tax base or future bill.
+**County relief:** TP §12-103(b)(2)–(3) permits relief omitted by DLS. Represent principal-residence “first $X” as a **disjoint basis.subtractCents variant**, selected by the county’s title-confirmed fact. It consumes no exemption slot. A local first-time rate reduction with mdFirstTimeBuyer’s **same full criteria** combines reduceRate and seller-only, overridable liabilityOverride in that **one exemption**; never add reduction and allocation exemptions.
 
-**Montgomery:** [§52-16B and its effective note](https://codelibrary.amlegal.com/codes/montgomerycounty/latest/montgomeryco_md/0-0-0-150655), effective **2023-10-01**, and the [Finance worked examples](https://www.montgomerycountymd.gov/Finance/Resources/Files/Recordation_Tax_New_Tier_Examples.pdf), both checked 2026-11-12, establish marginal recordation slices: first $500,000 **$4.45/$500**; next $100,000 **$6.75**; next $150,000 **$10.20**; next $250,000 **$10.78**; excess over $1 million **$11.35**. Principal-residence relief exempts the first $100,000 subject to the individual/occupancy conditions, without shifting higher gross-consideration thresholds. It is distinct from first-time state treatment.
+RLT-73 verifies primary sources, conditions and dates for every declared principal-residence county and first-time relief in Cecil, Queen Anne’s, Washington and Caroline. These review leads are not operative evidence. [Cecil Finance](https://www.cecilcountymd.gov/368/Recordation-Transfer) says first-time purchases are exempt; its [older example p.3](https://www.cecilcountymd.gov/DocumentCenter/View/783/Recordation-Tax---Other-Examples-and-Information-PDF?bidId=) uses 0.25%. Retain the conflict and ask title.
 
-Use **five additive perUnit components**; RULES brackets cannot contain perUnit. Ordinary mode uses gross base with each slice's subtractCents/capCents. Principal-residence mode instead requires five title-confirmed net bases `money.montgomeryRecordationBand1`–`Band5` (same money bounds); relief reduces slice 1 without moving higher gross thresholds. Disjoint variants use title-confirmed enum `terms.montgomeryRecordationBasis` ordinary/principal_residence/other. Unknown/other/missing slice is a gap. This avoids a second exemption alongside first-time allocation. Test Finance #5/#6: **$675,000 → $6,440 principal residence / $7,330 ordinary**, every threshold and fractional $500; no MD calculator.
+**Open for RULES — local relief composition:** Washington uses county-specific first-time criteria; Caroline may stack relief. Neither fits a second applicable exemption. Baltimore City’s ordinary principal-residence benefit also belongs wholly to one payer, not half of reduced tax. RULES owns generic composition and allocation support; affected outcomes stay gaps, with no MD calculator.
 
-For Montgomery improved-residential transfer, the county's [July 24, 2025 Council packet, p.7](https://montgomerycountymd.granicus.com/MetaViewer.php?event_id=16548&meta_id=199523&view_id=169) gives whole-base rates **0.25% below $40,000; 0.5% from $40,000 to below $70,000; 1% at/above $70,000**. Use whole_base bands against title-confirmed gross consideration and residential classification. DLS also includes nonresidential/agricultural variation; those remain explicit scope gaps, not the residential rate. The packet does not establish these bands' enactment dates: obtain the cited County Code/enactment before making the row operative. DLS Varies never becomes a guessed 1% default.
+**Anne Arundel:** [Res.17-23](https://www.aacounty.org/sites/default/files/2023-07/res-17-231.pdf), operative **2023-07-01**: whole consideration at least $1 million pays 1.5%. Use whole_base brackets, 1/100 below 100000000 cents and 3/200 thereafter. No band fact; nonstandard bases ask title.
+
+**Montgomery:** [July 2025 Council packet pp.6–7](https://montgomerycountymd.granicus.com/MetaViewer.php?event_id=16548&meta_id=199523&view_id=169) quotes §52-16B(a)–(b); [Code note](https://codelibrary.amlegal.com/codes/montgomerycounty/latest/montgomeryco_md/0-0-0-150655) dates tiers **2023-10-01**. Use the packet if amlegal blocks access. [Finance examples](https://assets.montgomerycountymd.gov/files/Recordation_Tax_New_Tier_Examples_0.pdf) confirm five additive perUnit slices on one gross base:
+
+| Slice | Ordinary subtractCents | capCents | Charge cents per $500 |
+| --- | ---: | ---: | ---: |
+| First $500,000 | 0 | 50000000 | 445 |
+| $500,000–$600,000 | 50000000 | 10000000 | 675 |
+| $600,000–$750,000 | 60000000 | 15000000 | 1020 |
+| $750,000–$1,000,000 | 75000000 | 25000000 | 1078 |
+| Above $1,000,000 | 100000000 | omitted | 1135 |
+
+Principal-residence slice 1 instead subtracts **10000000** cents and caps at **40000000**; slices 2–5 stay unchanged. Title confirms individual occupancy for seven of the next twelve months. No net bases or extra exemption. Test examples **1,3,5,7,9**: $400k → **$2,670**, $575k → **$4,572.50**, $675k → **$6,440**, $775k → **$8,509**, $1.075m → **$15,062.50**, plus boundaries and fractional units.
+
+Packet p.7 gives residential whole-base transfer: **0.25% below $40,000, 0.5% below $70,000, 1% thereafter**. Confirm gross basis, classification and enactment dates. Nonresidential and agricultural cases stay gaps.
+
+**Fixtures:** $400k state transfer: ordinary **$2,000**; eligible **$1,000, buyer $0, seller $1,000**. Baltimore City base: state $2,000 + city $6,000 + recordation $4,000 = **$12,000**. First-time treatment alone gives buyer $0 and seller **$11,000 before local relief**. Confirmed $22,000 principal-residence relief under [City §16-2](https://codes.baltimorecity.gov/us/md/cities/baltimore/code/28/16-2) lowers recordation to **$3,780** and seller total to **$10,780**; missing confirmation leaves a gap. [§16-1](https://codes.baltimorecity.gov/us/md/cities/baltimore/code/28/16-1) and [§17-2](https://codes.baltimorecity.gov/us/md/cities/baltimore/code/28/17-2) support base rates. Current-date proof still gates live use.
+
+`data/cost-payers/MD.json` stays absent: customary payers show **Not on file**. A follow-up like PA’s RLT-115 supplies evidence. Assessment supplies no closing-tax base or future bill.
 
 ## Maryland Mortgage Program (RLT-73)
 
-Add `data/assistance-programs/MD.json` in COST RLT-49's exact catalog/source shapes; no eligibility matching/questionnaire. Null effectiveFrom where the page supplies none; checkedAt **2026-11-12**. Empty initial countyLimits shows official limits and **County limits: Not on file · Confirm with an MMP participating lender**, never PHFA bands.
+Use COST’s catalog shapes and privacy rules in `data/assistance-programs/MD.json`. Checked **2026-11-12**; effectiveFrom null absent commencement evidence. Fixed template: **You may qualify — check with MMP or a participating lender. Realti has not checked eligibility.** Keep **Published criteria, not an eligibility check**. No applicant matching or COST deduction.
 
-Every card says **You may qualify. Confirm eligibility and current availability with an MMP participating lender.** Fixed order below; no rankings, filtering, funding/rate promise or COST subtraction. [General eligibility](https://mmp.maryland.gov/learn-about-buying-home/loan-eligibility) includes principal residence, income/purchase limits, lender/insurer approval and education/product rules. MMP's usual three-year first-time definition differs from tax law; targeted-area/veteran exceptions need lender review.
+[Eligibility](https://mmp.maryland.gov/learn-about-buying-home/loan-eligibility) includes principal occupancy, income and purchase limits, education and lender approval. MMP’s usual three-year first-time lookback differs from tax law; exceptions need lender review. Fixed order:
 
-| Catalog record / official link | Headline reference, paraphrased; all say “may qualify” |
+| Record and official source | Headline reference |
 | --- | --- |
-| [1st Time Advantage](https://mmp.maryland.gov/home-loans/mmp-1st-time-advantage), mortgage | First-time/exceptions; Direct has no MMP DPA, 6000 has a deferred 0% $6,000 second lien, and 3%/4%/5% products use percentages of the **first mortgage**, not price. HomeStart lists 6% for income at/below 50% AMI. These are loans with terms, not unconditional grants. |
-| [Flex](https://mmp.maryland.gov/home-loans/mmp-flex-loans), mortgage | First-time or repeat buyers; Direct has no MMP DPA, 6000 and 3% offer deferred 0% seconds. Lender, education and income/purchase conditions apply; no other real property at closing. |
-| [Partner Match / down payment assistance](https://mmp.maryland.gov/home-loans/down-payment-assistance), assistance | Eligible approved-partner assistance with Advantage 6000 or Flex 6000 may receive up to $2,500 matching assistance. No employment inference or automatic stacking. |
-| [SmartBuy](https://mmp.maryland.gov/home-loans/maryland-smartbuy-loan), assistance | Eligible student-debt borrowers; public page lists at least $1,000 debt, minimum 720 credit score, full payoff for at least one borrower, and up to 15% of price capped at $25,000, subject to its loan/forgiveness terms. Display public criteria only; collect no debt, score or underwriting documents. |
-| [HomeAbility](https://mmp.maryland.gov/home-loans/homeability-loan), mortgage | Public disability/caregiver and income conditions; link the official financing and documentation rules. No disability, family, income or benefit questions in Realti. |
-| Specialty references, directory | [FHA 203K Limited](https://mmp.maryland.gov/home-loans/fha-203k-limited-loan) (purchase/eligible rehabilitation); [UPLIFT](https://mmp.maryland.gov/home-loans/mmp-1st-time-advantage/mmp-uplift) (eligible properties); [First Homes for First Responders and Teachers](https://mmp.maryland.gov/home-loans/mmp-1st-time-advantage/first-homes-first-responders-and-teachers); [Montgomery specialties](https://mmp.maryland.gov/home-loans/montgomery-county-specialty-products); [Prince George's Pathway to Purchase](https://mmp.maryland.gov/home-loans/pathway-purchase-prince-georges-county). Separate directory records, county-scoped only where the official product is county-limited. Link current terms rather than adding another maxima table. |
+| [1st Time Advantage](https://mmp.maryland.gov/home-loans/mmp-1st-time-advantage), mortgage | For first-time buyers and exceptions. Direct has no assistance; 6000 offers a deferred 0% $6,000 second mortgage. Other products offer 3%, 4% or 5% of the first mortgage. HomeStart offers 6% at ≤50% AMI. |
+| [Flex](https://mmp.maryland.gov/home-loans/mmp-flex-loans), mortgage | For first-time or repeat buyers. Direct has no assistance; 6000 and 3% offer deferred 0% second mortgages. No other real property at closing; lender conditions apply. |
+| [Partner Match](https://mmp.maryland.gov/home-loans/down-payment-assistance), assistance | Eligible partner assistance with Advantage 6000 or Flex 6000: up to $2,500 match. No automatic stacking. |
+| [SmartBuy](https://mmp.maryland.gov/home-loans/maryland-smartbuy-loan), assistance | Published: debt ≥$1,000, score ≥720, full payoff for one borrower, up to 15% of price capped at $25,000; loan and forgiveness terms apply. Collect no applicant data. |
+| [HomeAbility](https://mmp.maryland.gov/home-loans/homeability-loan), mortgage | Disability, caregiver and income criteria; link terms, collect none. |
+| Specialty directory records | [FHA 203K Limited](https://mmp.maryland.gov/home-loans/fha-203k-limited-loan), eligible rehabilitation; [UPLIFT](https://mmp.maryland.gov/home-loans/mmp-1st-time-advantage/mmp-uplift), eligible properties; [First Homes for First Responders and Teachers](https://mmp.maryland.gov/home-loans/mmp-1st-time-advantage/first-homes-first-responders-and-teachers); [Montgomery specialties](https://mmp.maryland.gov/home-loans/montgomery-county-specialty-products); [Prince George's Pathway to Purchase](https://mmp.maryland.gov/home-loans/pathway-purchase-prince-georges-county). Separate records; county scope only where sourced. |
 
-Link [official lenders](https://mmp.maryland.gov/lenders-and-partner-listings/search-lender-directory) and [resources/limits](https://mmp.maryland.gov/resources-lenders), with no referrals, leads or interest tracking. Other local programs: **Local assistance programs: Not on file · Ask your lender or housing counselor**.
+Link [official lenders](https://mmp.maryland.gov/lenders-and-partner-listings/search-lender-directory) and [limits](https://mmp.maryland.gov/resources-lenders). Inherit COST’s applicant-data and referral prohibitions.
 
-Inherit COST's monthly hash/July human review and exact suppression behavior: changed/failed sources or missed human review hide affected numeric/eligibility details, preserving names/links; disabled/overdue automation warns. No MD scheduler or display branch.
+**Open for COST — agency copy:** RLT-49 must take the agency name from catalog data in PHFA’s fixed fallback and suppression strings. MD supplies MMP; no MD rendering branch. Inherit COST’s suppression and monthly-check rules, with July human review.
+
+**Open for COST — targeted limits:** one county row cannot express MMP’s targeted and non-targeted limits. Ship empty countyLimits with the existing fallback after agency substitution. [Directive 2026-04](https://mmp.maryland.gov/resources-lenders/directives-notifications/directive-2026-04-2026-mmp-income-and-purchase-price-limits) dates the chart to reservations from **2026-06-24**. COST owns a generic extension; never collapse areas or copy PHFA bands.
 
 ## Enrichment adapters (RLT-74)
 
-Extend OFFER RLT-66a's source identities/loader in `data/property-facts/sales/sources.json`: **Parcel Points primary; Socrata ed4q-f8tm disabled** under its existing anonymous-access gate. Parcel, assessment and transfer share one matched account/result, source row, lease/cache and **24-hour** source refresh. No second `md.sdat` client/host registration. Optional PROP adapters own typed positive projections; MD stays registration data.
+### Additive PROP contracts
 
-Verified **2026-11-12**: supplied geodata.md.gov returned 503; OFFER's [canonical service](https://mdgeodata.md.gov/imap/rest/services/PlanningCadastre/MD_PropertyData/MapServer) and [layer 0 Parcel Points](https://mdgeodata.md.gov/imap/rest/services/PlanningCadastre/MD_PropertyData/MapServer/0) returned metadata/selected-field queries. Layer **1 Tax Maps is raster; 2 Tax Map Grids is not parcels**. Neither supplies parcel assessments/transfers.
+Add the source IDs and fact keys below to PROP’s model.ts, registration schemas and DTO projection. Generalize the PA-only registration validation with CORE coverage data. No MD rendering branch, DDL or duplicate client.
 
-### Parcel Points fields and consumers
-
-Reuse OFFER's situs/unit matching, suffix mapping and ambiguity handling. `/0/query` uses explicit outFields, returnGeometry=false, f=json and bounded count/second-match sentinel; comps retain OFFER's bounded spatial query. Preserve account leading zeros; validate address/ZIP/unit. No owner lookup, nearest-point guess or second geocoder.
-
-| Selected fields | Projection / consumer |
+| Source ID and registration file | factKeys and scheduling |
 | --- | --- |
-| `ACCTID`; `ADDRESS,STRTNUM,STRTDIR,STRTNAM,STRTTYP,STRTSFX,STRTUNT,CITY,ZIPCODE` | Account string and transient situs/unit match fields. Persist parcel ID; discard returned situs after validation. `JURSCODE` may validate against reviewed county mapping only; never replace CORE geography. |
-| `ACRES,SQFTSTRC,YEARBLT` | PROP `parcel.area`, `parcel.yearBuilt`. Convert explicit acres × 43,560 to square feet; leave undocumented LANDAREA/LUOM unused. Structure area is **Structure area from SDAT**, not guaranteed finished/living area. Numeric zero distinct from blank; invalid/missing year stays unknown. |
-| `NFMTTLVL,NFMLNDVL,NFMIMPVL,LASTASSD` | PROP `parcel.assessment`: **SDAT new appraised full value**, integer dollars → cents, date from LASTASSD (`YYYYMM`, month precision). Land/improvement parts are optional explanatory components, never summed with total. Not a market valuation, current taxable assessment or tax bill. COST may read this dated context only. |
-| `CONVEY1,TRADATE,CONSIDR1,DR1LIBER,DR1FOLIO`; `LU,STRUBLDG` and structure fields above | Latest recorded transfer: date (`YYYYMMDD`), consideration dollars → cents and deed locator. OFFER owns validity/type maps, code **1 only** for a single-property sale, and its production clearance. Code 3/multiple accounts cannot become a home sale price. PROP shows the cleared factual transfer with source/date; no independent comps/valuation route around OFFER's recorded_sales gate. A single transfer is not complete sale history. |
-| `MDPVDATE,SDATDATE` | Preserve separately: point edition and assessment linkage, e.g. observed `2025AUG`/`2026AUG`. Parse fixed English month codes, preserve month precision; they are neither the assessment date nor transfer date. Each record carries its own dates. |
+| `md.parcel-points`, OFFER's existing Parcel Points entry in `data/property-facts/sales/sources.json` | `parcel.id`, `parcel.area`, `parcel.yearBuilt`, `parcel.assessment`, new `parcel.assessmentComponents`, new `parcel.lastTransfer`, and OFFER's `sales.comparables`. Extend the one source identity, row, loader and lease. |
+| `md.sdat-socrata`, OFFER's existing disabled candidate in that same file | `sales.comparables`. Keep its activation gate; no second SDAT path or activation here. |
+| `md.attendance-zones`, `data/property-facts/registrations/MD.json` | New `school.assigned` only. Use PROP's optional coverage registration, state MD; successful refresh **30 days**. |
 
-`parcel.tax`: **Not on file · Ask your county assessor or tax collector**; no verified annual amount/year, inferred homestead or assessment × rate. Parcel/assessment work without Regrid; transfer still needs OFFER recorded_sales clearance. Missing keys/rights preserve national facts.
+These IDs name RLT-66a’s corresponding registrations, not aliases. Match subjects and load parcel facts **with OFFER off**. Only lastTransfer and sales.comparables require its recorded_sales gate, including cached DTOs.
 
-COST receives dated assessment context and CORE county selection, **no SDAT amount as an estimate input**. Transfer facts feed OFFER only after its clearance; attendance feeds neither COST nor fit/sorting.
+Parcel and assessment TTL: **seven days**; enabled sales: **24 hours**. One source runs at the earliest due consumer, sharing its lease and budget; sales may incidentally refresh parcel facts. Use fact provenance timestamps. Gating cached sales never disables parcel output.
 
-Never request/store owner names/addresses (`OWNADD*`, OWNCITY, OWNSTATE, OWNERZIP/OWNZIP2), occupancy OOI, HOMQL*, exemption classes, mortgages, grantors, legal descriptions, demographics or unlisted fields. PFUW/PFUS, zoning and Critical Area flags are unused, never PLAN inputs. Enforce PROP positive schemas/privacy guards before storage/DTOs/logs.
+Keep parcel.assessment’s value **{valueCents,type}** unchanged. New keys use PROP’s nullable fact and provenance wrapper:
 
-Provider cadence: [MDP's August 2025 sales methodology](https://planning.maryland.gov/MSDC/Documents/Sale_Data/SalesMethodology_CY2024.pdf) says upstream SDAT sales files update monthly. Service metadata promises no corresponding monthly publication SLA; its catalog modified **2026-06-24** is not a statewide as-of date. [Parcel Points item terms](https://www.arcgis.com/sharing/rest/content/items/042c633a05df48fa8561f245fccdd750?f=json) permit distribution with unmodified metadata and State acknowledgment for derived data, as-is/no accuracy or maintenance guarantee. Retain that notice/metadata in the reviewed source manifest and credit **State of Maryland · MD iMAP · Maryland Department of Planning · SDAT** with every fact's source link and dates. Unknown value date says **As-of date: Not on file**, even after a successful fetch.
-
-The legacy User's Guide URL returned 404; undocumented codes/units fail closed. [SDAT public search](https://sdat.dat.maryland.gov/RealProperty/Pages/default.aspx) prohibits robotic collection: manual link only. No scraper or automatic Socrata activation.
-
-### Attendance zones and Report Card
-
-Requested [ENOUGH_Act_2026 layer 1](https://mdpgis.mdp.state.md.us/arcgis/rest/services/Society/ENOUGH_Act_2026/MapServer/1) and metadata returned **403 on 2026-11-12**. Current schema/year/update/terms remain unverified; do not enable from its filename or silently substitute historical data.
-
-[Historical layer 1](https://mdpgis.mdp.state.md.us/arcgis/rest/services/Society/ENOUGH_Act/MapServer/1) documents **2024–2025**, all 24 LEAs, **annual** updates, representational/nonlegal polygons. Verified fields: `OBJECTID,SITE_STATUS,JURSCODE,SCHOOL_NAME,SCHOOL_DISTRICT_NAME,SCHOOL_TYPE,SCHOOL_TYPE_DETAIL,SCHOOL_YEAR,COUNTY_FIPS,NCESSCH_ID`. Credits: MSDE/MDP/Governor's Office of Children. Neither this schema/year nor its copyright proves current-layer reuse terms.
-
-Activation requires current provider evidence for anonymous access, exact fields, school-year coverage, update exceptions, reuse/cache terms and attribution; manifest records URLs/date/edition/hash. If unavailable, retain a disabled source/gap, enrichment pending and RLT-74 open for school assignment. No access-control bypass.
-
-Once verified, intersect CORE's current point with **that layer only**, selected fields/returnGeometry=false. Persist school name/level/ID, school year, edition and check date; county only validates. Display elementary/middle/high/combined levels. Same-level alternatives, boundary ambiguity, unknown status/type/year, truncation or no match: **Assigned school: Not on file · Ask the school district to confirm the attendance area for this address and school year**. No nearest/first-match or program-placement inference. Cache **30 days**, invalidate by edition/year, re-check July 1/before school year; prior year stays visibly dated.
-
-Exclude CHILD_CPG_PCT/CHILD_CPG_STATUS, poverty/demographics, NOTES, editors and other unlisted fields at projection. No ratings, scores, rankings, enrollment promise or neighborhood inference.
-
-Keep Census districts separate. Use existing [Maryland Report Card](https://reportcard.msde.maryland.gov/) catalog link, verified 2026-11-12: **Find this school on Maryland Report Card**. NCESSCH_ID is not a verified MSDE deep-link ID; link the index. Do not scrape ratings.
-
-### Bounds and failure behavior
-
-Inherit PROP transport, leases, caching and failure behavior unchanged: **3 s/source, 1 MiB response/source, 32 KiB stored/source, two concurrent, 24 s chain, 30 s lease, 24 h failure/ambiguity cooldown**, existing Retry-After/no inline retries. Shared consumers get no extra budget; cold failure disables that source without blocking others.
-
-Retain PROP fences, late-result discard, disabled-source hiding, finite polling and provenance. Removing MD sources leaves national facts. No paid fallback/raw response/new DB/render fetch/route handler. Installed Next **16.4.6** after/caching/route-handler/maxDuration guides were read after npm ci; PROP's continuation contract applies.
-
-## Drafting, confirmation, readiness and re-checks
-
-Use PA's source/snapshot/draft/independent-check/confirmation workflow, hashes/warnings and dry-run import. No unchecked manual bypass or paid reviewer requirement. No members-only forms/mirrors in ingestion. A4 is public association interpretation, not a new 2025 statute or a form license.
-
-| Vision readiness item / RULES key | Completion evidence and owner of remaining work |
+| New key | Strict value shape |
 | --- | --- |
-| State rules / rules | **RLT-72**: confirmed legal tasks/effective evidence plus full topic/local coverage. Pending until checked/reviewed; optional automatic bounded dates remain RULES work. |
-| Local cost table / local_costs | **RLT-73**: 24 rows, current effective evidence and in-use municipal/exemption/zero coverage report. Missing current/Montgomery/local evidence stays open. |
-| Assistance / assistance | **RLT-73 + COST RLT-49**: reviewed MMP catalog and real human-review evidence, never individual qualification/funding. |
-| Enrichment / enrichment | **RLT-74 + PROP RLT-54/OFFER registrations**: permitted dated parcel/assessment/transfer/attendance. Current attendance access/terms open; national fallback cannot satisfy this item. |
-| MLS / mls | **Elsewhere: MLS RLT-19**; licensed Maryland feed, not a prospective Bright plan. |
-| Comps / comps | **Elsewhere: OFFER RLT-66**; permitted validated coverage/production clearance. One recorded transfer is insufficient. |
-| Licensing / legal | **Elsewhere: LEGAL RLT-18**, including source/advice/capability clearance. Confirmed is not counsel-reviewed. |
-| Buyer agreement / buyer_agreement | **RLT-72 + PLAN RLT-47**: A1/A2/A4/A6 confirmed, actual agreement distinguished from notice/MLS policy. |
+| `parcel.assessmentComponents` | `{landValueCents:number\|null,improvementValueCents:number\|null}`. Nonnegative safe integer cents. Both missing means a missing fact; never add parts to the displayed total. |
+| `parcel.lastTransfer` | `{transferDate:ISODate,considerationCents:number,deedBook:string\|null,deedPage:string\|null}`. Valid date no later than retrieval, positive safe integer cents; deed strings at most 80 characters. OFFER's conveyance and clearance rules apply. |
+| `school.assigned` | `{schoolYearStart:number,schoolYearEnd:number,schools:[{schoolId:string,name:string,districtName:string,type:enum}]}`. Consecutive years from 2000–2100; 1–8 schools. Type enum elementary, middle, high, combined. Nonempty strings bounded at 80, 120 and 120 characters respectively. No unknown provider fields. |
 
-RULES topics: buyer_agreement/disclosure/periods/taxes/funding use the inventory; sale_prices is cited available context with incomplete coverage; property_regime is explanatory other under [Family Law §8-201](https://mgaleg.maryland.gov/2026RS/Statute_Web/gfl/8-201.pdf). attorney_review/option_due_diligence reuse PA's cited not_applicable **only for automatic shared duration/fee**, not actual negotiated terms (A2/D5). Context with unknown effective dates remains explanatory; unresearched scope stays a gap.
+### Parcel Points fields and provenance
 
-Re-check **on/after every July 1**, when county rates change; June review is insufficient. RULES RLT-39 owns scheduling, diffs, dependent invalidation and visible overdue health. Disabled/billing-blocked jobs never create successful timestamps; use its bounded manual path.
+Verified **2026-11-12**: [MD Property Data](https://mdgeodata.md.gov/imap/rest/services/PlanningCadastre/MD_PropertyData/MapServer), **layer 0 Parcel Points**. Layer 1 is raster Tax Maps, layer 2 Tax Map Grids; neither is parcels. Reuse OFFER’s canonical mdgeodata host, not another alias registration.
 
-RLT-37/39 watches A/D/T/H PDFs/enactments/current editions, GP/calendar dependencies, DLS/successors, in-use county/municipal collector/ordinance sources (including Montgomery), Commission notice and permitted A4, MMP eligibility/products/limits/directives/directories. Laws **90 days**; costs/notices/MMP **30 days**, plus July 1/announced changes. Register changed URLs through RULES; no arbitrary crawl. Identical observations update source-check time only.
+Reuse OFFER’s exact situs and unit matching, leading-zero IDs and bounded selected-field queries. No owner, nearest-point or second-geocoder fallback.
 
-PROP/OFFER own source terms/edition checks: at least July 1/annually and before school-year activation. TTLs do not promise provider updates; changed terms disable reuse. No private query enters RULES/AI snapshots. LAUNCH/TRUST/LEGAL/MLS/BETA still own public readiness/signup.
+| Fields | Use |
+| --- | --- |
+| ACCTID; ADDRESS, STRTNUM, STRTDIR, STRTNAM, STRTTYP, STRTSFX, STRTUNT, CITY, ZIPCODE | Parcel ID and transient match; discard situs afterward. JURSCODE validates only, never replaces CORE geography. |
+| ACRES, SQFTSTRC, YEARBLT | Area: acres ×43,560. Label SQFTSTRC **Structure area from SDAT**, not living area. YEARBLT must be a four-digit string within PROP bounds, never a parsed prefix or zero. LANDAREA and LUOM stay unused. |
+| NFMTTLVL, NFMLNDVL, NFMIMPVL, LASTASSD | Full appraisal and separate components, dollars to cents. LASTASSD is YYYYMM. Not taxable assessment or a bill. |
+| CONVEY1, TRADATE, CONSIDR1, DR1LIBER, DR1FOLIO; LU, STRUBLDG | OFFER classification; conveyance 1 only, never multiple-account code 3. TRADATE: strict YYYYMMDD, reject **dates after retrieval**, including 20261202 fetched on 2026-11-12. Latest transfer only. |
+| MDPVDATE, SDATDATE | Separate point edition and assessment linkage. Parse English month codes such as 2025AUG with month precision; never replace value dates. |
+| SDATWEBADR | Unused. Keep PROP’s manual index link rather than add another URL-bearing fact shape. |
+
+Exclude owner names, mailing addresses, OOI, HOMQL, exemptions, grantors, mortgages, legal narratives, demographics and unlisted fields. Zoning, Critical Area, PFUW and PFUS remain unused. parcel.tax: **Not on file · Ask your county assessor or tax collector**. COST receives assessment context and CORE county only; no SDAT amount enters its estimate. Schools feed no COST, fit or sorting.
+
+[MDP methodology](https://planning.maryland.gov/MSDC/Documents/Sale_Data/SalesMethodology_CY2024.pdf), August 2025: monthly upstream SDAT files, no service SLA. Catalog date 2026-06-24 is not record as-of. [Terms](https://www.arcgis.com/sharing/rest/content/items/042c633a05df48fa8561f245fccdd750?f=json): unchanged metadata, State acknowledgment for derived data, as-is. Credit **State of Maryland · MD iMAP · MDP · SDAT**; show each record date or Not on file. [SDAT search](https://sdat.dat.maryland.gov/RealProperty/Pages/default.aspx) is manual only; robotic collection is prohibited.
+
+### School Attendance Zones 2026
+
+Use [ENOUGH_Act_2026 layer 1](https://mdpgis.mdp.state.md.us/arcgis/rest/services/Society/ENOUGH_Act_2026/MapServer/1), **School Attendance Zones 2026**. Anonymous metadata: **200, 2026-11-12**. School year **2026–27**, all 24 systems, annual updates, **“for representational purposes only”**, not official enrollment information. Credit **MSDE · MDP · Governor’s Office of Children**; retain provider terms, not an inferred copyright license.
+
+**LEA_SITE → schoolId**. Manifest mapping: **FY2027 → 2026–27**; unmapped tokens stay unknown. SITE_STATUS, SCHOOL_TYPE_DETAIL and NCESSCH_ID do not exist here.
+
+Intersect CORE’s point; returnGeometry=false. Select OBJECTID, LEA_SITE, JURSCODE, SCHOOL_NAME, SCHOOL_DISTRICT_NAME, SCHOOL_TYPE, SCHOOL_YEAR, COUNTY_FIPS. Exclude CHILD_CPG_PCT, CHILD_CPG_STATUS, NOTES, SCHOOL_STREET_ADDRESS, editors and geometry. Only **Elementary, Middle, High, Combined** qualify; not Charter, Program, Vocational/Technical, Alternative or Special Education. Combined gets no inferred grades. Deduplicate by LEA_SITE and type; retain year and provenance.
+
+Ambiguous boundaries or same-type alternatives, unknown type or year, truncation or no qualifying match: **Assigned school: Not on file · Ask the school district to confirm the attendance area for this address and school year**. Successful rows retain the representational caveat. Refresh **30 days**; invalidate by edition or year, check July 1 and before school year. No ratings, nearest-school or enrollment promise.
+
+Before activation, record repeated successful anonymous metadata and bounded-query responses, with dates, statuses and no token, as OFFER does for Socrata. Verify current schema, year, reuse terms and attribution. Until then keep the source disabled and readiness pending; landing it disabled does not complete RLT-74.
+
+MD report-card catalog data supplies **Find this school on Maryland Report Card** and [official URL](https://reportcard.msde.maryland.gov/). No verified LEA_SITE deep link or ratings import.
+
+### Bounds
+
+Inherit PROP: 3 seconds and 1 MiB per source, 32 KiB stored facts, two concurrent requests, 24-second chain, 30-second lease, 24-hour failure cooldown and Retry-After. One shared budget; retain fences, disabled-cache hiding, polling, authorization and national fallback. No raw payloads or paid fallback.
+
+## Confirmation, readiness and re-checks
+
+| Vision readiness item and RULES key | Completion evidence |
+| --- | --- |
+| State rules, rules | RLT-72 confirms required rules, dates, topics and scoped coverage. Counting automation remains RULES work. |
+| Local costs, local_costs | RLT-73 supplies 24 current rows and in-use municipal, exemption and zero evidence. Unresolved local composition or coverage stays open. |
+| Assistance, assistance | RLT-73 and COST RLT-49 publish reviewed MMP data and actual human-review evidence. |
+| Enrichment, enrichment | RLT-74 and PROP RLT-54 prove optional parcel and school facts. Sales retain OFFER clearance; attendance retains repeated-access and terms gates. |
+| MLS, mls | Owned elsewhere: MLS RLT-19 obtains licensed Maryland coverage. |
+| Comps, comps | Owned elsewhere: OFFER RLT-66 validates permitted coverage and production clearance. |
+| Licensing notes, legal | Owned elsewhere: LEGAL RLT-18. Confirmed is not counsel-reviewed. |
+| Buyer agreement, buyer_agreement | RLT-72, with PLAN RLT-47 display, confirms notice, agreement and exceptions separately. |
+
+Topic context follows PA: sale_prices available with limits; property_regime explanatory other under [Family Law §8-201](https://mgaleg.maryland.gov/2026RS/Statute_Web/gfl/8-201.pdf). attorney_review and option_due_diligence are not_applicable only for automatic shared duration or fee, not contract terms [C1,C2]. Other topics use the inventory; unknown scopes stay gaps.
+
+Re-check **on or after every July 1**. RLT-37 and RLT-39 watch statute PDFs, chapters and successor editions; GP dependencies; DLS successors; in-use local sources; MREC and permitted A4; MMP products, criteria, limits and directives. Laws **90 days**; costs, notices and MMP **30 days**, plus July and announced changes. Blocked jobs stay overdue; unchanged observations do not approve content. PROP and OFFER check terms and editions annually and before school-year activation.
 
 ## Evidence register
 
-Checked **2026-11-12**; links are research locators, not fabricated import snapshots/checks/confirmations. All eleven supplied section PDFs returned 200 and were read with matching article/section. Preserve exact permitted supporting spans and real hashes/page maps in implementation. Other verified provider links appear beside their claims above; blocked/404 sources are explicitly identified.
+Verified **2026-11-12**. All eleven requested statute PDFs returned 200. Implementation retains permitted spans, hashes and page maps; research is not an import snapshot or confirmation.
 
 | Key | Primary source / locator |
 | --- | --- |
 | A1 | [BOP §17-530](https://mgaleg.maryland.gov/2026RS/Statute_Web/gbo/17-530.pdf), (a)–(f). |
-| A2 | [BOP §17-528](https://mgaleg.maryland.gov/2026RS/Statute_Web/gbo/17-528.pdf), (c)–(e), (n); [§17-534](https://mgaleg.maryland.gov/2026RS/Statute_Web/gbo/17-534.pdf), current agreement content. |
+| A2 | [BOP §17-528](https://mgaleg.maryland.gov/2026RS/Statute_Web/gbo/17-528.pdf), (c)–(e), (n); [§17-534](https://mgaleg.maryland.gov/2026RS/Statute_Web/gbo/17-534.pdf). |
 | A3 | [BOP §17-502](https://mgaleg.maryland.gov/2026RS/Statute_Web/gbo/17-502.pdf), (a)–(c). |
-| A4 | [Maryland REALTORS touring commentary](https://www.mdrealtor.org/news/important-update-on-touring-agreements-and-maryland-law), public “In our opinion” explanation; no forms/article-year assumption. |
+| A4 | [Maryland REALTORS touring commentary](https://www.mdrealtor.org/news/important-update-on-touring-agreements-and-maryland-law); public commentary only. |
 | A5 | [MREC public representation notice](https://labor.md.gov/forms/mrecrearep.pdf), revised 2025-10-14; link only. |
 | A6 | [BOP §17-524](https://mgaleg.maryland.gov/2026RS/Statute_Web/gbo/17-524.pdf), (a)–(c). |
+| C1 | [CFPB inspection guidance](https://www.consumerfinance.gov/owning-a-home/close/schedule-a-home-inspection/), contingencies and appraisal distinction. |
+| C2 | [CFPB closing providers](https://www.consumerfinance.gov/owning-a-home/close/shop-for-title-insurance-and-other-closing-services/) and [lender requests](https://www.consumerfinance.gov/owning-a-home/close/submit-documents-and-answer-requests-from-the-lender/). |
 | D1 | [RP §10-702](https://mgaleg.maryland.gov/2026RS/Statute_Web/grp/10-702.pdf), (b)–(h), (k). |
 | D2 | [RP §11-135](https://mgaleg.maryland.gov/2026RS/Statute_Web/grp/11-135.pdf), (a)/(b), (e)/(f), (i)/(j). |
 | D3 | [RP §11B-106](https://mgaleg.maryland.gov/2026RS/Statute_Web/grp/11B-106.pdf), (a), (b), (g). |
 | D4 | [RP §11B-108](https://mgaleg.maryland.gov/2026RS/Statute_Web/grp/11B-108.pdf), (a)–(f). |
-| D5 | [RP §14-117](https://mgaleg.maryland.gov/2026RS/Statute_Web/grp/14-117.pdf), (a)–(n); local variations are not blanket clearance. |
+| D5 | [RP §14-117](https://mgaleg.maryland.gov/2026RS/Statute_Web/grp/14-117.pdf); local exceptions apply. |
 | T1 | [TP §13-203](https://mgaleg.maryland.gov/2026RS/Statute_Web/gtp/13-203.pdf), (a), (b)(1)–(5). |
 | T2 | [RP §14-104](https://mgaleg.maryland.gov/2026RS/Statute_Web/grp/14-104.pdf), (a)–(c). |
 | T3 | [DLS FY2026](https://dls.maryland.gov/pubs/prod/NoPblTabPDF/2026CountyLocalTaxRates.pdf), p.3, both FY columns/footnotes. |
 | T4 | [TP §12-103](https://mgaleg.maryland.gov/2026RS/Statute_Web/gtp/12-103.pdf), (a)/(b). |
-| H1 | [TP §9-105](https://mgaleg.maryland.gov/2026RS/Statute_Web/gtp/9-105.pdf); pair 2026 amendments before an operative filing rule. |
+| H1 | [TP §9-105](https://mgaleg.maryland.gov/2026RS/Statute_Web/gtp/9-105.pdf); read with 2026 amendments. |
 | E1 | [2016 Ch.311, HB1469](https://mgaleg.maryland.gov/2016RS/Chapters_noln/CH_311_hb1469t.pdf), §2. |
 | E2 | [2019 Ch.381, HB1228](https://mgaleg.maryland.gov/2019RS/Chapters_noln/CH_381_hb1228t.pdf), §17-528 and commencement. |
-| E3 | [2024 Ch.359, SB542](https://mgaleg.maryland.gov/2024RS/chapters_noln/Ch_359_sb0542T.pdf), §17-534(c), §2, effective 2024-10-01. |
-| E4 | [2001 Ch.228, printed p.1810](https://msa.maryland.gov/megafile/msa/speccol/sc2900/sc2908/000001/000798/pdf/am798--1810.pdf) and [§2 on p.1811](https://msa.maryland.gov/megafile/msa/speccol/sc2900/sc2908/000001/000798/pdf/am798--1811.pdf), visually checked; 2001-10-01. Do not mistake the preceding chapter's commencement for this one. |
+| E3 | [2024 Ch.359, SB542](https://mgaleg.maryland.gov/2024RS/chapters_noln/Ch_359_sb0542T.pdf); 2024-10-01. |
+| E4 | [2001 Ch.228, printed p.1810](https://msa.maryland.gov/megafile/msa/speccol/sc2900/sc2908/000001/000798/pdf/am798--1810.pdf) and [§2 on p.1811](https://msa.maryland.gov/megafile/msa/speccol/sc2900/sc2908/000001/000798/pdf/am798--1811.pdf); 2001-10-01. |
 | E5 | [2013 Ch.594, SB969](https://mgaleg.maryland.gov/2013RS/Chapters_noln/CH_594_sb0969e.pdf), amended §10-702(e)(2)/effective provisions, 2013-07-01. |
-| E6 | [2024 Ch.291, SB46](https://mgaleg.maryland.gov/2024RS/Chapters_noln/CH_291_sb0046e.pdf), current enacted changes and §2, 2024-10-01; distinguish struck/proposed language from the surviving text. |
-| E7 | [2019 Ch.5, SB94](https://mgaleg.maryland.gov/2019RS/Chapters_noln/CH_5_sb0094t.pdf), CPI reference amendment, effective 2019-07-01. This dates the current §11B-106 version, not a new five-/three-day window. |
-| E8 | [1994 Ch.3 §13, p.306](https://msa.maryland.gov/megafile/msa/speccol/sc2900/sc2908/000001/000773/pdf/am773--306.pdf) and [§32/approval, p.311](https://msa.maryland.gov/megafile/msa/speccol/sc2900/sc2908/000001/000773/pdf/am773--311.pdf), visually checked: renumbering effective 1994-02-28; current substance in A6. |
-| E9 | [2013 Ch.532, HB1236](https://mgaleg.maryland.gov/2013RS/Chapters_noln/CH_532_hb1236e.pdf), current §13-203 version and commencement, effective 2013-07-01. |
+| E6 | [2024 Ch.291, SB46](https://mgaleg.maryland.gov/2024RS/Chapters_noln/CH_291_sb0046e.pdf); 2024-10-01. |
+| E7 | [2019 Ch.5, SB94](https://mgaleg.maryland.gov/2019RS/Chapters_noln/CH_5_sb0094t.pdf); CPI amendment, 2019-07-01. |
+| E8 | [1994 Ch.3 §13, p.306](https://msa.maryland.gov/megafile/msa/speccol/sc2900/sc2908/000001/000773/pdf/am773--306.pdf) and [§32/approval, p.311](https://msa.maryland.gov/megafile/msa/speccol/sc2900/sc2908/000001/000773/pdf/am773--311.pdf); renumbering, 1994-02-28. |
+| E9 | [2013 Ch.532, HB1236](https://mgaleg.maryland.gov/2013RS/Chapters_noln/CH_532_hb1236e.pdf); 2013-07-01. |
 
 ## Verification and PR plan
 
-Implementation suites: `describe("docs/specs/state-md.md", ...)`, failing named behavior test first and no open /review findings. Use synthetic fixtures, fake fetch/clock/checker and PGlite, no Neon/live AI/paid calls. Run relevant merged CI-hardening checks. This docs PR requires source/link/arithmetic/diff review, not product tests or billing changes.
+Suites use `describe("docs/specs/state-md.md", ...)`, synthetic fixtures and fake fetch, clock and checker; PGlite where needed. Begin with the named failing test, run relevant CI-hardening checks and leave no /review findings. No Neon or live AI.
 
-| PR / dependencies | Changes | Failing test first / proof | Schema | Owner action |
-| --- | --- | --- | --- | --- |
-| **RLT-72 — Rules.** RULES **RLT-36/104/37/38**, **RLT-114 (36c)**; CORE **RLT-34** (after 103), **RLT-35**; PLAN 44/45/110/111/46/47; DEAL 58/59. | MD release/declarations, dated statutory evidence, topic/local coverage, actual checks/confirmation; undated tasks, no form defaults. | **“MD rules remain undated review tasks and cannot import as Confirmed.”** Prove independent check with drafting off; every required rule/date; agency/touring exceptions; escrow acceptance anchor; disclosure lender/occupancy limits; complete condo/HOA receipts/change threshold/settlement bounds; missing facts, pinned warnings and CORE role guards. No statutory calculation from the old MD fixture. | None; pack/source data. | Review source rights/effective evidence and dry-run, then explicitly import/check/confirm. Live checks retain upstream budget/privacy approval; no spending authorized here. |
-| **RLT-73 — Costs/MMP.** RLT-72; CORE **34/35**; RULES **36/104/37/38/114**, freshness 39; COST **RLT-48/49**. | 24 dated DLS rows plus current collector/effective evidence, distinct levies/allocations, Montgomery components, municipal gaps and COST catalog. | **“All 24 MD jurisdictions have dated cost rows; missing current or municipal evidence keeps a subtotal.”** Test 24510 vs 24005, expired FY rows, evidenced zero, Varies, $500 rounding, thresholds/Charles date, Montgomery examples, missing net slices, state seller-only/local overridable allocation. **“MMP says may qualify without collecting applicant facts or reducing cash to close.”** Test loan/grant, mortgage/price bases, different first-time definitions, missing limits and COST freshness/link fallbacks. | None; pack/source/catalog data. | Review in-use coverage/effective evidence; import/check/confirm costs, review catalog and attest readiness only with proof. |
-| **RLT-74 — Enrichment.** CORE **35**, PROP **RLT-54**, OFFER **RLT-66a** registrations/clearance. Independent of COST UI/live RULES AI. | Extend the single Parcel Points source/loader and optional typed projections; attendance source, terms/provenance and national fallback. | **“MD consumers share one source load and keep record dates without people fields.”** Test calls/leases, leading-zero account/situs/unit match, area label, assessment/linkage dates, conveyance 3 and clearance denial. **“Unavailable or old zones never assert a current assigned school.”** Verified-current fixture yields level names/date/Report Card link. Cover boundary/combined-level ambiguity, unknown year/terms, truncation/429/cold budget, owner/poverty canaries, address/removal races. Fixture UI checks phone/keyboard/axe, provenance, family and national-only mode. | None; existing source JSONB and positive adapter schemas. | Review current provider/attendance activation evidence. If unavailable, retain disabled source and keep assignment/readiness open. Owner alone deploys; no account or paid workaround. |
+| PR and dependencies | Change and failing test first | Schema | Owner action |
+| --- | --- | --- | --- |
+| **RLT-72.** RULES RLT-36, RLT-104, RLT-37, RLT-38, RLT-114 (36c); CORE RLT-34 and RLT-35. **Display only:** PLAN 44–47, 110, 111; DEAL 58, 59. Pack data needs no DEAL. | MD pack. **“MD cannot import as Confirmed; missing receipt is unknown.”** Test evidence, effective dates, after gate, exceptions, complete receipts and undated tasks; inherit PA lifecycle proof. | None. | Review rights and dry-run; import, check and confirm. Upstream checking budget and privacy gate remains. |
+| **RLT-73.** RLT-72; same CORE and RULES dependencies; RULES RLT-39; COST RLT-48 and RLT-49. | Cost variants and catalog. **“24 dated counties compose one exemption and retain gaps.”** Test expired rates, exact scopes, AA bands, Montgomery and City examples, conflicts and stacking. **“MMP uses catalog agency copy, without applicant matching.”** Cover both COST open items and inherited freshness. | None. | Confirm current local evidence, imports and catalog; attest readiness only with proof. |
+| **RLT-74.** CORE RLT-35; PROP RLT-54 and adapters; OFFER RLT-66a. | Shared source and new shapes. **“OFFER off keeps parcel facts and hides sales.”** Test TTLs, one load, strict years and future dates. **“FY2027 assigns only four allowed school types.”** Test repeated access, ambiguity and provenance; inherit PROP bounds, privacy, authorization and UI proof. | None; JSONB shapes only. | Review terms and activation. Disabled attendance does not complete RLT-74. Owner deploys. |
 
-Fixtures may precede integrations; issue completion waits for named dependencies/actual confirmation. RLT-72/73 consume RLT-39/40 without duplicating freshness/provenance. RLT-74 is independent of pack import but not OFFER sales clearance.
-
-No MD DDL. Shared schema gaps return to RULES/PROP first. Neon production/beta has no migration table: additive tables/nullable columns only, db:generate then reviewed new-statements-only script with owner OK; **never db:migrate/replay/real-DB tests**. Owner alone deploys. This PR changes only this file, stays open for Claude and does not wait for billing-blocked Actions.
+No MD DDL. Shared schema changes return to RULES or PROP. Neon has no migrations table: additive changes only, db:generate then reviewed new-statements-only script with owner OK. Never db:migrate or replay. Owner deploys production.
 
 ## Open questions for the owner
 
-None. Existing RULES checking budget/privacy and LEGAL/OFFER clearance remain upstream. Incremental spend **$0**; no new paid source/account/public promise/form license. Evidence gaps have named owners above.
+**None new.** PA’s public-source reuse question also covers A4 and amlegal before snapshots or quotations; use permitted government evidence meanwhile. Existing RULES budget, privacy and LEGAL gates remain upstream. Incremental spend **$0**.
