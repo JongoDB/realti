@@ -3,7 +3,6 @@ import { toCoreFields } from "../../lib/state-rules/periods";
 import { confirmed } from "../fixtures/state-packs/builders";
 import {
   afterAll,
-  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -19,7 +18,6 @@ import {
 
 import {
   actorId,
-  historicalDatabase,
   publicPack,
   resetStorage,
 } from "./storage-fixtures";
@@ -37,14 +35,11 @@ import { PGlite } from "@electric-sql/pglite";
 import { importPackCli } from "../../scripts/import-state-pack";
 
 let db: PGlite;
-beforeAll(async () => {
-  db = await historicalDatabase();
-});
 beforeEach(async () => {
-  await resetStorage(db);
+  db = await resetStorage(db);
 });
 afterAll(async () => {
-  await db.close();
+  await db?.close();
 });
 const apply = (pack: unknown) =>
   importStatePack(pack, {

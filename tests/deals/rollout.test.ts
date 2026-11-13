@@ -1,24 +1,20 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isolatedDb } from "./fixtures";
+import { createTestDatabase } from "../helpers/db-snapshot.mjs";
 import { applyDealSchema } from "../../scripts/apply-deal-schema";
 import { backfillPlans } from "../../scripts/backfill-plans";
 import { rollbackDealMembershipTrigger } from "../../scripts/rollback-deal-membership-trigger";
 
 let db: PGlite;
 beforeAll(async () => {
-  db = new PGlite();
-  await db.exec("set timezone='UTC'");
-  const { entries } = JSON.parse(
-    readFileSync("drizzle/meta/_journal.json", "utf8"),
-  ) as { entries: { idx: number; tag: string }[] };
   // Deliberately start from legacy 0010: applying deal DDL must not replay Census 0011.
-  for (const migration of entries.filter((e) => e.idx <= 10))
-    await db.exec(readFileSync(`drizzle/${migration.tag}.sql`, "utf8"));
+  db = await createTestDatabase({ before: "0011_" });
+  await db.exec("set timezone='UTC'");
 }, 60000);
 afterAll(async () => {
   await db?.close();
