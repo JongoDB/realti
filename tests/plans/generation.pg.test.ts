@@ -62,6 +62,7 @@ describe.skipIf(!enabled)("docs/specs/plan.md — generation Plan-lock races on 
     expect(events.rows).toHaveLength(1);
     expect(events.rows[0].event).toBe("plan.steps_generated");
     expect(events.rows[0].payload.result).toEqual({ ok: true, revision: 0 });
+    expect(events.rows[0].payload.versions).toEqual(events.rows[0].payload.stepIds.map(() => null));
     const duplicate = await admin.query("select context_key,semantic_key,count(*) from plan_step_origins where plan_id=$1 group by context_key,semantic_key having count(*) > 1", [plan!.id]);
     expect(duplicate.rows).toEqual([]);
     const counts = await admin.query("select (select count(*)::int from steps where plan_id=$1) as steps, (select count(*)::int from plan_step_origins where plan_id=$1) as origins", [plan!.id]);

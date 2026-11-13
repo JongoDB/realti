@@ -57,5 +57,5 @@ export type PlanEventPayload = {
   note?: string;
   status?: string;
   hashes?: string[];
-  versions?: number[];
+  versions?: (number | null)[];
 };
