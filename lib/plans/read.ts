@@ -1,16 +1,18 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { requireMember } from "../authz";
 import { getDb } from "../db/client";
-import { homes, memberships, plans, statePackReleases, user } from "../db/schema";
+import { homes, memberships, plans, user } from "../db/schema";
 import { uuidPattern } from "../deals/context";
 import { planCopy } from "../copy/plan";
 import { addressKey, currentJurisdictions } from "../jurisdictions/model";
 import { personName } from "../names";
-import { createRuleEngine } from "../state-rules/evaluate";
+import { selectRuleVersion } from "../state-rules/selection";
+import { loadIntakePacks, type IntakePack, type IntakeRule } from "./pack-inputs";
 import { propertyZone } from "../state-rules/periods";
 import { evaluateCondition, evaluateScope } from "../state-rules/conditions";
 import { toRulesFacts } from "../state-rules/intake-adapter";
-import { askRoleLabel, nationalFacts, statePackSchema, type FactDeclaration, type Facts, type StatePack } from "../state-rules/model";
+import { askRoleLabel, nationalFacts, type FactDeclaration, type Facts } from "../state-rules/model";
+import { confirmationMaxOn } from "./confirmation-date";
 import { coreHousehold, readIntake, type IntakeFact } from "./model";
 
 export type Field = { key: string; label: string; askRole: FactDeclaration["askRole"]; type: FactDeclaration["type"]; values?: string[]; min?: number; max?: number; maxLength?: number };
@@ -25,28 +27,40 @@ function nationalField(key: string): Field {
   };
 }
 // Use RULES' missing keys; inspect effect references as typed data, never prose.
-export function relevantIntakeKeys(packs: StatePack[], facts: Facts): Set<string> {
-  const evaluation = createRuleEngine(packs, []).evaluateRules(facts, new Date().toISOString().slice(0, 10));
-  const keys = new Set(evaluation.unknown.flatMap(item => item.missing));
-  const selected = new Set([
-    ...evaluation.unknown.map(item => `${item.ruleId}:${item.version}`),
-    ...evaluation.proposals.map(item => `${item.rule.ruleId}:${item.rule.version}`),
-  ]);
-  const definitions = new Map(packs.flatMap(pack => pack.facts.map(d => [d.key, d] as const)));
-  const declarations = new Set(definitions.keys());
+export function relevantIntakeKeys(packs: IntakePack[], facts: Facts): Set<string> {
+  const keys = new Set<string>();
+  const definitions = new Map<string, FactDeclaration>();
+  const versions = new Map<string, IntakeRule>();
+  for (const pack of [...packs].sort((a, b) => a.release - b.release)) {
+    for (const fact of pack.facts) definitions.set(fact.key, fact);
+    for (const rule of pack.rules) versions.set(`${rule.ruleId}:${rule.version}`, rule);
+  }
+  const declarationPack = { facts: [...definitions.values()] };
+  const groups = new Map<string, IntakeRule[]>();
+  for (const rule of versions.values()) groups.set(rule.ruleId, [...groups.get(rule.ruleId) ?? [], rule]);
   const scan = (value: unknown) => {
-    if (typeof value === "string" && declarations.has(value)) keys.add(value);
+    if (typeof value === "string" && definitions.has(value)) keys.add(value);
     else if (Array.isArray(value)) value.forEach(scan);
     else if (value && typeof value === "object") Object.values(value).forEach(scan);
   };
-  // RULES selects the version. Intake never chooses a future version or invents checks.
-  for (const pack of packs) for (const rule of pack.rules) {
-    if (!selected.has(`${rule.ruleId}:${rule.version}`)) continue;
-    if (evaluateScope(rule.scope, facts).value === false || evaluateCondition({ ...pack, facts: [...definitions.values()] }, rule.appliesWhen, facts).value === false) continue;
+  for (const group of groups.values()) {
+    const selection = selectRuleVersion(group, facts, new Date().toISOString().slice(0, 10));
+    if (!selection) continue;
+    const { reference, selected, date } = selection;
+    if (date && !selected) continue;
+    const rule = selected ?? reference;
+    const scope = evaluateScope(rule.scope, facts);
+    const condition = evaluateCondition(declarationPack, rule.appliesWhen, facts);
+    if (scope.value === false || condition.value === false) continue;
+    // With no runtime check, intake must not treat a known condition as a
+    // checked operative rule. Match RULES' unknown-input branches only.
+    if (date && scope.value === true && condition.value === true) continue;
+    if (!date && reference.effectiveAt !== "as_of") keys.add(reference.effectiveAt.eventKey);
+    for (const key of [...scope.missing, ...condition.missing]) keys.add(key);
     scan(rule.effect);
-    if (rule.effect.kind === "period" && rule.effect.cutoff && !propertyZone(pack, facts)) keys.add("home.timeZone");
-    if (rule.effect.kind === "tax") for (const exemption of rule.effect.exemptions) {
-      if (evaluateCondition({ ...pack, facts: [...definitions.values()] }, exemption.appliesWhen, facts).value !== false) keys.add(`taxAttestations.${exemption.exemptionId}`);
+    if (rule.effect.kind === "period" && rule.effect.cutoff && !propertyZone(packs[0], facts)) keys.add("home.timeZone");
+    if (rule.effect.kind === "tax") for (const exemption of rule.effect.exemptions ?? []) {
+      if (evaluateCondition(declarationPack, exemption.appliesWhen, facts).value !== false) keys.add(`taxAttestations.${exemption.exemptionId}`);
     }
   }
   return keys;
@@ -74,8 +88,7 @@ export async function readIntakeView(actor: string | null, searchId: string, req
   const home = savedHomes.find(row => row.id === selected) ?? null;
   if (requestedHomeId && !home) return { ok: false as const, code: "not_found" as const };
   const geo = home ? currentJurisdictions(home) : null;
-  const releases = geo?.jurisdictionState ? await db.select({ pack: statePackReleases.pack }).from(statePackReleases).where(eq(statePackReleases.state, geo.jurisdictionState)).orderBy(desc(statePackReleases.release)) : [];
-  const packs = releases.map(row => statePackSchema.parse(row.pack));
+  const packs = await loadIntakePacks(db, geo?.jurisdictionState ?? null);
   const declared = new Map<string, FactDeclaration>();
   for (const pack of packs) for (const declaration of pack.facts) if (!declared.has(declaration.key)) declared.set(declaration.key, declaration);
   const facts = toRulesFacts(plan?.facts ?? {}, home, { facts: [...declared.values()] });
@@ -104,7 +117,7 @@ export async function readIntakeView(actor: string | null, searchId: string, req
     const fact = facts[field.key] ? raw[field.key] : undefined;
     return [field.key, fact?.professionalConfirmation?.confirmedOn ?? fact?.asOf ?? null];
   }));
-  return { ok: true as const, household: true as const, sourceDates, revision: intake.revision, targetMoveOn: intake.targetMoveOn, fields, values, sources,
+  return { ok: true as const, household: true as const, confirmationMaxOn: confirmationMaxOn(new Date(), propertyZone(packs[0] ?? { countyTimeZones: [] }, facts)), sourceDates, revision: intake.revision, targetMoveOn: intake.targetMoveOn, fields, values, sources,
     home: home ? { id: home.id, addressKey: key!, address: home.addressLine ?? "Saved home", jurisdictions: geo! } : null,
     savedHomes: savedHomes.map(row => ({ id: row.id, address: row.addressLine ?? "Saved home" })),
   };

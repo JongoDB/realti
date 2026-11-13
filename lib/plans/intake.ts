@@ -1,13 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { homes, planEvents, plans, statePackReleases, type PlanFacts } from "../db/schema";
+import { homes, planEvents, plans, type PlanFacts } from "../db/schema";
 import { withContext, denied } from "../deals/context";
 import { addressKey, currentJurisdictions } from "../jurisdictions/model";
 import { logEvent } from "../log";
 import { isHousehold } from "../roles";
-import { dateSchema, nationalFacts, statePackSchema, validateFacts, type FactDeclaration } from "../state-rules/model";
-import type { DomainTx } from "./commands";
+import { dateSchema, nationalFacts, validateFacts } from "../state-rules/model";
+import { confirmationMaxOn } from "./confirmation-date";
+import { propertyZone } from "../state-rules/periods";
+import { toRulesFacts } from "../state-rules/intake-adapter";
+import { loadIntakeConfirmationContext, loadIntakeDeclarations } from "./pack-inputs";
 import { confirmationStatement, coreHousehold, INTAKE_LIMIT, legacyHome, emptyIntake, intakeSchema, rulesEnvelope, type Answers, type FactChange, type Intake, type IntakeResult } from "./model";
 
 const patchSchema = z.strictObject({
@@ -25,18 +28,7 @@ const legacySchema = z.strictObject({
 });
 const failure = <C extends "intake_too_large" | "stale_revision" | "stale_context" | "intake_unreadable">(code: C) => ({ ok: false as const, code });
 
-// Declarations are read from imported packs on the server, never from a form.
-export async function intakeDeclarations(tx: DomainTx, state: string | null): Promise<FactDeclaration[]> {
-  if (!state) return [];
-  const releases = await tx.select({ pack: statePackReleases.pack }).from(statePackReleases)
-    .where(eq(statePackReleases.state, state)).orderBy(desc(statePackReleases.release));
-  const declarations = new Map<string, FactDeclaration>();
-  for (const release of releases) {
-    const pack = statePackSchema.parse(release.pack);
-    for (const declaration of pack.facts) if (!declarations.has(declaration.key)) declarations.set(declaration.key, declaration);
-  }
-  return [...declarations.values()];
-}
+export const intakeDeclarations = loadIntakeDeclarations;
 
 export function intakeWithinLimit(intake: Intake) {
   return Buffer.byteLength(JSON.stringify(intake), "utf8") <= INTAKE_LIMIT;
@@ -85,12 +77,15 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
     if (hasHomeAnswers && !home) return denied("not_found");
     const key = home ? addressKey(home) : null;
     if (home && patch.addressKey !== key) return failure("stale_context");
-    const declarations = await intakeDeclarations(tx, home ? currentJurisdictions(home).jurisdictionState : null);
+    const reported = "confirmation" in patch ? patch.confirmation as z.infer<typeof reportSchema>["confirmation"] : null;
+    const dateHome = home ?? savedHomes.find(home => home.id === (patch.homeId ?? intake.contextHomeId));
+    const confirmationContext = reported ? await loadIntakeConfirmationContext(tx, dateHome ? currentJurisdictions(dateHome).jurisdictionState : null) : null;
+    const declarations = confirmationContext?.facts ?? await intakeDeclarations(tx, home ? currentJurisdictions(home).jurisdictionState : null);
     const byKey = new Map(declarations.map(d => [d.key, d]));
     const stamp = new Date();
     const asOf = stamp.toISOString();
-    const reported = "confirmation" in patch ? patch.confirmation as z.infer<typeof reportSchema>["confirmation"] : null;
-    if (reported && (reported.confirmedOn > asOf.slice(0, 10) || Object.values(patch.answers).some(v => v == null || v === "unknown"))) return denied("validation");
+    const zone = confirmationContext ? propertyZone(confirmationContext, toRulesFacts(ctx.plan.facts, dateHome ?? null, confirmationContext)) : null;
+    if (reported && (reported.confirmedOn > confirmationMaxOn(stamp, zone) || Object.values(patch.answers).some(v => v == null || v === "unknown"))) return denied("validation");
     const facts: PlanFacts = { ...ctx.plan.facts };
     for (const [answerKey, value] of Object.entries(patch.answers)) {
       const legacy = Object.values(legacyHome).includes(answerKey as typeof legacyHome[keyof typeof legacyHome]);
