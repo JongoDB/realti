@@ -1,4 +1,4 @@
-import { and, count, eq, gt, lt, or, sql } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { mailAttempts, mailSuppressions, mailWebhookReceipts, notificationRuntime, notificationDeliveries } from "../db/schema";
 import type { DomainTx } from "../plans/commands";
@@ -77,9 +77,10 @@ export async function finalizeMailAttempt(tx: DomainTx, id: string, result: void
   }
   await tx.update(mailAttempts).set({ outcome, providerId }).where(eq(mailAttempts.id, id));
   if (failure && ["daily_quota", "monthly_quota", "configuration", "payload_mismatch"].includes(failure.code)) {
-    // Do not assume provider reset boundaries. Missing reset metadata needs owner reconciliation.
+    // Retry-After can describe the team's request rate; it is not quota-reset
+    // evidence. An owner reconciliation clears these pauses explicitly.
     await tx.update(notificationRuntime).set({ pauseReason: failure.code,
-      pausedUntil: failure.retryAfterMs == null ? null : new Date((await databaseNow(tx)).getTime() + failure.retryAfterMs),
+      pausedUntil: null,
     }).where(eq(notificationRuntime.id, 1));
   }
 }
@@ -87,6 +88,7 @@ export async function finalizeMailAttempt(tx: DomainTx, id: string, result: void
 // Reserve outside magic links' existing limiter transaction and finalize after it.
 // Caller rollback cannot erase an attempted reservation; no nested PGlite transaction.
 export async function withMailReservation<T>(to: string, kind: MailKind, transport: Mailer, work: (send: Mailer["send"]) => Promise<T>) {
+  await maintainMail();
   const attempt = await getDb().transaction(async tx => {
     await lockMailRuntime(tx);
     return reserveMailAttempt(tx, { to, kind }, await databaseNow(tx));
@@ -118,10 +120,23 @@ export async function meteredSend(mail: OutboundMail, transport: Mailer) {
   return withMailReservation(mail.to, mail.kind ?? "magic_link", transport, send => send(mail));
 }
 
-// Future authenticated daily worker calls this; keep uniqueness tombstones.
+// Activity supplies maintenance in 55a, without a scheduler. 55b's daily worker
+// also calls this helper. Keep cleanup in a separate transaction before taking
+// recipient locks; never carry maintenance locks into provider HTTP.
+export async function maintainMail(now?: Date) {
+  return getDb().transaction(async tx => {
+    await lockMailRuntime(tx);
+    return cleanupMail(tx, now ?? await databaseNow(tx));
+  });
+}
+// Indexed, bounded pages; future worker invocations may drain further pages.
 export async function cleanupMail(tx: DomainTx, now: Date) {
-  await tx.delete(mailAttempts).where(lt(mailAttempts.reservedAt, new Date(now.getTime() - 31 * dayMs)));
-  await tx.delete(mailWebhookReceipts).where(lt(mailWebhookReceipts.processedAt, new Date(now.getTime() - 90 * dayMs)));
-  await tx.update(notificationDeliveries).set({ counts: null, fingerprint: null, senderFingerprint: null, recipientHash: null, hashKeyVersion: null, evaluatedAt: null,
-    signingIssuedAt: null, signingKeyVersion: null }).where(lt(notificationDeliveries.expiresAt, now));
+  const attempts = await tx.select({ id: mailAttempts.id }).from(mailAttempts).where(lt(mailAttempts.reservedAt, new Date(now.getTime() - 31 * dayMs))).limit(100);
+  if (attempts.length) await tx.delete(mailAttempts).where(inArray(mailAttempts.id, attempts.map(r => r.id)));
+  const receipts = await tx.select({ id: mailWebhookReceipts.eventId }).from(mailWebhookReceipts).where(lt(mailWebhookReceipts.processedAt, new Date(now.getTime() - 90 * dayMs))).limit(100);
+  if (receipts.length) await tx.delete(mailWebhookReceipts).where(inArray(mailWebhookReceipts.eventId, receipts.map(r => r.id)));
+  const payloads = await tx.select({ id: notificationDeliveries.id }).from(notificationDeliveries).where(and(lt(notificationDeliveries.expiresAt, now), isNotNull(notificationDeliveries.counts))).limit(100);
+  if (payloads.length) await tx.update(notificationDeliveries).set({ counts: null, fingerprint: null, senderFingerprint: null, recipientHash: null, hashKeyVersion: null, evaluatedAt: null,
+    signingIssuedAt: null, signingKeyVersion: null }).where(inArray(notificationDeliveries.id, payloads.map(r => r.id)));
+  return { attempts: attempts.length, receipts: receipts.length, payloads: payloads.length };
 }

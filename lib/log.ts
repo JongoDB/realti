@@ -89,7 +89,6 @@ export function logEvent(entry: {
   runId?: string;
   deliveryId?: string;
   reason?: string;
-  count?: number;
 }) {
   if (entry.event.startsWith("notification.")) {
     // Positive runtime projection, including a fixed message. No legacy msg,

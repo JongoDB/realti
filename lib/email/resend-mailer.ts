@@ -3,13 +3,17 @@ import { htmlForText } from "./html-part";
 import type { Mailer } from "./mailer";
 import { MailFailure, providerFailure } from "./failure";
 
-export function createResendMailer(): Mailer {
+export function createResendMailer(options: { client?: Resend; from?: string } = {}): Mailer {
   return {
     async send(mail) {
       const key = process.env.AUTH_RESEND_KEY;
-      const from = process.env.EMAIL_FROM;
-      if (!key || !from) throw new MailFailure("configuration");
-      const resend = new Resend(key);
+      const from = options.from ?? process.env.EMAIL_FROM;
+      if ((!key && !options.client) || !from) throw new MailFailure("configuration");
+      const resend = options.client ?? new Resend(key!);
+      // This installed SDK logs complete provider errors in development. Silence
+      // only this instance's raw logger; application callers emit fixed failures.
+      // The fake-fetch canary test guards this boundary on SDK upgrades.
+      Object.defineProperty(resend, "logError", { value: () => {}, configurable: true });
       const result = await resend.emails.send({
         from: mail.from ?? from,
         to: mail.to,

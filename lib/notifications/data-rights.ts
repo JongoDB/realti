@@ -1,6 +1,7 @@
 import { and, eq, inArray, or } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { mailAttempts, notificationDeliveries, notificationOpportunities, notificationPreferences, notificationUsers, searches } from "../db/schema";
+import { mailAttempts, notificationDeliveries, notificationOpportunities, notificationPreferences, notificationUsers, searches, user } from "../db/schema";
+import { recipientHashes } from "../email/keys";
 import type { DomainTx } from "../plans/commands";
 
 // Inventory for TRUST's adapter registry when it lands. Scoped FKs cascade;
@@ -35,7 +36,10 @@ export async function exportOwnNotifications(actor: string, searchId: string) {
 export async function eraseNotificationData(tx: DomainTx, target: { searchId: string; userId?: never } | { userId: string; searchId?: never }) {
   const deliveryWhere = target.searchId ? eq(notificationDeliveries.searchId, target.searchId) : eq(notificationDeliveries.userId, target.userId!);
   const envelopes = await tx.select({ id: notificationDeliveries.id }).from(notificationDeliveries).where(deliveryWhere);
+  const [account] = target.userId ? await tx.select({ email: user.email }).from(user).where(eq(user.id, target.userId)) : [];
+  const hashes = account ? recipientHashes(account.email) : [];
   const attemptsWhere = or(target.userId ? eq(mailAttempts.userId, target.userId) : undefined,
+    ...hashes.map(h => and(eq(mailAttempts.hashKeyVersion, h.version), eq(mailAttempts.recipientHash, h.hash))),
     envelopes.length ? inArray(mailAttempts.envelopeId, envelopes.map(e => e.id)) : undefined);
   if (attemptsWhere) await tx.update(mailAttempts).set({ userId: null, envelopeId: null, providerId: null }).where(attemptsWhere);
   await tx.delete(notificationOpportunities).where(target.searchId ? eq(notificationOpportunities.searchId, target.searchId) : eq(notificationOpportunities.userId, target.userId!));

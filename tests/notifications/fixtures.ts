@@ -15,20 +15,21 @@ export function fakeEligibility(): EnvelopeDependencies["evaluate"] {
     return { fingerprint: createHash("sha256").update(JSON.stringify([step.id, step.dueOn, step.status])).digest("hex") };
   };
 }
-export async function envelopeFixture(count = 3) {
+export async function envelopeFixture(count = 3, email = "envelope-owner@example.com") {
   const db = getDb();
-  const owner = await insertUser("envelope-owner@example.com");
+  const batchOn = new Date().toISOString().slice(0, 10);
+  const expiresAt = new Date(new Date(batchOn + "T00:00:00Z").getTime() + 86400000);
+  const owner = await insertUser(email);
   const search = await createSearch(owner.id, "PRIVATE-HOUSEHOLD-CANARY");
   if (!search.ok) throw new Error("fixture search");
   await savePreferences(owner.id, search.searchId, { reminders: true, digest: false, copies: false });
   const [plan] = await db.select().from(plans).where(eq(plans.searchId, search.searchId));
-  const rows = await db.insert(steps).values(Array.from({ length: count }, () => ({ planId: plan.id, title: "PRIVATE-STEP-CANARY", reason: "PRIVATE-REASON-CANARY", domain: "general", ownerRole: "buyer", sourceKind: "manual", dueOn: "2026-11-12" }))).returning();
-  const opportunities = rows.map(step => ({ kind: "reminder" as const, stepId: step.id, dueOn: "2026-11-12", lead: 0 as const,
-    expiresAt: new Date("2026-11-13T00:00:00Z"), fingerprint: createHash("sha256").update(JSON.stringify([step.id, step.dueOn, step.status])).digest("hex") }));
-  return { owner, searchId: search.searchId, opportunities };
+  const rows = await db.insert(steps).values(Array.from({ length: count }, () => ({ planId: plan.id, title: "PRIVATE-STEP-CANARY", reason: "PRIVATE-REASON-CANARY", domain: "general", ownerRole: "buyer", sourceKind: "manual", dueOn: batchOn }))).returning();
+  const opportunities = rows.map(step => ({ kind: "reminder" as const, stepId: step.id, dueOn: batchOn, lead: 0 as const,
+    expiresAt, fingerprint: createHash("sha256").update(JSON.stringify([step.id, step.dueOn, step.status])).digest("hex") }));
+  return { owner, searchId: search.searchId, batchOn, opportunities };
 }
-export async function selectedRuntime() {
-  const now = new Date();
+export async function selectedRuntime(now = new Date()) {
   const token = crypto.randomUUID();
   await getDb().insert(notificationRuntime).values({ id: 1 }).onConflictDoNothing();
   await getDb().update(notificationRuntime).set({ senderOrigin: "https://realti.example", projectId: "prj_test", generation: 1, leaseToken: token, leaseExpiresAt: new Date(now.getTime() + 330_000) }).where(eq(notificationRuntime.id, 1));

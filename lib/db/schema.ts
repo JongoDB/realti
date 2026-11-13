@@ -1425,6 +1425,7 @@ export const notificationDeliveries = pgTable("notification_deliveries", {
 }, t => [unique("notification_deliveries_daily").on(t.searchId, t.userId, t.batchOn),
   index("notification_deliveries_user").on(t.userId),
   index("notification_deliveries_due").on(t.state, t.retryAt),
+  index("notification_deliveries_payload_expiry").on(t.expiresAt).where(sql`${t.counts} is not null`),
   index("notification_deliveries_provider").on(t.providerId),
   check("notification_deliveries_state", sql`${t.state} in ('pending','claimed','accepted','delivered','skipped','failed','unknown')`),
   check("notification_deliveries_attempts", sql`${t.attemptCount} between 0 and 3`),

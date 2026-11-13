@@ -18,5 +18,6 @@ export function providerFailure(name: string, status: number | null, retryAfter:
     validation_error: "schema", invalid_parameter: "schema", missing_required_field: "schema",
   };
   const seconds = retryAfter && /^\d+(\.\d+)?$/.test(retryAfter) ? Number(retryAfter) * 1000 : retryAfter ? Date.parse(retryAfter) - Date.now() : NaN;
-  return new MailFailure(codes[name] ?? (status && status >= 500 ? "server" : status === 401 || status === 403 ? "configuration" : "recipient"), Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds) : null);
+  const transportFailure = name === "application_error" && status === null;
+  return new MailFailure(transportFailure ? "transport" : codes[name] ?? (status && status >= 500 ? "server" : status === 401 || status === 403 ? "configuration" : "recipient"), Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds) : null);
 }

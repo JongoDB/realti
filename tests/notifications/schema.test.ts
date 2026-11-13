@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import { applyNotificationSchema, notificationMigration, notificationTables } from "../../scripts/apply-notification-schema";
+import { selectNotificationSender } from "../../scripts/select-notification-sender";
 
 describe("docs/specs/notifications.md", () => {
   let db: PGlite;
@@ -38,5 +39,21 @@ describe("docs/specs/notifications.md", () => {
       insert into searches (id,owner_user_id,name) values ('22222222-2222-4222-8222-222222222222','bounds','Bounds');`);
     await expect(db.query(`insert into notification_opportunities (search_id,user_id,kind,window_start,reporting_from,expires_at,fingerprint)
       values ('22222222-2222-4222-8222-222222222222','bounds','digest',now(),now(),now()+interval '1 day','synthetic')`)).rejects.toThrow();
+  });
+  it("selects only after explicit disable, drain and usage reconciliation, refusing live leases and attempts", async () => {
+    const choice = { origin: "https://sender.example", projectId: "prj_test", expectedGeneration: 0, writersDisabled: true, usageReconciled: true, drained: true };
+    expect(await selectNotificationSender(db, choice)).toMatchObject({ dryRun: true });
+    expect((await db.query("select * from notification_runtime")).rows).toHaveLength(0);
+    await expect(selectNotificationSender(db, { ...choice, writersDisabled: false }, true)).rejects.toThrow();
+    expect(await selectNotificationSender(db, choice, true)).toMatchObject({ generation: 1 });
+    await db.exec("update notification_runtime set lease_expires_at=now()+interval '5 minutes'");
+    await expect(selectNotificationSender(db, { ...choice, expectedGeneration: 1 }, true)).rejects.toThrow(/lease/);
+    await db.exec("update notification_runtime set lease_expires_at=null");
+    await db.exec("insert into mail_attempts(kind,recipient_hash,hash_key_version) values ('magic_link','synthetic-hash','test1')");
+    await expect(selectNotificationSender(db, { ...choice, expectedGeneration: 1 }, true)).rejects.toThrow(/attempt/);
+    await db.exec("update mail_attempts set outcome='unknown'; update notification_runtime set pause_reason='daily_quota',paused_until=null");
+    expect(await selectNotificationSender(db, { ...choice, expectedGeneration: 1, clearPause: true }, true)).toMatchObject({ generation: 2 });
+    expect((await db.query("select pause_reason from notification_runtime")).rows[0]).toEqual({ pause_reason: null });
+    expect((await db.query("select outcome from mail_attempts")).rows[0]).toEqual({ outcome: "unknown" });
   });
 });

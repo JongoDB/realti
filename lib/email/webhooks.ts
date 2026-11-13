@@ -4,7 +4,7 @@ import { getDb } from "../db/client";
 import { mailAttempts, mailSuppressions, mailWebhookReceipts, notificationDeliveries, notificationOpportunities } from "../db/schema";
 import { logEvent } from "../log";
 import { activeRecipientHash } from "./keys";
-import { databaseNow, lockMailRuntime } from "./meter";
+import { databaseNow, lockMailRuntime, maintainMail } from "./meter";
 
 const statuses: Record<string, string> = { "email.sent": "sent", "email.delivered": "delivered", "email.delivery_delayed": "delayed", "email.failed": "failed", "email.bounced": "bounced", "email.complained": "complained", "email.suppressed": "suppressed" };
 const negative = ["failed", "bounced", "complained", "suppressed"];
@@ -17,6 +17,7 @@ export async function projectMailWebhook(eventId: string, raw: unknown) {
   let status = statuses[event.type];
   // Only a hard bounce suppresses; temporary provider delays stay provider-owned.
   if (status === "bounced" && event.data.bounce?.type !== "Permanent") status = "failed";
+  await maintainMail();
   await getDb().transaction(async tx => {
     await lockMailRuntime(tx);
     const attempts = await tx.select().from(mailAttempts).where(eq(mailAttempts.providerId, event.data.email_id));
