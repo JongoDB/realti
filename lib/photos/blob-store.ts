@@ -11,10 +11,12 @@ export type MemoryBlobStore = BlobStore & {
   delete: (key: string) => Promise<void>;
 };
 
-let testStore: BlobStore | null = null;
+// Instrumentation and routes have separate module graphs but share this Node process.
+const storeKey = Symbol.for("realti.localBlobStore");
+const localAdapters = globalThis as typeof globalThis & { [storeKey]?: BlobStore | null };
 
 export function setBlobStoreForTests(store: BlobStore | null) {
-  testStore = store;
+  localAdapters[storeKey] = store;
 }
 
 export function createMemoryBlobStore(): MemoryBlobStore {
@@ -61,6 +63,7 @@ const vercelStore: BlobStore = {
 
 export function getBlobStore(): BlobStore {
   const env = getEnv();
+  const testStore = localAdapters[storeKey];
   if (testStore) {
     if (env.VERCEL_ENV !== undefined) throw new Error("VERCEL_ENV: memory blob storage is local only");
     return testStore;

@@ -15,12 +15,17 @@ function url(value: string | undefined): URL | null {
 
 function loopback(hostname: string) {
   const host = hostname.replace(/\.$/, "");
-  return host === "localhost" || host.endsWith(".localhost") || /^127\.\d+\.\d+\.\d+$/.test(host) || host === "[::1]";
+  return host === "localhost" || host.endsWith(".localhost") || /^127\.\d+\.\d+\.\d+$/.test(host) || host === "[::1]" || /^\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\]$/.test(host);
 }
 
 function postgres(value: string | undefined) {
   const parsed = url(value);
-  return parsed && ["postgres:", "postgresql:"].includes(parsed.protocol) && parsed.hostname && parsed.pathname.length > 1 ? parsed : null;
+  if (!parsed || !["postgres:", "postgresql:"].includes(parsed.protocol) || !parsed.hostname || parsed.pathname.length <= 1) return null;
+  // pg decodes these fields on first use; malformed escapes must fail before readiness.
+  try {
+    for (const part of [parsed.username, parsed.password, parsed.hostname, parsed.pathname]) decodeURIComponent(part);
+  } catch { return null; }
+  return parsed;
 }
 
 function authOrigin(value: string, deployed: boolean) {
