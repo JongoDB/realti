@@ -13,7 +13,9 @@ export async function cartoRows(sql: string, deps: SourceDependencies, limit: nu
   const url = new URL(cartoUrl);
   url.searchParams.set("q", sql);
   const response = await deps.fetchImpl(url);
-  return z.object({ rows: z.array(z.unknown()).max(limit), error: z.never().optional() }).parse(await response.json()).rows;
+  return z.object({ rows: z.array(z.unknown()).max(limit), total_rows: z.number().int().nonnegative().optional(), error: z.never().optional() })
+    .refine(body => body.total_rows === undefined || body.total_rows === body.rows.length)
+    .parse(await response.json()).rows;
 }
 // All callers use this exact template and validate the returned situs again.
 export async function matchOpa(context: PropertyFactsContext, deps: SourceDependencies) {
