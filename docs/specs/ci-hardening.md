@@ -255,6 +255,8 @@ No agent deploys production, changes Vercel settings, creates service accounts o
 
 Every new behavior test starts red and has a `describe` naming **`docs/specs/ci-hardening.md`**, plus the RLT outcome. Use synthetic personal/household/document strings as leak canaries, PGlite for ordinary fixtures, the disposable **Postgres service for concurrency**, memory mail/blob adapters, and fake outbound listing/Sentry transports. No production DB/service credential or listing-site access is required. PR 0 makes production hardening E2E and Postgres tests required CI checks before the features land.
 
+Ordinary unit tests prepare migrated PGlite schemas once per run and clone them per file (RLT-112). New migration boundaries are registered in global setup, never bootstrapped inside a test.
+
 The first tests are listed in each PR row. Their full acceptance also includes:
 
 - Tracking captures one synthetic server render failure, action failure, caught operational failure, browser throw, browser rejection and boundary failure, with no duplicate digest. DSN absent causes zero monitoring network requests. Transport/quota/scrubber failures never break page rendering or commands.

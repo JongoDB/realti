@@ -1,6 +1,7 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDatabase, snapshotKey } from "./db-snapshot.mjs";
@@ -21,7 +22,12 @@ describe("docs/specs/ci-hardening.md — RLT-112 migrated clone isolation", () =
       VALUES ('snapshot-user','snapshot@example.com',true,now(),now())`);
     expect((await right.query("SELECT to_regclass('public.snapshot_probe') AS name")).rows).toEqual([{ name: null }]);
     expect((await right.query('SELECT count(*)::int AS count FROM "user"')).rows).toEqual([{ count: 0 }]);
-    expect((await right.query("SELECT to_regclass('public.rule_usage')::text AS name")).rows).toEqual([{ name: "rule_usage" }]);
+    const journal = JSON.parse(await readFile("drizzle/meta/_journal.json", "utf8")) as { entries: { tag: string; when: number }[] };
+    const expected = await Promise.all(journal.entries.map(async entry => ({
+      hash: createHash("sha256").update(await readFile(`drizzle/${entry.tag}.sql`)).digest("hex"),
+      created_at: String(entry.when),
+    })));
+    expect((await right.query('SELECT hash, created_at::text AS created_at FROM drizzle.__drizzle_migrations ORDER BY id')).rows).toEqual(expected);
     expect((await left.query("SELECT * FROM snapshot_probe")).rows).toEqual([{ value: 42 }]);
   });
   it("starts a historical clone before the requested migration and still applies that migration explicitly", async () => {

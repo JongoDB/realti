@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
-import { access, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, open, readFile, readdir, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
@@ -10,14 +10,17 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const migrationsFolder = join(root, "drizzle");
 const cacheDirectory = join(root, "node_modules/.cache/realti-pglite");
-const pgliteVersion = JSON.parse(readFileSync(join(root, "node_modules/@electric-sql/pglite/package.json"), "utf8")).version;
+const dependencyVersions = {
+  pglite: JSON.parse(readFileSync(join(root, "node_modules/@electric-sql/pglite/package.json"), "utf8")).version,
+  drizzle: JSON.parse(readFileSync(join(root, "node_modules/drizzle-orm/package.json"), "utf8")).version,
+};
 const pending = new Map();
 
 // Include file names as well as bytes: additions, removals, journal edits and
 // edits to existing SQL all invalidate a fixture. Never key by mtime or branch.
-export function snapshotKey(folder = migrationsFolder) {
+export function snapshotKey(folder = migrationsFolder, versions = dependencyVersions) {
   const hash = createHash("sha256");
-  hash.update(pgliteVersion);
+  hash.update(JSON.stringify([versions.pglite, versions.drizzle]));
   hash.update(readFileSync(new URL(import.meta.url)));
   function visit(directory, relative = "") {
     for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -50,7 +53,13 @@ async function saveSnapshot(client, path) {
   try {
     // Under CPU load, gzip costs more than the disk space it saves here.
     const data = await client.dumpDataDir("none");
-    await writeFile(temporary, new Uint8Array(await data.arrayBuffer()));
+    const file = await open(temporary, "wx");
+    try {
+      await file.writeFile(new Uint8Array(await data.arrayBuffer()));
+      await file.sync();
+    } finally {
+      await file.close();
+    }
     await rename(temporary, path);
   } finally {
     await rm(temporary, { force: true });
@@ -75,7 +84,7 @@ export async function prepareDatabaseSnapshot() {
     pending.set(key, (async () => {
       await mkdir(cacheDirectory, { recursive: true });
       return buildSnapshot(join(cacheDirectory, `${key}.tar`));
-    })().catch(error => { pending.delete(key); throw error; }));
+    })().finally(() => { pending.delete(key); }));
   }
   return pending.get(key);
 }
@@ -114,16 +123,67 @@ export async function prepareHistoricalSnapshots(before) {
   }
 }
 
-export async function createTestDatabase({ before } = {}) {
-  let path;
-  if (before) {
-    const value = boundary(before);
-    path = historicalPath(snapshotKey(), value);
-    if (!await exists(path)) await prepareHistoricalSnapshots([before]);
-  } else {
-    path = await prepareDatabaseSnapshot();
+// Read literal migration exports without executing owner-run schema scripts.
+// The legacy deal boundary and the non-exported property-facts boundary remain explicit.
+export function schemaMigrationBoundaries(folder = join(root, "scripts")) {
+  const values = new Set(["0000_", "0011_", "0015_"]);
+  for (const name of readdirSync(folder).filter(name => /^apply-.*-schema\.ts$/.test(name))) {
+    const source = readFileSync(join(folder, name), "utf8");
+    for (const match of source.matchAll(/\bexport\s+const\s+migration\s*(?::\s*string\s*)?=\s*["'](\d{4}_[^"']+\.sql)["']/g)) {
+      values.add(`${boundary(match[1])}_`);
+    }
   }
-  const client = new PGlite({ loadDataDir: new Blob([await readFile(path)]) });
-  await client.waitReady;
-  return client;
+  return [...values].sort();
+}
+
+export async function pruneSnapshotCache(directory = cacheDirectory, key = snapshotKey(), now = Date.now()) {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const path = join(directory, entry.name);
+    if (entry.name.endsWith(".tar") && !entry.name.startsWith(key)) {
+      await rm(path, { force: true });
+    } else if (entry.name.endsWith(".tmp")) {
+      const info = await stat(path).catch(error => {
+        if (error.code === "ENOENT") return null; // A concurrent writer published it.
+        throw error;
+      });
+      if (info && now - info.mtimeMs > 3_600_000) await rm(path, { force: true });
+    }
+  }
+}
+
+// A corrupt cache must not poison every later run. Retry the same snapshot
+// once after discarding it; a second failure remains visible to the caller.
+export async function openSnapshot(path, rebuild) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let client;
+    try {
+      client = new PGlite({ loadDataDir: new Blob([await readFile(path)]) });
+      await client.waitReady;
+      return client;
+    } catch (error) {
+      await client?.close().catch(() => {});
+      await rm(path, { force: true });
+      if (attempt === 1) throw error;
+      await rebuild();
+    }
+  }
+}
+
+export async function createTestDatabase({ before } = {}) {
+  const key = snapshotKey();
+  const path = before ? historicalPath(key, boundary(before)) : join(cacheDirectory, `${key}.tar`);
+  const rebuild = async () => {
+    if (before) await prepareHistoricalSnapshots([before]);
+    else await prepareDatabaseSnapshot();
+  };
+  if (!await exists(path)) {
+    if (process.env.VITEST) {
+      throw new Error(before
+        ? `Add "${boundary(before)}_" to tests/global-setup.ts before opening this migration boundary`
+        : "Run tests/global-setup.ts before opening test databases");
+    }
+    await rebuild();
+  }
+  return openSnapshot(path, rebuild);
 }
