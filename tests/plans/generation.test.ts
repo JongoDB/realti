@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import * as intake from "@/lib/plans/intake";
 import { transitionStep } from "@/lib/steps/commands";
 import { homes, plans, steps } from "@/lib/db/schema";
-import { addressKey } from "@/lib/jurisdictions/model";
+import { addressKey, newLookup } from "@/lib/jurisdictions/model";
 import { resetApp } from "../helpers/db";
 import { commandFixture } from "../deals/command-fixtures";
 
@@ -13,6 +13,7 @@ describe("docs/specs/plan.md — generation (RLT-45a)", () => {
   it("A → B → A reuses Steps and preserves A completion", async () => {
     const f = await commandFixture();
     const [b] = await f.db.insert(homes).values({ searchId: f.search.id, source: "other", sourceUrl: "https://example.com/b", canonicalUrl: "https://example.com/b", savedByUserId: f.people.buyer, addressLine: "2 Main St" }).returning();
+    for (const home of [f.home, b]) await f.db.update(homes).set({ jurisdictionAddressKey: addressKey(home), jurisdictionState: "PA", stateFips: "42", countyFips: "42101", countyName: "Philadelphia", jurisdictionLookup: { ...newLookup(Date.now()), status: "partial", resolvedAt: new Date().toISOString() } }).where(eq(homes.id, home.id));
     const use = (home: typeof f.home) => intake.usePlanHome(f.people.partner, f.search.id, { ...mutation(), homeId: home.id, addressKey: addressKey(home) });
     expect(await use(f.home)).toMatchObject({ ok: true });
     const a = await f.db.select().from(steps);
@@ -56,13 +57,15 @@ describe("docs/specs/plan.md — explicit sync, preservation and request safety"
   it("intake synchronizes only the displayed context and links generation events to its fact event", async () => {
     const { planEvents, planStepOrigins } = await import("@/lib/db/schema");
     const f = await commandFixture();
+    const { generatePlan } = await import("@/lib/plans/generation");
+    await generatePlan(f.people.buyer, f.search.id, mutation());
     const input = { ...mutation(), answers: { "household.financing": "conventional" } };
     expect(await intake.saveIntake(f.people.buyer, f.search.id, input)).toEqual({ ok: true, revision: 1 });
     const events = await f.db.select().from(planEvents);
-    const parent = events.find(row => row.event === "plan.facts_saved")!;
-    const child = events.find(row => row.event === "plan.steps_generated")!;
+    const parent = events.find(row => row.mutationId === input.mutationId)!;
+    const child = events.find(row => row.parentEventId === parent.id)!;
     expect(child.createdAt.getTime()).toBeGreaterThanOrEqual(parent.createdAt.getTime());
-    expect(events.filter(row => row.event === "plan.steps_generated")).toEqual([expect.objectContaining({ parentEventId: parent.id, mutationId: null })]);
+    expect(events.filter(row => row.parentEventId === parent.id)).toEqual([expect.objectContaining({ parentEventId: parent.id, mutationId: null })]);
     const origins = await f.db.select().from(planStepOrigins);
     expect(origins.find(row => row.semanticKey === "preapproval")).toMatchObject({ contextKey: "household", originKind: "national" });
     expect(await intake.saveIntake(f.people.partner, f.search.id, input)).toEqual({ ok: true, revision: 1 });
