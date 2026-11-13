@@ -47,7 +47,8 @@ describe("docs/specs/plan.md — completion command guards", () => {
     const options = { mutationId: crypto.randomUUID(), note: "Reviewed together" };
     const first = await transitionStep(f.people.partner, f.search.id, f.stepId, "complete", options);
     expect(first.ok).toBe(true);
-    expect(await transitionStep(f.people.buyer, f.search.id, f.stepId, "complete", { ...options, expectedVersion: "stale" })).toEqual(first);
+    expect(await transitionStep(f.people.partner, f.search.id, f.stepId, "complete", { ...options, expectedVersion: "stale" })).toEqual(first);
+    expect(await transitionStep(f.people.buyer, f.search.id, f.stepId, "complete", options)).toEqual({ ok: false, code: "validation" });
     expect(await transitionStep(f.people.buyer, f.search.id, f.stepId, "complete", { mutationId: crypto.randomUUID(), note: "Again" })).toEqual({ ok: false, code: "illegal_transition" });
     expect(await transitionStep(f.people.buyer, f.search.id, f.stepId, "reopen")).toMatchObject({ ok: true, step: { completedAt: null, completedByUserId: null, completedActorErased: false } });
     expect((await f.db.select().from(planEvents)).map(e => e.event)).toEqual(["step.completed", "step.reopened"]);
@@ -161,10 +162,14 @@ describe("docs/specs/plan.md — durable command receipts", () => {
     const f = await commandFixture();
     const created = await createStep(f.people.buyer, f.search.id, { title: "A", reason: "Review", ownerRole: "buyer", domain: "general" });
     if (!created.ok) throw new Error(created.code);
-    const options = { mutationId: crypto.randomUUID() };
-    const first = await updateStep(f.people.partner, f.search.id, created.stepId, { title: "A" }, options);
+    const { readStepCompletion } = await import("../../lib/plans/completion");
+    const read = await readStepCompletion(f.people.partner, f.search.id, created.stepId);
+    if (!read.ok) throw new Error(read.code);
+    const options = { mutationId: crypto.randomUUID(), expectedVersion: read.view.version };
+    expect(await updateStep(f.people.partner, f.search.id, created.stepId, { title: "A" }, options)).toMatchObject({ ok: true });
+    expect(await f.db.select().from(planEvents)).toHaveLength(0);
     await updateStep(f.people.buyer, f.search.id, created.stepId, { title: "B" });
-    expect(await updateStep(f.people.partner, f.search.id, created.stepId, { title: "A" }, options)).toEqual(first);
+    expect(await updateStep(f.people.partner, f.search.id, created.stepId, { title: "A" }, options)).toEqual({ ok: false, code: "stale_step" });
     expect((await f.db.select().from(steps))[0].title).toBe("B");
   });
   it("a reopen retry remains the original command after a later start", async () => {

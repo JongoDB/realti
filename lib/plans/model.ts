@@ -62,7 +62,7 @@ export type PlanEventPayload = {
   hashes?: string[];
   versions?: (number | null)[];
   commandResult?: { ok: true; stepId: string; status: string; completedAt: string | null; completedByUserId: string | null; completedActorErased: boolean; updatedAt: string };
-  sharingNotice?: string | null;
+  sharing?: { shared: true; participantId: string };
   oldDerivation?: Record<string, unknown>;
   newDerivation?: Record<string, unknown>;
   sourceReferences?: { old: StepSourceReference; new: StepSourceReference };

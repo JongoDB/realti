@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { dealCopy } from "../copy/deals";
 import { stepDocuments, user } from "../db/schema";
 import type { DomainTx } from "../plans/commands";
@@ -15,6 +15,6 @@ export async function attachmentShare(tx: DomainTx, ctx: Context, step: Step) {
 }
 export async function rebindAttachments(tx: DomainTx, ctx: Context, step: Step) {
   const share = await attachmentShare(tx, ctx, step);
-  const affected = await tx.update(stepDocuments).set({ sharedWithParticipantId: share.participantId }).where(eq(stepDocuments.stepId, step.id)).returning();
-  return affected.length ? share.sharingNotice : null;
+  const affected = await tx.update(stepDocuments).set({ sharedWithParticipantId: share.participantId }).where(and(eq(stepDocuments.stepId, step.id), sql`${stepDocuments.sharedWithParticipantId} is distinct from ${share.participantId}::uuid`)).returning();
+  return { participantId: share.participantId, sharingNotice: affected.length ? share.sharingNotice : null, rebound: affected.length > 0 };
 }

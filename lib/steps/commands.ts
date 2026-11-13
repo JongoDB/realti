@@ -9,7 +9,7 @@ import { currentMember, denied, effectiveAssignment, withContext, type Context }
 import { rebindAttachments } from "../deals/sharing";
 import { type DomainTx, validDate } from "../plans/commands";
 import { isHousehold } from "../roles";
-import { mutationOptions, previousStepMutation, recordStepEvents, stepVersion, stepCommandResult } from "./events";
+import { mutationOptions, previousStepMutation, withStepEvents, stepVersion, stepCommandResult, nextStepUpdatedAt, type StepEvents } from "./events";
 
 const nullableText = (max: number) => z.string().max(max).nullable().default(null);
 const date = z.string().refine(validDate).nullable().default(null);
@@ -69,16 +69,17 @@ export async function createStep(actor: string | null, searchId: string, input: 
   });
 }
 export async function updateStep(actor: string | null, searchId: string, stepId: string, patch: unknown, options: unknown = {}) {
-  return getDb().transaction(async tx => {
+  return withStepEvents(async (tx, record) => {
     const access = await stepAccess(tx, actor, searchId, stepId, "edit");
     if (!access.ok) return access;
     const opts = mutationOptions.omit({ note: true }).safeParse(options);
     if (!opts.success) return denied("validation");
     if (opts.data.mutationId) {
       const [event] = await tx.select().from(planEvents).where(and(eq(planEvents.planId, access.ctx.plan.id), eq(planEvents.mutationId, opts.data.mutationId)));
-      if (event) return event.payload.commandResult && event.stepId === stepId && ["step.edited", "step.assignment_changed", "step.date_changed"].includes(event.event)
-        ? { ok: true as const, stepId, sharingNotice: event.payload.sharingNotice ?? null } : denied("validation");
+      if (event) return event.actorUserId === access.ctx.actor && event.payload.commandResult && event.stepId === stepId && ["step.edited", "step.assignment_changed", "step.date_changed"].includes(event.event)
+        ? { ok: true as const, stepId, sharingNotice: null } : denied("validation");
     }
+    if (opts.data.mutationId && opts.data.expectedVersion === undefined) return denied("validation");
     if (opts.data.expectedVersion !== undefined && opts.data.expectedVersion !== stepVersion(access.step)) return { ok: false as const, code: "stale_step" as const };
     const partial = contentSchema.partial().safeParse(patch);
     if (!partial.success) return denied("validation");
@@ -91,20 +92,17 @@ export async function updateStep(actor: string | null, searchId: string, stepId:
     const links = await validateLinks(tx, access.ctx, parsed.data, !sourceChanged);
     if (!links.ok) return links;
     const changedFields = Object.keys(changes).filter(key => JSON.stringify(access.step[key as keyof typeof access.step]) !== JSON.stringify(parsed.data[key as keyof Content]));
-    if (!changedFields.length) {
-      // A supplied mutation still needs a durable receipt: its retry must not
-      // reapply this old patch after somebody else changes the Step.
-      if (opts.data.mutationId) await recordStepEvents(tx, access.ctx, access.step, opts.data.mutationId,
-        [{ event: "step.edited", payload: { fields: [], commandResult: stepCommandResult(access.step) } }], new Date());
-      return { ok: true as const, stepId, sharingNotice: null };
-    }
+    const assignmentRequested = "assignedUserId" in changes || "ownerRole" in changes;
+    if (assignmentRequested) await tx.select({ id: steps.id }).from(steps).where(eq(steps.id, stepId)).for("update");
+    const share = assignmentRequested ? await rebindAttachments(tx, access.ctx, { ...access.step, ...parsed.data }) : null;
+    if (!changedFields.length && !share?.rebound) return { ok: true as const, stepId, sharingNotice: null };
     const stamp = new Date();
-    const [step] = await tx.update(steps).set({ ...parsed.data, updatedAt: stamp }).where(eq(steps.id, stepId)).returning();
-    const sharingNotice = "assignedUserId" in changes || "ownerRole" in changes ? await rebindAttachments(tx, access.ctx, step) : null;
-    const assignment = changedFields.filter(key => ["assignedUserId", "ownerRole"].includes(key));
+    const [step] = await tx.update(steps).set({ ...parsed.data, updatedAt: nextStepUpdatedAt(access.step, stamp) }).where(eq(steps.id, stepId)).returning();
+    const sharingNotice = share?.sharingNotice ?? null;
+    const assignment = share?.rebound ? Object.keys(changes).filter(key => ["assignedUserId", "ownerRole"].includes(key)) : changedFields.filter(key => ["assignedUserId", "ownerRole"].includes(key));
     const dates = changedFields.filter(key => ["dueOn", "countsFromKey", "countsFromOn", "periodDays", "dayBasis", "countingConvention"].includes(key));
     const edited = changedFields.filter(key => !assignment.includes(key) && !dates.includes(key));
-    const events: Parameters<typeof recordStepEvents>[4] = [];
+    const events: StepEvents = [];
     if (edited.length) {
       const sourceReference = (value: Content) => ({ kind: value.sourceKind, url: value.sourceUrl, documentId: value.sourceDocumentId, ruleKey: value.sourceRuleKey, ruleVersion: value.sourceRuleVersion });
       events.push({ event: "step.edited", payload: { fields: edited, ...(sourceChanged ? { sourceReferences: { old: sourceReference(previous), new: sourceReference(parsed.data) } } : {}) } });
@@ -114,9 +112,9 @@ export async function updateStep(actor: string | null, searchId: string, stepId:
       oldDerivation: { countsFromKey: access.step.countsFromKey, countsFromOn: access.step.countsFromOn, periodDays: access.step.periodDays, dayBasis: access.step.dayBasis, countingConvention: access.step.countingConvention },
       newDerivation: { countsFromKey: step.countsFromKey, countsFromOn: step.countsFromOn, periodDays: step.periodDays, dayBasis: step.dayBasis, countingConvention: step.countingConvention },
     } });
-    events[0].payload.sharingNotice = sharingNotice;
+    if (share?.participantId && sharingNotice) events[0].payload.sharing = { shared: true, participantId: share.participantId };
     events[0].payload.commandResult = stepCommandResult(step);
-    await recordStepEvents(tx, access.ctx, step, opts.data.mutationId ?? randomUUID(), events, stamp);
+    await record(access.ctx, step, opts.data.mutationId ?? randomUUID(), events, stamp);
     return { ok: true as const, stepId, sharingNotice };
   });
 }
@@ -129,7 +127,7 @@ export async function deleteStep(actor: string | null, searchId: string, stepId:
   });
 }
 export async function transitionStep(actor: string | null, searchId: string, stepId: string, action: "start" | "complete" | "reopen", options: unknown = {}) {
-  return getDb().transaction(async tx => {
+  return withStepEvents(async (tx, record) => {
     const access = await stepAccess(tx, actor, searchId, stepId, action);
     if (!access.ok) return access;
     const { step, ctx } = access;
@@ -156,10 +154,10 @@ export async function transitionStep(actor: string | null, searchId: string, ste
     if (!next) return denied("illegal_transition");
     if (next === "done" && isHousehold(ctx.role) && !isHousehold(step.ownerRole) && !parsed.data.note) return denied("validation");
     const stamp = new Date();
-    const [changed] = await tx.update(steps).set({ status: next, completedAt: next === "done" ? stamp : null, completedByUserId: next === "done" ? ctx.actor : null, completedActorErased: false, updatedAt: stamp })
+    const [changed] = await tx.update(steps).set({ status: next, completedAt: next === "done" ? stamp : null, completedByUserId: next === "done" ? ctx.actor : null, completedActorErased: false, updatedAt: nextStepUpdatedAt(step, stamp) })
       .where(and(eq(steps.id, stepId), eq(steps.status, step.status))).returning();
     if (!changed) return denied("illegal_transition");
-    await recordStepEvents(tx, ctx, changed, parsed.data.mutationId ?? randomUUID(), [{ event, payload: {
+    await record(ctx, changed, parsed.data.mutationId ?? randomUUID(), [{ event, payload: {
       status: next, ownerRole: step.ownerRole, ...(parsed.data.note ? { note: parsed.data.note } : {}),
       commandResult: stepCommandResult(changed),
     } }], stamp);
