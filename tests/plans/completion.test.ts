@@ -99,6 +99,7 @@ describe("docs/specs/plan.md — command history and current access", () => {
     for (const id of [f.people.partner, f.people.inspector, created.stepId, deal.dealId]) expect(serialized).not.toContain(id);
     await removeParticipant(f.people.buyer, f.search.id, participant.participantId);
     expect(await readStepCompletion(f.people.inspector, f.search.id, created.stepId)).toEqual({ ok: false, code: "not_found" });
+    expect(await readStepCompletion(null, f.search.id, created.stepId)).toEqual({ ok: false, code: "unauthenticated" });
     expect(await readStepCompletion(f.people.family, f.search.id, created.stepId)).toEqual({ ok: false, code: "not_found" });
   });
 });
