@@ -13,7 +13,7 @@ import { AnswerField } from "./fields";
 import { reportConfirmationAction, saveIntakeAction } from "./actions";
 
 type View = Extract<Awaited<ReturnType<typeof readIntakeView>>, { household: true }>;
-const message = (code: string) => code === "intake_too_large" ? copy.tooMuch : code === "stale_revision" ? copy.stale : code === "stale_context" ? copy.contextStale : code === "validation" ? copy.invalid : copy.failed;
+const message = (code: string) => code === "intake_unreadable" ? copy.unreadable : code === "intake_too_large" ? copy.tooMuch : code === "stale_revision" ? copy.stale : code === "stale_context" ? copy.contextStale : code === "validation" ? copy.invalid : copy.failed;
 
 export function IntakeForm({ searchId, view }: { searchId: string; view: View }) {
   const router = useRouter();

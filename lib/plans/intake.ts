@@ -4,10 +4,11 @@ import { z } from "zod";
 import { homes, planEvents, plans, statePackReleases, type PlanFacts } from "../db/schema";
 import { withContext, denied } from "../deals/context";
 import { addressKey, currentJurisdictions } from "../jurisdictions/model";
+import { logEvent } from "../log";
 import { isHousehold } from "../roles";
 import { dateSchema, nationalFacts, statePackSchema, validateFacts, type FactDeclaration } from "../state-rules/model";
 import type { DomainTx } from "./commands";
-import { confirmationStatement, coreHousehold, INTAKE_LIMIT, legacyHome, readIntake, rulesEnvelope, type Answers, type FactChange, type Intake, type IntakeResult } from "./model";
+import { confirmationStatement, coreHousehold, INTAKE_LIMIT, legacyHome, emptyIntake, intakeSchema, rulesEnvelope, type Answers, type FactChange, type Intake, type IntakeResult } from "./model";
 
 const patchSchema = z.strictObject({
   mutationId: z.uuid(), expectedRevision: z.number().int().nonnegative().optional(),
@@ -22,7 +23,7 @@ const legacySchema = z.strictObject({
   first_time_buyer: z.boolean().nullable().optional(), home_to_sell: z.boolean().nullable().optional(),
   hoa_or_condo: z.boolean().nullable().optional(), well: z.boolean().nullable().optional(), septic: z.boolean().nullable().optional(),
 });
-const failure = <C extends "intake_too_large" | "stale_revision" | "stale_context">(code: C) => ({ ok: false as const, code });
+const failure = <C extends "intake_too_large" | "stale_revision" | "stale_context" | "intake_unreadable">(code: C) => ({ ok: false as const, code });
 
 // Declarations are read from imported packs on the server, never from a form.
 export async function intakeDeclarations(tx: DomainTx, state: string | null): Promise<FactDeclaration[]> {
@@ -52,7 +53,15 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
     const parsed = (mode === "report" ? reportSchema : patchSchema).safeParse(input);
     if (!parsed.success) return denied("validation");
     const patch = parsed.data;
-    const intake = readIntake(ctx.plan.facts);
+    let intake = emptyIntake();
+    if (ctx.plan.facts.intake !== undefined) {
+      const stored = intakeSchema.safeParse(ctx.plan.facts.intake);
+      if (!stored.success) {
+        logEvent({ level: "error", msg: "saved intake unreadable", event: "plan.failed", code: "intake_unreadable", planId: ctx.plan.id });
+        return failure("intake_unreadable");
+      }
+      intake = stored.data;
+    }
     if (patch.expectedRevision !== undefined && patch.expectedRevision !== intake.revision) return failure("stale_revision");
     const previousContext = intake.contextHomeId;
     const selected = patch.contextHomeId === undefined ? previousContext : patch.contextHomeId;

@@ -8,6 +8,7 @@ export const planCopy = {
   legacy: "Source and as-of date: Not on file",
   basis: "Based on confirmed purchase facts",
   saved: "Facts saved",
+  unreadable: "Saved answers could not be read, so nothing was saved.",
   failed: "Your answers could not be saved. Try again.",
   stale: "This Plan changed. Reload before saving. Your answers are still here.",
   contextStale: "This home's address changed. Reload before saving. Your answers are still here.",
