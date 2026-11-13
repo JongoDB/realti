@@ -117,7 +117,11 @@ export async function withMailReservation<T>(to: string, kind: MailKind, transpo
       if (invoked || mail.to.trim().toLowerCase() !== to.trim().toLowerCase()) throw new MailFailure("schema");
       invoked = true;
       try { receipt = await dispatchTransport(transport, mail); return receipt; }
-      catch (error) { failure = safeMailFailure(error); throw failure; }
+      catch (error) {
+        failure = safeMailFailure(error);
+        logEvent({ event: failure.uncertain ? "notification.unknown" : "notification.failed", msg: "", reason: failure.code });
+        throw failure;
+      }
     });
   } finally {
     if (invoked) {

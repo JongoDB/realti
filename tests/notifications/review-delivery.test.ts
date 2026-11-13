@@ -12,7 +12,7 @@ import { envelopeFixture, fakeEligibility, selectedRuntime } from "./fixtures";
 const noon = new Date(); noon.setUTCHours(12, 0, 0, 0);
 describe("docs/specs/notifications.md — reviewed delivery boundaries", () => {
   beforeEach(async () => { await resetApp(); vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(noon); });
-  afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
   it("magic links ignore every NOTIFY pause while still respecting the shared cap", async () => {
     const { db, mailer } = await resetApp();
     await db.insert(notificationRuntime).values({ id: 1 });
@@ -38,11 +38,14 @@ describe("docs/specs/notifications.md — reviewed delivery boundaries", () => {
   });
   it("local configuration failures and core provider configuration failures never pause NOTIFY", async () => {
     const { db, mailer } = await resetApp();
+    const logs = vi.spyOn(console, "log").mockImplementation(() => {});
     for (const failure of [new MailFailure("configuration"), providerFailure("invalid_api_key", 401, null)]) {
       mailer.outcomes.push(failure);
       await expect(getMailer().send({ kind: "invitation", to: "invite@example.com", subject: "Synthetic", text: "Synthetic" })).rejects.toThrow("configuration");
       expect((await db.select().from(notificationRuntime))[0].pauseReason).toBeNull();
     }
+    expect(logs.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual(expect.arrayContaining([expect.objectContaining({ level: "warn", reason: "configuration" })]));
+    logs.mockRestore();
   });
   it.each([["daily_quota_exceeded", 1], ["monthly_quota_exceeded", 31]] as const)("%s expires and permits NOTIFY without reselecting its sender", async (name, days) => {
     const { db, mailer } = await resetApp();
