@@ -364,7 +364,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       // The list shows the counts sentence it was sent as ?list=, then drops it from the URL.
       await expect(page.getByRole("status").filter({ hasText: /^2 added\. 0 already saved\./ })).toBeVisible();
       await expect(page).toHaveURL(`${appOrigin}/s/${household.searchId}`);
-      expect(await homesIn(household.searchId)).toHaveLength(3);
+      await expect.poll(() => homesIn(household.searchId)).toHaveLength(3);
     });
   }
 
