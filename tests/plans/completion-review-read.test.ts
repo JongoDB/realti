@@ -1,7 +1,8 @@
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readStepCompletion } from "../../lib/plans/completion";
 import { createStep, transitionStep } from "../../lib/steps/commands";
-import { planEvents } from "../../lib/db/schema";
+import { planEvents, plans, searches, memberships } from "../../lib/db/schema";
 import { professionalRoles, workspaceRoleLabels } from "../../lib/roles";
 import { resetApp } from "../helpers/db";
 import { commandFixture } from "../deals/command-fixtures";
@@ -39,4 +40,17 @@ describe("docs/specs/plan.md — reviewed completion read model", () => {
       expect(spy).toHaveBeenCalledTimes(1);
     } finally { spy.mockRestore(); }
   });
+  it("wrong-scope legacy searches return not_found without provisioning a Plan", async () => {
+    const f = await commandFixture();
+    const created = await createStep(f.people.buyer, f.search.id, { title: "Other search work", reason: "Review", ownerRole: "buyer", domain: "general" });
+    if (!created.ok) throw new Error(created.code);
+    const [legacy] = await f.db.insert(searches).values({ ownerUserId: f.people.other, name: "Legacy search without a Plan" }).returning();
+    await f.db.insert(memberships).values([
+      { searchId: legacy.id, userId: f.people.other, role: "buyer" },
+      { searchId: legacy.id, userId: f.people.partner, role: "partner" },
+    ]);
+    expect(await readStepCompletion(f.people.partner, legacy.id, created.stepId)).toEqual({ ok: false, code: "not_found" });
+    expect(await f.db.select().from(plans).where(eq(plans.searchId, legacy.id))).toHaveLength(0);
+  });
+
 });
