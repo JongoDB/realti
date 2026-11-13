@@ -11,7 +11,7 @@ describe("docs/specs/plan.md — completion control permission refresh", () => {
   it("accepts refreshed permissions even when Step content is unchanged", () => {
     // Simulate a mounted control retaining an earlier successful action response.
     const previous = { ...view };
-    const spy = vi.spyOn(React, "useState").mockImplementationOnce((() => [{ base: previous, baseVersion: previous.version, view: previous }, vi.fn()]) as typeof React.useState);
+    const spy = vi.spyOn(React, "useState").mockImplementationOnce((() => [{ base: previous, view: previous }, vi.fn()]) as typeof React.useState);
     try {
       const html = renderToStaticMarkup(createElement(StepCompletion, { searchId: "search", view: { ...view, canChange: false } }));
       expect(html).toContain("This step is read-only.");

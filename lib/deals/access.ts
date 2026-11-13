@@ -54,6 +54,16 @@ export function projectDocument(ctx: Context, document: typeof documents.$inferS
   return { ...safe, uploadedBy: uploadedByUserId ? { name: uploader?.name ?? "Participant", role: uploader?.role ?? null } : null };
 }
 
+// Reuse an already-authorized Step/context when projecting mutation hints.
+export async function stepMutationAccess(tx: DomainTx, ctx: Context, step: Step, action: StepAction, assignment?: string | null) {
+  if (action === "read") return { ok: true as const };
+  if (!isHousehold(ctx.role)) {
+    if (action === "edit" || action === "delete" || (assignment === undefined ? await effectiveAssignment(tx, ctx, step) : assignment) !== ctx.actor) return denied("forbidden");
+  }
+  if (ctx.deal?.status === "terminated") return denied("illegal_transition");
+  return { ok: true as const };
+}
+
 export async function stepAccess(tx: DomainTx, actor: string | null, searchId: string, stepId: string, action: StepAction, stale?: StaleSearches) {
   if (!actor) return denied("unauthenticated");
   if (!uuidPattern.test(stepId)) return denied("not_found");
@@ -63,12 +73,8 @@ export async function stepAccess(tx: DomainTx, actor: string | null, searchId: s
   if (!ctx.ok) return ctx;
   const [step] = await tx.select().from(steps).where(eq(steps.id, stepId));
   if (!step || !await stepVisible(tx, ctx, step)) return denied("not_found");
-  if (action !== "read") {
-    if (!isHousehold(ctx.role)) {
-      if (action === "edit" || action === "delete" || await effectiveAssignment(tx, ctx, step) !== actor) return denied("forbidden");
-    }
-    if (ctx.deal?.status === "terminated") return denied("illegal_transition");
-  }
+  const permission = await stepMutationAccess(tx, ctx, step, action);
+  if (!permission.ok) return permission;
   return { ok: true as const, ctx, step };
 }
 export async function documentAccess(tx: DomainTx, actor: string | null, searchId: string, documentId: string, action: DocumentAction, stale?: StaleSearches) {

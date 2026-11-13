@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { planEvents } from "../db/schema";
-import { stepAccess } from "../deals/access";
+import { stepAccess, stepMutationAccess } from "../deals/access";
 import { denied, effectiveAssignment } from "../deals/context";
 import { isHousehold, workspaceRoleLabels, type WorkspaceRole } from "../roles";
 import { stepVersion } from "../steps/events";
@@ -29,21 +29,21 @@ export async function readStepCompletion(actor: string | null, searchId: string,
     const { step, ctx } = access;
     const household = isHousehold(ctx.role);
     const assignment = await effectiveAssignment(tx, ctx, step);
-    // Ask CORE for the mutation hint as well, so future archive/origin guards
-    // remain the authority when RLT-45b adds them.
-    const mutation = await stepAccess(tx, actor, searchId, stepId, step.status === "done" ? "reopen" : "complete", new Set());
+    const mutation = await stepMutationAccess(tx, ctx, step, step.status === "done" ? "reopen" : "complete", assignment);
     const events = await tx.select().from(planEvents).where(and(eq(planEvents.planId, ctx.plan.id), eq(planEvents.stepId, step.id)))
       .orderBy(asc(planEvents.createdAt), sql`coalesce(${planEvents.parentEventId}, ${planEvents.id})`, sql`case when ${planEvents.parentEventId} is null then 0 else 1 end`, asc(planEvents.id));
     const person = (id: string | null, erased: boolean) => erased || !id ? "Former member" : ctx.people.get(id)?.name ?? "Member";
     const label = workspaceRoleLabels[step.ownerRole as WorkspaceRole];
+    const roleLabel = (role: string) => workspaceRoleLabels[role as WorkspaceRole] ?? "Owner";
+    const stepEvents = new Set(["step.started", "step.reset", "step.completed", "step.reopened", "step.edited", "step.assignment_changed", "step.date_changed", "step.date_confirmed"]);
     const view: CompletionView = {
       stepId: step.id, title: step.title, status: step.status, version: stepVersion(step),
       ownerRole: step.ownerRole, ownerLabel: assignment ? ctx.people.get(assignment)?.name ?? label : label,
       requiresNote: household && !isHousehold(step.ownerRole),
       canChange: mutation.ok, canReset: household,
-      completed: step.completedAt ? { actor: person(step.completedByUserId, step.completedActorErased), at: step.completedAt.toISOString(), ownerRole: events.findLast(event => event.event === "step.completed")?.payload.ownerRole ?? step.ownerRole } : null,
-      history: events.filter(e => e.event !== "step.edited" || e.payload.fields?.length !== 0).map(e => ({ event: e.event, at: e.createdAt.toISOString(), actor: person(e.actorUserId, e.actorErased), actorRole: e.actorRole,
-        ownerRole: e.payload.ownerRole ?? null, note: e.payload.note ?? null, status: e.payload.status ?? null, fields: e.payload.fields ?? [] })),
+      completed: step.completedAt ? { actor: person(step.completedByUserId, step.completedActorErased), at: step.completedAt.toISOString(), ownerRole: roleLabel(events.findLast(event => event.event === "step.completed")?.payload.ownerRole ?? step.ownerRole) } : null,
+      history: events.filter(e => stepEvents.has(e.event) && (e.event !== "step.edited" || e.payload.fields?.length !== 0)).map(e => ({ event: e.event, at: e.createdAt.toISOString(), actor: person(e.actorUserId, e.actorErased), actorRole: e.actorRole,
+        ownerRole: e.payload.ownerRole ? roleLabel(e.payload.ownerRole) : null, note: e.payload.note ?? null, status: e.payload.status ?? null, fields: e.payload.fields ?? [] })),
     };
     return { ok: true as const, view };
   });
