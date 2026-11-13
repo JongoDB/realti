@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Client } from "pg";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
+import { createTestDatabase } from "../helpers/db-snapshot.mjs";
 import { historicalDatabase } from "../state-rules/storage-fixtures";
 import { seed, legacyAccept } from "../deals/fixtures";
 import { applyPlanEventsSchema, applySchemaCli, migration } from "../../scripts/apply-plan-events-schema";
@@ -11,7 +12,7 @@ afterAll(async () => { await db?.close(); });
 
 describe("docs/specs/plan.md — additive Plan events schema", () => {
   it("lists missing CORE prerequisites before applying or probing an empty database", async () => {
-    const empty = new PGlite();
+    const empty = await createTestDatabase({ before: "0000_" });
     try {
       await expect(applyPlanEventsSchema(empty)).rejects.toThrow("Missing Plan events schema prerequisites: plans, steps, deals");
       expect((await empty.query("select tablename from pg_tables where schemaname='public'")).rows).toEqual([]);

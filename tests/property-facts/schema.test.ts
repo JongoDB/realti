@@ -3,7 +3,7 @@ import { mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import { getTableColumns, getTableName } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as schema from "../../lib/db/schema";
@@ -57,7 +57,7 @@ describe("docs/specs/property-facts.md — additive schema and owner apply", () 
     afterAll(async () => { await db.close(); });
 
     it("derives expected definitions without constructing a second database engine", async () => {
-      const target = new PGlite();
+      const target = await createTestDatabase({ before: "0000_" });
       try {
         await target.exec("CREATE TABLE homes (id uuid PRIMARY KEY)");
         const before = pgliteConstructions.count;
@@ -67,7 +67,7 @@ describe("docs/specs/property-facts.md — additive schema and owner apply", () 
     });
 
     it("reads the target's canonical definitions inside a savepoint and rolls shadow DDL back before applying", async () => {
-      const target = new PGlite();
+      const target = await createTestDatabase({ before: "0000_" });
       const commands: string[] = [];
       let savepoint = false, expectedRead = false, rolledBack = false, shadows = 0;
       try {
@@ -188,7 +188,7 @@ describe("docs/specs/property-facts.md — additive schema and owner apply", () 
       "DROP TABLE property_fact_area_data",
     ])("refuses unexpected or partial existing definitions: %s", async change => {
       const { applyPropertyFactsStatements } = await helper();
-      const isolated = new PGlite();
+      const isolated = await createTestDatabase({ before: "0000_" });
       try {
         await isolated.exec("CREATE TABLE homes (id uuid PRIMARY KEY)");
         await applyPropertyFactsStatements(isolated, true);
@@ -223,7 +223,7 @@ describe("docs/specs/property-facts.md — additive schema and owner apply", () 
 
     it("a DDL failure rolls the entire additive apply back", async () => {
       const { applyPropertyFactsStatements } = await helper();
-      const empty = new PGlite();
+      const empty = await createTestDatabase({ before: "0000_" });
       try {
         await expect(applyPropertyFactsStatements(empty, true)).rejects.toThrow();
         expect((await empty.query("SELECT to_regclass('public.property_fact_sources') AS absent,to_regclass('public.property_fact_area_data') AS area")).rows).toEqual([{ absent: null, area: null }]);

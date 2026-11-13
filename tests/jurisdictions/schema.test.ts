@@ -10,6 +10,7 @@ import { applyJurisdictionSchema, jurisdictionStatements } from "../../scripts/a
 import { backfillArguments } from "../../scripts/backfill-home-jurisdictions";
 import { explicitDatabaseUrl } from "../../scripts/jurisdiction-script";
 import { insertUser, resetApp } from "../helpers/db";
+import { createTestDatabase } from "../helpers/db-snapshot.mjs";
 import { fixtureFetch, publicAddress } from "./fixtures";
 
 describe("docs/specs/deal-model.md — RLT-35 additive schema and owner scripts", () => {
@@ -68,9 +69,8 @@ describe("docs/specs/deal-model.md — RLT-35 additive schema and owner scripts"
 
 describe("docs/specs/deal-model.md — one-off schema application against PGlite only", () => {
   it("applies only new statements idempotently and validates existing definitions before accepting them", async () => {
-    const { PGlite } = await import("@electric-sql/pglite");
     const { applyJurisdictionStatements } = await import("../../scripts/apply-home-jurisdictions-schema");
-    const client = new PGlite();
+    const client = await createTestDatabase({ before: "0000_" });
     const query = { query: async (text: string, values?: unknown[]) => { const result = await client.query(text, values); return { rows: result.rows, rowCount: result.rows.length }; } } as unknown as Pick<import("pg").PoolClient, "query">;
     try {
       await client.exec('create table homes (id uuid primary key, address_line text)');

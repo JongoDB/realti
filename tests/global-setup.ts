@@ -2,6 +2,7 @@ import { prepareDatabaseSnapshot, prepareHistoricalSnapshots } from "./helpers/d
 
 export default async function setup() {
   await prepareDatabaseSnapshot();
-  // Legacy deal schema; state packs; property facts; source ingestion; Plan events.
-  await prepareHistoricalSnapshots(["0011_", "0014_", "0015_", "0016_", "0017_"]);
+  // Initialized Postgres with no application DDL, then the historical schemas.
+  // Minimal-schema/socket tests need an empty database, but not a fresh initdb.
+  await prepareHistoricalSnapshots(["0000_", "0011_", "0014_", "0015_", "0016_", "0017_"]);
 }
