@@ -49,6 +49,12 @@ async function proposalsInContext(tx: DomainTx, ctx: Context) {
   return proposePlan({ facts: ctx.plan.facts, home: home ?? null, packs: evidence.packs.filter(pack => pack.state === state), checks: evidence.checks, privateUse: await privateUseForSearch(tx, ctx.searchId), now: new Date() });
 }
 
+// The first generated event is the durable build marker; Step deletion never
+// turns a previously built Plan into an unbuilt one.
+export async function hasBuiltPlan(tx: DomainTx, planId: string) {
+  return (await tx.select({ id: planEvents.id }).from(planEvents).where(and(eq(planEvents.planId, planId), eq(planEvents.event, "plan.steps_generated"))).limit(1)).length > 0;
+}
+
 // Internal command primitive: caller holds CORE's Plan-first lock. This function
 // writes only Steps/origins/events, never facts, and never runs from a render.
 export async function syncPlan(tx: DomainTx, ctx: Context, event: { parentEventId?: string; mutationId?: string; createdAt?: Date } = {}) {
@@ -88,7 +94,7 @@ export async function syncPlan(tx: DomainTx, ctx: Context, event: { parentEventI
 }
 
 // Build and Refresh intentionally share explicit, additive synchronization.
-export async function generatePlan(actor: string | null, searchId: string, input: unknown) {
+export async function generatePlan(actor: string | null, searchId: string, input: unknown, mode: "build" | "refresh" = "build") {
   return withHouseholdContext(actor, searchId, async (tx, ctx) => {
     if (!isHousehold(ctx.role)) return denied("forbidden");
     const identity = z.object({ mutationId: z.uuid() }).safeParse(input);
@@ -101,6 +107,7 @@ export async function generatePlan(actor: string | null, searchId: string, input
     if (stored !== undefined && !intakeSchema.safeParse(stored).success) return { ok: false as const, code: "intake_unreadable" as const };
     const revision = readIntake(ctx.plan.facts).revision;
     if (parsed.data.expectedRevision !== undefined && parsed.data.expectedRevision !== revision) return { ok: false as const, code: "stale_revision" as const };
+    if (mode === "refresh" && !await hasBuiltPlan(tx, ctx.plan.id)) return { ok: true as const, revision };
     await syncPlan(tx, ctx, { mutationId: parsed.data.mutationId });
     return { ok: true as const, revision };
   });
@@ -128,7 +135,7 @@ export async function readPlanPreview(actor: string | null, searchId: string, ho
       source: candidate.generatedFields.source, askRole: candidate.generatedFields.askRole, notice: proposal.notice,
       asOf: proposal.asOf, asOfZone: proposal.asOfZone, orderingGroup: 5 as const,
     });
-    return { ok: true as const, steps: proposal.candidates.filter(candidate => candidate.phase === "pre_offer").map(project),
+    return { ok: true as const, built: plan ? await hasBuiltPlan(tx, plan.id) : false, steps: proposal.candidates.filter(candidate => candidate.phase === "pre_offer").map(project),
       later: [...proposal.candidates.filter(candidate => candidate.phase !== "pre_offer").map(project), { ...homesteadPreview, notice: proposal.notice }],
       guidance: proposal.guidance, notice: proposal.notice, refreshNotice: access.role === "agent" ? planCopy.householdRefresh : null,
       context: home ? { id: home.id, address: home.addressLine } : null,
