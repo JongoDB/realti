@@ -79,7 +79,7 @@ describe("docs/specs/plan.md — household-only Plan event history", () => {
     await f.db.insert(participants).values(roles.map(role => ({ dealId: deal.id, userId: f.people[role], role, legacyMembershipId: role === "agent" ? agentMembership.id : null })));
     const participantsBefore = await f.db.select().from(participants);
     for (const role of ["family", ...roles]) {
-      expect(await readPlanHistory(f.people[role], f.search.id)).toEqual({ ok: false, code: role === "family" || role === "agent" ? "forbidden" : "not_found" });
+      expect(await readPlanHistory(f.people[role], f.search.id)).toEqual({ ok: false, code: role === "agent" ? "forbidden" : "not_found" });
     }
     expect(await f.db.select().from(participants)).toEqual(participantsBefore);
     expect(await f.db.select().from(planEvents)).toHaveLength(1);

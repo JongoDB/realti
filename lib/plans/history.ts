@@ -7,8 +7,9 @@ import { planEvents, plans } from "../db/schema";
 // Plan-wide payloads and recorder attribution are visible only to the household.
 // Reads must not provision legacy Plans or reconcile professional participants.
 export async function readPlanHistory(actor: string | null, searchId: string) {
-  const access = await requireMember(actor, searchId, ["buyer", "partner"]);
+  const access = await requireMember(actor, searchId, ["buyer", "partner", "family"]);
   if (!access.ok) return access;
+  if (access.role === "family") return { ok: false as const, code: "not_found" as const };
   const db = getDb();
   const [plan] = await db.select({ id: plans.id }).from(plans).where(eq(plans.searchId, searchId));
   if (!plan) return { ok: true as const, events: [] };
