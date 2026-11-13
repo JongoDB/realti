@@ -3,7 +3,8 @@ import {randomUUID} from "node:crypto";
 import { readFileSync } from "node:fs";
 import { canonicalJson } from "../lib/state-rules/model";
 import { type RulesConnection } from "../lib/state-rules/persistence";
-import { isMain, printTarget, scriptFailed, targetClient } from "./state-pack-script";
+import { isMain, printTarget, targetClient } from "./state-pack-script";
+import { SchemaScriptError, schemaScriptFailed } from "./schema-script-errors";
 
 export const migration="0017_smooth_tag.sql";
 export const tables=["plan_events"];
@@ -45,9 +46,9 @@ export async function applyPlanEventsSchema(db: RulesConnection) {
       FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname='public' AND c.relname=ANY($1::text[]) AND c.relkind IN ('r','p')`, [prerequisites])).rows;
     const missing = prerequisites.filter(name => !existing.some(row => row.name === name));
-    if (missing.length) throw new Error(`Missing Plan events schema prerequisites: ${missing.join(", ")}; stop for owner review`);
+    if (missing.length) throw new SchemaScriptError(`Missing Plan events schema prerequisites: ${missing.join(", ")}; stop for owner review`);
     const actual=await catalog(db);
-    if(actual.length!==0 && actual.length!==tables.length) throw new Error("Partial Plan events schema installation; stop for owner review");
+    if(actual.length!==0 && actual.length!==tables.length) throw new SchemaScriptError("Partial Plan events schema installation; stop for owner review");
     // Build reference definitions on THIS PostgreSQL version, under the same
     // lock and timeouts. All probe DDL is rolled back before deciding to apply.
     await db.query("SAVEPOINT intake_reference");
@@ -60,23 +61,23 @@ export async function applyPlanEventsSchema(db: RulesConnection) {
     await db.query("ROLLBACK TO SAVEPOINT intake_reference");
     await db.query("RELEASE SAVEPOINT intake_reference");
     if(actual.length) {
-      if(canonicalJson(actual)!==canonicalJson(expected)) throw new Error("Unexpected Plan events schema definitions; stop for owner review");
+      if(canonicalJson(actual)!==canonicalJson(expected)) throw new SchemaScriptError("Unexpected Plan events schema definitions; stop for owner review");
       return "Plan events schema already installed; definitions match";
     }
     for(const statement of schemaStatements()) await db.query(statement);
-    if(canonicalJson(await catalog(db))!==canonicalJson(expected)) throw new Error("Installed Plan events definitions do not match");
+    if(canonicalJson(await catalog(db))!==canonicalJson(expected)) throw new SchemaScriptError("Installed Plan events definitions do not match");
     return "Plan events schema installed; deploy only after owner schema approval";
   });
 }
 export async function applySchemaCli(args: string[],env: Readonly<Record<string,string|undefined>>=process.env) {
-  if(args.length>1 || args.some((arg) => arg!=="--apply")) throw new Error("Usage: apply-plan-events-schema.ts [--apply]");
+  if(args.length>1 || args.some((arg) => arg!=="--apply")) throw new SchemaScriptError("Usage: apply-plan-events-schema.ts [--apply]");
   const client=targetClient(env.DATABASE_URL,"realti-rlt44-owner-schema"); printTarget(client);
   if(!args.includes("--apply")) {
     console.log(`DRY RUN: no connection or writes. Owner approval required. ${schemaStatements().length} additive statements.\n${schemaStatements().join("\n")}`);
     return;
   }
-  if(!client) throw new Error("--apply requires an explicit DATABASE_URL; no .env is loaded");
+  if(!client) throw new SchemaScriptError("--apply requires an explicit DATABASE_URL; no .env is loaded");
   await client.connect();
   try {console.log(await applyPlanEventsSchema(client));} finally {await client.end();}
 }
-if(isMain(import.meta.url)) applySchemaCli(process.argv.slice(2)).catch(scriptFailed);
+if(isMain(import.meta.url)) applySchemaCli(process.argv.slice(2)).catch(schemaScriptFailed);

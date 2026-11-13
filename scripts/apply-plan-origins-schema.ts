@@ -3,7 +3,8 @@ import {randomUUID} from "node:crypto";
 import { readFileSync } from "node:fs";
 import { canonicalJson } from "../lib/state-rules/model";
 import { type RulesConnection } from "../lib/state-rules/persistence";
-import { isMain, printTarget, scriptFailed, targetClient } from "./state-pack-script";
+import { isMain, printTarget, targetClient } from "./state-pack-script";
+import { SchemaScriptError, schemaScriptFailed } from "./schema-script-errors";
 
 export const migration="0018_large_ben_urich.sql";
 export const tables=["plan_step_origins"];
@@ -45,9 +46,9 @@ export async function applyPlanOriginsSchema(db: RulesConnection) {
       FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname='public' AND c.relname=ANY($1::text[]) AND c.relkind IN ('r','p')`, [prerequisites])).rows;
     const missing = prerequisites.filter(name => !existing.some(row => row.name === name));
-    if (missing.length) throw new Error(`Missing Plan origins schema prerequisites: ${missing.join(", ")}; stop for owner review`);
+    if (missing.length) throw new SchemaScriptError(`Missing Plan origins schema prerequisites: ${missing.join(", ")}; stop for owner review`);
     const actual=await catalog(db);
-    if(actual.length!==0 && actual.length!==tables.length) throw new Error("Partial Plan origins schema installation; stop for owner review");
+    if(actual.length!==0 && actual.length!==tables.length) throw new SchemaScriptError("Partial Plan origins schema installation; stop for owner review");
     // Build reference definitions on THIS PostgreSQL version, under the same
     // lock and timeouts. All probe DDL is rolled back before deciding to apply.
     await db.query("SAVEPOINT origins_reference");
@@ -60,23 +61,23 @@ export async function applyPlanOriginsSchema(db: RulesConnection) {
     await db.query("ROLLBACK TO SAVEPOINT origins_reference");
     await db.query("RELEASE SAVEPOINT origins_reference");
     if(actual.length) {
-      if(canonicalJson(actual)!==canonicalJson(expected)) throw new Error("Unexpected Plan origins schema definitions; stop for owner review");
+      if(canonicalJson(actual)!==canonicalJson(expected)) throw new SchemaScriptError("Unexpected Plan origins schema definitions; stop for owner review");
       return "Plan origins schema already installed; definitions match";
     }
     for(const statement of schemaStatements()) await db.query(statement);
-    if(canonicalJson(await catalog(db))!==canonicalJson(expected)) throw new Error("Installed Plan origins definitions do not match");
+    if(canonicalJson(await catalog(db))!==canonicalJson(expected)) throw new SchemaScriptError("Installed Plan origins definitions do not match");
     return "Plan origins schema installed; deploy only after owner schema approval";
   });
 }
 export async function applySchemaCli(args: string[],env: Readonly<Record<string,string|undefined>>=process.env) {
-  if(args.length>1 || args.some((arg) => arg!=="--apply")) throw new Error("Usage: apply-plan-origins-schema.ts [--apply]");
+  if(args.length>1 || args.some((arg) => arg!=="--apply")) throw new SchemaScriptError("Usage: apply-plan-origins-schema.ts [--apply]");
   const client=targetClient(env.DATABASE_URL,"realti-rlt45-owner-schema"); printTarget(client);
   if(!args.includes("--apply")) {
     console.log(`DRY RUN: no connection or writes. Owner approval required. ${schemaStatements().length} additive statements.\n${schemaStatements().join("\n")}`);
     return;
   }
-  if(!client) throw new Error("--apply requires an explicit DATABASE_URL; no .env is loaded");
+  if(!client) throw new SchemaScriptError("--apply requires an explicit DATABASE_URL; no .env is loaded");
   await client.connect();
   try {console.log(await applyPlanOriginsSchema(client));} finally {await client.end();}
 }
-if(isMain(import.meta.url)) applySchemaCli(process.argv.slice(2)).catch(scriptFailed);
+if(isMain(import.meta.url)) applySchemaCli(process.argv.slice(2)).catch(schemaScriptFailed);
