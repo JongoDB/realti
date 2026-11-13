@@ -1,4 +1,5 @@
 import "server-only";
+import { philadelphiaRows } from "./adapters/pa/project";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { homes, propertyFactSources } from "../db/schema";
@@ -34,6 +35,9 @@ function factValue(fact: PropertyFact): string | null {
     case "parcel.area": return copy.areaValue(fact.value.parcelSqft, fact.value.buildingSqft) || null;
     case "parcel.assessment": return copy.assessment(fact.value.valueCents, fact.value.type);
     case "parcel.tax": return copy.tax(fact.value.annualCents, fact.value.year);
+    case "pa.opa": return fact.provenance.sourceRecordId;
+    case "pa.permits": return fact.value.records[0]?.number ?? copy.philadelphia.emptyPermits;
+    case "pa.violations": return fact.value.records[0]?.number ?? copy.philadelphia.emptyViolations;
     case "flood.zone": return fact.value.map(record => record.zone).join("; ");
     case "noise.map": case "parcel.id": case "parcel.yearBuilt": return String(fact.value);
     default: return null;
@@ -98,8 +102,12 @@ function projectRow(source: PropertyFactSource, key: FactKey, stored: StoredSour
 }
 function sourceRows(source: PropertyFactSource, stored: StoredSource | undefined, context: PropertyFactsContext, scheduled: boolean, now: number): FactRow[] {
   const rows = source.factKeys.map(key => projectRow(source, key, stored, context, scheduled, now));
-  if (source.id !== "fema.flood" || sourceDisabled(source) || !stored || stored.inputKey !== sourceInputKey(source, context) || stored.schemaVersion !== source.schemaVersion) return rows;
-  const fact = validatedSourceFacts(source, stored.facts)?.["flood.zone"];
+  if (sourceDisabled(source) || !stored || stored.inputKey !== sourceInputKey(source, context) || stored.schemaVersion !== source.schemaVersion) return rows;
+  const facts = validatedSourceFacts(source, stored.facts);
+  const philadelphia = philadelphiaRows(source, facts, rows[0]);
+  if (philadelphia) return philadelphia;
+  if (source.id !== "fema.flood") return rows;
+  const fact = facts?.["flood.zone"];
   if (!fact?.value) return rows;
   const records = fact.value;
   return records.flatMap(record => rows.map(row => {

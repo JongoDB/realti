@@ -1,9 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
+import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { expect, test, type Page } from "@playwright/test";
 import { getDb } from "../../lib/db/client";
 import { homes, memberships, propertyFactSources } from "../../lib/db/schema";
-import type { PropertyFactsDTO } from "../../lib/property-facts/model";
+import { registrationSchema, type PropertyFactsDTO } from "../../lib/property-facts/model";
+import pa from "../../data/property-facts/registrations/PA.json";
 import { createSearch } from "../../lib/searches/create-search";
 import { appOrigin } from "./env.mjs";
 import { seedRichHousehold } from "./session";
@@ -52,6 +54,31 @@ async function pendingLease(homeId: string) {
 }
 
 test.describe("docs/specs/property-facts.md — RLT-54", () => {
+  test("RLT-52 Philadelphia entries keep per-record provenance and wrap on phones without people data", async ({ page }) => {
+    const { path, rich } = await openFamily(page, true);
+    await page.goto(path);
+    const scope = and(eq(propertyFactSources.homeId, rich.homes.dogwood), eq(propertyFactSources.sourceId, "pa.violations"));
+    await expect.poll(async () => (await getDb().select().from(propertyFactSources).where(scope))[0]?.status).toBe("unavailable");
+    const registration = registrationSchema.parse(pa).sources.find(s => s.id === "pa.violations")!;
+    const datasetVersion = `phl-current-1-${createHash("sha256").update(JSON.stringify(registration)).digest("hex")}`;
+    const checkedAt = "2026-11-12T12:00:00.000Z";
+    await getDb().update(propertyFactSources).set({ status: "ready", reason: null, retryAfter: null, expiresAt: new Date(Date.now() + 86400000), checkedAt: new Date(checkedAt), facts: {
+      "pa.violations": { key: "pa.violations", value: { records: [{ caseNumber: "C1", number: "V1", code: "PM-1", title: "EXTERIOR STRUCTURE", date: "2026-02-03", status: "OPEN", resolutionDate: null, caseCreatedDate: "2026-01-01", caseStatus: "OPEN" }], more: true },
+        provenance: { publisher: "Philadelphia L&I", sourceUrl: "https://atlas.phila.gov/", sourceRecordId: "001234567", area: { kind: "parcel", id: "001234567", name: null }, period: null, datasetVersion, modeled: false, retrievedAt: checkedAt } },
+    } }).where(scope);
+    await page.reload();
+    const panel = page.getByRole("region", { name: "Property facts", exact: true });
+    const violation = panel.locator("dl > div").filter({ has: page.getByText("L&I violations", { exact: true }) });
+    await expect(violation).toContainText("EXTERIOR STRUCTURE");
+    await expect(violation).toContainText("As of 2026-02-03");
+    await expect(violation).toContainText("Checked 2026-11-12");
+    await expect(violation).toContainText("More records at Philadelphia Atlas");
+    await expect(violation).toContainText("This is not a clearance; confirm with L&I.");
+    await expect(violation.getByRole("link", { name: "Source: Philadelphia L&I", exact: true })).toHaveAttribute("href", "https://atlas.phila.gov/");
+    expect(await panel.innerText()).not.toMatch(/opa_owner|contractor|violationdescription|1400 John F Kennedy/i);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect((await new AxeBuilder({ page }).include('section[aria-labelledby]').analyze()).violations).toEqual([]);
+  });
   test("RLT-50 City Hall hazards keep matched flood date, building-loss units and county radon provenance", async ({ page }) => {
     const { path } = await openFamily(page, true);
     await page.goto(path);

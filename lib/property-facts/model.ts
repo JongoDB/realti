@@ -49,6 +49,24 @@ export function hasForbiddenKeys(value: unknown): boolean {
 }
 const privacy = z.unknown().superRefine((value, ctx) => { if (hasForbiddenKeys(value)) ctx.addIssue({ code: "custom", message: "Disallowed property fact fields" }); });
 const nonnegative = z.number().finite().min(0);
+const cents = nonnegative.int().max(Number.MAX_SAFE_INTEGER);
+const recordText = z.string().min(1).max(500);
+const recordDate = z.iso.date().nullable();
+export const opaValueSchema = z.strictObject({
+  assessmentDate: recordDate, marketValueCents: cents.nullable(), marketValueDate: recordDate,
+  taxableLandCents: cents.nullable(), taxableBuildingCents: cents.nullable(),
+  parcelSqft: nonnegative.nullable(), buildingSqft: nonnegative.nullable(),
+  yearBuilt: z.number().int().min(1000).max(3000).nullable(),
+});
+export const permitSchema = z.strictObject({
+  number: recordText, type: recordText.nullable(), issuedDate: recordDate,
+  status: recordText.nullable(), completedDate: recordDate,
+});
+export const violationSchema = z.strictObject({
+  caseNumber: recordText, number: recordText, code: recordText.nullable(), title: recordText.nullable(),
+  date: recordDate, status: recordText.nullable(), resolutionDate: recordDate,
+  caseCreatedDate: recordDate, caseStatus: recordText.nullable(),
+});
 const makeFact = <K extends FactKey, V extends z.ZodType>(key: K, value: V) => z.strictObject({ key: z.literal(key), value: value.nullable(), provenance: provenanceSchema });
 export const floodRecordSchema = z.strictObject({
   dfirmId: z.string().min(1).max(30).nullable(), zone: z.string().min(1).max(30), sfha: z.boolean().nullable(),
@@ -68,7 +86,7 @@ const values = {
   "radon.zone": makeFact("radon.zone", z.union([z.literal(1), z.literal(2), z.literal(3)])),
   "noise.map": makeFact("noise.map", text),
   "water.supply": makeFact("water.supply", z.enum(["likely_public", "likely_private_well"])),
-  // Provider/OPA structured schemas arrive with their adapters. No untyped payload today.
+  // Provider structured schemas arrive with their adapters. No untyped payload today.
   "internet.providers": makeFact("internet.providers", z.never()),
   "cell.providers": makeFact("cell.providers", z.never()),
   "parcel.id": makeFact("parcel.id", text),
@@ -77,7 +95,9 @@ const values = {
   "parcel.assessment": makeFact("parcel.assessment", z.strictObject({ valueCents: nonnegative.int(), type: text })),
   "parcel.tax": makeFact("parcel.tax", z.strictObject({ annualCents: nonnegative.int(), year: z.number().int().min(1900).max(3000) })),
   "pa.mine": makeFact("pa.mine", z.strictObject({ mappedUndergroundMining: z.boolean(), coalPossiblyMined: z.boolean() })),
-  "pa.opa": makeFact("pa.opa", z.never()), "pa.permits": makeFact("pa.permits", z.never()), "pa.violations": makeFact("pa.violations", z.never()),
+  "pa.opa": makeFact("pa.opa", opaValueSchema),
+  "pa.permits": makeFact("pa.permits", z.strictObject({ records: z.array(permitSchema).max(20), more: z.boolean() })),
+  "pa.violations": makeFact("pa.violations", z.strictObject({ records: z.array(violationSchema).max(20), more: z.boolean() })),
 };
 const positiveFacts = z.strictObject(values).partial();
 export const factsSchema = privacy.pipe(positiveFacts);
@@ -102,12 +122,13 @@ export const registrationSchema = privacy.pipe(z.strictObject({ schemaVersion: z
 }));
 export type Registration = z.infer<typeof registrationSchema>;
 export type PropertyFactsContext = {
+  situs: { line: string; zip5: string | null } | null;
   addressKey: string; censusAddressKey: string | null; state: string | null; stateFips: string | null;
   point: { latitude: number; longitude: number } | null; countyFips: string | null; countyName: string | null;
   tractGeoid: string | null; placeGeoid: string | null; subdivisionGeoid: string | null;
   resolvedAt: string | null; benchmark: string | null; vintage: string | null; censusPending: boolean;
 };
-export type SourceDependencies = { now: () => number; deadline: number; fetchImpl: typeof fetch; datasets: (sourceId: string) => Promise<unknown> };
+export type SourceDependencies = { now: () => number; deadline: number; fetchImpl: typeof fetch; datasets: (sourceId: string) => Promise<unknown>; cachedFacts: (sourceId: SourceId) => Promise<PropertyFacts | null> };
 export type PropertyFactSource = {
   id: SourceId; schemaVersion: number; datasetVersion: string; factKeys: readonly FactKey[];
   coverage: z.infer<typeof coverageSchema> | null; input: "point" | "tract" | "county" | "address" | "national";

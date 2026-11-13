@@ -15,6 +15,30 @@
         "rateSourceUrl": "https://www.pa.gov/services/dep/apply-for-department-of-environmental-protection-mine-subsidence-insurance",
         "verifiedAt": "2026-11-12"
       }
+    },
+    {
+      "id": "pa.opa",
+      "adapterId": "pa.opa",
+      "factKeys": ["pa.opa"],
+      "coverage": { "state": "PA", "countyFips": ["42101"] },
+      "sourceUrl": "https://atlas.phila.gov/",
+      "verifiedAt": "2026-11-12"
+    },
+    {
+      "id": "pa.permits",
+      "adapterId": "pa.permits",
+      "factKeys": ["pa.permits"],
+      "coverage": { "state": "PA", "countyFips": ["42101"] },
+      "sourceUrl": "https://atlas.phila.gov/",
+      "verifiedAt": "2026-11-12"
+    },
+    {
+      "id": "pa.violations",
+      "adapterId": "pa.violations",
+      "factKeys": ["pa.violations"],
+      "coverage": { "state": "PA", "countyFips": ["42101"] },
+      "sourceUrl": "https://atlas.phila.gov/",
+      "verifiedAt": "2026-11-12"
     }
   ]
 }

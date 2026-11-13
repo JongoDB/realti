@@ -85,4 +85,15 @@ export const propertyFactsEngineCopy = {
   ].filter(Boolean).join("; "),
   assessment: (cents: number, type: string) => `${formatMoney(cents)} · ${type}`,
   tax: (cents: number, year: number) => `${formatMoney(cents)} · ${year}`,
+  philadelphia: {
+    clearance: "This is not a clearance; confirm with L&I.",
+    eventDates: "Dates are recorded events; Checked is retrieval, not a status-effective date.",
+    more: "More records at Philadelphia Atlas",
+    emptyPermits: "No permits returned by L&I",
+    emptyViolations: "No violations returned by L&I",
+    opaLabels: { account: "OPA account", marketValue: "OPA market value", taxableLand: "OPA taxable land", taxableBuilding: "OPA taxable building", area: "OPA recorded parcel/building area", yearBuilt: "OPA year built" },
+    permit: (r: { number: string; type: string | null; status: string | null; issuedDate: string | null; completedDate: string | null }) => `${r.number} · ${r.type ?? "Not on file"} · Status: ${r.status ?? "Not on file"}\nIssued: ${r.issuedDate ?? "Not on file"}; Completed: ${r.completedDate ?? "Not on file"}`,
+    violation: (r: { caseNumber: string; number: string; code: string | null; title: string | null; status: string | null; resolutionDate: string | null; caseCreatedDate: string | null; caseStatus: string | null }) => `${r.number} · ${r.code ?? "Not on file"} · ${r.title ?? "Not on file"}\nStatus: ${r.status ?? "Not on file"}; Resolved: ${r.resolutionDate ?? "Not on file"}\nCase ${r.caseNumber} · ${r.caseStatus ?? "Not on file"}; Created: ${r.caseCreatedDate ?? "Not on file"}`,
+  },
+  money: (cents: number | null) => cents === null ? null : formatMoney(cents),
 };
