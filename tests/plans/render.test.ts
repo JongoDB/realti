@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { requirePlanAccess, listAccessibleSteps } from "@/lib/authz";
+import { requirePlanAccess, listAccessibleSteps, listAccessibleDocuments } from "@/lib/authz";
 import { planEvents, plans } from "@/lib/db/schema";
 import { resetApp } from "../helpers/db";
 import { commandFixture } from "../deals/command-fixtures";
@@ -15,6 +15,20 @@ describe("docs/specs/plan.md — read-only CORE render mode", () => {
     expect(await f.db.select().from(plans)).toEqual([]);
     expect(await f.db.select().from(planEvents)).toEqual([]);
     expect(await requirePlanAccess(f.people.family, f.search.id, { mode: "render" })).toEqual({ ok: false, code: "not_found" });
+  });
+  it.each(["buyer", "partner", "agent"] as const)("returns no documents for a legacy search rendered by %s without provisioning", async role => {
+    const f = await commandFixture();
+    for (let i = 0; i < 2; i++) {
+      expect(await listAccessibleDocuments(f.people[role], f.search.id, null, { mode: "render" })).toEqual({ ok: true, documents: [] });
+    }
+    expect(await f.db.select().from(plans)).toEqual([]);
+    expect(await f.db.select().from(planEvents)).toEqual([]);
+  });
+  it.each(["family", "other"] as const)("denies legacy-search document rendering to %s without provisioning", async role => {
+    const f = await commandFixture();
+    expect(await listAccessibleDocuments(f.people[role], f.search.id, null, { mode: "render" })).toEqual({ ok: false, code: "not_found" });
+    expect(await f.db.select().from(plans)).toEqual([]);
+    expect(await f.db.select().from(planEvents)).toEqual([]);
   });
 });
 
