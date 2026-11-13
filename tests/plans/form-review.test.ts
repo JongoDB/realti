@@ -16,7 +16,7 @@ vi.mock("../../app/s/[searchId]/plan/intake/actions", () => ({
 }));
 
 type View = ComponentProps<typeof IntakeForm>["view"];
-function view(fields: Field[], values: Record<string, unknown> = {}): View {
+function view(fields: Field[], values: View["values"] = {}): View {
   return {
     ok: true, household: true, revision: 4, targetMoveOn: null, fields, values,
     sources: Object.fromEntries(fields.map(field => [field.key, "Entered by Bea · As of 2026-11-01"])),
