@@ -217,7 +217,7 @@ No agent: **Ask an agent about services and pay; ask an attorney about terms you
 
 ## Events, access and request behavior
 
-New plan_events: UUID PK; plan_id FK cascade; nullable **step_id FK SET NULL**, deal_id FK cascade, actor FK SET NULL; role, erasure marker, typed event and payload, UTC time and mutation UUID. Retain semantic key and context (manual:<step-id>) in payload. Indexes: (plan_id, created_at, id) and (step_id, created_at, id). Unique Plan and mutation ID: primary stores result; child events reference it without mutation ID. Under Plan lock, deduplicate before stale checks; retries return recorded result.
+New plan_events: UUID PK; plan_id FK cascade; nullable **step_id FK SET NULL**, deal_id FK cascade, actor FK SET NULL; role, erasure marker, typed event and payload, UTC time and mutation UUID. Retain semantic key and context (manual:<step-id>) in payload. Indexes: (plan_id, created_at, id) and (step_id, created_at, id). Unique Plan and mutation ID: primary stores result; child events reference it without mutation ID. Under Plan lock, deduplicate before stale checks; retries return recorded result. Review decision 2026-11-13: a recorded mutation ID replays only for the same command and actor; another command or actor receives validation, and the primary payload records its command identity.
 
 | Events | History |
 | --- | --- |

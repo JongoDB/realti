@@ -57,7 +57,9 @@ describe.skipIf(!enabled)("docs/specs/plan.md — intake Plan-lock races on loca
       }
       expect(waiting).toBe(2);
     } finally { await blocker.query("commit"); }
-    expect(await Promise.all([first, second])).toEqual([{ ok: true, revision: 1 }, { ok: true, revision: 1 }]);
+    const results = await Promise.all([first, second]);
+    expect(results.filter(result => result.ok)).toEqual([{ ok: true, revision: 1 }]);
+    expect(results.filter(result => !result.ok)).toEqual([{ ok: false, code: "validation" }]);
     const events = await admin.query("select actor_user_id,payload,mutation_id from plan_events where plan_id=$1 and event='plan.facts_saved'", [plan!.id]);
     expect(events.rows).toHaveLength(1);
     expect(events.rows[0].mutation_id).toBe(input.mutationId);

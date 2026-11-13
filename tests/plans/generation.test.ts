@@ -44,7 +44,7 @@ describe("docs/specs/plan.md — explicit sync, preservation and request safety"
     const { planEvents, planStepOrigins } = await import("@/lib/db/schema");
     const events = await f.db.select().from(planEvents);
     expect(events).toHaveLength(1);
-    expect(await generatePlan(f.people.partner, f.search.id, { ...input, expectedRevision: 999 })).toEqual(result);
+    expect(await generatePlan(f.people.buyer, f.search.id, { ...input, expectedRevision: 999 })).toEqual(result);
     await f.db.update(steps).set({ title: "Household wording", ownerRole: "partner", assignedUserId: f.people.partner }).where(eq(steps.id, rows[0].id));
     const edited = await f.db.select().from(steps);
     const origins = await f.db.select().from(planStepOrigins);
@@ -68,7 +68,7 @@ describe("docs/specs/plan.md — explicit sync, preservation and request safety"
     expect(events.filter(row => row.parentEventId === parent.id)).toEqual([expect.objectContaining({ parentEventId: parent.id, mutationId: null })]);
     const origins = await f.db.select().from(planStepOrigins);
     expect(origins.find(row => row.semanticKey === "preapproval")).toMatchObject({ contextKey: "household", originKind: "national" });
-    expect(await intake.saveIntake(f.people.partner, f.search.id, input)).toEqual({ ok: true, revision: 1 });
+    expect(await intake.saveIntake(f.people.buyer, f.search.id, input)).toEqual({ ok: true, revision: 1 });
     expect(await f.db.select().from(planEvents)).toEqual(events);
   });
   it("an agent’s direct generation or intake action cannot provision a legacy Plan", async () => {

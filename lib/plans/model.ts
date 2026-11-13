@@ -42,7 +42,9 @@ export const planEventNames = [
 export type PlanEventName = typeof planEventNames[number];
 export type IntakeResult = { ok: true; revision: number };
 export type FactChange = { key: string; scope: string; provenance: FactValue["provenance"] | null; reported: boolean; removed?: true };
+export type PlanCommand = "build" | "refresh" | "save" | "report" | "legacy" | "context";
 export type PlanEventPayload = {
+  command?: PlanCommand;
   contextKey: string;
   semanticKey: string;
   revision?: number;

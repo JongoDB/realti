@@ -42,7 +42,10 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
     const identity = z.object({ mutationId: z.uuid() }).safeParse(input);
     if (!identity.success) return denied("validation");
     const [previous] = await tx.select().from(planEvents).where(and(eq(planEvents.planId, ctx.plan.id), eq(planEvents.mutationId, identity.data.mutationId)));
-    if (previous?.payload.result) return previous.payload.result;
+    if (previous) {
+      if (previous.actorUserId !== ctx.actor || previous.payload.command !== mode || !previous.payload.result) return denied("validation");
+      return previous.payload.result;
+    }
     const parsed = (mode === "report" ? reportSchema : patchSchema).safeParse(input);
     if (!parsed.success) return denied("validation");
     const patch = parsed.data;
@@ -149,7 +152,7 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
     }
     if (patch.expectedRevision !== undefined && patch.expectedRevision !== intake.revision) return failure("stale_revision");
     if (changes.length === 0) {
-      if (mode === "context") await syncPlan(tx, ctx, { mutationId: patch.mutationId });
+      if (mode === "context") await syncPlan(tx, ctx, { mutationId: patch.mutationId, command: mode });
       return { ok: true as const, revision: intake.revision };
     }
     intake.revision++;
@@ -160,10 +163,10 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
     await tx.update(plans).set({ facts, updatedAt: stamp }).where(eq(plans.id, ctx.plan.id));
     const [event] = await tx.insert(planEvents).values({ planId: ctx.plan.id, actorUserId: ctx.actor, actorRole: ctx.role,
       event: mode === "context" ? "plan.context_changed" : "plan.facts_saved", mutationId: patch.mutationId, createdAt: stamp,
-      payload: { contextKey, semanticKey: "intake", changes, revision: intake.revision, result },
+      payload: { command: mode, contextKey, semanticKey: "intake", changes, revision: intake.revision, result },
     }).returning();
     if (mode === "context" || await hasBuiltPlan(tx, ctx.plan.id)) {
-      await syncPlan(tx, { ...ctx, plan: { ...ctx.plan, facts } }, { parentEventId: event.id, createdAt: event.createdAt });
+      await syncPlan(tx, { ...ctx, plan: { ...ctx.plan, facts } }, { parentEventId: event.id, createdAt: event.createdAt, command: mode });
     }
     return result;
   });
