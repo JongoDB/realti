@@ -1,4 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { propertyFactsEngineCopy as copy } from "../../lib/copy/property-facts";
+import { wildfireDataSchema, wildfireDatasetVersion } from "../../lib/property-facts/wildfire-data";
+import { loadWildfire } from "../../lib/property-facts/adapters/wildfire";
+import { hasForbiddenKeys } from "../../lib/property-facts/model";
+import { propertyFactsDataset } from "../../lib/property-facts/datasets";
 import { nationalSources } from "../../lib/property-facts/sources";
 import type { PropertyFactsContext, SourceDependencies } from "../../lib/property-facts/model";
 import { prepareWildfire } from "../../scripts/property-facts/prepare-wildfire";
@@ -21,11 +26,6 @@ describe("docs/specs/property-facts.md — USFS wildfire", () => {
   });
 });
 
-import { propertyFactsEngineCopy as copy } from "../../lib/copy/property-facts";
-import { wildfireDataSchema, wildfireDatasetVersion } from "../../lib/property-facts/wildfire-data";
-import { loadWildfire } from "../../lib/property-facts/adapters/wildfire";
-import { hasForbiddenKeys } from "../../lib/property-facts/model";
-import { propertyFactsDataset } from "../../lib/property-facts/datasets";
 const now = Date.parse("2026-11-12T12:00:00Z");
 function deps(dataset: unknown): SourceDependencies {
   return { now: () => now, deadline: now + 3000, datasets: async id => {
@@ -46,7 +46,7 @@ describe("docs/specs/property-facts.md — wildfire provenance and gaps", () => 
     const result = await loadWildfire({ ...context, countyFips: "42101", countyName: "Philadelphia County" }, deps(fixture));
     expect(result.facts["wildfire.burnProbability"]).toMatchObject({ value: 0.000076708, provenance: {
       publisher: "US Forest Service", sourceUrl: "https://www.fs.usda.gov/rds/archive/catalog/RDS-2024-0030", sourceRecordId: "42101",
-      area: { kind: "county", id: "42101", name: "Philadelphia County" }, period: { value: "2026-06-15", precision: "day" },
+      area: { kind: "county", id: "42101", name: "Philadelphia County" }, period: { value: "2020–2022", precision: "release" },
       modeled: true, retrievedAt: "2026-11-12T12:00:00.000Z",
     } });
     expect(hasForbiddenKeys(result.facts)).toBe(false);
