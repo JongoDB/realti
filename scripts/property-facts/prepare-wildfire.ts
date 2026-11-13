@@ -3,7 +3,7 @@ import { resolve, dirname, basename } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { sha256 } from "../../lib/property-facts/radon-data";
+import { sha256 } from "../../lib/property-facts/prepared-data";
 import { wildfireBytesHash, wildfireCountyFile, wildfireDataSchema, wildfireFieldsFile, wildfireInputUrl } from "../../lib/property-facts/wildfire-data";
 
 const countyHeader = "GEOID,STUSPS,NAME,STATE_NAME,STATEFP,COUNTYFP,COUNTYNS,TOTAL_LAND_AREA,LA_FRACTION_ME,LA_FRACTION_IE,LA_FRACTION_DE,LA_FRACTION_WTZ,LA_FRACTION_OWTZ,LA_FRACTION_W,TOTAL_BUILDINGS,BUILDINGS_FRACTION_ME,BUILDINGS_FRACTION_IE,BUILDINGS_FRACTION_DE,TOTAL_HOUSING_UNITS,HU_FRACTION_ME,HU_FRACTION_IE,HU_FRACTION_DE,BP_MEAN,BP_STATE_RANK,BP_NATIONAL_RANK,CRPS_MEAN,CRPS_STATE_RANK,CRPS_NATIONAL_RANK,RPS_MEAN,RISK_STATE_RANK,RISK_NATIONAL_RANK,WHP_MEAN,WHP_STATE_RANK,WHP_NATIONAL_RANK,EA_HUEXPOSED,EA_HUEXPOSED_STATE_RANK,EA_HUEXPOSED_NATIONAL_RANK,EA_HUEXPOSED_FRACTION_IE,EA_HUEXPOSED_FRACTION_DE,EA_HURISK,EA_HURISK_STATE_RANK,EA_HURISK_NATIONAL_RANK,EA_HURISK_FRACTION_IE,EA_HURISK_FRACTION_DE".split(",");
@@ -36,8 +36,11 @@ export function parseWildfireCsv(text: string): string[][] {
   if (field !== "" || row.length || closed) { row.push(field); rows.push(row); }
   return rows;
 }
+export function decodeWildfireCountyCsv(raw: Buffer): string[][] {
+  return parseWildfireCsv(raw.toString("latin1"));
+}
 export function prepareWildfire(raw: Buffer, fields: Buffer, fetchedAt: string) {
-  const rows = parseWildfireCsv(raw.toString("latin1"));
+  const rows = decodeWildfireCountyCsv(raw);
   if (JSON.stringify(rows.shift()) !== JSON.stringify(countyHeader)) throw new Error("Changed USFS county headers");
   const descriptions = parseWildfireCsv(fields.toString("utf8").replace(/^\uFEFF/, ""));
   const fieldHeader = ["", "", "Column on Worksheet", ...Array(11).fill("")];
@@ -63,7 +66,7 @@ export function prepareWildfire(raw: Buffer, fields: Buffer, fetchedAt: string) 
     units: "Mean annual burn probability (fraction, 0–1)", geographyVersion: "USFS 2026 buffered county summaries; no successor assignment", outputSchemaVersion: 1,
     attribution: "Dillon, Gregory K.; Lazarz, Mitchell T.; Karau, Eva C.; Story, Scott J.; Pohl, Kelly A. 2024. Wildfire Risk to Communities: Community Wildfire Risk Reduction Zones for the United States. Updated 15 June 2026. Fort Collins, CO: Forest Service Research Data Archive. https://doi.org/10.2737/RDS-2024-0030",
     terms: "USFS federally funded data may be used without additional permission or fees. Modeled data carry error and uncertainty; no warranty of accuracy, reliability or completeness. Not a replacement for locally calibrated assessments. https://www.fs.usda.gov/rds/archive/catalog/RDS-2024-0030",
-    notes: "BP_MEAN is the mean for buffered county Direct, Indirect and Wildfire Transmission zones; excludes Minimal Exposure and unmapped pixels, not a home probability. DC (11001) is blank and retained as null. The published 2024, 2025 and 2026 county files contain no numeric zeros; minimum positive is 0.000000627 (FIPS 39161). Tests use a clearly labeled synthetic zero row, never included in the production bundle.",
+    notes: "BP_MEAN is the mean for buffered county Direct, Indirect and Wildfire Transmission zones; excludes Minimal Exposure and unmapped pixels, not a home probability. DC (11001) is blank and retained as null. The published 2024, 2025 and 2026 county files contain no numeric zeros; minimum positive is 0.000000627 (FIPS 39161). Tests use a clearly labeled synthetic zero row, never included in the production bundle. Archive SHA-256: e0410bd525dc73ccda984634cb230fe3c88a6fef57d01993c2288497e96e45c6.",
     toolVersions: { node: process.versions.node, preparation: "realti-wildfire-1" }, sha256: sha256(JSON.stringify(reduced)), omittedRows: 0,
   } });
 }

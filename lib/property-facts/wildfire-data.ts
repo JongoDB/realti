@@ -1,12 +1,10 @@
 import { z } from "zod";
-import { createHash } from "node:crypto";
-import { sha256 } from "./radon-data";
+import { sha256 } from "./prepared-data";
+export { sha256 as wildfireBytesHash, preparedDatasetVersion as wildfireDatasetVersion } from "./prepared-data";
 
 export const wildfireInputUrl = "https://www.fs.usda.gov/rds/archive/products/RDS-2024-0030/RDS-2024-0030_Supplements.zip";
 export const wildfireCountyFile = "Supplements/Summaries/CSV/2026/WRC_V2_County_Summary_2026.csv";
 export const wildfireFieldsFile = "Supplements/Summaries/CSV/WRC_V2_SummaryTableFieldDescriptions.csv";
-export const wildfireBytesHash = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
-export const wildfireDatasetVersion = (manifest: { sha256: string; verifiedAt: string }) => sha256(JSON.stringify([manifest.sha256, manifest.verifiedAt]));
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 export const wildfireRowsSchema = z.array(z.strictObject({
   countyFips: z.string().regex(/^\d{5}$/), meanAnnualBurnProbability: z.number().min(0).max(1).nullable(),
