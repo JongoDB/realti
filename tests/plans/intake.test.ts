@@ -122,15 +122,16 @@ describe("docs/specs/plan.md — sole writer, confirmation, size and events", ()
     const intake = stored.facts.intake!;
     const proposed = structuredClone(intake);
     proposed.revision++;
-    // Retained historical input contributes to the cap too; metadata is not free.
+    proposed.targetMoveOn = "2027-02-01";
+    // Retained household input contributes to the cap too; metadata is not free.
     proposed.household["legacy.padding"] = { value: "", provenance: "household_confirmed", asOf: "2026-01-01T00:00:00.000Z", recordedByUserId: f.people.buyer };
     const remaining = INTAKE_LIMIT - Buffer.byteLength(JSON.stringify(proposed));
     proposed.household["legacy.padding"].value = "é" + "x".repeat(remaining - 2);
     expect(Buffer.byteLength(JSON.stringify(proposed))).toBe(INTAKE_LIMIT);
     expect(intakeWithinLimit(proposed)).toBe(true);
-    const original = { ...stored.facts, futureNamespace: { keep: true }, intake: { ...proposed, revision: intake.revision } };
+    const original = { ...stored.facts, futureNamespace: { keep: true }, intake: { ...proposed, revision: intake.revision, targetMoveOn: null } };
     await f.db.update(plans).set({ facts: original }).where(eq(plans.id, stored.id));
-    expect(await saveIntake(f.people.buyer, f.search.id, patch({}))).toEqual({ ok: true, revision: proposed.revision });
+    expect(await saveIntake(f.people.buyer, f.search.id, patch({}, { targetMoveOn: "2027-02-01" }))).toEqual({ ok: true, revision: proposed.revision });
     const [exact] = await f.db.select().from(plans);
     expect(exact.facts).toMatchObject({ futureNamespace: { keep: true } });
     expect(Buffer.byteLength(JSON.stringify(exact.facts.intake))).toBe(INTAKE_LIMIT);
@@ -138,7 +139,7 @@ describe("docs/specs/plan.md — sole writer, confirmation, size and events", ()
     tooBig.household["legacy.padding"].value += "x";
     expect(intakeWithinLimit(tooBig)).toBe(false);
     await f.db.update(plans).set({ facts: { ...exact.facts, intake: tooBig } }).where(eq(plans.id, stored.id));
-    expect(await saveIntake(f.people.buyer, f.search.id, patch({}))).toEqual({ ok: false, code: "intake_too_large" });
+    expect(await saveIntake(f.people.buyer, f.search.id, patch({}, { targetMoveOn: "2027-02-02" }))).toEqual({ ok: false, code: "intake_too_large" });
     const [rejected] = await f.db.select().from(plans);
     expect(rejected.facts.intake).toEqual(tooBig);
     expect(await f.db.select().from(planEvents)).toHaveLength(2);

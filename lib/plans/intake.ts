@@ -62,7 +62,6 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
       }
       intake = stored.data;
     }
-    if (patch.expectedRevision !== undefined && patch.expectedRevision !== intake.revision) return failure("stale_revision");
     const changes: FactChange[] = [];
     if (intake.contextHomeId) {
       const [contextHome] = await tx.select({ id: homes.id }).from(homes)
@@ -123,10 +122,12 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
       }
       changes.push({ key: answerKey, scope: household ? "household" : `home:${home!.id}:${key}`, provenance: unknown ? null : reported ? "professional_confirmed" : "household_confirmed", reported: !!reported });
     }
-    if (patch.targetMoveOn !== undefined) {
+    if (patch.targetMoveOn !== undefined && patch.targetMoveOn !== intake.targetMoveOn) {
       intake.targetMoveOn = patch.targetMoveOn;
       changes.push({ key: "targetMoveOn", scope: "household", provenance: null, reported: false });
     }
+    if (changes.length === 0) return { ok: true as const, revision: intake.revision };
+    if (patch.expectedRevision !== undefined && patch.expectedRevision !== intake.revision) return failure("stale_revision");
     intake.revision++;
     if (!intakeWithinLimit(intake)) return failure("intake_too_large");
     facts.intake = intake;
