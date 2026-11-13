@@ -1,6 +1,7 @@
 # Feature worktrees. Never commit a linked checkout.
 .worktrees/
 .property-facts-raw/
+tests/tmp-network-guard-*
 
 # Secrets
 .env

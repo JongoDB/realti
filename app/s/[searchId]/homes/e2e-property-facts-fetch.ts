@@ -4,6 +4,7 @@ import nri from "./e2e-property-facts-fixtures/city-hall-nri.json";
 
 // Runtime transport and its public recordings stay beside the app boundary.
 // RLT-35 uses a synthetic 0,0 point; these results are fixtures only.
+// Unknown endpoints and points fail closed; there is never a network fallback.
 export const e2ePropertyFactsFetch: typeof fetch = async input => {
   const url = new URL(input instanceof Request ? input.url : String(input));
   const fixed = `${url.origin}${url.pathname}`;

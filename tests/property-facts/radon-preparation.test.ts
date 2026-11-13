@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { prepareRadon } from "../../scripts/property-facts/prepare-radon";
+import { sha256 } from "../../lib/property-facts/radon-data";
 import input from "./fixtures/radon-input.json";
 import mapping from "../../scripts/property-facts/radon-county-mapping.json";
 
@@ -30,9 +31,10 @@ describe("docs/specs/property-facts.md — EPA radon preparation", () => {
     const file = readFileSync("data/property-facts/radon.json", "utf8");
     expect(Buffer.byteLength(file)).toBeLessThanOrEqual(256 * 1024);
     const bundle = JSON.parse(file);
+    expect(bundle.manifest.inputs[2].sha256).toBe(sha256(readFileSync("scripts/property-facts/radon-county-mapping.json", "utf8")));
     expect(bundle.rows.length).toBeGreaterThan(3000);
     expect(JSON.parse(readFileSync("data/property-facts/radon.manifest.json", "utf8"))).toEqual(bundle.manifest);
-    expect(bundle.manifest.inputs[2].url).toMatch(/^https:\/\/github\.com\/JongoDB\/realti\/blob\/[a-f0-9]{40}\/scripts\/property-facts\/radon-county-mapping\.json$/);
+    expect(bundle.manifest.inputs[2].url).toBe("https://github.com/JongoDB/realti/blob/radon-county-mapping-2026-11-12/scripts/property-facts/radon-county-mapping.json");
     expect(bundle.rows.some((r: { countyFips: string }) => /^09/.test(r.countyFips) || ["02063", "02066"].includes(r.countyFips))).toBe(false);
     expect(bundle.rows.every((r: object) => Object.keys(r).sort().join(",") === "countyFips,zone")).toBe(true);
   });
