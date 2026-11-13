@@ -47,11 +47,21 @@ test.describe("docs/specs/plan.md — completion controls (RLT-46)", () => {
         expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
       }
       await page.screenshot({ path: info.outputPath(`completion-dialog-${width}.png`), fullPage: true });
+      await page.setViewportSize({ width: 640, height: 900 });
+      await page.evaluate(() => { document.body.style.zoom = "2"; });
+      await expect(dialog).toBeVisible();
+      expect(await dialog.evaluate(el => { const box = el.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight; })).toBe(true);
+      await dialog.getByRole("button", { name: "Mark done myself" }).scrollIntoViewIfNeeded();
+      await expect(dialog.getByRole("button", { name: "Mark done myself" })).toBeInViewport();
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+      await page.screenshot({ path: info.outputPath(`completion-dialog-zoom-${width}.png`), fullPage: true });
+      await page.evaluate(() => { document.body.style.zoom = "1"; });
+      await page.setViewportSize({ width, height: 900 });
       await dialog.getByRole("button", { name: "Mark done myself" }).focus(); await page.keyboard.press("Enter");
       await expect(page.getByRole("status")).toHaveText(completionCopy.saved);
       const reopen = page.getByRole("button", { name: "Reopen step" });
       await expect(reopen).toBeFocused();
-      await expect(page.getByText(/Marked done by Pat for lender/).first()).toBeVisible();
+      await expect(page.getByText(/Marked done by Pat for Lender/).first()).toBeVisible();
       await expect(page.getByText("Discussed next steps with our lender. <plain text>")).toBeVisible();
       expect((await getDb().select().from(planEvents))[0].actorRole).toBe("partner");
       await reopen.click();
@@ -81,7 +91,7 @@ test.describe("docs/specs/plan.md — completion controls (RLT-46)", () => {
     await page.getByRole("button", { name: "Mark done", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel(completionCopy.note, { exact: true }).fill("Keep my note");
-    await getDb().update(steps).set({ title: "Changed while open" }).where(eq(steps.id, f.stepId));
+    await getDb().update(steps).set({ title: "Changed while open", updatedAt: new Date() }).where(eq(steps.id, f.stepId));
     await dialog.getByRole("button", { name: "Mark done myself" }).click();
     await expect(dialog.getByRole("alert")).toHaveText(completionCopy.stale);
     await expect(dialog.getByRole("alert")).toBeFocused();

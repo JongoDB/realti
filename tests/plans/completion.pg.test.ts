@@ -41,7 +41,10 @@ describe.skipIf(!enabled)("docs/specs/plan.md — completion Plan-lock races on 
       finally { rmSync(dir, { recursive: true, force: true }); }
     }
   });
-  beforeEach(async () => { await admin.query('truncate table public.searches, public."user" cascade'); });
+  beforeEach(async () => {
+    await admin.query("truncate table public.searches cascade");
+    await admin.query('delete from public."user"');
+  });
   it("concurrent completion retries serialize with one actor, timestamp and event", async () => {
     const f = await commandFixture();
     const step = await createStep(f.people.buyer, f.search.id, { title: "Work", reason: "Discuss", ownerRole: "lender", domain: "financing" });
