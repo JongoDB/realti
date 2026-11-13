@@ -449,12 +449,10 @@ export async function importStatePack(
 
 // Persisted immutable dependencies expose warnings immediately. RLT-38 adds the
 // append-only status projection; it must preserve these invalidations on replay.
-export async function importedRuleWarnings(db: RulesConnection) {
-  const releases = (
-    await db.query<Release>(
-      "SELECT id,pack,content_hash FROM state_pack_releases",
-    )
-  ).rows;
+export async function importedRuleWarnings(db: RulesConnection, importedPacks?: Pick<StatePack, "calendars">[]) {
+  const packs = importedPacks ?? (await db.query<Release>(
+    "SELECT id,pack,content_hash FROM state_pack_releases",
+  )).rows.map(release => release.pack);
   const dependencies = (
     await db.query<{
       rule_id: string;
@@ -467,8 +465,8 @@ export async function importedRuleWarnings(db: RulesConnection) {
   ).rows;
   return dependencies
     .filter((d) =>
-      releases.some((r) =>
-        r.pack.calendars.some(
+      packs.some((pack) =>
+        pack.calendars.some(
           (c) =>
             c.calendarId === d.calendar_id && c.version > d.calendar_version,
         ),
@@ -494,9 +492,9 @@ export async function readImportedPacks(
       "SELECT id,pack,content_hash FROM state_pack_releases ORDER BY state,release",
     )
   ).rows;
-  const warnings = await importedRuleWarnings(db);
-  return releases.map((release) => {
-    const pack = immutablePack(statePackSchema.parse(release.pack));
+  const packs = releases.map(release => immutablePack(statePackSchema.parse(release.pack)));
+  const warnings = await importedRuleWarnings(db, packs);
+  return packs.map((pack) => {
     return {
       ...pack,
       rules: pack.rules.map((rule) =>
