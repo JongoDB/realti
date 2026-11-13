@@ -2,11 +2,12 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { homes, planEvents, plans, type PlanFacts } from "../db/schema";
-import { withContext, denied } from "../deals/context";
+import { withHouseholdContext, denied } from "../deals/context";
 import { addressKey, currentJurisdictions } from "../jurisdictions/model";
 import { logEvent } from "../log";
 import { isHousehold } from "../roles";
 import { dateSchema, nationalFacts, validateFacts } from "../state-rules/model";
+import { syncPlan } from "./generation";
 import { confirmationMaxOn } from "./confirmation-date";
 import { propertyZone } from "../state-rules/periods";
 import { toRulesFacts } from "../state-rules/intake-adapter";
@@ -34,8 +35,8 @@ export function intakeWithinLimit(intake: Intake) {
   return Buffer.byteLength(JSON.stringify(intake), "utf8") <= INTAKE_LIMIT;
 }
 
-async function writeIntake(actor: string | null, searchId: string, input: unknown, mode: "save" | "report" | "legacy") {
-  return withContext(actor, searchId, null, async (tx, ctx) => {
+async function writeIntake(actor: string | null, searchId: string, input: unknown, mode: "save" | "report" | "legacy" | "context") {
+  return withHouseholdContext(actor, searchId, async (tx, ctx) => {
     if (!isHousehold(ctx.role)) return denied("forbidden");
     // Authorize and take CORE's Plan-first lock before replay or stale checks.
     const identity = z.object({ mutationId: z.uuid() }).safeParse(input);
@@ -45,6 +46,7 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
     const parsed = (mode === "report" ? reportSchema : patchSchema).safeParse(input);
     if (!parsed.success) return denied("validation");
     const patch = parsed.data;
+    if (mode === "context" && (!patch.homeId || !patch.addressKey || Object.keys(patch.answers).length || patch.targetMoveOn !== undefined)) return denied("validation");
     let intake = emptyIntake();
     if (ctx.plan.facts.intake !== undefined) {
       const stored = intakeSchema.safeParse(ctx.plan.facts.intake);
@@ -71,7 +73,7 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
         changes.push({ key: "contextHomeId", scope: "household", provenance: null, reported: false });
       }
     }
-    const hasHomeAnswers = Object.keys(patch.answers).some(key => !key.startsWith("household.") && !key.startsWith("legacy."));
+    const hasHomeAnswers = mode === "context" || Object.keys(patch.answers).some(key => !key.startsWith("household.") && !key.startsWith("legacy."));
     if (hasHomeAnswers && (!patch.homeId || !patch.addressKey)) return denied("validation");
     const home = hasHomeAnswers ? savedHomes.find(home => home.id === patch.homeId) : undefined;
     if (hasHomeAnswers && !home) return denied("not_found");
@@ -137,18 +139,30 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
       for (const [savedKey, answers] of Object.entries(addresses)) if (!Object.keys(answers).length) delete addresses[savedKey];
       if (!Object.keys(addresses).length) delete intake.homes[homeId];
     }
+    if (mode === "context") {
+      const activeDeal = ctx.dealRows.find(deal => deal.status === "under_contract");
+      if (activeDeal && activeDeal.homeId !== home!.id) return denied("forbidden");
+      if (intake.contextHomeId !== home!.id) {
+        intake.contextHomeId = home!.id;
+        changes.push({ key: "contextHomeId", scope: "household", provenance: null, reported: false });
+      }
+    }
     if (patch.expectedRevision !== undefined && patch.expectedRevision !== intake.revision) return failure("stale_revision");
-    if (changes.length === 0) return { ok: true as const, revision: intake.revision };
+    if (changes.length === 0) {
+      if (mode === "context") await syncPlan(tx, ctx, { mutationId: patch.mutationId });
+      return { ok: true as const, revision: intake.revision };
+    }
     intake.revision++;
     if (!intakeWithinLimit(intake)) return failure("intake_too_large");
     facts.intake = intake;
     const result: IntakeResult = { ok: true, revision: intake.revision };
     const contextKey = home ? `home:${home.id}:${key}` : "household";
     await tx.update(plans).set({ facts, updatedAt: stamp }).where(eq(plans.id, ctx.plan.id));
-    await tx.insert(planEvents).values({ planId: ctx.plan.id, actorUserId: ctx.actor, actorRole: ctx.role,
-      event: "plan.facts_saved", mutationId: patch.mutationId, createdAt: stamp,
+    const [event] = await tx.insert(planEvents).values({ planId: ctx.plan.id, actorUserId: ctx.actor, actorRole: ctx.role,
+      event: mode === "context" ? "plan.context_changed" : "plan.facts_saved", mutationId: patch.mutationId, createdAt: stamp,
       payload: { contextKey, semanticKey: "intake", changes, revision: intake.revision, result },
-    });
+    }).returning();
+    await syncPlan(tx, { ...ctx, plan: { ...ctx.plan, facts } }, { parentEventId: event.id, createdAt: event.createdAt });
     return result;
   });
 }
@@ -161,9 +175,16 @@ export async function saveLegacyPlanFacts(actor: string | null, searchId: string
   const parsed = legacySchema.safeParse(input);
   if (!parsed.success) {
     // Preserve CORE's authorization-before-validation result for existing callers.
-    return withContext(actor, searchId, null, async (_tx, ctx) => isHousehold(ctx.role) ? denied("validation") : denied("forbidden"));
+    return withHouseholdContext(actor, searchId, async (_tx, ctx) => isHousehold(ctx.role) ? denied("validation") : denied("forbidden"));
   }
   const mapping = { ...coreHousehold, ...legacyHome };
   const answers = Object.fromEntries(Object.entries(parsed.data).map(([key, value]) => [mapping[key as keyof typeof mapping], value]));
   return writeIntake(actor, searchId, { mutationId: randomUUID(), answers }, "legacy");
+}
+
+// Context changes share intake's sole fact writer, revision/replay and cleanup.
+export async function usePlanHome(actor: string | null, searchId: string, input: unknown) {
+  const parsed = z.strictObject({ mutationId: z.uuid(), homeId: z.uuid(), addressKey: z.string().regex(/^[a-f0-9]{64}$/), expectedRevision: z.number().int().nonnegative().optional() }).safeParse(input);
+  if (!parsed.success) return withHouseholdContext(actor, searchId, async (_tx, ctx) => isHousehold(ctx.role) ? denied("validation") : denied("forbidden"));
+  return writeIntake(actor, searchId, { ...parsed.data, answers: {} }, "context");
 }

@@ -93,7 +93,8 @@ export function createRuleEngine(input: StatePack | StatePack[], checks: RuleChe
     const calculationGap = (rule: Rule, text: string) => {
       // Calculators may retain strings; attach declared input metadata at this boundary.
       const key = [...Object.keys(nationalFacts), ...pack.facts.map(fact => fact.key)].find(key => missingQuestion(pack, key) === text);
-      return gapFor(rule, text, key ? roleForKey(key) ?? rule.askRole : rule.askRole);
+      const calculatorRole = rule.effect.kind === "tax" ? "title" : rule.effect.kind === "period" ? "agent" : rule.askRole;
+      return gapFor(rule, text, key ? roleForKey(key) ?? calculatorRole : calculatorRole);
     };
     const unknown = (rule: Rule, missing: string[]) => {
       const questions = missing.map(key => missingQuestion(pack, key));

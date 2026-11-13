@@ -10,7 +10,10 @@ async function run(searchId: string, input: unknown, report: boolean) {
   if (!session) return { ok: false as const, code: "unauthenticated" as const };
   try {
     const result = await (report ? reportProfessionalConfirmation : saveIntake)(session.user.id, searchId, input);
-    if (result.ok) revalidatePath(`/s/${searchId}/plan/intake`);
+    if (result.ok) {
+      revalidatePath(`/s/${searchId}/plan/intake`);
+      revalidatePath(`/s/${searchId}/plan`);
+    }
     return result;
   } catch {
     logEvent({ level: "error", msg: "plan intake save failed", event: "plan.failed", searchId });

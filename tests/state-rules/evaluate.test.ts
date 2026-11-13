@@ -22,7 +22,7 @@ describe("docs/specs/state-rules.md and docs/specs/plan.md: structured gaps", ()
       ["periods", "periods", "agent"],
     ].map(([topic, label, askRole]) => ({
       text: `Not on file: confirm ${label} with your ${askRole === "title" ? "title company" : askRole}.`,
-      ruleId: null, topic, askRole,
+      ruleId: null, topic: topic as string | null, askRole,
     })).concat([{ text: "Local rule not on file: ask your title company.", ruleId: null, topic: null, askRole: "title" }]));
     const raw = basePack();
     raw.rules = [rule("PA.missing", { kind: "task", label: "Confirm financing", requiredDocumentCode: null }, {
@@ -33,6 +33,12 @@ describe("docs/specs/state-rules.md and docs/specs/plan.md: structured gaps", ()
     expect(unknown.gaps).toContainEqual({ text: "Not on file: confirm financing type with your lender.", ruleId: "PA.missing", topic: "disclosure", askRole: "lender" });
     const stale = createRuleEngine(pack, []).evaluateRules({ "home.state": confirmed("PA"), "household.financing": confirmed("cash") }, "2026-11-12");
     expect(stale.gaps).toContainEqual({ text: "Not on file: PA.missing selected version 1 is expired, stale, retired, or unchecked; ask your attorney.", ruleId: "PA.missing", topic: "disclosure", askRole: "attorney" });
+  });
+  it("calculator questions retain the professional they actually ask", () => {
+    const pack = statePackSchema.parse(paPack());
+    pack.rules = [{ ...pack.rules[0], askRole: "attorney" }];
+    const result = createRuleEngine(pack, checked(pack.rules)).evaluateRules({ "home.state": confirmed("PA"), "events.contractEffective": event("9999-12-31"), "terms.inspectionDays": confirmed(5) }, "2026-11-12");
+    expect(result.gaps).toContainEqual({ text: "Not on file: confirm a supported deadline date with your agent.", ruleId: "PA.inspection", topic: "periods", askRole: "agent" });
   });
 });
 
