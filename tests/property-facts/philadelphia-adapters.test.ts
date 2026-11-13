@@ -9,6 +9,23 @@ const context: PropertyFactsContext = { situs: { line: "1400 John F Kennedy Blvd
 const deps = (fetchImpl = philadelphiaFetch()): SourceDependencies => ({ fetchImpl, now: () => NOW, deadline: NOW + 3000, datasets: async () => null, cachedFacts: async () => null });
 const source = (id: string) => registeredSources().find(s => s.id === id)!;
 describe("docs/specs/property-facts.md — RLT-52 exact Philadelphia contracts", () => {
+  it("splits only the trailing unit when the street itself contains UNIT", async () => {
+    const fetchImpl = vi.fn(philadelphiaFetch({ rows: [{ ...opa.rows[0], location: "1 UNIT ST", unit: "2" }] }));
+    expect(await matchOpa({ ...context, situs: { line: "1 UNIT ST APT 2", zip5: "19107" } }, deps(fetchImpl))).toMatchObject({ account: "001234567" });
+    const sql = new URL(String(fetchImpl.mock.calls[0][0])).searchParams.get("q");
+    expect(sql).toContain("location='1 UNIT ST'"); expect(sql).toContain("COALESCE(unit,'')='2'");
+  });
+  it("rejects a backslash situs locally without a request", async () => {
+    const fetchImpl = vi.fn(philadelphiaFetch());
+    expect(await matchOpa({ ...context, situs: { line: "1\\ MAIN ST", zip5: "19107" } }, deps(fetchImpl))).toEqual({ reason: "no_context" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+  it("keeps percent signs literal in the exact street and unit predicates", async () => {
+    const fetchImpl = vi.fn(philadelphiaFetch({ rows: [{ ...opa.rows[0], location: "1% MAIN ST", unit: "%" }] }));
+    expect(await matchOpa({ ...context, situs: { line: "1% MAIN ST APT %", zip5: "19107" } }, deps(fetchImpl))).toMatchObject({ account: "001234567" });
+    const sql = new URL(String(fetchImpl.mock.calls[0][0])).searchParams.get("q");
+    expect(sql).toContain("location='1% MAIN ST'"); expect(sql).toContain("COALESCE(unit,'')='%'"); expect(sql).not.toMatch(/\bLIKE\b/);
+  });
   it.each([
     ["2021-04-30T02:15:00Z", "2021-04-29"],
     ["2026-11-05T05:00:00Z", "2026-11-05"],

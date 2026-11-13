@@ -23,8 +23,8 @@ export async function matchOpa(context: PropertyFactsContext, deps: SourceDepend
   const situs = context.situs;
   if (!situs || !situs.zip5 || !/^\d{5}$/.test(situs.zip5)) return { reason: "no_context" as const };
   const line = normalize(situs.line);
-  if (!line || line.length > 300 || /[\x00-\x1f\x7f]/.test(line)) return { reason: "no_context" as const };
-  const split = /^(.*?)\s+(?:(?:APT|UNIT)\s+|#\s*)(.+)$/.exec(line);
+  if (!line || line.length > 300 || line.includes("\\") || /[\x00-\x1f\x7f]/.test(line)) return { reason: "no_context" as const };
+  const split = /^(.*\S)\s+(?:(?:APT|UNIT)\s+|#\s*)([^\s#]+)$/.exec(line);
   const street = split ? split[1] : line, unit = split ? split[2] : "";
   if (!street || unit.length > 50) return { reason: "no_context" as const };
   const rows = await cartoRows(`SELECT ${opaFields} FROM opa_properties_public WHERE location=${literal(street)} AND zip_code=${literal(situs.zip5)} AND COALESCE(unit,'')=${literal(unit)} LIMIT 2`, deps, 2);
