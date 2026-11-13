@@ -50,7 +50,7 @@ describe("docs/specs/plan.md — independent review regressions", () => {
     const [saved] = await f.db.select().from(plans);
     expect(saved.facts.intake!.contextHomeId).toBeNull();
     expect(saved.facts.intake!.household["household.firstTimeBuyer"].value).toBe(false);
-    expect((await f.db.select().from(planEvents)).every(row => row.event === "plan.facts_saved")).toBe(true);
+    expect((await f.db.select().from(planEvents)).every(row => ["plan.facts_saved", "plan.steps_generated"].includes(row.event))).toBe(true);
   });
 
 });

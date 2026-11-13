@@ -1,5 +1,10 @@
 export const planCopy = {
   title: "About your purchase",
+  noLocation: "State and local steps: Not on file · Choose a saved home; ask your agent or title company to confirm its location",
+  noGuidance: "State guidance: Not on file · Ask your agent or attorney",
+  guideNotReady: "State guide not ready · Some steps are not on file",
+  householdRefresh: "The household can refresh this Plan",
+  gapReason: (role: string) => `Some information is not on file. Ask your ${role} to confirm it before relying on this part of the Plan.`,
   intro: "Answer what you know. You can leave any answer Not sure and keep using your Plan.",
   privacy: "Your answers shape steps that invited professionals can see. A step may reveal which circumstances apply. Leave an answer Not sure if you do not want it used.",
   tooMuch: "Too much saved intake data. Clear unused answers before saving more",

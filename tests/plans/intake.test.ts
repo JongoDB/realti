@@ -48,7 +48,7 @@ describe("docs/specs/plan.md — sole writer, confirmation, size and events", ()
     expect(await saveIntake(f.people.buyer, f.search.id, { ...patch({}), actor: f.people.agent })).toEqual({ ok: false, code: "validation" });
     expect(await saveIntake(f.people.buyer, f.search.id, { ...patch({}), provenance: "census" })).toEqual({ ok: false, code: "validation" });
     expect(await saveIntake(f.people.buyer, f.search.id, patch({ toString: null }, { homeId: f.home.id, addressKey: addressKey(f.home) }))).toEqual({ ok: false, code: "validation" });
-    expect(await f.db.select().from(planEvents)).toHaveLength(2);
+    expect((await f.db.select().from(planEvents)).filter(row => row.event === "plan.facts_saved")).toHaveLength(2);
   });
 
   it("clearing removes evidence and synchronized primitives without creating false", async () => {
@@ -101,7 +101,7 @@ describe("docs/specs/plan.md — sole writer, confirmation, size and events", ()
     const result = await saveIntake(f.people.partner, f.search.id, input);
     expect(result).toEqual({ ok: true, revision: 1 });
     expect(await saveIntake(f.people.partner, f.search.id, { ...input, expectedRevision: 999 })).toEqual(result);
-    const rows = await f.db.select().from(planEvents);
+    const rows = (await f.db.select().from(planEvents)).filter(row => row.event === "plan.facts_saved");
     expect(rows).toHaveLength(1);
     const primary = rows[0];
     expect(primary.event).toBe("plan.facts_saved");
@@ -112,7 +112,7 @@ describe("docs/specs/plan.md — sole writer, confirmation, size and events", ()
     expect(JSON.stringify(rows)).not.toContain('"value"');
     expect((await f.db.select().from(plans))[0].facts.intake!.contextHomeId).toBeNull();
     expect(await saveIntake(f.people.partner, f.search.id, patch({ "household.primaryResidence": true }, { expectedRevision: 0 }))).toEqual({ ok: false, code: "stale_revision" });
-    expect(await f.db.select().from(planEvents)).toHaveLength(1);
+    expect((await f.db.select().from(planEvents)).filter(row => row.event === "plan.facts_saved")).toHaveLength(1);
   });
 
   it("accepts exactly 128 KiB, rejects the next UTF-8 byte without truncation, and preserves unrelated namespaces", async () => {
@@ -142,7 +142,7 @@ describe("docs/specs/plan.md — sole writer, confirmation, size and events", ()
     expect(await saveIntake(f.people.buyer, f.search.id, patch({}, { targetMoveOn: "2027-02-02" }))).toEqual({ ok: false, code: "intake_too_large" });
     const [rejected] = await f.db.select().from(plans);
     expect(rejected.facts.intake).toEqual(tooBig);
-    expect(await f.db.select().from(planEvents)).toHaveLength(2);
+    expect((await f.db.select().from(planEvents)).filter(row => row.event === "plan.facts_saved")).toHaveLength(2);
   });
 
   it("keeps raw facts, recorder metadata and target dates household-only", async () => {

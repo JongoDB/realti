@@ -49,6 +49,7 @@ export type PlanEventPayload = {
   changes?: FactChange[];
   result?: IntakeResult;
   stepIds?: string[];
+  semanticKeys?: string[];
   choice?: "keep" | "replace" | "earlier" | "remove";
   fields?: string[];
   oldDate?: string | null;

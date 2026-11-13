@@ -10,7 +10,7 @@ export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
 export const denied = <C extends "unauthenticated" | "not_found" | "forbidden" | "validation" | "illegal_transition" | "deal_open_exists">(code: C) => ({ ok: false as const, code });
 export type Participant = typeof participants.$inferSelect;
 export type Step = typeof steps.$inferSelect;
-export type StaleSearches = Set<string>;
+export type StaleSearches = Set<string> & { render?: boolean };
 
 export async function currentInviteEpoch(tx: DomainTx, searchId: string, userId: string) {
   const [row] = await tx.select({ id: invitations.id }).from(invitations)
@@ -75,12 +75,13 @@ export async function reconcileSearchParticipants(searchId: string) {
     if (plan) await retireStale(tx, plan.id, await loadParticipants(tx, searchId, plan.id));
   });
 }
-export async function readTransaction<T>(work: (tx: DomainTx, stale: StaleSearches) => Promise<T>) {
-  const stale = new Set<string>();
+export async function readTransaction<T>(work: (tx: DomainTx, stale: StaleSearches) => Promise<T>, mode: "repair" | "render" = "repair") {
+  const stale: StaleSearches = new Set<string>();
+  stale.render = mode === "render";
   const result = await getDb().transaction(tx => work(tx, stale));
   // Separate short writes only for detected stale access. Failed repairs cannot turn
   // a denial into a grant, abort a read, or revive an old Participant identity.
-  for (const searchId of stale) {
+  for (const searchId of mode === "render" ? [] : stale) {
     try { await reconcileSearchParticipants(searchId); }
     catch { logEvent({ msg: "deal revocation repair deferred", event: "authz.repair_deferred", searchId }); }
   }
@@ -89,7 +90,7 @@ export async function readTransaction<T>(work: (tx: DomainTx, stale: StaleSearch
 
 // Supplying stale makes this a plain read. Commands omit it and lock Plan first,
 // followed only by their target Deal and affected Participants, never legacy rows.
-export async function planContext(tx: DomainTx, actor: string | null, searchId: string, dealId?: string | null, stale?: StaleSearches) {
+export async function planContext(tx: DomainTx, actor: string | null, searchId: string, dealId?: string | null, stale?: StaleSearches, render = stale?.render === true) {
   if (!actor) return denied("unauthenticated");
   if (!uuidPattern.test(searchId) || (dealId != null && !uuidPattern.test(dealId))) return denied("not_found");
   let memberRows = await loadMembers(tx, searchId);
@@ -101,7 +102,9 @@ export async function planContext(tx: DomainTx, actor: string | null, searchId: 
       .where(and(eq(plans.searchId, searchId), eq(participants.userId, actor), isNull(participants.removedAt), dealId ? eq(deals.id, dealId) : undefined)).limit(1);
     if (!candidates.length) return denied("not_found");
   }
-  const ensured = await ensurePlan(searchId, tx);
+  const ensured = render
+    ? (await tx.select().from(plans).where(eq(plans.searchId, searchId)))[0] ?? null
+    : await ensurePlan(searchId, tx);
   if (!ensured) return denied("not_found");
   let plan = ensured;
   if (!stale) {
@@ -136,16 +139,45 @@ export async function planContext(tx: DomainTx, actor: string | null, searchId: 
   return { ok: true as const, ...base, role: role!, participant: undefined, deal: undefined };
 }
 export type Context = Extract<Awaited<ReturnType<typeof planContext>>, { ok: true }>;
-export async function withContext<T>(actor: string | null, searchId: string, dealId: string | null | undefined, work: (tx: DomainTx, context: Context) => Promise<T>, read = false) {
+export async function withContext<T>(actor: string | null, searchId: string, dealId: string | null | undefined, work: (tx: DomainTx, context: Context) => Promise<T>, read: boolean | "render" = false) {
   if (!actor) return denied("unauthenticated");
   if (!uuidPattern.test(searchId) || (dealId != null && !uuidPattern.test(dealId))) return denied("not_found");
   const run = async (tx: DomainTx, stale?: StaleSearches) => {
-    const context = await planContext(tx, actor, searchId, dealId, stale);
+    const context = await planContext(tx, actor, searchId, dealId, stale, read === "render");
     return context.ok ? work(tx, context) : context;
   };
-  return read ? readTransaction(run) : getDb().transaction(tx => run(tx));
+  return read ? readTransaction(run, read === "render" ? "render" : "repair") : getDb().transaction(tx => run(tx));
 }
+type ContextDenial = Exclude<Awaited<ReturnType<typeof planContext>>, { ok: true }>;
+class HouseholdContextDenied extends Error {
+  constructor(readonly result: ContextDenial | { ok: false; code: "forbidden" }) { super("Household access changed"); }
+}
+// Household-only commands authorize BEFORE ensure/repair, then reauthorize in
+// the ordinary Plan-first context. A changed authorization rolls back all work.
+export async function withHouseholdContext<T>(actor: string | null, searchId: string, work: (tx: DomainTx, context: Context) => Promise<T>) {
+  if (!actor) return denied("unauthenticated");
+  if (!uuidPattern.test(searchId)) return denied("not_found");
+  try {
+    return await getDb().transaction(async tx => {
+      const member = await currentMember(tx, searchId, actor);
+      const role = member ? toWorkspaceRole(member.role) : null;
+      if (!role || role === "family") return denied("not_found");
+      if (!isHousehold(role)) return denied("forbidden");
+      const context = await planContext(tx, actor, searchId, null);
+      if (!context.ok) throw new HouseholdContextDenied(context);
+      if (!isHousehold(context.role)) throw new HouseholdContextDenied(denied("forbidden"));
+      return work(tx, context);
+    });
+  } catch (error) {
+    if (error instanceof HouseholdContextDenied) return error.result;
+    throw error;
+  }
+}
+
 export const withReadContext: typeof withContext = (actor, searchId, dealId, work) => withContext(actor, searchId, dealId, work, true);
+
+// Render/prefetch must never provision Plans or persist revocation repairs.
+export const withRenderContext: typeof withContext = (actor, searchId, dealId, work) => withContext(actor, searchId, dealId, work, "render");
 
 export async function effectiveAssignment(_tx: DomainTx, ctx: Context, step: Step) {
   if (!step.assignedUserId) return null;
