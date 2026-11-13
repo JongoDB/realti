@@ -59,7 +59,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await expect(sheet).toBeHidden();
     await expect(page).toHaveURL(new RegExp(`${harness}$`));
     await expect(page.getByRole("heading", { name: "Primitives harness" })).toBeVisible();
-    expect(await historyIndex(page)).toBe(start);
+    await expect.poll(() => historyIndex(page)).toBe(start);
 
     // A controlled sheet closes on Back too.
     await page.getByRole("button", { name: "Open offer" }).click();
@@ -68,7 +68,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await page.goBack();
     await expect(offer).toBeHidden();
     await expect(page).toHaveURL(new RegExp(`${harness}$`));
-    expect(await historyIndex(page)).toBe(start);
+    await expect.poll(() => historyIndex(page)).toBe(start);
   });
 
   test("closing a sheet any other way takes back the history entry it added", async ({ page }) => {
@@ -116,20 +116,20 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await page.setViewportSize(desktop);
     await expect(filters).not.toHaveAttribute("data-vaul-drawer");
     await expect(filters).toBeVisible();
-    expect(await historyIndex(page)).toBe(start + 1);
+    await expect.poll(() => historyIndex(page)).toBe(start + 1);
     await page.goBack();
     await expect(filters).toBeHidden();
-    expect(await historyIndex(page)).toBe(start);
+    await expect.poll(() => historyIndex(page)).toBe(start);
 
     // Desktop dialog to phone drawer, then Back closes the drawer.
     await openFilters(page);
     await page.setViewportSize(phone);
     await expect(filters).toHaveAttribute("data-vaul-drawer");
     await expect(filters).toBeVisible();
-    expect(await historyIndex(page)).toBe(start + 1);
+    await expect.poll(() => historyIndex(page)).toBe(start + 1);
     await page.goBack();
     await expect(filters).toBeHidden();
-    expect(await historyIndex(page)).toBe(start);
+    await expect.poll(() => historyIndex(page)).toBe(start);
   });
 
   test("the phone drawer moves in about 200ms, and not at all under reduced motion", async ({ page }) => {
