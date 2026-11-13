@@ -5,7 +5,7 @@ import { planEvents } from "../db/schema";
 import { stepAccess, stepMutationAccess } from "../deals/access";
 import { denied, effectiveAssignment } from "../deals/context";
 import { isHousehold, workspaceRoleLabels, type WorkspaceRole } from "../roles";
-import { stepVersion } from "../steps/events";
+import { stepVersion, stepHistoryEvents } from "../steps/events";
 
 export type StepHistoryEntry = {
   event: string; at: string; actor: string; actorRole: string; ownerRole: string | null;
@@ -35,16 +35,16 @@ export async function readStepCompletion(actor: string | null, searchId: string,
     const person = (id: string | null, erased: boolean) => erased || !id ? "Former member" : ctx.people.get(id)?.name ?? "Member";
     const label = workspaceRoleLabels[step.ownerRole as WorkspaceRole];
     const roleLabel = (role: string) => workspaceRoleLabels[role as WorkspaceRole] ?? "Owner";
-    const stepEvents = new Set(["step.started", "step.reset", "step.completed", "step.reopened", "step.edited", "step.assignment_changed", "step.date_changed", "step.date_confirmed"]);
+    const visibleEvents = events.filter(event => stepHistoryEvents.includes(event.event));
     const view: CompletionView = {
-      stepId: step.id, title: step.title, status: step.status, version: stepVersion(step),
+      stepId: step.id, title: step.title, status: step.status, version: stepVersion(step, visibleEvents.length, assignment !== null),
       ownerRole: step.ownerRole, ownerLabel: assignment ? ctx.people.get(assignment)?.name ?? label : label,
       requiresNote: household && !isHousehold(step.ownerRole),
       canChange: mutation.ok, canReset: household,
       completed: step.completedAt ? { actor: person(step.completedByUserId, step.completedActorErased), at: step.completedAt.toISOString(), ownerRole: roleLabel(events.findLast(event => event.event === "step.completed")?.payload.ownerRole ?? step.ownerRole) } : null,
-      history: events.filter(e => stepEvents.has(e.event) && (e.event !== "step.edited" || e.payload.fields?.length !== 0)).map(e => ({ event: e.event, at: e.createdAt.toISOString(), actor: person(e.actorUserId, e.actorErased), actorRole: e.actorRole,
+      history: visibleEvents.filter(e => e.event !== "step.edited" || e.payload.fields?.length !== 0).map(e => ({ event: e.event, at: e.createdAt.toISOString(), actor: person(e.actorUserId, e.actorErased), actorRole: e.actorRole,
         ownerRole: e.payload.ownerRole ? roleLabel(e.payload.ownerRole) : null, note: e.payload.note ?? null, status: e.payload.status ?? null, fields: e.payload.fields ?? [] })),
     };
     return { ok: true as const, view };
-  });
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
