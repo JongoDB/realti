@@ -3,7 +3,8 @@ import { getDb } from "../db/client";
 import { emailDispatches, invitations, memberships, user, verification } from "../db/schema";
 import { logEvent } from "../log";
 import { newSignInCode, storeSignInCode } from "../sign-in-code";
-import { getMailer } from "./mailer";
+import { getMailTransport } from "./mailer";
+import { withMailReservation } from "./meter";
 
 const hourMs = 60 * 60 * 1000;
 
@@ -80,7 +81,8 @@ function signInText(url: string, code: string) {
 export async function deliverMagicLink(input: { email: string; url: string; token: string }) {
   const email = input.email.trim().toLowerCase();
   if (await allowlistBlocks(email)) return;
-  await getDb().transaction(async (tx) => {
+  try {
+  await withMailReservation(email, "magic_link", getMailTransport(), send => getDb().transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('magic-link'), hashtext(${email}))`);
     const since = new Date(Date.now() - hourMs);
     const [row] = await tx
@@ -97,7 +99,7 @@ export async function deliverMagicLink(input: { email: string; url: string; toke
     const code = newSignInCode();
     const codeId = await storeSignInCode(tx, email, code);
     try {
-      await getMailer().send({
+      await send({
         to: email,
         subject: "Sign in to Realti",
         text: signInText(input.url, code),
@@ -115,5 +117,8 @@ export async function deliverMagicLink(input: { email: string; url: string; toke
       kind: "magic_link",
       email,
     });
-  });
+  }));
+  } catch {
+    logEvent({ level: "error", msg: "magic link email failed", event: "email.failed" });
+  }
 }

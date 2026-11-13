@@ -5,15 +5,21 @@ import { inviteMember } from "../../lib/invites";
 import { applyOfferAction } from "../../lib/offers/transition";
 import { saveHome } from "../../lib/homes/commands";
 import { createSearch } from "../../lib/searches/create-search";
-import { insertUser, resetApp } from "../helpers/db";
-import { memberships } from "../../lib/db/schema";
+import { insertUser, prepareTestDb, resetApp } from "../helpers/db";
+import { mailAttempts, memberships } from "../../lib/db/schema";
+import { activeRecipientHash } from "../../lib/email/keys";
+import { queueDailyEnvelope, dispatchEnvelope } from "../../lib/notifications/envelopes";
+import { envelopeFixture, fakeEligibility, selectedRuntime } from "./fixtures";
+import { providerFailure } from "../../lib/email/failure";
 
 describe("docs/specs/notifications.md", () => {
-  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-11-12T12:00:00Z")); });
+  beforeEach(async () => { await prepareTestDb(); vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-11-12T12:00:00Z")); });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
   it("magic links, invitations, offers and daily envelopes share budgets and suppression across environments", async () => {
     const { db, mailer } = await resetApp();
+    const hash = activeRecipientHash("prior-usage@example.com");
+    await db.insert(mailAttempts).values(Array.from({ length: 96 }, () => ({ kind: "magic_link", recipientHash: hash.hash, hashKeyVersion: hash.version, outcome: "accepted" })));
     const buyer = await insertUser("buyer@example.com");
     const search = await createSearch(buyer.id, "Private household");
     if (!search.ok) throw new Error("fixture search");
@@ -28,13 +34,41 @@ describe("docs/specs/notifications.md", () => {
     if (!offer.ok || !offer.offerIntentId) throw new Error("fixture offer");
     expect(await applyOfferAction(buyer.id, search.searchId, saved.homeId, "send")).toMatchObject({ ok: true, emailDelivered: true });
     vi.stubEnv("VERCEL_ENV", "production");
-    // Exercise the common transport boundary; the envelope tests below will also
-    // exercise grouping and its stricter optional-mail ceilings.
-    while (mailer.sent.length < 100) {
-      await getMailer().send({ to: "recipient@example.com", subject: "Realti: Plan reminders", text: "Due today in your Plan: 3 steps" });
-    }
+    vi.stubEnv("BETTER_AUTH_URL", "https://realti.example"); vi.stubEnv("VERCEL_PROJECT_ID", "prj_test");
+    vi.stubEnv("NOTIFY_SEND_ENABLED", "true"); vi.stubEnv("RESEND_WEBHOOK_SECRET", "synthetic-secret");
+    vi.stubEnv("EMAIL_REPLY_TO", "support@example.com");
+    const fixture = await envelopeFixture(); const run = await selectedRuntime();
+    const deps = { evaluate: fakeEligibility(), transport: mailer, now: () => new Date() };
+    const envelope = await queueDailyEnvelope({ ...fixture, userId: fixture.owner.id, batchOn: "2026-11-12" }, deps);
+    expect(envelope).not.toBeNull();
+    expect(await dispatchEnvelope(envelope!.id, run, deps)).toBe("accepted");
+    expect(mailer.sent[3].text).toContain("Due today in your Plan: 3 steps");
+    expect(mailer.sent[3].text).not.toContain("PRIVATE-");
     vi.stubEnv("VERCEL_ENV", "preview");
     await expect(getMailer().send({ to: "other@example.com", subject: "Sign in to Realti", text: "synthetic" })).rejects.toThrow();
-    expect(mailer.sent).toHaveLength(100);
+    expect(mailer.sent).toHaveLength(4);
+  });
+
+  it.each([
+    ["daily_quota_exceeded", 429, "daily_quota", false], ["monthly_quota_exceeded", 429, "monthly_quota", false],
+    ["concurrent_idempotent_requests", 409, "concurrent", true], ["rate_limit_exceeded", 429, "rate_limit", true],
+    ["invalid_idempotent_request", 409, "payload_mismatch", false],
+  ])("distinguishes provider %s from retryable conflicts and limits", (name, status, code, retryable) => {
+    expect(providerFailure(name as string, status as number, "4")).toMatchObject({ code, retryable, retryAfterMs: 4000 });
+  });
+  it("freezes an unknown envelope's payload and key, bounds retries, and never charges an envelope twice for an attempt", async () => {
+    const { db, mailer } = await resetApp();
+    vi.stubEnv("VERCEL_ENV", "production"); vi.stubEnv("BETTER_AUTH_URL", "https://realti.example"); vi.stubEnv("VERCEL_PROJECT_ID", "prj_test");
+    vi.stubEnv("NOTIFY_SEND_ENABLED", "true"); vi.stubEnv("RESEND_WEBHOOK_SECRET", "synthetic-secret"); vi.stubEnv("EMAIL_REPLY_TO", "support@example.com");
+    const fixture = await envelopeFixture(); const run = await selectedRuntime();
+    const deps = { evaluate: fakeEligibility(), transport: mailer, now: () => new Date(), random: () => 0 };
+    const envelope = await queueDailyEnvelope({ ...fixture, userId: fixture.owner.id, batchOn: "2026-11-12" }, deps);
+    mailer.outcomes.push("unknown");
+    expect(await dispatchEnvelope(envelope!.id, run, deps)).toBe("pending");
+    expect(await db.select().from(mailAttempts)).toHaveLength(1);
+    vi.setSystemTime(new Date("2026-11-12T12:00:01Z"));
+    expect(await dispatchEnvelope(envelope!.id, run, deps)).toBe("accepted");
+    expect(mailer.sent).toHaveLength(1);
+    expect(await db.select().from(mailAttempts)).toHaveLength(2);
   });
 });

@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { createTestDatabase } from "../helpers/db-snapshot.mjs";
 import { FramedPGliteSocketServer } from "../helpers/pglite-socket.mjs";
-import { appOrigin, appPort, authSecret, databaseUrl, dbPort } from "./env.mjs";
+import { appOrigin, appPort, authSecret, databaseUrl, dbPort, mailHashKey, mailUnsubscribeKey } from "./env.mjs";
 
 const client = await createTestDatabase();
 const socket = new FramedPGliteSocketServer({
@@ -22,6 +22,9 @@ const env = {
   AUTH_SECRET: authSecret,
   BETTER_AUTH_URL: appOrigin,
   EMAIL_FROM: "Realti <noreply@example.com>",
+  AUTH_RESEND_KEY: "",
+  MAIL_HASH_KEY: mailHashKey,
+  MAIL_UNSUBSCRIBE_KEY: mailUnsubscribeKey,
   // Test-only owner selector; live provider work is always disabled.
   NEXT_TELEMETRY_DISABLED: "1",
   NEXT_FONT_GOOGLE_MOCKED_RESPONSES: new URL("./font-responses.cjs", import.meta.url).pathname,

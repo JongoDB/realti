@@ -1,14 +1,25 @@
 import type { Mailer, OutboundMail } from "./mailer";
+import { MailFailure } from "./failure";
 
 export class MemoryMailer implements Mailer {
   readonly sent: OutboundMail[] = [];
   failNext = false;
+  readonly outcomes: (MailFailure | "unknown")[] = [];
+  private readonly receipts = new Map<string, { providerId: string }>();
 
-  async send(mail: OutboundMail): Promise<void> {
+  async send(mail: OutboundMail) {
     if (this.failNext) {
       this.failNext = false;
-      throw new Error("mailer failed");
+      throw new MailFailure("transport");
     }
-    this.sent.push({ to: mail.to, subject: mail.subject, text: mail.text });
+    const outcome = this.outcomes.shift();
+    if (outcome instanceof MailFailure) throw outcome;
+    const existing = mail.idempotencyKey && this.receipts.get(mail.idempotencyKey);
+    if (existing) return existing;
+    this.sent.push(structuredClone(mail));
+    const receipt = { providerId: crypto.randomUUID() };
+    if (mail.idempotencyKey) this.receipts.set(mail.idempotencyKey, receipt);
+    if (outcome === "unknown") throw new MailFailure("timeout");
+    return receipt;
   }
 }

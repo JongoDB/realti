@@ -23,3 +23,5 @@ export const appOrigin = `http://localhost:${appPort}`;
 export const listenOrigin = `http://127.0.0.1:${appPort}`;
 export const databaseUrl = `postgresql://postgres:postgres@127.0.0.1:${dbPort}/postgres`;
 export const authSecret = "test-secret-test-secret-test-secret";
+export const mailHashKey = JSON.stringify({ active: "test1", keys: { test1: "synthetic-mail-hash-key-for-local-tests-only" } });
+export const mailUnsubscribeKey = JSON.stringify({ active: "test1", keys: { test1: "synthetic-mail-unsubscribe-key-local-tests-only" } });

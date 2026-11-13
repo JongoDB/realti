@@ -24,6 +24,14 @@ import type { Lookup } from "../jurisdictions/model";
 import type { BuyerBrief, TraitFacts } from "../brief/model";
 import type { CriterionValue } from "../criteria/fields";
 
+// NOTIFY's JSON columns contain typed references/counts only, never mail bodies.
+export type NotificationAccessEpoch = {
+  membershipId: string | null;
+  inviteEpoch: string | null;
+  grantedAt: string;
+  participants: { id: string; dealId: string; grantedAt: string }[];
+};
+
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
   name: text("name"),
@@ -1337,3 +1345,149 @@ export const planStepOrigins = pgTable("plan_step_origins", {
   check("plan_step_origins_generated_chk", sql`jsonb_typeof(${t.generatedFields}) = 'object' and not (${t.generatedFields} ? 'dateProposal') and not (${t.generatedFields} ? 'date_proposal')`),
   check("plan_step_origins_proposal_chk", sql`${t.dateProposal} is null or jsonb_typeof(${t.dateProposal}) = 'object'`),
 ]);
+// docs/specs/notifications.md — additive delivery foundations (55a).
+const mailTime = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+export const notificationRuntime = pgTable("notification_runtime", {
+  id: integer("id").primaryKey().default(1),
+  senderOrigin: text("sender_origin"),
+  projectId: text("project_id"),
+  generation: integer("generation").notNull().default(0),
+  leaseToken: uuid("lease_token"),
+  leaseExpiresAt: mailTime("lease_expires_at"),
+  runStartedAt: mailTime("run_started_at"),
+  lastSuccessAt: mailTime("last_success_at"),
+  cursor: uuid("cursor"),
+  batchOn: date("batch_on"),
+  captureStartedAt: mailTime("capture_started_at"),
+  nextAttemptAt: mailTime("next_attempt_at"),
+  mailLeaseToken: uuid("mail_lease_token"),
+  mailLeaseExpiresAt: mailTime("mail_lease_expires_at"),
+  pausedUntil: mailTime("paused_until"),
+  pauseReason: text("pause_reason"),
+}, t => [check("notification_runtime_singleton", sql`${t.id} = 1`),
+  check("notification_runtime_generation", sql`${t.generation} >= 0`),
+  check("notification_runtime_pause_reason", sql`${t.pauseReason} in ('daily_quota','monthly_quota','configuration','payload_mismatch')`)]);
+
+export const notificationUsers = pgTable("notification_users", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  stopAll: boolean("stop_all").notNull().default(false),
+  revision: integer("revision").notNull().default(0),
+  disabledAt: mailTime("disabled_at"),
+});
+export const notificationPreferences = pgTable("notification_preferences", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  searchId: uuid("search_id").notNull().references(() => searches.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  reminders: boolean("reminders").notNull().default(false),
+  digest: boolean("digest").notNull().default(false),
+  copies: boolean("copies").notNull().default(false),
+  remindersEnabledAt: mailTime("reminders_enabled_at"),
+  digestEnabledAt: mailTime("digest_enabled_at"),
+  reminderCopyVersion: integer("reminder_copy_version"),
+  digestCopyVersion: integer("digest_copy_version"),
+  revision: integer("revision").notNull().default(0),
+  accessEpoch: jsonb("access_epoch").$type<NotificationAccessEpoch>(),
+}, t => [unique("notification_preferences_search_user").on(t.searchId, t.userId),
+  index("notification_preferences_user").on(t.userId),
+  check("notification_preferences_copies", sql`not ${t.copies} or ${t.reminders}`),
+  check("notification_preferences_consent", sql`(not ${t.reminders} or (${t.remindersEnabledAt} is not null and ${t.reminderCopyVersion} is not null)) and (not ${t.digest} or (${t.digestEnabledAt} is not null and ${t.digestCopyVersion} is not null))`)]);
+
+export type NotificationDigestCounts = { homes: number; votes: number; comments: number; steps: number; dates: number; warnings: number };
+export type NotificationCounts = { threeDays: number; tomorrow: number; today: number; coordinator: number; warnings: number; digest?: NotificationDigestCounts };
+export const notificationDeliveries = pgTable("notification_deliveries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  searchId: uuid("search_id").notNull().references(() => searches.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  batchOn: date("batch_on").notNull(),
+  reminders: boolean("reminders").notNull().default(false),
+  digest: boolean("digest").notNull().default(false),
+  counts: jsonb("counts").$type<NotificationCounts>(),
+  fingerprint: text("fingerprint"),
+  preferenceRevision: integer("preference_revision"),
+  userRevision: integer("user_revision"),
+  templateVersion: integer("template_version").notNull().default(1),
+  state: text("state").notNull().default("pending"),
+  attemptCount: integer("attempt_count").notNull().default(0),
+  firstAttemptAt: mailTime("first_attempt_at"),
+  signingIssuedAt: mailTime("signing_issued_at"),
+  signingKeyVersion: text("signing_key_version"),
+  senderFingerprint: text("sender_fingerprint"),
+  recipientHash: text("recipient_hash"),
+  hashKeyVersion: text("hash_key_version"),
+  evaluatedAt: mailTime("evaluated_at"),
+  retryAt: mailTime("retry_at"),
+  expiresAt: mailTime("expires_at").notNull(),
+  leaseToken: uuid("lease_token"),
+  leaseExpiresAt: mailTime("lease_expires_at"),
+  runtimeGeneration: integer("runtime_generation"),
+  providerId: text("provider_id"),
+  reason: text("reason"),
+}, t => [unique("notification_deliveries_daily").on(t.searchId, t.userId, t.batchOn),
+  index("notification_deliveries_user").on(t.userId),
+  index("notification_deliveries_due").on(t.state, t.retryAt),
+  index("notification_deliveries_provider").on(t.providerId),
+  check("notification_deliveries_state", sql`${t.state} in ('pending','claimed','accepted','delivered','skipped','failed','unknown')`),
+  check("notification_deliveries_attempts", sql`${t.attemptCount} between 0 and 3`),
+  check("notification_deliveries_reason", sql`${t.reason} in ('ineligible','suppressed','expired','attempt_limit','retry_window','transport','timeout','server','concurrent','rate_limit','daily_quota','monthly_quota','configuration','payload_mismatch','recipient','schema','bounced','complained','failed','suppressed_by_provider')`)]);
+
+export const notificationOpportunities = pgTable("notification_opportunities", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  searchId: uuid("search_id").notNull().references(() => searches.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  stepId: uuid("step_id").references(() => steps.id, { onDelete: "cascade" }),
+  dueOn: date("due_on"),
+  lead: integer("lead"),
+  zone: text("zone"),
+  cutoff: mailTime("cutoff"),
+  windowStart: mailTime("window_start"),
+  windowEnd: mailTime("window_end"),
+  reportingFrom: mailTime("reporting_from"),
+  expiresAt: mailTime("expires_at").notNull(),
+  fingerprint: text("fingerprint").notNull(),
+  coordinator: boolean("coordinator").notNull().default(false),
+  warning: boolean("warning").notNull().default(false),
+  state: text("state").notNull().default("pending"),
+  attemptedAt: mailTime("attempted_at"),
+  envelopeId: uuid("envelope_id").references(() => notificationDeliveries.id, { onDelete: "set null" }),
+}, t => [unique("notification_opportunities_step").on(t.stepId, t.userId, t.dueOn, t.lead),
+  unique("notification_opportunities_week").on(t.searchId, t.userId, t.windowEnd),
+  index("notification_opportunities_user").on(t.userId),
+  index("notification_opportunities_search_state").on(t.searchId, t.state, t.expiresAt),
+  index("notification_opportunities_envelope").on(t.envelopeId),
+  check("notification_opportunities_state", sql`${t.state} in ('pending','selected','accepted','delivered','skipped','failed','unknown')`),
+  check("notification_opportunities_kind", sql`(${t.kind} = 'reminder' and ${t.stepId} is not null and ${t.dueOn} is not null and ${t.lead} in (0,1,3) and ${t.windowStart} is null and ${t.windowEnd} is null and ${t.reportingFrom} is null) or (${t.kind} = 'digest' and ${t.stepId} is null and ${t.dueOn} is null and ${t.lead} is null and ${t.zone} is null and ${t.cutoff} is null and ${t.windowStart} is not null and ${t.windowEnd} > ${t.windowStart} and ${t.reportingFrom} is not null)`)]);
+
+export const mailAttempts = pgTable("mail_attempts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  envelopeId: uuid("envelope_id").references(() => notificationDeliveries.id, { onDelete: "set null" }),
+  kind: text("kind").notNull(),
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+  recipientHash: text("recipient_hash").notNull(),
+  hashKeyVersion: text("hash_key_version").notNull(),
+  reservedAt: mailTime("reserved_at").notNull().defaultNow(),
+  nextAttemptAt: mailTime("next_attempt_at"),
+  outcome: text("outcome").notNull().default("reserved"),
+  providerId: text("provider_id"),
+}, t => [index("mail_attempts_time").on(t.reservedAt),
+  index("mail_attempts_recipient").on(t.hashKeyVersion, t.recipientHash, t.reservedAt),
+  index("mail_attempts_envelope").on(t.envelopeId), index("mail_attempts_user").on(t.userId),
+  index("mail_attempts_provider").on(t.providerId),
+  check("mail_attempts_kind", sql`${t.kind} in ('magic_link','invitation','offer','notification','security_notice')`),
+  check("mail_attempts_outcome", sql`${t.outcome} in ('reserved','accepted','delivered','delayed','failed','unknown','bounced','complained','suppressed')`)]);
+export const mailSuppressions = pgTable("mail_suppressions", {
+  recipientHash: text("recipient_hash").notNull(),
+  hashKeyVersion: text("hash_key_version").notNull(),
+  reason: text("reason").notNull(),
+  createdAt: mailTime("created_at").notNull().defaultNow(),
+}, t => [primaryKey({ columns: [t.hashKeyVersion, t.recipientHash] }),
+  check("mail_suppressions_reason", sql`${t.reason} in ('bounced','complained','suppressed')`)]);
+export const mailWebhookReceipts = pgTable("mail_webhook_receipts", {
+  eventId: text("event_id").primaryKey(),
+  providerId: text("provider_id").notNull(),
+  recipientHash: text("recipient_hash"),
+  hashKeyVersion: text("hash_key_version"),
+  processedAt: mailTime("processed_at").notNull().defaultNow(),
+  status: text("status").notNull(),
+}, t => [index("mail_webhook_receipts_time").on(t.processedAt), index("mail_webhook_receipts_provider").on(t.providerId),
+  check("mail_webhook_receipts_status", sql`${t.status} in ('sent','delivered','delayed','failed','bounced','complained','suppressed')`)]);

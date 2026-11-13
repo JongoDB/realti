@@ -1,0 +1,113 @@
+import { and, count, eq, gt, lt, or, sql } from "drizzle-orm";
+import { getDb } from "../db/client";
+import { mailAttempts, mailSuppressions, mailWebhookReceipts, notificationRuntime, notificationDeliveries } from "../db/schema";
+import type { DomainTx } from "../plans/commands";
+import { activeRecipientHash, recipientHashes } from "./keys";
+import { MailFailure, safeMailFailure } from "./failure";
+import type { Mailer, MailKind, MailReceipt, OutboundMail } from "./mailer";
+
+export const dayMs = 86_400_000;
+export async function dispatchTransport(transport: Mailer, mail: OutboundMail) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([transport.send(mail), new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new MailFailure("timeout")), 10_000);
+    })]);
+  } catch (error) { throw safeMailFailure(error); }
+  finally { if (timer) clearTimeout(timer); }
+}
+export async function databaseNow(tx: DomainTx) {
+  const result = await tx.execute<{ now: Date }>(sql`select clock_timestamp() as now`);
+  return new Date(result.rows[0].now);
+}
+export async function lockMailRuntime(tx: DomainTx) {
+  await tx.insert(notificationRuntime).values({ id: 1 }).onConflictDoNothing();
+  const [runtime] = await tx.select().from(notificationRuntime).where(eq(notificationRuntime.id, 1)).for("update");
+  return runtime;
+}
+export async function isSuppressed(tx: DomainTx, email: string) {
+  const hashes = recipientHashes(email);
+  const rows = await tx.select({ hash: mailSuppressions.recipientHash }).from(mailSuppressions)
+    .where(or(...hashes.map(h => and(eq(mailSuppressions.hashKeyVersion, h.version), eq(mailSuppressions.recipientHash, h.hash))))).limit(1);
+  return rows.length > 0;
+}
+
+// Caller holds the singleton runtime lock; commit this reservation before HTTP.
+export async function reserveMailAttempt(tx: DomainTx, input: { to: string; kind: MailKind; userId?: string; envelopeId?: string }, now: Date) {
+  const hash = activeRecipientHash(input.to);
+  if (await isSuppressed(tx, input.to)) throw new MailFailure("suppressed");
+  const [runtime] = await tx.select().from(notificationRuntime).where(eq(notificationRuntime.id, 1));
+  if (runtime.pauseReason && (!runtime.pausedUntil || runtime.pausedUntil > now)) throw new MailFailure("budget");
+  const [totals] = await tx.select({
+    daily: sql<number>`count(*) filter (where ${mailAttempts.reservedAt} > ${new Date(now.getTime() - dayMs)})`, monthly: count(),
+  }).from(mailAttempts).where(gt(mailAttempts.reservedAt, new Date(now.getTime() - 31 * dayMs)));
+  if (Number(totals.daily) >= 100 || Number(totals.monthly) >= 3000) throw new MailFailure("budget");
+  const [attempt] = await tx.insert(mailAttempts).values({
+    kind: input.kind, userId: input.userId, envelopeId: input.envelopeId,
+    recipientHash: hash.hash, hashKeyVersion: hash.version, reservedAt: now,
+  }).returning();
+  return attempt;
+}
+
+const negativeOutcomes = ["failed", "bounced", "complained", "suppressed"];
+export async function finalizeMailAttempt(tx: DomainTx, id: string, result: void | MailReceipt, failure?: MailFailure) {
+  const [attempt] = await tx.select().from(mailAttempts).where(eq(mailAttempts.id, id)).for("update");
+  if (!attempt || negativeOutcomes.includes(attempt.outcome)) return;
+  let outcome = failure ? (failure.uncertain ? "unknown" : "failed") : "accepted";
+  const providerId = result?.providerId ?? attempt.providerId;
+  if (providerId) {
+    const receipts = await tx.select().from(mailWebhookReceipts).where(eq(mailWebhookReceipts.providerId, providerId));
+    const negative = receipts.find(r => negativeOutcomes.includes(r.status));
+    if (negative) outcome = negative.status;
+    else if (receipts.some(r => r.status === "delivered")) outcome = "delivered";
+  }
+  await tx.update(mailAttempts).set({ outcome, providerId }).where(eq(mailAttempts.id, id));
+  if (failure && ["daily_quota", "monthly_quota", "configuration", "payload_mismatch"].includes(failure.code)) {
+    // Do not assume provider reset boundaries. Missing reset metadata needs owner reconciliation.
+    await tx.update(notificationRuntime).set({ pauseReason: failure.code,
+      pausedUntil: failure.retryAfterMs == null ? null : new Date((await databaseNow(tx)).getTime() + failure.retryAfterMs),
+    }).where(eq(notificationRuntime.id, 1));
+  }
+}
+
+// Reserve outside magic links' existing limiter transaction and finalize after it.
+// Caller rollback cannot erase an attempted reservation; no nested PGlite transaction.
+export async function withMailReservation<T>(to: string, kind: MailKind, transport: Mailer, work: (send: Mailer["send"]) => Promise<T>) {
+  const attempt = await getDb().transaction(async tx => {
+    await lockMailRuntime(tx);
+    return reserveMailAttempt(tx, { to, kind }, await databaseNow(tx));
+  });
+  let invoked = false;
+  let receipt: void | MailReceipt = undefined;
+  let failure: MailFailure | undefined;
+  try {
+    return await work(async mail => {
+      if (invoked || mail.to.trim().toLowerCase() !== to.trim().toLowerCase()) throw new MailFailure("schema");
+      invoked = true;
+      try { receipt = await dispatchTransport(transport, mail); return receipt; }
+      catch (error) { failure = safeMailFailure(error); throw failure; }
+    });
+  } finally {
+    if (invoked) {
+      await getDb().transaction(async tx => {
+        await lockMailRuntime(tx);
+        await finalizeMailAttempt(tx, attempt.id, receipt, failure);
+      });
+    } else {
+      // No HTTP handed off: cancellation, never a failed/uncertain-attempt refund.
+      await getDb().delete(mailAttempts).where(and(eq(mailAttempts.id, attempt.id), eq(mailAttempts.outcome, "reserved")));
+    }
+  }
+}
+export async function meteredSend(mail: OutboundMail, transport: Mailer) {
+  if (mail.kind === "notification") throw new MailFailure("schema");
+  return withMailReservation(mail.to, mail.kind ?? "magic_link", transport, send => send(mail));
+}
+
+// Future authenticated daily worker calls this; keep uniqueness tombstones.
+export async function cleanupMail(tx: DomainTx, now: Date) {
+  await tx.delete(mailAttempts).where(lt(mailAttempts.reservedAt, new Date(now.getTime() - 31 * dayMs)));
+  await tx.delete(mailWebhookReceipts).where(lt(mailWebhookReceipts.processedAt, new Date(now.getTime() - 90 * dayMs)));
+  await tx.update(notificationDeliveries).set({ counts: null, fingerprint: null, senderFingerprint: null, recipientHash: null, hashKeyVersion: null, evaluatedAt: null,
+    signingIssuedAt: null, signingKeyVersion: null }).where(lt(notificationDeliveries.expiresAt, now));
+}

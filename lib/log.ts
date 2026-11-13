@@ -27,6 +27,13 @@ type LogLevel = "info" | "warn" | "error";
 type LogEventName =
   | PlanEventName
   | "plan.failed"
+  | "notification.run"
+  | "notification.claim"
+  | "notification.accepted"
+  | "notification.skipped"
+  | "notification.failed"
+  | "notification.unknown"
+  | "notification.webhook"
   | "search.created"
   | "invite.created"
   | "invite.accepted"
@@ -79,7 +86,27 @@ export function logEvent(entry: {
   inputTokens?: number;
   outputTokens?: number;
   costMicros?: number;
+  runId?: string;
+  deliveryId?: string;
+  reason?: string;
+  count?: number;
 }) {
+  if (entry.event.startsWith("notification.")) {
+    // Positive runtime projection, including a fixed message. No legacy msg,
+    // email, user IDs, provider payloads or arbitrary extra keys can pass here.
+    const messages: Record<string, string> = {
+      "notification.run": "Notification run", "notification.claim": "Notification claimed",
+      "notification.accepted": "Notification accepted", "notification.skipped": "Notification skipped",
+      "notification.failed": "Notification failed", "notification.unknown": "Notification outcome unknown",
+      "notification.webhook": "Mail webhook processed",
+    };
+    const msg = messages[entry.event]; if (!msg) return;
+    const safe: Record<string, string | number> = { level: "info", event: entry.event, msg };
+    for (const key of ["runId", "deliveryId"] as const) if (entry[key] && /^[0-9a-f-]{36}$/i.test(entry[key])) safe[key] = entry[key];
+    for (const key of ["count", "durationMs"] as const) if (Number.isSafeInteger(entry[key]) && entry[key]! >= 0) safe[key] = entry[key]!;
+    if (entry.reason && ["sent", "delivered", "delayed", "failed", "bounced", "complained", "suppressed", "ineligible", "expired", "transport", "timeout", "server", "concurrent", "rate_limit", "daily_quota", "monthly_quota", "configuration", "payload_mismatch", "recipient", "schema", "retry_window", "attempt_limit"].includes(entry.reason)) safe.reason = entry.reason;
+    console.log(JSON.stringify(safe)); return;
+  }
   const payload: Record<string, string | number> = {
     level: entry.level ?? "info",
     msg: redactForLog(entry.msg),

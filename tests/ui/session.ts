@@ -59,6 +59,7 @@ export async function signInCodeTries(email: string) {
 }
 
 async function resetTables() {
+  await getDb().execute(sql`truncate table mail_attempts, mail_suppressions, mail_webhook_receipts, notification_runtime cascade`);
   await getDb().execute(
     sql`truncate table plan_events, document_grants, step_documents, steps, documents, participants, deals, plans, census_cooldown, offer_intent_events, offer_intents, votes, household_notes, comments, photos, photo_uploads, homes, criteria, email_dispatches, invitations, memberships, searches, passkey, session, account, verification cascade`,
   );

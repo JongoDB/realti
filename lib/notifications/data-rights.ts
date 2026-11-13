@@ -1,0 +1,45 @@
+import { and, eq, inArray, or } from "drizzle-orm";
+import { getDb } from "../db/client";
+import { mailAttempts, notificationDeliveries, notificationOpportunities, notificationPreferences, notificationUsers, searches } from "../db/schema";
+import type { DomainTx } from "../plans/commands";
+
+// Inventory for TRUST's adapter registry when it lands. Scoped FKs cascade;
+// pseudonymous exceptions never grant access or enter household exports.
+export const notificationDataRights = [
+  { table: "notification_runtime", export: "excluded: service configuration", erase: "no household association" },
+  { table: "notification_users", export: "recipient only", erase: "user cascade" },
+  { table: "notification_preferences", export: "recipient only", erase: "search/user cascade" },
+  { table: "notification_opportunities", export: "recipient only", erase: "search/user/Step cascade" },
+  { table: "notification_deliveries", export: "recipient only", erase: "search/user cascade" },
+  { table: "mail_attempts", export: "excluded: anti-abuse", erase: "drop user/provider/envelope correlation; retain HMAC and reservation up to 31 days" },
+  { table: "mail_suppressions", export: "excluded: anti-abuse", erase: "HMAC only, until reviewed clearance" },
+  { table: "mail_webhook_receipts", export: "excluded: anti-abuse", erase: "no user/scope FK; minimal pseudonymous receipt up to 90 days" },
+] as const;
+
+export async function exportOwnNotifications(actor: string, searchId: string) {
+  const db = getDb();
+  const [owned] = await db.select({ id: searches.id }).from(searches).where(and(eq(searches.id, searchId), eq(searches.ownerUserId, actor)));
+  if (!owned) return null;
+  const prefs = await db.select({ reminders: notificationPreferences.reminders, digest: notificationPreferences.digest, copies: notificationPreferences.copies,
+    remindersEnabledAt: notificationPreferences.remindersEnabledAt, digestEnabledAt: notificationPreferences.digestEnabledAt,
+    reminderCopyVersion: notificationPreferences.reminderCopyVersion, digestCopyVersion: notificationPreferences.digestCopyVersion,
+  }).from(notificationPreferences).where(and(eq(notificationPreferences.searchId, searchId), eq(notificationPreferences.userId, actor)));
+  const outcomes = await db.select({ id: notificationDeliveries.id, batchOn: notificationDeliveries.batchOn, state: notificationDeliveries.state, reason: notificationDeliveries.reason }).from(notificationDeliveries).where(and(eq(notificationDeliveries.searchId, searchId), eq(notificationDeliveries.userId, actor)));
+  const opportunityKeys = await db.select({ stepId: notificationOpportunities.stepId, dueOn: notificationOpportunities.dueOn, lead: notificationOpportunities.lead, kind: notificationOpportunities.kind, windowEnd: notificationOpportunities.windowEnd, state: notificationOpportunities.state }).from(notificationOpportunities).where(and(eq(notificationOpportunities.searchId, searchId), eq(notificationOpportunities.userId, actor)));
+  const [global] = await db.select({ stopAll: notificationUsers.stopAll, disabledAt: notificationUsers.disabledAt }).from(notificationUsers).where(eq(notificationUsers.userId, actor));
+  return { preferences: prefs, global: global ?? { stopAll: false, disabledAt: null }, outcomes, opportunities: opportunityKeys };
+}
+
+// Internal erasure adapter: TRUST calls this inside its authorized transaction,
+// before deleting the root. It must not reset still-useful shared quota history.
+export async function eraseNotificationData(tx: DomainTx, target: { searchId: string; userId?: never } | { userId: string; searchId?: never }) {
+  const deliveryWhere = target.searchId ? eq(notificationDeliveries.searchId, target.searchId) : eq(notificationDeliveries.userId, target.userId!);
+  const envelopes = await tx.select({ id: notificationDeliveries.id }).from(notificationDeliveries).where(deliveryWhere);
+  const attemptsWhere = or(target.userId ? eq(mailAttempts.userId, target.userId) : undefined,
+    envelopes.length ? inArray(mailAttempts.envelopeId, envelopes.map(e => e.id)) : undefined);
+  if (attemptsWhere) await tx.update(mailAttempts).set({ userId: null, envelopeId: null, providerId: null }).where(attemptsWhere);
+  await tx.delete(notificationOpportunities).where(target.searchId ? eq(notificationOpportunities.searchId, target.searchId) : eq(notificationOpportunities.userId, target.userId!));
+  await tx.delete(notificationDeliveries).where(deliveryWhere);
+  await tx.delete(notificationPreferences).where(target.searchId ? eq(notificationPreferences.searchId, target.searchId) : eq(notificationPreferences.userId, target.userId!));
+  if (target.userId) await tx.delete(notificationUsers).where(eq(notificationUsers.userId, target.userId));
+}
