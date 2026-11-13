@@ -1305,3 +1305,35 @@ export const planEvents = pgTable("plan_events", {
   check("plan_events_payload_chk", sql`jsonb_typeof(${t.payload}) = 'object'`),
   check("plan_events_mutation_parent_chk", sql`${t.mutationId} is null or ${t.parentEventId} is null`),
 ]);
+
+// docs/specs/plan.md (RLT-45a): immutable generation evidence beside CORE Steps.
+export const planStepOrigins = pgTable("plan_step_origins", {
+  stepId: uuid("step_id").primaryKey().references(() => steps.id, { onDelete: "cascade" }),
+  planId: uuid("plan_id").notNull().references(() => plans.id, { onDelete: "cascade" }),
+  contextKey: text("context_key").notNull(),
+  originKind: text("origin_kind").$type<"national" | "rule" | "gap">().notNull(),
+  semanticKey: text("semantic_key").notNull(),
+  originVersion: text("origin_version"),
+  phase: text("phase").$type<import("../plans/origins").Phase>().notNull(),
+  inputHash: text("input_hash").notNull(),
+  generatedFields: jsonb("generated_fields").$type<import("../plans/origins").GeneratedFields>().notNull(),
+  dateProposal: jsonb("date_proposal").$type<import("../plans/origins").DateProposal>(),
+  reviewedProposalHash: text("reviewed_proposal_hash"),
+  supersededAt: timestamp("superseded_at", { withTimezone: true, mode: "date" }),
+  earlierAt: timestamp("earlier_at", { withTimezone: true, mode: "date" }),
+  dismissedAt: timestamp("dismissed_at", { withTimezone: true, mode: "date" }),
+  supersededByStepId: uuid("superseded_by_step_id").references(() => steps.id, { onDelete: "set null" }),
+  ...dealTimestamps(),
+}, t => [
+  index("plan_step_origins_plan_idx").on(t.planId),
+  index("plan_step_origins_successor_idx").on(t.supersededByStepId),
+  uniqueIndex("plan_step_origins_active_uidx").on(t.planId, t.contextKey, t.semanticKey)
+    .where(sql`${t.supersededAt} is null and ${t.earlierAt} is null and ${t.dismissedAt} is null`),
+  check("plan_step_origins_kind_chk", sql`${t.originKind} in ('national','rule','gap')`),
+  check("plan_step_origins_phase_chk", sql`${t.phase} in ('pre_offer','under_contract','closing','post_close')`),
+  check("plan_step_origins_context_chk", sql`${t.contextKey} = 'household' or ${t.contextKey} ~ '^home:[0-9a-f-]{36}:[a-f0-9]{64}$'`),
+  check("plan_step_origins_key_chk", sql`length(${t.semanticKey}) between 1 and 200`),
+  check("plan_step_origins_hash_chk", sql`${t.inputHash} ~ '^[a-f0-9]{64}$' and (${t.reviewedProposalHash} is null or ${t.reviewedProposalHash} ~ '^[a-f0-9]{64}$')`),
+  check("plan_step_origins_generated_chk", sql`jsonb_typeof(${t.generatedFields}) = 'object' and not (${t.generatedFields} ? 'dateProposal') and not (${t.generatedFields} ? 'date_proposal')`),
+  check("plan_step_origins_proposal_chk", sql`${t.dateProposal} is null or jsonb_typeof(${t.dateProposal}) = 'object'`),
+]);
