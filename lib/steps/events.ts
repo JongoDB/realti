@@ -16,10 +16,14 @@ export const mutationOptions = z.strictObject({
 export function stepVersion(step: Step) {
   return createHash("sha256").update(JSON.stringify(step)).digest("hex");
 }
+export function stepCommandResult(step: Step) {
+  return { ok: true as const, stepId: step.id, status: step.status, completedAt: step.completedAt?.toISOString() ?? null,
+    completedByUserId: step.completedByUserId, completedActorErased: step.completedActorErased, updatedAt: step.updatedAt.toISOString() };
+}
 export async function previousStepMutation(tx: DomainTx, ctx: Context, step: Step, mutationId: string, event: PlanEventName) {
   const [previous] = await tx.select().from(planEvents).where(and(eq(planEvents.planId, ctx.plan.id), eq(planEvents.mutationId, mutationId)));
   if (!previous) return null;
-  if (previous.stepId !== step.id || (previous.event !== event && !(event === "step.reopened" && previous.event === "step.reset")) || !previous.payload.commandResult) return { ok: false as const, code: "validation" as const };
+  if (previous.stepId !== step.id || (previous.event !== event && !(["step.reopened", "step.reset"].includes(event) && ["step.reopened", "step.reset"].includes(previous.event))) || !previous.payload.commandResult) return { ok: false as const, code: "validation" as const };
   return previous.payload.commandResult;
 }
 export async function recordStepEvents(tx: DomainTx, ctx: Context, step: Step, mutationId: string, events: { event: PlanEventName; payload: Partial<PlanEventPayload> }[], stamp: Date) {

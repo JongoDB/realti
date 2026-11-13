@@ -152,3 +152,43 @@ describe("docs/specs/plan.md — event retry identity", () => {
     expect(await f.db.select().from(planEvents)).toHaveLength(1);
   });
 });
+
+describe("docs/specs/plan.md — durable command receipts", () => {
+  beforeEach(resetApp);
+  it("a no-op edit retry cannot undo a later edit", async () => {
+    const { updateStep } = await import("../../lib/steps/commands");
+    const f = await commandFixture();
+    const created = await createStep(f.people.buyer, f.search.id, { title: "A", reason: "Review", ownerRole: "buyer", domain: "general" });
+    if (!created.ok) throw new Error(created.code);
+    const options = { mutationId: crypto.randomUUID() };
+    const first = await updateStep(f.people.partner, f.search.id, created.stepId, { title: "A" }, options);
+    await updateStep(f.people.buyer, f.search.id, created.stepId, { title: "B" });
+    expect(await updateStep(f.people.partner, f.search.id, created.stepId, { title: "A" }, options)).toEqual(first);
+    expect((await f.db.select().from(steps))[0].title).toBe("B");
+  });
+  it("a reopen retry remains the original command after a later start", async () => {
+    const f = await commandFixture();
+    const created = await createStep(f.people.buyer, f.search.id, { title: "A", reason: "Review", ownerRole: "buyer", domain: "general" });
+    if (!created.ok) throw new Error(created.code);
+    await transitionStep(f.people.partner, f.search.id, created.stepId, "complete");
+    const options = { mutationId: crypto.randomUUID() };
+    expect(await transitionStep(f.people.partner, f.search.id, created.stepId, "reopen", options)).toMatchObject({ ok: true });
+    await transitionStep(f.people.buyer, f.search.id, created.stepId, "start");
+    expect(await transitionStep(f.people.partner, f.search.id, created.stepId, "reopen", options)).toMatchObject({ ok: true, step: { status: "todo" } });
+    expect((await f.db.select().from(steps))[0].status).toBe("in_progress");
+  });
+});
+
+describe("docs/specs/plan.md — source reference history", () => {
+  beforeEach(resetApp);
+  it("retains old and new source references without copying source text", async () => {
+    const { updateStep } = await import("../../lib/steps/commands");
+    const f = await commandFixture();
+    const created = await createStep(f.people.buyer, f.search.id, { title: "Rule work", reason: "Review", ownerRole: "buyer", domain: "general", sourceKind: "state_rule", sourceUrl: "https://example.com/old", sourceQuote: "OLD PRIVATE QUOTE", sourceRuleKey: "rule.a", sourceRuleVersion: "1" });
+    if (!created.ok) throw new Error(created.code);
+    await updateStep(f.people.partner, f.search.id, created.stepId, { sourceUrl: "https://example.com/new", sourceRuleVersion: "2", sourceQuote: "NEW PRIVATE QUOTE" });
+    const [event] = await f.db.select().from(planEvents);
+    expect(event.payload).toMatchObject({ sourceReferences: { old: { kind: "state_rule", ruleKey: "rule.a", ruleVersion: "1", url: "https://example.com/old" }, new: { ruleVersion: "2", url: "https://example.com/new" } } });
+    expect(JSON.stringify(event)).not.toContain("PRIVATE QUOTE");
+  });
+});

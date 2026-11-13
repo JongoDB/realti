@@ -43,6 +43,7 @@ export type PlanEventName = typeof planEventNames[number];
 export type IntakeResult = { ok: true; revision: number };
 export type FactChange = { key: string; scope: string; provenance: FactValue["provenance"] | null; reported: boolean; removed?: true };
 export type PlanCommand = "build" | "refresh" | "save" | "report" | "legacy" | "context";
+export type StepSourceReference = { kind: string; url: string | null; documentId: string | null; ruleKey: string | null; ruleVersion: string | null };
 export type PlanEventPayload = {
   command?: PlanCommand;
   contextKey: string;
@@ -60,10 +61,11 @@ export type PlanEventPayload = {
   status?: string;
   hashes?: string[];
   versions?: (number | null)[];
-  commandResult?: { ok: true; stepId: string; status: "todo" | "in_progress" | "done"; completedAt: string | null; completedByUserId: string | null; completedActorErased: boolean };
+  commandResult?: { ok: true; stepId: string; status: string; completedAt: string | null; completedByUserId: string | null; completedActorErased: boolean; updatedAt: string };
   sharingNotice?: string | null;
   oldDerivation?: Record<string, unknown>;
   newDerivation?: Record<string, unknown>;
+  sourceReferences?: { old: StepSourceReference; new: StepSourceReference };
   ownerRole?: string;
   oldAssignment?: { role: string; userId: string | null };
   newAssignment?: { role: string; userId: string | null };

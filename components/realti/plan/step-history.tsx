@@ -10,7 +10,7 @@ const labels: Record<string, string> = {
 };
 export function StepHistory({ entries }: { entries: StepHistoryEntry[] }) {
   return <section aria-label="Step history" className="grid min-w-0 gap-3 text-sm">
-    <h3 className="font-semibold">History</h3>
+    <h2 className="font-semibold">History</h2>
     <p className="text-muted">{completionCopy.legacy}</p>
     <ol className="grid gap-4">
       {entries.map((entry, index) => <li key={index} className="grid gap-1 break-words">

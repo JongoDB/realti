@@ -11,8 +11,8 @@ import { transitionStepAction } from "@/lib/plans/completion-actions";
 import { StepHistory, StepTime } from "./step-history";
 
 export function StepCompletion({ searchId, view, onSaved }: { searchId: string; view: CompletionView; onSaved?: (view: CompletionView) => void }) {
-  const [saved, setSaved] = useState({ baseVersion: view.version, view });
-  const current = saved.baseVersion === view.version ? saved.view : view;
+  const [saved, setSaved] = useState<{ base: CompletionView; view: CompletionView } | null>(null);
+  const current = saved?.base === view ? saved.view : view;
   const dialogVersion = useRef(view.version);
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
@@ -22,6 +22,7 @@ export function StepCompletion({ searchId, view, onSaved }: { searchId: string; 
   const [pending, startTransition] = useTransition();
   const request = useRef<{ action: "start" | "complete" | "reopen"; mutationId: string; expectedVersion: string; note?: string } | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const container = useRef<HTMLDivElement>(null);
   const noteInput = useRef<HTMLTextAreaElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
   const id = useId();
@@ -45,13 +46,14 @@ export function StepCompletion({ searchId, view, onSaved }: { searchId: string; 
           fail(result.code === "stale_step" || result.code === "illegal_transition" ? completionCopy.stale : result.code === "validation" ? completionCopy.required : ["not_found", "forbidden", "unauthenticated"].includes(result.code) ? completionCopy.denied : completionCopy.failed);
           return;
         }
-        setSaved({ baseVersion: view.version, view: result.view });
+        setSaved({ base: view, view: result.view });
         setOpen(false); setMessage(completionCopy.saved); request.current = null; setNote("");
+        if (action !== "complete") trigger.current?.focus();
         onSaved?.(result.view);
       } catch { fail(completionCopy.failed); }
     });
   }
-  return <div className="grid min-w-0 gap-4 break-words text-ink">
+  return <div ref={container} tabIndex={-1} className="grid min-w-0 gap-4 break-words text-ink">
     <p>Status: {current.status === "done" ? "Done" : current.status === "in_progress" ? "In progress" : "To do"}</p>
     {current.completed ? <p className="text-sm">{completionCopy.marked(current.completed.actor, current.completed.ownerRole)} · <StepTime at={current.completed.at} /></p> : null}
     {current.canChange ? <div className="flex flex-wrap gap-2">
@@ -67,8 +69,8 @@ export function StepCompletion({ searchId, view, onSaved }: { searchId: string; 
     </div> : <p className="text-sm text-muted">{completionCopy.readOnly}</p>}
     <p role="status" aria-live="polite" className="text-sm">{message}</p>
     {!open && error ? <p role="alert" tabIndex={-1} ref={alert}>{error}</p> : null}
-    <Dialog open={open} onOpenChange={next => { if (!pending) { setOpen(next); if (!next) { setError(""); request.current = null; } } }}>
-      <DialogContent className="motion-reduce:animate-none" onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus(); }}>
+    <Dialog open={open && current.canChange} onOpenChange={next => { if (!pending) { setOpen(next); if (!next) { setError(""); request.current = null; } } }}>
+      <DialogContent className="motion-reduce:animate-none" onCloseAutoFocus={event => { event.preventDefault(); (trigger.current ?? container.current)?.focus(); }}>
         <DialogHeader>
           <DialogTitle>{current.requiresNote ? completionCopy.warning(current.ownerLabel) : "Mark step done"}</DialogTitle>
           <DialogDescription>{current.title}</DialogDescription>

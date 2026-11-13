@@ -58,6 +58,14 @@ test.describe("docs/specs/plan.md — completion controls (RLT-46)", () => {
       await expect(page.getByText("Status: To do", { exact: true })).toBeVisible();
       await expect(page.getByText("Discussed next steps with our lender. <plain text>")).toBeVisible();
       expect((await getDb().select().from(steps))[0].completedAt).toBeNull();
+      await page.getByRole("button", { name: "Start step" }).focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByText("Status: In progress", { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Mark done", exact: true })).toBeFocused();
+      await page.getByRole("button", { name: "Reset to to do" }).focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByText("Status: To do", { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Mark done", exact: true })).toBeFocused();
       await page.setViewportSize({ width: 640, height: 900 });
       await page.evaluate(() => { document.body.style.zoom = "2"; });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -78,4 +86,35 @@ test.describe("docs/specs/plan.md — completion controls (RLT-46)", () => {
     await expect(dialog.getByLabel(completionCopy.note, { exact: true })).toHaveValue("Keep my note");
     expect(await getDb().select().from(planEvents)).toHaveLength(0);
   });
+});
+
+test("docs/specs/plan.md — failed and pending completion retain input and allow one explicit retry", async ({ page, context }) => {
+  const f = await seedStep();
+  await context.addCookies([{ ...f.cookies.partner, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: false }]);
+  await page.goto(f.url);
+  await page.getByRole("button", { name: "Mark done", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(completionCopy.note, { exact: true }).fill("Keep this after a network failure");
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  let failNext = true;
+  await page.route("**/*", async route => {
+    if (!["localhost", "127.0.0.1"].includes(new URL(route.request().url()).hostname)) return route.abort();
+    if (route.request().method() === "POST" && route.request().headers()["next-action"] && failNext) {
+      failNext = false;
+      await held;
+      await route.fulfill({ status: 500, contentType: "text/plain", body: "Local fixture failure" });
+    } else await route.continue();
+  });
+  const submit = dialog.getByRole("button", { name: "Mark done myself" });
+  await submit.click();
+  await expect(submit).toHaveAttribute("aria-busy", "true");
+  await page.keyboard.press("Enter");
+  expect(await getDb().select().from(planEvents)).toHaveLength(0);
+  release();
+  await expect(dialog.getByRole("alert")).toHaveText(completionCopy.failed);
+  await expect(dialog.getByLabel(completionCopy.note, { exact: true })).toHaveValue("Keep this after a network failure");
+  await submit.click();
+  await expect(page.getByRole("status")).toHaveText(completionCopy.saved);
+  expect(await getDb().select().from(planEvents)).toHaveLength(1);
 });
