@@ -1,10 +1,7 @@
-// Isolated, Unix-socket-only PostgreSQL. No DATABASE_URL is read.
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { Client, Pool } from "pg";
+// Only the guarded disposable PostgreSQL fixture is used. No DATABASE_URL is read.
+import type { Pool, PoolClient } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setTestDb } from "../../lib/db/client";
 import * as schema from "../../lib/db/schema";
@@ -12,34 +9,28 @@ import { ensurePlan } from "../../lib/plans/commands";
 import { createStep, transitionStep } from "../../lib/steps/commands";
 import { readStepCompletion } from "../../lib/plans/completion";
 import { commandFixture } from "../deals/command-fixtures";
+import { createHardeningPool } from "./postgres";
 
-const enabled = process.env.RLT46_POSTGRES === "1";
-const binaries = "/opt/homebrew/opt/postgresql@14/bin";
-let dir: string;
-let admin: Client;
+let admin: PoolClient;
 let pool: Pool;
-let blocker: Client;
-const port = 54358;
+let blocker: PoolClient;
 
-describe.skipIf(!enabled)("docs/specs/plan.md — completion Plan-lock races on local PostgreSQL", () => {
+describe("docs/specs/plan.md — completion Plan-lock races on local PostgreSQL", () => {
   beforeAll(async () => {
-    dir = mkdtempSync(join(tmpdir(), "rlt46-pg-"));
-    execFileSync(join(binaries, "initdb"), ["-D", join(dir, "data"), "-U", "rlt46_local", "--auth=trust", "--no-locale"], { stdio: "pipe" });
-    execFileSync(join(binaries, "pg_ctl"), ["-D", join(dir, "data"), "-l", join(dir, "postgres.log"), "-o", `-h '' -k ${dir} -p ${port}`, "-w", "start"], { stdio: "pipe" });
-    const connection = { host: dir, port, user: "rlt46_local", database: "postgres", statement_timeout: 10000 };
-    admin = new Client(connection); blocker = new Client(connection);
-    await admin.connect(); await blocker.connect();
-    for (const name of readdirSync("drizzle").filter(n => /^\d{4}_.*\.sql$/.test(n)).sort()) await admin.query(readFileSync(join("drizzle", name), "utf8"));
-    pool = new Pool({ ...connection, max: 4, application_name: "rlt46-completion-race" });
+    pool = createHardeningPool();
+    pool.options.application_name = "rlt46-completion-race";
+    admin = await pool.connect(); blocker = await pool.connect();
+    expect((await admin.query("select pg_backend_pid() as pid")).rows[0].pid)
+      .not.toBe((await blocker.query("select pg_backend_pid() as pid")).rows[0].pid);
+    await migrate(drizzle(pool, { schema }), { migrationsFolder: "./drizzle" });
     setTestDb(drizzle(pool, { schema }));
   }, 60000);
   afterAll(async () => {
     setTestDb(null);
-    await pool?.end(); await blocker?.end(); await admin?.end();
-    if (dir) {
-      try { execFileSync(join(binaries, "pg_ctl"), ["-D", join(dir, "data"), "-m", "immediate", "-w", "stop"], { stdio: "pipe" }); }
-      finally { rmSync(dir, { recursive: true, force: true }); }
-    }
+    await blocker?.query("rollback").catch(() => {});
+    try { blocker?.release(true); } catch {}
+    try { admin?.release(true); } catch {}
+    await pool?.end().catch(() => {});
   });
   beforeEach(async () => {
     await admin.query("truncate table public.searches cascade");
