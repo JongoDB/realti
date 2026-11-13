@@ -1,10 +1,14 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { FactRow, PropertyFactsDTO } from "../../lib/property-facts/model";
 import { PropertyFactsPanel } from "../../app/s/[searchId]/homes/[homeId]/property-facts-panel";
 import { pollPropertyFacts } from "../../app/s/[searchId]/homes/[homeId]/property-facts-polling";
 import { elements, textContent } from "../helpers/html";
+import { insertUser, prepareTestDb, resetApp } from "../helpers/db";
+import { createSearch } from "../../lib/searches/create-search";
+import { saveHome } from "../../lib/homes/commands";
+import { signIn } from "../helpers/session";
 
 vi.mock("../../app/s/[searchId]/homes/[homeId]/property-facts-actions", () => ({ readPropertyFactsAction: vi.fn() }));
 
@@ -155,11 +159,8 @@ describe("docs/specs/property-facts.md — panel provenance and finite polling",
 });
 
 describe("docs/specs/property-facts.md — authenticated read-only action and serialized panel", () => {
+  beforeAll(prepareTestDb);
   async function seeded() {
-    const { insertUser, resetApp } = await import("../helpers/db");
-    const { createSearch } = await import("../../lib/searches/create-search");
-    const { saveHome } = await import("../../lib/homes/commands");
-    const { signIn } = await import("../helpers/session");
     const { mailer, db } = await resetApp();
     const actor = await insertUser("panel-reader@example.com");
     const search = await createSearch(actor.id, "Panel reader");
