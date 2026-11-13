@@ -8,6 +8,7 @@ import * as schema from "../../lib/db/schema";
 import { activeRecipientHash } from "../../lib/email/keys";
 import { getMailer, setMailerForTests, type Mailer } from "../../lib/email/mailer";
 import { MemoryMailer } from "../../lib/email/memory-mailer";
+import { deliverMagicLink } from "../../lib/email/send-magic-link";
 import { providerFailure } from "../../lib/email/failure";
 import { claimNotificationRun, dispatchEnvelope, queueDailyEnvelope } from "../../lib/notifications/envelopes";
 import { stopOptionalEmail } from "../../lib/notifications/preferences";
@@ -119,6 +120,24 @@ describe("docs/specs/notifications.md · real Postgres delivery races", () => {
       expect(memory.sent).toHaveLength(1);
     } finally { await cleanupHolder(holder); }
   });
+  it("a magic link losing the locked success-cap race cancels its earlier reservation", async () => {
+    const email = "limited-race@example.com";
+    await getDb().insert(schema.emailDispatches).values(Array.from({ length: 4 }, () => ({ kind: "magic_link", email })));
+    const holder = await hold("select pg_advisory_xact_lock(hashtext('magic-link'),hashtext($1))", [email]);
+    const sending = deliverMagicLink({ email, url: "https://realti.example/sign-in", token: "synthetic" });
+    try {
+      await blockedAtLeast(1);
+      expect((await pool.query("select count(*)::int as n from mail_attempts")).rows[0].n).toBe(1);
+      // A competing successful delivery commits while holding the existing cap lock.
+      await holder.query("insert into email_dispatches(kind,email) values ('magic_link',$1)", [email]);
+      await release(holder);
+      await sending;
+      expect(await getDb().select().from(schema.mailAttempts)).toHaveLength(0);
+      expect(await getDb().select().from(schema.emailDispatches)).toHaveLength(5);
+      expect(memory.sent).toHaveLength(0);
+    } finally { await cleanupHolder(holder); }
+  });
+
   it("two recipient groups racing for the 60th optional envelope cannot consume a 61st slot", async () => {
     const { run, deps, envelope } = await queued();
     const other = await envelopeFixture(1, "second-owner@example.com");
@@ -240,6 +259,17 @@ describe("docs/specs/notifications.md · real Postgres delivery races", () => {
     const attempts = await getDb().select().from(schema.mailAttempts);
     expect(attempts).toHaveLength(2);
     expect(attempts.map(a => a.providerId)).toEqual([null, null]);
+  });
+  it("later quota failures preserve longer and indefinite NOTIFY pauses", async () => {
+    const db = getDb(); const later = new Date(Date.now() + 31 * 86400000);
+    await db.insert(schema.notificationRuntime).values({ id: 1, pauseReason: "monthly_quota", pausedUntil: later });
+    memory.outcomes.push(providerFailure("daily_quota_exceeded", 429, null));
+    await expect(getMailer().send({ kind: "invitation", to: "invite@example.com", subject: "synthetic", text: "synthetic" })).rejects.toThrow("daily_quota");
+    expect((await db.select().from(schema.notificationRuntime))[0]).toMatchObject({ pauseReason: "monthly_quota", pausedUntil: later });
+    await db.update(schema.notificationRuntime).set({ pauseReason: "configuration", pausedUntil: null });
+    memory.outcomes.push(providerFailure("monthly_quota_exceeded", 429, null));
+    await expect(getMailer().send({ kind: "offer", to: "offer@example.com", subject: "synthetic", text: "synthetic" })).rejects.toThrow("monthly_quota");
+    expect((await db.select().from(schema.notificationRuntime))[0]).toMatchObject({ pauseReason: "configuration", pausedUntil: null });
   });
   it("a team Retry-After cannot silently clear a provider quota pause", async () => {
     const { run, deps, envelope } = await queued();

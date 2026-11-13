@@ -95,8 +95,13 @@ export async function finalizeMailAttempt(tx: DomainTx, id: string, result: void
   const notifyFailure = (attempt.kind === "notification" || attempt.kind === "security_notice") && failure?.source === "provider" && ["configuration", "payload_mismatch"].includes(failure.code);
   if (failure && (quotaDays || notifyFailure)) {
     const failedAt = now ?? await databaseNow(tx);
+    const pausedUntil = quotaDays ? new Date(failedAt.getTime() + quotaDays * dayMs) : null;
+    const [runtime] = await tx.select().from(notificationRuntime).where(eq(notificationRuntime.id, 1));
+    // Only reconciliation may end an indefinite pause; later failures may
+    // extend a timed pause, never reduce its expiry or weaken its reason.
+    if (runtime.pauseReason && (!runtime.pausedUntil || (pausedUntil && runtime.pausedUntil >= pausedUntil))) return;
     await tx.update(notificationRuntime).set({ pauseReason: failure.code,
-      pausedUntil: quotaDays ? new Date(failedAt.getTime() + quotaDays * dayMs) : null,
+      pausedUntil,
     }).where(eq(notificationRuntime.id, 1));
   }
 }

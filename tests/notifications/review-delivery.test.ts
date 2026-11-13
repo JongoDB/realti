@@ -47,6 +47,18 @@ describe("docs/specs/notifications.md — reviewed delivery boundaries", () => {
     expect(logs.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual(expect.arrayContaining([expect.objectContaining({ level: "warn", reason: "configuration" })]));
     logs.mockRestore();
   });
+  it("later core quota errors cannot shorten monthly or indefinite NOTIFY pauses", async () => {
+    const { db, mailer } = await resetApp();
+    const later = new Date(noon.getTime() + 31 * 86400000);
+    await db.insert(notificationRuntime).values({ id: 1, pauseReason: "monthly_quota", pausedUntil: later });
+    mailer.outcomes.push(providerFailure("daily_quota_exceeded", 429, null));
+    await expect(getMailer().send({ kind: "invitation", to: "invite@example.com", subject: "Synthetic", text: "Synthetic" })).rejects.toThrow("daily_quota");
+    expect((await db.select().from(notificationRuntime))[0]).toMatchObject({ pauseReason: "monthly_quota", pausedUntil: later });
+    await db.update(notificationRuntime).set({ pauseReason: "configuration", pausedUntil: null });
+    mailer.outcomes.push(providerFailure("monthly_quota_exceeded", 429, null));
+    await expect(getMailer().send({ kind: "offer", to: "offer@example.com", subject: "Synthetic", text: "Synthetic" })).rejects.toThrow("monthly_quota");
+    expect((await db.select().from(notificationRuntime))[0]).toMatchObject({ pauseReason: "configuration", pausedUntil: null });
+  });
   it.each([["daily_quota_exceeded", 1], ["monthly_quota_exceeded", 31]] as const)("%s expires and permits NOTIFY without reselecting its sender", async (name, days) => {
     const { db, mailer } = await resetApp();
     vi.stubEnv("VERCEL_ENV", "production"); vi.stubEnv("VERCEL_PROJECT_ID", "prj_test"); vi.stubEnv("BETTER_AUTH_URL", "https://realti.example");
