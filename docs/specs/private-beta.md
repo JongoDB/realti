@@ -2,290 +2,294 @@
 
 | | |
 | --- | --- |
-| **Status** | Proposed; docs only. Product implementation follows approval. |
+| **Status** | Proposed; implementation needs approval. |
 | **Spec path** | `docs/specs/private-beta.md` |
-| **Tracking** | [RLT-20](https://linear.app/jongodb/issue/RLT-20), P3 BETA; RLT-85–RLT-89 |
-| **Depends on** | [Vision](product-vision.md), Success, Notifications and Principles; [CORE](deal-model.md), [RULES](state-rules.md), [PLAN](plan.md), [NOTIFY](notifications.md), [TRUST](data-rights.md), [CI](ci-hardening.md), [Sign-in](sign-in-and-account.md), [Shared search](shared-search.md), [Family](family-role.md), [ROOM](deal-room.md). State and purchase gates reference [PA](state-pa.md), [MD](state-md.md), [NC](state-nc.md), [COST](cash-to-close.md), [PROP](property-facts.md), [DEAL](deal-timeline.md), [DOCS](documents.md) and [OFFER](offer-options.md). |
-| **Amends** | CI's required `SIGNUP_ALLOWLIST` and Vision's P4 retirement timing: retire that variable in P3 only after the database invitation gate replaces it. Public signup remains P4. Extends NOTIFY with a push channel; changes no reminder, role or state-rule policy. |
+| **Tracking** | [RLT-20](https://linear.app/jongodb/issue/RLT-20), P3 BETA; RLT-85–89. |
+| **Depends on** | [Vision](product-vision.md), [CORE](deal-model.md), [RULES](state-rules.md), [PLAN](plan.md), [NOTIFY](notifications.md), [TRUST](data-rights.md), and the gate's state and purchase specs. |
+| **Amends** | CI's required allowlist and Vision's P4 retirement timing: replace `SIGNUP_ALLOWLIST` in P3, while public signup stays P4. Shared search's unconditional Create search form and ROOM's live ordinary-signup check become admission-aware. NOTIFY gains push, cancellation per channel and the parent status rules below. **RLT-86b** edits `ci-hardening.md`'s env contract and `product-vision.md`'s LAUNCH row when implementing this replacement. |
 
 ## Problem and decisions
 
-Outside households need controlled access, useful setup and durable sign-in; the owner needs privacy-friendly evidence of collaboration and return. Decisions made in this spec:
+This spec prepares outside households for beta. Decisions made in this spec:
 
 | Decision | Reason |
 | --- | --- |
-| Owner-issued email grants, separate from collaboration invitations. | Control household growth without requiring owner approval for professionals. |
-| Reviewed admission script; owner-only metrics page. | Keep beta operations small. |
-| Email/state waitlist with on-screen acknowledgement. | No unsolicited mail, CAPTCHA spending or buyer scoring. |
-| Compose existing search/invitation/RLT-44 intake flows. | One facts/roles model. |
-| New RP ID with guided email recovery/passkey re-add. | Avoid permanent old-domain authentication dependency. |
-| Push under NOTIFY's batches/limits. | One reminder engine. |
-| First-party database measures. | No tracking SDK, ad cookies or paid analytics. |
-| Per-state readiness. | Unready MD/NC does not block ready PA. |
+| Use owner grants, a waitlist and a reviewed script. | Control growth without paid services or scoring. |
+| Compose existing setup flows and grandfather accounts without `room_invite_only`. | Preserve one facts model and existing Create search rights. |
+| Adopt the new RP ID before outside invites. | Only existing users need new keys; avoid old-domain auth dependency. |
+| Use 307 for 14 days, then 308. | Preserve rollback while proving the move. |
+| Push uses NOTIFY and member devices refreshed on signed-in loads. | Preserve idle reminders and lost-device revocation. |
+| Cap TTL at expiry or 12 hours. | Reach temporarily offline phones. |
+| Measure household days without actors or categories. | Minimize personal data. |
+| Admit states separately; payer gaps do not block. | Principle 12 already names the gap and who to ask. |
 
-Spend **$0** by default. Upstream property/legal facts keep sources/as-of/notices and **Not on file** follow-ups. No referral fees, demographics, people scores, money movement, AI training or members-only form reproduction.
+Spend defaults to **$0**. Preserve upstream sources, dates, notices and gaps. No lead sales, referral fees, demographics, scores, money movement, AI training or members-only forms.
 
-At `9f090e8`, `lib/auth.ts` and `lib/email/send-magic-link.ts` gate mail; empty allowlist means open, existing accounts/memberships/pending invites bypass it. `ed51f66` supplies no-access copy. Code redemption/raw auth routes also need the new gate. Production/beta share identity/data; their different `BETTER_AUTH_URL` values pin RP/origin/links and host-only cookies. Existing manifest is standalone, without a worker. `/` is the switcher; search landing is Homes.
-
-RLT-44 was read at `feature/rlt-44-household-intake` (`419d96c`): reuse `readIntakeView`, `saveIntake`, revision/mutation checks, `plan.facts_saved` and `/s/[searchId]/plan/intake`. Source specs' historical inventories do not prove deployment.
+Auth gates request and delivery, with empty-list-open behavior and account, membership and invite exceptions. `ed51f66` adds rejection. Gate raw endpoints and redemption too. Production and beta share data but pin RP and origin through `BETTER_AUTH_URL`, with host-only cookies. Homes stays landing; the manifest has no worker.
 
 ## Gate before the first outside household
 
-**All invites** rows block issuing any outside-household grant; **State** rows block that state only. Owner records issue/PR, deployed release, verification date and evidence in the admission-readiness record. Merge alone is insufficient; this spec asserts no gate complete.
+Record issue, PR, deployed release, date and evidence. **All** blocks every outside grant; state rows block that state only.
 
-| Check | Owning Linear issue(s) | Blocks |
+| Required check | Owning Linear issues | Blocks |
 | --- | --- | --- |
-| [ ] CORE authorization/revocation, one Plan and jurisdictions work. | **RLT-34, RLT-35**, schema **RLT-103**. | All invites |
-| [ ] Manual Plan-to-keys path, guarded documents and household completion work without AI or professional adoption. | PLAN **RLT-44–46/RLT-110/RLT-111**; DEAL **RLT-57–59**; DOCS **RLT-60/RLT-117/RLT-61**. ROOM **RLT-63/RLT-119/RLT-64** gates its enabled scopes. | All invites; optional professional scopes may stay disabled. |
-| [ ] Private encryption, fail-closed access/logging and buyer export are verified. | TRUST **RLT-69, RLT-70**, DOCS **RLT-60/RLT-117**. | All invites |
-| [ ] Deletion, seven-day undo, disposal, independent receipts and restore rehearsal work; actual retention/copies and every BETA adapter are inventoried. | TRUST **RLT-71, RLT-122**. | All invites |
-| [ ] Env validation, private diagnostics, headers and durable limits protect every live entry point; incompatible deployments are retired. | CI **RLT-28–30**. | All invites |
-| [ ] Counsel-reviewed terms/privacy/notices are published at sign-in/footer, covering BETA processing and Principles 4/9. | LEGAL **RLT-18/RLT-78**, TRUST **RLT-122**. | All invites |
-| [ ] Persistent listing limits, per-site kill switches, no copied/stored listing photos, published takedown process and licensed replacement wherever covered. | **RLT-30/RLT-79**, MLS **RLT-19/RLT-82**. RLT-19's listing-feed spec owns details. | All invites; absent feed coverage must be recorded. |
-| [ ] RULES readiness's eight entries have current reviewed evidence: rules, local costs, assistance, enrichment, MLS, comps, legal and buyer agreement. Only enrichment may be not-applicable. | **RLT-36/RLT-104/RLT-37–40**, state/MLS owners. | State |
-| [ ] PA rules, in-use local costs/resale coverage and assistance are ready. | **RLT-41–43/RLT-114/RLT-115**, COST **RLT-48/49**. | PA only |
-| [ ] MD guide, current 24-jurisdiction costs and Maryland Mortgage Program links are ready. | **RLT-72/73**; **RLT-74** enrichment optional. | MD only |
-| [ ] NC guide, reviewed county costs and NCHFA links are ready; unresolved levies/form rights remain gaps. | **RLT-75/76**, **RLT-18** legal/form permission; **RLT-77** enrichment optional. | NC only |
-| [ ] Enabled recorded-sales/options have per-state legal clearance; otherwise generation, DTOs, snapshots and draft fill stay off. | **RLT-18**, OFFER **RLT-66–68**. | Capability/state only |
-| [ ] Private admission and owner recovery/rollback are rehearsed. | **RLT-86**. | All invites |
-| [ ] Skippable setup/resume uses real intake and invitations. | **RLT-85**. | All invites |
-| [ ] Owned-domain cutover, email recovery, passkey re-add and safe links/redirects are rehearsed. | **RLT-87**. | All invites |
-| [ ] Push consent, privacy, cleanup and NOTIFY integration pass, including actual iPhone Home Screen proof. | **RLT-88**; **RLT-118/RLT-55/RLT-56**. | All invites; members may decline push. |
-| [ ] Measures, capture start, owner access and TRUST adapters are verified. | **RLT-89**. | All invites |
+| [ ] CORE authorization, revocation, Plan and jurisdictions work. | **RLT-34, RLT-35, RLT-103** | All |
+| [ ] Manual Plan-to-keys path works without AI or professional adoption. | **RLT-44–46, RLT-110, RLT-111, RLT-57–59, RLT-60, RLT-117, RLT-61**; enabled ROOM scopes **RLT-63, RLT-119, RLT-64** | All |
+| [ ] Encryption, guarded access, log and export are verified. | **RLT-69, RLT-70, RLT-60, RLT-117** | All |
+| [ ] Deletion, undo, disposal, restore and BETA inventory are verified. | **RLT-71, RLT-122** | All |
+| [ ] Env, private diagnostics, headers and limits cover all live builds. | **RLT-28–30, RLT-106** | All |
+| [ ] Reviewed policies, notices and brokerage decision are published. | **RLT-18, RLT-78, RLT-80, RLT-122** | All |
+| [ ] Counsel clears Hobby for this free invite-only beta. | **RLT-18** | All |
+| [ ] Listing limits, kill switches, no stored photos, takedown and licensed replacement work. | **RLT-30, RLT-79, RLT-19, RLT-82**; RLT-19 owns details | All |
+| [ ] All eight RULES readiness entries have current evidence. | **RLT-36, RLT-104, RLT-37–40** and state owners | State |
+| [ ] PA rules, in-use costs, resale coverage, assistance and Bright route are ready. | **RLT-41–43, RLT-114, RLT-48, RLT-49, RLT-81** | PA |
+| [ ] MD guide, 24-jurisdiction costs, Maryland Mortgage Program and Bright route are ready. | **RLT-72, RLT-73, RLT-81** | MD |
+| [ ] NC guide, county costs, NCHFA, form rights and Canopy route are ready. | **RLT-75, RLT-76, RLT-83, RLT-18** | NC |
+| [ ] Enabled recorded-sales and offer features have legal clearance. | **RLT-18, RLT-80, RLT-66–68, RLT-120** | Capability in state |
+| [ ] Admission and owner recovery are rehearsed. | **RLT-86** | All |
+| [ ] Setup and resume work. | **RLT-85** | All |
+| [ ] Domain, passkeys and redirects are rehearsed. | **RLT-87** | All |
+| [ ] Push passes, including real iPhone proof. | **RLT-88, RLT-118, RLT-55, RLT-56** | All |
+| [ ] Metrics, baseline, owner access and adapters pass. | **RLT-89** | All |
 
-Reuse RULES readiness data, never state-specific code branches. Its admin-owned-search private-use exception grants no outside-household/signup bypass. A paused state stops new grants, not existing workspace access. Source changes follow RULES/PLAN warnings and restrictions without rewriting dates/history. Changing states keeps national work/explicit gaps, never enables unready guidance; unknown state waits for clarification before admission.
+Apply RULES' eight-entry contract and permitted MLS routes, not state-specific code. Record actual retention, copies and absent feed coverage. Optional enrichment **RLT-74** and **RLT-77**, aggregator work **RLT-84**, and customary payers **RLT-115** (PA), **RLT-125** (MD) and **RLT-121** (NC) are non-blocking. Missing payer: **Customary payer: Not on file · Ask your title company**. Only enrichment may be not applicable.
 
-P4 public signup still requires PA, MD and NC readiness. Paid enrichment, optional AI, an MLS purchase and personal notification consent are not blanket beta prerequisites. Push integration does not require enabling a digest without NOTIFY's postal footer. GitHub's billing block stays untouched; local proof and owner rehearsals are still required.
+RULES' owner exception cannot admit outsiders. Pauses stop new grants, not existing access; changed sources follow upstream restrictions without rewriting history. State changes retain national work and explicit gaps. Unknown state waits for clarification. P4 signup requires all three states. Optional AI, paid enrichment, unapproved MLS purchases, professional adoption and personal consent are not blanket prerequisites. Unavailable scopes and uncleared offer outputs stay off. Push need not enable an email digest lacking NOTIFY's postal footer.
 
 ## Waitlist and access (RLT-86)
 
 ### Public waitlist
 
-Public `/waitlist`, linked from `/login`; retain `/`'s signed-in behavior. Title **Join the private beta**. Body **Realti is inviting a few households at a time. Tell us where you plan to buy.**
+Add `/waitlist`, linked from `/login`; retain the authenticated switcher at `/`. Title: **Join the private beta**. Body: **Realti is inviting a few households at a time. Tell us where you plan to buy.**
 
 | Field | Contract |
 | --- | --- |
-| **Email** | Required, ≤254 characters; existing auth trim/lowercase/email validation, no plus-tag/dot rewriting; `autocomplete=email`. Error **Enter a valid email address.** |
-| **State where you're buying** | Required selection, no default; US state/DC data catalog plus **Not sure yet** stored null. Error **Choose a state or Not sure yet.** A contact declaration, never a property/Plan fact. |
-| Contact acknowledgement | Required, unchecked: **Use this email to contact me about private-beta access. No marketing or referrals.** Store notice version/time; link policy/contact. |
+| **Email** | Require at most 254 characters. Reuse auth normalization and validation, without rewriting plus tags or dots. Use `autocomplete=email`. Error: **Enter a valid email address.** |
+| **State where you're buying** | Require a selection without a default. Use the US state and DC catalog plus **Not sure yet**, stored null. Error: **Choose a state or Not sure yet.** Never use it as a property or PLAN fact. |
+| Contact acknowledgement | Require unchecked **Use this email to contact me about private-beta access. No marketing or referrals.** Save notice version and time; link policy and owner-approved policy contact. |
 
-Button **Join waitlist**. Same on-screen acknowledgement for valid new, duplicate and honeypot requests: **Thanks. If we can offer your household a place, we'll email you. Joining the list does not create an account or guarantee an invite.** No confirmation email or marketing subscription. Database failure: **We couldn't save your request. Try again.** Preserve input/announce errors.
+Button: **Join waitlist**. New, duplicate and honeypot requests all show **Thanks. If we can offer your household a place, we'll email you. Joining the list does not create an account or guarantee an invite.** Send no confirmation mail. Database failure shows **We couldn't save your request. Try again.** Preserve input and announce errors.
 
-One active row per normalized email. Public duplicates change no state, consent, expiry or position and reveal no existence. Owner corrections require verified mailbox requests. Queue order is creation time; admission uses readiness/capacity, never demographics, financial value or conversion scoring. Promise no rank/date.
+Keep one active row per normalized email. Public duplicates change nothing, including consent, state, expiry and position. Corrections require mailbox verification. Order by creation; admit by readiness and capacity, never demographics, financial value or conversion scoring. Promise no rank or invitation date.
 
-Same-origin POST, ≤4 KiB body, hidden honeypot outside accessibility tree; no paid CAPTCHA. CI's persistent transactional limiter pattern enforces **5/IP/rolling hour, 20/IP/day, one new entry/email/day and 100 new entries/day globally**. IP/global exhaustion: 429 **Too many requests. Try again later.** Address/duplicate limits use the generic acknowledgement. Store only domain-separated HMAC limiter keys under shared **BETA_ABUSE_KEY**; no raw IP/logged hashes. Missing key/storage fails closed. Expired buckets stop counting immediately; prune on access and TRUST cleanup. Rotation pauses intake until old live buckets age out. Never put addresses/state in URLs, diagnostics or analytics.
+Require same-origin POST, validated input under 4 KiB and an accessible form with a hidden honeypot. Use CI's persistent transactional limit pattern: five submissions per IP per rolling hour, 20 per IP per rolling day, one new entry per email per rolling day and 100 new entries globally per rolling day. IP or global exhaustion returns 429: **Too many requests. Try again later.** Address limits retain the generic acknowledgement. Use shared `BETA_ABUSE_KEY` for domain-separated HMAC keys; never store raw IP or log hashes. Missing key or storage fails closed. Expired buckets stop counting immediately and are pruned on access and TRUST cleanup. Rotation pauses intake until old buckets age out. No paid CAPTCHA, address or state in URLs, diagnostics or analytics.
 
-Expire pending entries **90 days after first submission**, not duplicate contact. Notice: **We use your waitlist request for 90 days, then queue it for deletion. Contact <approved privacy contact> to remove it sooner.** Exclude expired entries immediately; daily TRUST cleanup deletes them. A later deliberate submission may join anew. Pre-account access/withdrawal uses that monitored contact with mailbox verification, not a public lookup or forced signup. Policy approval is required below.
+Expire entries 90 days after first submission. Notice: **We use your waitlist request for 90 days, then queue it for deletion. Contact <owner-approved policy contact> to remove it sooner.** Exclude expired entries immediately; TRUST cleans them daily. A later deliberate request may join anew. Pre-account access and withdrawal use that contact with mailbox verification, never public lookup or forced signup.
 
-### Owner invitation and authentication
+### Owner invitations and admission
 
-Reviewed dry-run-first **scripts/beta-access.ts** lists requests, seeds access, invites/reissues, revokes unredeemed grants and approves/pauses readiness. No write-admin page. Require target origin, verified owner identity and operation UUID. Schema/identity/erasure checks always apply; readiness/state checks apply only to new outside-household invite/reissue. Entitlement-preserving seed, revoke and pause remain available when readiness fails. Readiness stores issue/PR evidence, reviewer/date and admitted state codes; no runtime Linear dependency. Normal output is counts; explicit private queue listings may show email/state, never logs.
+Provide reviewed, dry-run-first `scripts/beta-access.ts` for listing, seed, invite, reissue, revoke and readiness approval or pause. Require target origin, verified owner and operation UUID. Always check schema and erasure fences. Readiness and state checks apply only to new outside grants and reissues; seed, revoke and pause remain available during failures. Store reviewer, date, states and issue and PR evidence; Linear is not a runtime dependency. Output counts unless the owner explicitly requests a private queue listing; never log its emails or states.
 
-An owner-issued email-bound household grant expires after **14 elapsed days** and need not originate on the waitlist. Meter invitation email through NOTIFY's transactional seam, suppression/budgets/idempotency: subject **You're invited to Realti**; body **Your household has a place in Realti's private beta. Sign in with this email within 14 days to get started: <canonical /login link>. You can skip setup steps and return later.** No bearer capability or property details. Missing key/failure means **Not sent**; owner may share the ordinary login URL manually. Explicit reissue replaces the unredeemed grant and expiry; retry does neither. Revoked/expired grants cannot redeem an earlier auth code. Verified redemption preserves access beyond invitation expiry; scoped removal remains CORE/ROOM's flow.
+Email-bound grants last 14 elapsed days and need no waitlist entry. Use NOTIFY's transactional mail controls. Subject: **You're invited to Realti**. Body: **Your household has a place in Realti's private beta. Sign in with this email within 14 days to get started: <canonical login link>. You can skip setup steps and return later.** No bearer capability or property detail. Failure or absent key means **Not sent**; owner may share the ordinary URL. Reissue replaces an unredeemed grant and expiry; retry does not. Redeemed admission outlives invitation expiry. CORE and ROOM retain scoped removal.
 
-Check admission at mail request/delivery, first-account creation and session issuance for magic-link **and** OTP, including raw Better Auth HTTP/API calls. Serialize redemption with revocation, preserving deletion fences and single-account identity. Use a positive `beta_account_admissions` receipt per verified account (household or collaboration). An orphan user row from failed first-signup has no receipt and cannot use the existing-account exception. Commit receipt/redemption at verified admission under the same locks as revocation; if subsequent session creation fails, retry uses that committed admission, never a second identity/grant. Rolled-back verification commits neither. A valid code proves mailbox control, not current admission. Unknown passkeys create no account; disabled OTP endpoints and auth caps remain.
+Gate mail request, delivery, account creation and session issuance for magic link and OTP, including raw endpoints. Serialize verified admission with revocation and TRUST fences. Commit a positive `beta_account_admissions` receipt and redemption together. An orphan account without a receipt gains no existing-account bypass. If session creation then fails, retry uses the committed admission; rolled-back verification commits neither. Earlier codes cannot redeem revoked or expired grants. Preserve auth caps and disabled OTP paths; unknown passkeys create no account.
 
-| Current authority | Result |
+| Authority | Result |
 | --- | --- |
-| Existing admitted, non-erasing account | Positive admission receipt preserves sign-in, including owner recovery; it grants no new scope. |
-| Live owner household grant | Verify mailbox, redeem grant and permit one owned search. |
-| Live legacy search invitation | Verify mailbox; existing Accept grants only its membership. |
-| Live ROOM invitation | ROOM status/scope checks, opaque return reference and explicit Join; retain server-controlled invite-only marker. |
-| Waitlist only, expired/revoked grant, none | Send no email/code. **This email doesn't have access yet. Join the waitlist, or ask someone in your household to invite you.** Link **Join the waitlist** to `/waitlist`. |
+| Existing admitted account outside erasure | Receipt preserves authentication, not new scope. |
+| Live household grant | Verify email, redeem and permit one owned search. |
+| Legacy invitation | Verify email; existing Accept creates membership. |
+| ROOM invitation | Reuse its scope checks, opaque return, explicit Join and invite-only marker. |
+| Waitlist only or no valid authority | Send nothing. **This email doesn't have access yet. Join the waitlist, or ask someone in your household to invite you.** Link to `/waitlist`. |
 
-Keep `ed51f66`'s truthful rejection; eligible capped/failed sends retain Check your email. TRUST pending-account deletion recovery remains allowed at `/account/deletion` regardless of grant expiry, without workspace access. Waitlist reveals no status.
+Retain `ed51f66` feedback and Check your email for eligible capped or failed sends. Allow TRUST recovery at `/account/deletion` regardless of grant expiry, without workspace access. Waitlist reveals no admission status.
 
-**Create search** separately requires a redeemed household grant or grandfathered ordinary account. Collaboration-only accounts cannot bootstrap households. Extend ROOM's live ordinary-signup predicate to this database policy, including newly created legacy-invitation accounts; admission metadata is server-controlled, `input:false`, not returned. Existing ROOM-only accounts stay restricted until granted. Check all create-search entry points. Copy **To start your own household, join the waitlist. You can keep using households that invited you.** Beta grants never supply CORE/ROOM data permissions.
+An **ordinary-entitled** or **grandfathered ordinary** account exists at seed time without `room_invite_only`. Legacy partners and agents retain Create search. ROOM-only accounts retain sign-in but need a separate grant to create a household. New collaboration-only accounts cannot bootstrap one. Amend ROOM's live predicate and every create-search entry point; metadata is server-controlled, `input:false`, and never returned. Denial: **To start your own household, join the waitlist. You can keep using households that invited you.** Grants do not replace CORE authorization.
 
-### Retiring `SIGNUP_ALLOWLIST`
+### Allowlist retirement
 
-1. Owner-approved additive schema first; deploy dual-read auth/env validation to beta/production with existing nonempty lists. Require deployed **BETA_ACCESS_MODE=legacy|invites**; invalid/missing mode fails readiness.
-2. Reviewed idempotent seed has two sets: **authentication receipts for every existing verified account, including ROOM/collaboration-only accounts**; **household eligibility/grants only for ordinary-entitled accounts and normalized allowlist addresses**. Collaboration-only receipts permit sign-in, never Create search. Check TRUST exclusions/recovery before copying identities; do not resurrect deleted accounts. Require verified owner match and durable redeemed owner grant. Record counts/completion only; repeat after old requests drain.
-3. Rehearse fresh owner code/passkey sign-in, new redemption, direct-HTTP denial and both invite families. Retire incompatible deployments; drain requests/challenges and verify compatible rollback builds. Switch both deployments to invites mode.
-4. Prove owner email recovery on both origins, then remove the lists and CI's required-list env rule. Invites mode has no empty-list fallback: unavailable/empty grant storage denies new admission, never opens signup.
-5. Roll back with a compatible invites-mode build and retained grants. Any emergency legacy-mode rollback first requires a regenerated nonempty private list of current ordinary entitlements, TRUST exclusions and owner recovery proof. Never restore old code with an unset list.
-
-This explicitly replaces CI/Vision's retirement timing; public registration remains P4. Owner alone changes production settings/deployments.
+1. Apply additive schema. **Set `BETA_ACCESS_MODE=legacy` in both environments before deploying RLT-86b.** Deploy dual-read auth and validation with nonempty lists; deployed mode must be `legacy` or `invites`.
+2. Seed receipts for every existing verified account, including ROOM-only accounts. Seed household eligibility only for ordinary-entitled accounts and allowlist addresses. Respect TRUST exclusions and recovery. Require verified owner match and durable redeemed owner grant. Record counts; repeat after old requests drain.
+3. Prove owner code and passkey login, redemption, raw HTTP denial and both invitation families. Retire incompatible builds, drain requests and challenges, and verify rollback builds before switching both environments to invites mode.
+4. Prove owner recovery on both origins. RLT-86b edits CI and Vision, **deploying removal of required-list validation before deleting the environment variable**. Invites mode has no allowlist fallback. Missing storage or entitlement denies new admission.
+5. Use a compatible invites-mode build for rollback. Emergency legacy rollback requires a nonempty current entitlement list, TRUST exclusions and owner recovery proof. Never restore old code with an empty list.
 
 ## Onboarding (RLT-85)
 
-Offer `/onboarding` after first owner-grant sign-in, preserving explicit invite/document/notification callbacks. Invitees use existing Accept/Join, never buyer setup. Title **Set up your household**; intro **Start a search, invite your people and tell your Plan what you know. Every step is optional.**
+After first owner-grant sign-in offer `/onboarding`, preserving explicit callbacks. Invitees use Accept or Join instead. Title: **Set up your household**. Intro: **Start a search, invite your people and tell your Plan what you know. Every step is optional.**
 
-| Step | Copy/action | Skip/result |
-| --- | --- | --- |
-| 1 | **Create your search** · **Give your household's workspace a name.** Label **Search name**, blank, placeholder **Our home search**. **Create search and continue** uses existing validation/one-search constraint and atomic `createSearch`/`ensurePlan`. | **Skip for now** creates nothing. Later scoped steps show **Create a search to finish this step**, **Create search** and Skip. |
-| 2 | **Invite your partner** · **A partner can see your household's notes, offers, Plan and documents. Invite only someone you want to share these with.** **Invite partner** opens existing form. | Skip; existing caps/14-day expiry/send failures. **Invitation sent** only after send; Continue never resends. |
-| 3 | **Invite your agent** · **Work with your buyer's agent here. You can keep going without one.** **Invite agent** opens existing `realtor` form, labeled **Buyer's agent**. | Skip; no automatic Deal enrollment/adoption requirement. |
-| 4 | **About your purchase**, PLAN intro/privacy notice. **Open purchase questions** links to RLT-44 intake with fixed validated onboarding return. | Skip writes no facts. **Continue setup** returns after existing Save facts; answers not required. |
+| Step | Copy and existing action |
+| --- | --- |
+| 1 | **Create your search** · **Give your household's workspace a name.** Label **Search name**, blank value, placeholder **Our home search**. **Create search and continue** uses existing validation and atomic `createSearch` and `ensurePlan`. |
+| 2 | **Invite your partner** · **A partner can see your household's notes, offers, Plan and documents. Invite only someone you want to share these with.** **Invite partner** opens its existing form. |
+| 3 | **Invite your agent** · **Work with your buyer's agent here. You can keep going without one.** **Invite agent** opens the `realtor` form, displayed **Buyer's agent**. |
+| 4 | **About your purchase**, PLAN intro and privacy notice. **Open purchase questions** links to `/s/<id>/plan/intake` with a fixed validated return. **Continue setup** follows existing Save facts without requiring answers. |
 
-Reuse intake fields, `saveIntake`, errors/conflict preservation, provenance and professional-confirmation handling; no fork. No home needed; property questions wait for saved-home context. Location stays Census-derived, never waitlist state; Not sure stays unknown.
+Every step offers **Back**, **Skip for now**, **Finish later**. Skipping creation creates nothing; later steps show **Create a search to finish this step** with Create search and Skip. Skip never submits typed values. Back reads saved data. Retain invite caps, 14-day expiry and errors; **Invitation sent** requires send handoff, and Continue never resends. No automatic Deal enrollment or adoption requirement.
 
-Each step has **Back**, **Skip for now**, **Finish later**; final primary **Go to homes**. Back reads saved state. Skip records progress without submitting typed values. Exit/completion → `/s/<id>` if created, otherwise `/`. Toast **Setup saved. You can finish any step later.** Without search: **Setup saved. Create a search whenever you're ready.**
+Reuse RLT-44 readers, sole writer, provenance, mutation and revision checks, events and errors. Do not fork fields or professional confirmation. No home is required; property questions wait for one. Location remains Census-derived, never waitlist state. Not sure is unknown.
 
-`beta_onboarding` stores user/version/cursor/skips/owned-search/exit time only, written by actions, never render/prefetch. Resume cross-device at earliest unfinished unskipped step, or last skipped if all visited; recheck actual data. Retry/race uses existing owned search, never duplicates it. Pending invites, accepted members and facts show distinct status; expiry/revocation reopens work without auto-send. Buyer Homes/menu **Finish household setup** survives card dismissal; retain existing home/brief links. Partners use PLAN, not buyer-only invitations/progress. Established households get no forced wizard.
+Final action **Go to homes**, exit and completion land at `/s/<id>` or `/` without a search. Show **Setup saved. You can finish any step later.** Without search: **Setup saved. Create a search whenever you're ready.**
 
-Phone: single column, existing tokens, **Step N of 4**, 44px controls, keyboard-safe wrapping without covering inputs; 320px/200% zoom, labels/focus/errors/announcements, preserved input and reduced motion. Copy `lib/copy/private-beta.ts`; upstream copy remains there. Passkey/push offers wait until exit or Account/settings, never stacked over setup.
+Store only user, version, cursor, skips, owned search and exit time in `beta_onboarding`. Actions write progress; reads and prefetch do not. Cross-device resume chooses earliest unfinished unskipped step, or last skipped if all visited, after checking actual data. Create races return the existing search. Show pending, accepted and facts separately; revoked or expired work may reopen without sending. Keep **Finish household setup** in Homes and the account menu after card dismissal, alongside home and brief links. Partners use PLAN but cannot edit buyer setup or invite. Existing households get no forced wizard.
+
+Use one column, existing tokens, **Step N of 4**, 44px actions, 320px width and 200% zoom. Preserve labels, focus, announced errors and saves, input and reduced motion; keyboard must not cover controls. Wrapper copy lives in `lib/copy/private-beta.ts`. Defer passkey and push offers until exit or Account.
 
 ## Domain and owner cutover (RLT-87)
 
-`NEW_ORIGIN` is the owner-chosen HTTPS canonical host on Realti's own domain, not an asserted available name. Alternate apex/www hosts redirect there. Beta retains `https://realti-beta.jondevs.com`, separate RP ID/cookies/links; identity and data remain shared.
+`NEW_ORIGIN` means one owner-selected HTTPS host on Realti's own domain, not an available-name claim. Redirect apex and www alternatives there. Production leaves `https://realti.jondevs.com`; beta keeps `https://realti-beta.jondevs.com` and separate RP ID, cookies and links. Identity and data remain shared.
 
-### Passkeys: research and migration
+### Passkeys
 
 Primary evidence checked **2026-11-12**:
 
-| Evidence | Finding |
+| Source | Finding |
 | --- | --- |
-| [WebAuthn Level 3](https://www.w3.org/TR/2026/REC-webauthn-3-20260825/#sctn-related-origins), Recommendation **2026-08-25** | Related Origin Requests (ROR) lets `https://<RP ID>/.well-known/webauthn` authorize exact other origins to request that **same RP ID**. It cannot rewrite a credential's RP binding. |
-| [Chrome WebAuthn announcement](https://developer.chrome.com/blog/passkeys-updates-chrome-129) and [128 release notes](https://developer.chrome.com/release-notes/128) | Chrome **128+**, stable **2024-08-20**. |
-| [WebKit Safari 18 announcement](https://webkit.org/blog/15865/webkit-features-in-safari-18-0/#passkeys) | Related-origin support in **Safari 18**, **2024-09-16**. |
-| [Firefox 152 release notes](https://www.firefox.com/en-US/firefox/152.0/releasenotes/), [Mozilla implementation bug](https://bugzilla.mozilla.org/show_bug.cgi?id=2010193) | Firefox **152+**, **2026-06-16**. January 2026 “not supported” guides are outdated. |
-| [Google ROR guide](https://web.dev/articles/webauthn-related-origin-requests); installed passkey plugin **1.7.7** | Unsupported browsers fail relation checks. The plugin uses one configured RP ID for creation/verification; browser support does not guarantee every credential manager/webview. |
+| [WebAuthn Level 3](https://www.w3.org/TR/2026/REC-webauthn-3-20260825/#sctn-related-origins), Recommendation **2026-08-25** | Related Origin Requests (ROR) authorizes exact additional origins through `https://<RP ID>/.well-known/webauthn`, retaining the same RP ID. It cannot rewrite a credential's binding. |
+| [Chrome announcement](https://developer.chrome.com/blog/passkeys-updates-chrome-129) | Chrome **128+**, **August 2024**. |
+| [WebKit announcement](https://webkit.org/blog/15865/webkit-features-in-safari-18-0/#passkeys) | Safari **18**, **2024-09-16**. |
+| [Firefox release](https://www.firefox.com/en-US/firefox/152.0/releasenotes/) and [implementation](https://bugzilla.mozilla.org/show_bug.cgi?id=2010193) | Firefox **152+**, **2026-06-16**; earlier unsupported claims are outdated. |
+| [Google ROR guide](https://web.dev/articles/webauthn-related-origin-requests); installed plugin **1.7.7** | Unsupported clients fail relation checks. The plugin uses one RP ID for creation and verification; not every credential manager or embedded browser is guaranteed. |
 
-**Chosen:** update production `BETTER_AUTH_URL`, expected origin and RP ID to the new host; guide email recovery/re-add. ROR could retain old keys only by retaining the old RP identity/host, or adding multiple ceremony paths. A redirect/DNS change does not transfer them. No federation, cross-domain session bridge or portability promise. Keep existing passkey rows for rollback/beta; their shared table has no RP metadata, so do not infer host or relabel them migrated.
+Adopt the new production RP ID and expected origin from `BETTER_AUTH_URL`. ROR would retain the old identity or need multiple ceremony paths; DNS cannot transfer keys. Use email recovery, without federation or token bridges. Retain old keys for beta and rollback. No RP metadata exists; never infer host or label them migrated. Cut over before outside invites so only existing accounts need new passkeys.
 
-New-origin login: **Realti has a new address** · **Passkeys saved for our old address won't work here. Use an email link or code, then add a passkey for this address. Your household is still here.** Email resolves the same account. After fresh email authentication: **Add a passkey for Realti's new address** · **Save a new passkey to sign in here next time. You can still use email.** Buttons **Add passkey** / **Not now** reuse Sign-in's ceremony and 24-hour freshness rule. Success **Passkey added for this address**; failure **Couldn't add a passkey. Try again from your Account page.** Cancel is recoverable. Scope offer dismissal/success to the current origin; keep the 30-day Not now rule. Account always offers Add. Removal is optional, after testing the new key, with the existing device-copy warning. No schema change.
+Login copy: **Realti has a new address** · **Passkeys saved for our old address won't work here. Use an email link or code, then add a passkey for this address. Your household is still here.** Email resolves the same account. After fresh email sign-in: **Add a passkey for Realti's new address** · **Save a new passkey to sign in here next time. You can still use email.** Buttons: **Add passkey**, **Not now**. Reuse Sign-in's ceremony and 24-hour freshness. Success: **Passkey added for this address**. Failure: **Couldn't add a passkey. Try again from your Account page.** Cancel remains recoverable. Keep origin-local offer state, 30-day dismissal and Account Add. Old-key removal remains optional after testing, with its device-copy warning.
 
-### Origins, cookies and redirects
+### Configuration and redirects
 
-Generate links/redirects from validated configured origins, never Host/forwarded headers. Better Auth `trustedOrigins` is an exact deployment-specific list, normally canonical origin only: no preview wildcard, parent-domain trust or beta/production cross-origin ceremony. Pin WebAuthn expected origin separately. Verify installed behavior against [Better Auth security](https://better-auth.com/docs/reference/security) and [cookies](https://better-auth.com/docs/concepts/cookies).
+Use validated configured origins, never Host or forwarded headers. Trusted origins are exact and deployment-specific; pin WebAuthn origin separately. Keep host-only Secure, HttpOnly, SameSite=Lax cookies, auth rows, durations and `AUTH_SECRET`. Sign in anew; no cookie bridge, preview wildcard, parent-domain trust, cross-environment ceremony or old-origin action exception. Follow [Better Auth security](https://better-auth.com/docs/reference/security) and [cookies](https://better-auth.com/docs/concepts/cookies).
 
-Keep Secure/HttpOnly/SameSite=Lax **host-only** cookies, durations, `AUTH_SECRET` and auth rows. Sign in anew; no token/cookie/Domain bridge or old-origin action exception. Preserve CI guards. Update auth/invite/offer/NOTIFY/TRUST/policy links per environment; invite tokens stay in paths, ROOM returns opaque, destinations reauthorize.
-
-Keep `acceptedCallbackUrl`'s relative same-origin checks, including rejection of absolute/scheme-relative URLs, encoded separators, backslashes and double-encoding bypasses; invalid input → `/`.
+Inventory auth, invitation, offer, NOTIFY, TRUST and policy URLs. Also replace the hardcoded listing-read User-Agent origin in `lib/listings/fetch-listing.ts` and its `docs/specs/decision-room.md` contract with the canonical origin. Preserve identification format. Keep invitation tokens in protected paths, ROOM returns opaque and destination authorization current. Reuse `acceptedCallbackUrl`: reject absolute URLs, scheme-relative paths, encoded separators, backslashes and double-encoding bypasses; invalid input goes to `/`.
 
 | Old-host request | Policy |
 | --- | --- |
-| Ordinary app/login/invitation GET/HEAD | Fixed-destination **307** to new origin, preserving only explicitly allowed safe paths/benign query keys. No posted target/host or arbitrary nested callback. Unsafe/unknown → `/`; no-referrer and capability-path log redaction. Owner may choose **308** after seven days of clean checks. |
-| Magic-link verification, even unexpired | Never redeem/forward the token. **303** to fixed new `/login?notice=old-link` (allowlisted notice, no token) with **This sign-in link is for Realti's old address. Request a new email here, or enter your code.** A code retains its original expiry/current admission checks. |
-| POST/auth ceremony/Server Action | 409 **Realti moved. Reload at the new address and try again.** Never replay bodies or mint transferable sessions. |
-| Existing NOTIFY unsubscribe POST/webhook | Narrow compatibility handlers, **no redirect**, original signature checks. Preserve unsubscribe keys/POST origin **90 days after last old-origin send**; reconcile outstanding signed provider receipts. Human unsubscribe GET may redirect to validated confirmation. |
+| Ordinary GET or HEAD | Fixed new-origin **307 for 14 days, then 308**. Forward only tested paths and benign query keys, never supplied target hosts or arbitrary callbacks. Unknown input goes to `/`. Use no-referrer and capability-path log redaction. |
+| Magic-link verification | Never redeem or forward the token, even unexpired. Return **303** to fixed new `/login?notice=old-link`: **This sign-in link is for Realti's old address. Request a new email here, or enter your code.** Code retains its original expiry and current admission checks. |
+| POST or auth ceremony | Return 409: **Realti moved. Reload at the new address and try again.** Never replay bodies or mint transferable sessions. |
+| Unsubscribe POST or webhook | Keep narrow signed compatibility handlers without redirects, using NOTIFY keys and receipt reconciliation. Keep unsubscribe POST working for 90 days after last old-origin send. Human confirmation GET may redirect safely. |
 
-Test each route family: protected invite paths/ROOM returns redirect; auth verification and signed document/export capabilities do not. TRUST expiry requires fresh capabilities. Retain old DNS/TLS for compatibility/rollback, without unapproved purchase.
+Test every route family. Do not forward signed document or export capabilities; request fresh ones under TRUST. Retain old DNS and TLS through compatibility and rollback.
 
-### Owner-run runbook
+### Owner runbook
 
-1. Approve/acquire domain/canonical host and record actual costs/contact. Engineer prepares config, redirects and recovery code; owner operates DNS/TLS, sender verification and deployment.
-2. Inventory beta/production env **names**, prior private settings, verified sender/Reply-To, compatibility obligations and rollback release. Rehearse with nonproduction origins/local data; no real database tests.
-3. Deploy compatibility while old origin is canonical; check link writers, recovery, invites, TRUST URLs and beta isolation. Pause household grants/NOTIFY, stop workers and drain leases/in-flight attempts, retaining identities/keys.
-4. Set production auth/link/trust/RP configuration to `NEW_ORIGIN`, leaving beta unchanged; manually deploy and activate old-host policy. After drain, update NOTIFY selected origin/generation through its existing script; never reset budgets/dedupe. Update webhook destination while honoring old signed receipts.
-5. Fresh-browser proof: email link/code, add/test new passkey, existing work, pending invite, hostile callback/origin denial, old-link recovery/deep links and unsubscribe POST. Old Home Screen apps require reinstall: **Add Realti at its new address to your Home Screen. Enable notifications again there.** Permissions/subscriptions do not transfer; move before outside push enrollment.
-6. Resume selected NOTIFY sender, then grants only after the gate is signed. Observe sanitized errors/counts, not opens/clicks. Failed checks keep admissions/sending paused.
-7. Rollback: pause/drain, restore compatible release/prior canonical configuration, reverse redirect direction safely and reselect NOTIFY origin/generation. Keep additive rows/old keys. New-origin keys require email recovery on the old origin too. Prove owner recovery before resuming; never roll back to empty-list-open code.
+1. Approve domain, costs and owner-approved policy contact. Prepare code before owner DNS, TLS and sender setup.
+2. Inventory env names, sender, Reply-To and compatibility duties; preserve private settings and rollback release. Rehearse locally.
+3. Deploy compatibility while the old origin remains canonical. Check all writers, recovery, invitations, TRUST links and beta isolation. Pause grants and NOTIFY; drain workers and in-flight attempts using NOTIFY's switch procedure. Preserve keys, identities and budgets.
+4. Owner sets new production configuration, leaving beta unchanged, deploys and activates redirects. Reselect NOTIFY origin and generation after drain. Update webhooks while honoring old receipts.
+5. Fresh-browser proof covers link and code sign-in, new passkey, existing work, invite, hostile origin, deep links, old-link recovery and unsubscribe POST. For old Home Screen apps: **Add Realti at its new address to your Home Screen. Enable notifications again there.** Permissions do not transfer. Revoke obsolete-origin devices explicitly after drain.
+6. Resume sender, then grants after gate approval. Observe sanitized counts and errors; failure stays paused. Use 308 at day 14.
+7. Rollback pauses and drains, restores compatible release and settings, reverses redirects and reselects NOTIFY. Keep rows and keys; email recovers new keys on the old host. Prove recovery; never restore empty-list-open code.
 
-## Web push as a NOTIFY channel (RLT-88)
+## Web push inside NOTIFY (RLT-88)
 
-Use [RFC 8030](https://www.rfc-editor.org/rfc/rfc8030), encrypted payloads [RFC 8291](https://www.rfc-editor.org/rfc/rfc8291) and VAPID [RFC 8292](https://www.rfc-editor.org/rfc/rfc8292) with Node [web-push](https://github.com/web-push-libs/web-push). No paid push service, Firebase project or new scheduler. Relays still process transport metadata. Generate production VAPID locally: private key server-only, public exposed, `VAPID_SUBJECT` approved contact URI. Live enrollment/selection requires the selected production sender identity/origin and VAPID configuration; beta/Preview shows unavailable and never registers real subscriptions. Isolated rehearsal uses separate test keys; production holds no beta key. Missing keys: **Push is unavailable. Check your Plan for dates.** Other channels/Plan remain usable.
+Use [RFC 8030](https://www.rfc-editor.org/rfc/rfc8030), [RFC 8291](https://www.rfc-editor.org/rfc/rfc8291) encryption, [VAPID](https://www.rfc-editor.org/rfc/rfc8292) and [web-push](https://github.com/web-push-libs/web-push). Generate keys locally; expose only the public key. `VAPID_SUBJECT` uses the owner-approved policy contact URI. Only selected production enrolls and sends; isolate rehearsal keys. Missing config: **Push is unavailable. Check your Plan for dates.** Relays handle transport metadata; no paid push service, Firebase project or new scheduler.
 
-Checked **2026-11-12**: [WebKit introduction](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/) and [Apple guide](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers) require **iOS/iPadOS 16.4+**, Home Screen installation and a direct permission-requesting tap. An ordinary iPhone tab is insufficient; notifications must be visible, not silent. No Apple Developer Program enrollment required.
+[WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/) and [Apple](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers), checked **2026-11-12**, require **iOS and iPadOS 16.4+**, Home Screen installation and a permission-requesting tap. Ordinary iPhone tabs are insufficient. Safari requires visible notifications, not silent pushes; no Developer Program enrollment is needed.
 
 ### Worker and consent
 
-Extend the existing manifest with stable same-origin `id`/`scope` `/`; retain standalone/icons. One HTTPS root worker `/sw.js`, JavaScript MIME, no-cache/no-store update headers, `updateViaCache:none`. Handle `push`/`notificationclick` with `event.waitUntil`; immediately show fixed text/icon, then focus/open only same-origin `/notifications`. No fetch interception, private offline cache, document persistence, background sync or tracking. Invalid payload → generic visible notice, never supplied HTML/URL execution.
+Keep existing manifest display and icons; set stable same-origin `id` and `scope` to `/`. Serve HTTPS `/sw.js` with JavaScript MIME, no-cache and no-store headers; register with `updateViaCache:none`. Handle push and click using `event.waitUntil`. Always display fixed content, including for malformed payloads; click opens or focuses only same-origin `/notifications`. Never execute supplied content, intercept fetches, cache private data or documents, sync in background or track.
 
-Reuse NOTIFY's personal settings; device enrollment and per-search/kind consent are distinct, initially off:
+Use NOTIFY settings. Device and per-search consent are separate and initially off:
 
-| Control/state | Behavior/copy |
+| Control or state | Copy and behavior |
 | --- | --- |
-| **Enable push on this device** | **Get generic notices on this device. Details stay behind sign-in. Your browser's push service handles delivery.** Prepare worker first; tap immediately requests permission/subscription with `userVisibleOnly:true` and VAPID key. Authenticated save must succeed before claiming enabled. |
+| **Enable push on this device** | **Get generic notices on this device. Details stay behind sign-in. Your browser's push service handles delivery.** Prepare worker before tap; then request permission and subscribe with `userVisibleOnly:true` and VAPID key. Claim enabled only after authenticated save. |
 | **Push reminders for dated steps** | **Reminders run once a day, 3 days before, 1 day before and on the due date. They may arrive late or not arrive. Check your Plan for current dates.** |
-| **Weekly push digest** | **Get a weekly notice when there are changes you can see.** Hide/deny for ROOM Plan-lender/light scopes excluded from digest. |
-| **Copy me on other Plan reminders** | Independent push copy switch, household-only, dependent on push reminders; same NOTIFY scope rules. |
-| iPhone not installed | **On iPhone or iPad, add Realti to your Home Screen, open it there, then enable push. Requires iOS or iPadOS 16.4 or later.** Show Share → Add to Home Screen, no fake install API. |
-| Denied | **Push is blocked for Realti. Change notification permission in your device or browser settings, then return here.** Never prompt repeatedly. |
+| **Weekly push digest** | **Get a weekly notice when there are changes you can see.** ROOM's Plan lenders and light roles remain excluded. |
+| **Copy me on other Plan reminders** | Require reminders and Step access for this separate household-only switch. |
+| iPhone not installed | **On iPhone or iPad, add Realti to your Home Screen, open it there, then enable push. Requires iOS or iPadOS 16.4 or later.** Explain Share, then Add to Home Screen. |
+| Permission denied | **Push is blocked for Realti. Change notification permission in your device or browser settings, then return here.** Never reprompt automatically. |
 | Unsupported | **This browser can't receive push. You can use email reminders or check your Plan.** |
-| Disable | **Stop push on this device** deletes server association immediately, best-effort unsubscribes locally. **Stop all push** deletes all own subscriptions/switches, leaving email independent. |
+| No live subscription | **Push is off on this device**. |
+| Disable | **Stop push on this device** revokes enrollment and best-effort unsubscribes. **Stop all push** removes own devices and switches, leaving email independent. |
 
-Record enable time, copy version and access epoch per kind/channel. NOTIFY email unsubscribe/stop-all remain email-only as promised; add signed-in **Stop all optional notifications** for both channels under the same user lock. Resume restores nothing. Removal/suspension/rejoin follow NOTIFY fresh-consent rules; a new device enables no kind automatically. Ordinary sign-out removes that session's device association before auth clearing, best-effort unsubscribes/closes notices: **Push is off on this device**. Pre-send session/user fences also cover remote sign-out. Nobody subscribes someone else; no prompt during onboarding.
+Apply NOTIFY consent timestamps, copy versions, access epochs and user locks. Email unsubscribe remains email-only; signed-in **Stop all optional notifications** disables both channels. Resume restores nothing. Rejoin requires fresh consent; adding a device enables no kind. Nobody subscribes another member, and prompts wait until onboarding ends.
 
-### Storage, safety and cleanup
+### Durable devices
 
-`push_subscriptions`: UUID, user/session FKs, origin, private opaque endpoint/hash, `p256dh`, `auth`, VAPID version, created/last-browser-confirmed times, optional expiry. Unique endpoint hash, **5 live/user/origin** maximum; require removal at capacity. Register same-origin with session-derived identity, ≤8 KiB positive JSON/key validation. Never transfer an existing endpoint to another account: unsubscribe and create a new one. Personal list/remove uses opaque IDs/safe labels; capabilities never enter logs/analytics.
+Store `push_subscriptions` with UUID, cascading member and opaque device references, origin, private endpoint and unique endpoint hash, encryption keys, VAPID version, creation and confirmation times. **Do not use a session foreign key.** Allow five live subscriptions per member and origin; require removal when full. Registration must be authenticated, same-origin and at most 8 KiB with positive key validation. Derive identity server-side. Endpoint transfer requires unsubscribe and a new subscription. Device lists expose labels and IDs, never capabilities.
 
-SSRF protection at registration **and send**: public HTTPS/443, no credentials/fragments/IP literals/private or reserved destinations, no redirects, bounded DNS/connect/body/time. Initial reviewed hosts: `fcm.googleapis.com`, `updates.push.services.mozilla.com`, proper subdomains of `push.apple.com`. Evidence: [Google browser Push docs](https://developer.chrome.com/blog/push-notifications-on-the-open-web), [Mozilla production endpoint](https://mozilla-services.github.io/autopush-rs/), Apple guide. Unknown provider fails closed pending review. Preserve opaque paths; do not use obsolete Firebase API-key protocol.
+On **every signed-in page load**, call `getSubscription()` without prompting and synchronize through an authenticated action. Refresh confirmation or show the off state. Never delete by age, settings inactivity or natural session expiry.
 
-Reconcile browser subscription in authenticated settings, without permission prompts. Delete on 404/410, disable, expiry or erasure; daily cleanup removes expired sessions and **90-day** browser-inactive subscriptions. VAPID change requires explicit re-enrollment; retain old versions only for live subscriptions. Drain before removing old-origin registrations; new origin asks permission anew.
+Revocation bindings survive session renewal. Explicit sign-out or remote revocation removes the device; expiry or pruning does not. Remove enrollment before clearing auth, then best-effort unsubscribe and close notices. Lost devices remain revocable after expiry. Other removals are Stop push, account erasure, cutover revocation or provider **404 or 410**, never 90-day inactivity. Membership fences suppress scoped work without changing consent.
 
-### Same opportunities, batches and ceilings
+RLT-122's daily **`/api/cron/data-rights`** worker clears revoked capabilities, obsolete bindings and expired attempt details; it never treats session expiry as revocation. VAPID changes require explicit re-enrollment. Retain old versions while subscriptions remain live.
 
-Extend NOTIFY selection/dispatch, not date arithmetic, journal, recipient resolution or schedule. Keep actionable-context/current-scope/deletion checks at queue and each attempt; add channel consent/session fences. Pending invitees and unassigned role contacts never receive push.
+At registration and send, enforce public HTTPS on port 443, bounded DNS, connection, body and time, and no redirects. Reject credentials, fragments, IP literals and private or reserved destinations. Accept only `fcm.googleapis.com`, `updates.push.services.mozilla.com`, proper subdomains of `push.apple.com` and **`*.notify.windows.com`**, with suffix boundaries. Unknown providers require review. Preserve opaque paths; never use obsolete Firebase API-key auth. Sources checked **2026-11-12**: [Web Push Protocol](https://web.dev/articles/push-notifications-web-push-protocol), [Mozilla](https://mozilla-services.github.io/autopush-rs/), Apple and [Microsoft WNS](https://learn.microsoft.com/en-us/windows/apps/develop/notifications/push-notifications/wns-overview). Microsoft specifies variable subdomains under `notify.windows.com`.
 
-Unchanged keys: `(Step,user,due_on,lead)`, `(search,user,window_end)` and daily `(search,user,batch_on)`, independent of channel/environment. Select email, push or both per opted-in kind; freeze kinds/channels/subscriptions before first attempt. Changing opt-in cannot replay an attempted opportunity.
+### Delivery differences from email
 
-Add nullable versioned `channel_plan` to `notification_deliveries`: null = historical email-only; otherwise consent revisions, a channel mask **per opportunity** (including independent copy eligibility) and fixed subscription IDs. Add `notification_channel_deliveries`, unique envelope/channel/subscription, separate unique email-child index, attempt state/lease/generation/time and immutable opaque subscription identity. Deleting an endpoint clears capability references, not tombstones. Older dispatchers must be retired before enabling channel plans, including push-only batches.
+Reuse NOTIFY's eligibility, digest, single-sender and [delivery contract](notifications.md#durable-state-and-idempotency), including schedule, leases, budgets and tombstones. Pending invitees and unassigned contacts remain ineligible. Add no evaluator or journal.
 
-Children share parent lease and shared authorization evidence; derive each child's fingerprint/payload only from its masked opportunity subset, never counts from another channel. Channel-only consent/device changes cancel affected children; shared authorization/context/deletion invalidation cancels the parent. This narrowly extends NOTIFY's whole-envelope preference cancellation for mixed channels. Email keeps metering, envelope-UUID idempotency, retries and webhook handling. Map new receipts to email children, retain historical parent-only correlation. Parent stays pending/claimed until settled, then unknown if any child uncertain; otherwise accepted if any accepted, failed if attempted/all failed, skipped if none attempted. Channel results are authoritative; email Delivered never claims push display. Preserve opportunities/digest-selection/uniqueness tombstones across disable/deploy/domain moves.
+Freeze channels and device targets before first attempt. Opportunity and envelope identities ignore channel, origin and deployment. Later consent cannot replay them.
 
-NOTIFY's **one daily recipient/search batch**, **6 recipient/24h**, **60 global/24h**, **1,800 global/31d**, all rolling, apply across channels; dual choice costs one logical batch. Email's **100/3,000** provider-attempt budgets and suppressions stay email-only. Add reserved push caps **300 endpoint attempts/24h, 9,000/31d** (five devices × logical caps). Email bounce/quota does not disable independently consented push; push failure triggers no extra email or consent change.
+Add nullable versioned `channel_plan` to `notification_deliveries`: null retains legacy email; otherwise store consent revisions, **per-opportunity channel masks**, independent copy eligibility and targets. Add `notification_channel_deliveries`, unique by envelope, channel and subscription identity, with an email uniqueness index and NOTIFY attempt fields. Retain dedupe after capability removal. Retire old dispatchers before channel plans, especially push-only batches.
 
-Push lacks equivalent provider idempotency: **one HTTP attempt per envelope/subscription**, attempted durably before HTTP. Timeout/crash → unknown, no retry; 429/5xx fails this notice and backs off future unsent work using Retry-After; 401/403 pauses that key version. Sibling devices/email may still attempt the same frozen batch; they cannot regroup it. Keep NOTIFY's worker budget/leases/expiry and email retries; resume only unattempted, unexpired work, no catch-up or `after()` dispatch.
+Each child uses its masked opportunities for fingerprint and payload; push copies never enter email. Channel-only consent or device changes cancel affected children; shared authorization, context or deletion changes cancel the parent. This amends NOTIFY's whole-envelope preference cancellation. Email retains its existing retry and idempotency contract; map new receipts to email children while supporting historical parent receipts.
 
-Lock screen always: title **Realti**, body **You have a Plan update. Open Realti to see it.**, static icon, opaque envelope tag. Encrypted payload <1 KiB: version, opaque envelope ID, fixed type and `/notifications` only. No names/counts/addresses/titles/dates/money/documents/tokens. Normal urgency; TTL ≤**one hour** and earliest included opportunity expiry. Worker displays without fetching private data. Click is no auth grant/read proof/analytics event; destination reauthorizes. Status **Accepted by push service**, never Delivered/read. Clear attempt details after **31 days**, retaining endpoint-free lifetime uniqueness keys under NOTIFY.
+Parent stays pending or claimed until settled: unknown if any child is uncertain, otherwise accepted if any succeeded, failed if all attempts failed, skipped if none attempted. Email delivery proves no push display.
+
+Apply NOTIFY's logical ceilings once across channels. Email attempt budgets and suppression stay email-only. Add push caps of **300 endpoint attempts per rolling 24 hours and 9,000 per rolling 31 days**, allowing five devices. Failure never enables another channel or fallback email.
+
+Unlike email, push gets **one HTTP attempt per envelope and subscription**, durably marked before HTTP. Crash or timeout becomes unknown without retry. A 429 or 5xx fails this notice and backs off future unsent work using Retry-After; 401 or 403 pauses that key version. Sibling devices and email may attempt the frozen batch within NOTIFY's budget, never regrouping or catching up. Do not dispatch with `after()`.
+
+Always show title **Realti**, body **You have a Plan update. Open Realti to see it.**, static icon and opaque tag. Payload is encrypted, under 1 KiB: version, envelope ID, fixed type and `/notifications`. Include no names, counts, addresses, Step titles, dates, money, document content or auth tokens. Use normal urgency and **TTL equal to remaining opportunity lifetime, capped at 12 hours**; combined notices use earliest expiry. Never send expired work. Display without private fetch; clicks create no analytics or access grant and reauthorize at destination. Status: **Accepted by push service**, never Delivered or read. NOTIFY retention applies, with no endpoints in tombstones.
 
 ## First-party Success measures (RLT-89)
 
-First-party database only: no analytics SDK/script/cookies, fingerprint, ad pixels, cross-site IDs, replay or open/click tracking. Auth cookies retain their own purpose; NOTIFY journal/TRUST access log do not become analytics archives.
+Use first-party database rows, not an analytics SDK, tracking cookie, fingerprint, ad pixel, cross-site ID, replay or open tracking. Auth and device state retain their own purpose; TRUST and NOTIFY retain theirs.
 
-One household = owned search/Plan. Measure newly created owner-admitted outside households after capture starts; server-controlled `beta_households` rows exclude owner/demo/test searches. Legacy coverage: **Measurement history: Not on file**, never fabricated timestamps. Skipped setup remains in the denominator. Use DB time and elapsed UTC intervals from search creation `t0`.
+One owned search and Plan is a household. Server-controlled `beta_households` includes newly created owner-admitted households after capture starts, excluding owner, demo and test searches. Legacy history says **Measurement history: Not on file**. Skipped setup remains in denominators. Use elapsed UTC time from search creation, `t0`.
 
-| Vision measure | Computation |
+| Measure | Computation |
 | --- | --- |
-| **Activation within 7 days** | First instant `< t0+7 days` when all coexist: a distinct accepted active nonbuyer search member; active agent or unexpired/unrevoked agent invitation; PLAN's original three starting facts (financing, first-time buyer, home to sell) known with RLT-44 provenance/as-of. False counts; unknown/bare legacy values do not. An accepted agent can satisfy member and agent conditions—Vision adds no partner requirement. No property answers, primary residence or move target requirement. |
-| **Activation rate** | First-qualified households / eligible households with completed seven-day window. Younger cohorts: **Still within 7 days**, outside rate. Save first-qualified time/definition only, not people/answers. Qualification never gates product access. |
-| **Week-4 retention** | Households with buyer/partner qualifying saved change in `[t0+21 days,t0+28 days)` / eligible households with completed 28-day window. **Active means a saved household change** in this spec; reads are unmeasured, not page-view retention. |
-| **Participants per Deal** | Sum distinct currently effective buyer, partners and exact-Deal professionals / retained included Deals at report time. Exclude family, pending/revoked invites, removed/suspended/tombstone accounts, Plan-only lenders and duplicate identities; use CORE effective joins/invite epochs. Include closed/terminated attempts and label that scope. |
-| **Loop closure** | Same Deal population with effective exact-Deal **lender or title** Participant / included Deals. Attorney-only is separate, not silently title; changing that definition belongs to Vision. Assignments/contacts/invites alone do not count. |
-| **North star** | Included buyer-confirmed CORE `closed` Deals. Never infer from offer acknowledgement, listing sold or Step completion. No P4 benchmarking. |
+| **Activation** | First instant before `t0 + 7 days` when an accepted active nonbuyer member, an active agent or valid pending agent invite, and three sourced PLAN facts coexist: financing, first-time buyer and home to sell. RLT-44 provenance and as-of are required. False counts; unknown and bare legacy values do not. An accepted agent may meet both membership conditions. |
+| **Activation rate** | Qualified households divided by households with complete seven-day windows. Younger cohorts say **Still within 7 days**. Save only qualification time and definition. Activation never gates use. |
+| **Week-4 retention** | Households with a qualifying buyer or partner change in `[t0 + 21 days, t0 + 28 days)`, divided by households with complete 28-day windows. Active means saved change, not reading. |
+| **Participants per Deal** | Average distinct effective buyers, partners and exact-Deal professionals across retained Deals, including closed and terminated attempts. CORE effective joins and invite epochs exclude family, invitations, removed or suspended users, tombstones, Plan-only lenders and duplicates. Label the population. |
+| **Loop closure** | Fraction of those Deals with effective exact-Deal lender or title participation. Attorney-only is separate; contacts, assignments and invitations do not count. Vision owns any definition change. |
+| **North star** | Buyer-confirmed CORE closed Deals. Do not infer closing from listing sold, acknowledgement or Steps. |
 
-Qualifying buyer/partner activity: committed search/brief changes; home add/material edit; vote/comment/note changes; buyer invitation/partner acceptance; sourced intake/context/Plan changes; Step state/date/assignment; offer transitions; Deal confirmation/lifecycle; Document publication/sharing; ROOM question/answer. Exclude reads/prefetch, auth renewal, setup cursor/skip, no-ops/retries, workers/source refresh, notifications/clicks, AI-only work, unpublished uploads and professional-only activity.
+Require authorized buyer or partner at write time. Qualifying commits include search and brief edits, home additions or material edits, votes, comments, notes, invitations or acceptance, intake and Plan changes, Step states, dates or assignments, offers, confirmed Deal lifecycle, published or shared Documents and ROOM questions or answers. Exclude reads, prefetch, session renewal, setup progress, skips, no-ops, retries, workers, source refreshes, notifications, AI-only changes, unpublished uploads and professional-only work.
 
-`beta_activity_days` has one `(plan,actor,UTC day)` row, coarse allowlisted category and first/last activity times. Update only on qualifying commits, within the command transaction, reusing existing mutation idempotency; no second detailed journal, render write or `after()`. First/last times preserve elapsed-window boundaries on partial UTC days. Ship all capture writers in both deployments before enablement. Never treat mutable `updated_at` or session renewal as history.
+`beta_activity_days` has **`(plan_id, UTC day)`**, first time and last time only: **no actor or category**. Write transactionally with existing command idempotency, never rendering or `after()`. First and last preserve partial-day boundaries. Instrument both deployments; `updated_at` is not history.
 
-Activation evaluates authoritative current inputs under the Plan lock on membership acceptance/removal, agent issue/revoke and intake save. No backfill activation. Earned qualification is historical despite later edits/removal. Erasure still clears attributable data. Capture start/definition is stored; daily markers expire at **90 days**. Report only latest **12 complete weekly creation cohorts**, distinguishing incomplete observation. Milestones last with the search; no permanent aggregate archive. Deletion/exclusion recomputes denominators.
+Under the Plan lock, evaluate activation on membership acceptance or removal, agent invitation issue or revoke and intake save. Never backfill. Earned qualification survives later edits. Keep daily markers 90 days and milestones for search lifetime. Show the latest 12 complete weekly creation cohorts with incomplete observations labeled. Store capture start and definition; recompute after exclusions or deletion, without a permanent aggregate archive.
 
-Owner-only `/admin/beta` uses `RULES_ADMIN_EMAIL`'s verified-identity predicate; others get not-found/no props. Private/no-store, fixed cohort/last-12-weeks reports only, no drilldown/roster. Show **Source: Realti's saved activity and participation records**, definition/capture start and **As of <UTC timestamp>**.
+`/admin/beta` uses the verified `RULES_ADMIN_EMAIL` predicate; others receive not-found without props. Serve fixed cohorts and overall last-12-weeks results privately with no-store, no drilldown or roster export. Show **Source: Realti's saved activity and participation records**, definition, capture start and **As of <UTC timestamp>**.
 
-Counts `<10` show **Fewer than 10**; rates/averages require denominator ≥10, otherwise **Not enough households/deals yet**. Rates also suppress nonzero numerator/complement <10. Zero denominator: **No eligible households/deals yet**, never 0%. Suppression happens server-side after cohort/deletion filtering; no hidden exact props/API, arbitrary filters or differencing export. These are not customer scores or public aggregates; P4 DATA opt-in/withdrawal and county thresholds remain separate.
+Counts below ten show **Fewer than 10**. Rates and averages require ten denominator records; rates also suppress nonzero numerator or complement below ten. Show **Not enough households or deals yet**; zero denominator says **No eligible households or deals yet**, never 0%. Suppress after cohort and deletion filtering, including API and RSC output. No exact-value escape or arbitrary filters. P4 DATA alone owns public benchmarks and consent.
 
-## Data rights, schema and request contract
+## Data rights and request contract
 
-Each private addition ships TRUST inventory/export/erasure adapters in its **enabling PR**. RLT-122 owns worker/policy; LEGAL approves disclosures. Preserve TRUST's access log, seven-day account/search grace, export limits, restore receipts and backup promises.
+Every enabling PR registers BETA tables and typed references with [TRUST's export, erasure and restore inventory](data-rights.md#ownership-and-handoffs). RLT-122 owns cleanup and policy, LEGAL disclosure. Preserve TRUST grace, access log, export limits, receipts, backup and delayed-cleanup contracts.
 
-| Data | BETA retention and TRUST integration |
+| Data | BETA retention and adapter inputs |
 | --- | --- |
-| `beta_waitlist` | UUID, normalized email, state/null, notice version/time, created/expiry. 90 days, earlier verified withdrawal/redemption; no duplicate extension. Buyer export includes only their own retained entry. Pre-account verification through privacy contact; account purge matches email **before** auth deletion, including unlinked entries. |
-| `beta_access_grants`, `beta_account_admissions` | Grants: email/kind, issue/expiry/redemption/revocation, nullable redeemed-user FK, readiness/operation UUID. Admission: unique cascading user FK, kind, verified time and nullable grant reference; absence never permits login. Unredeemed expired/revoked grants: 31 days after terminal state; redeemed eligibility: account lifetime. Erasure removes email/identity; SET NULL never grants eligibility. Search deletion alone retains independent account admission. Export only buyer-owned admission kind/times, no capabilities; verified personal-access requests use TRUST's privacy contact. Readiness retains issue/release/date evidence, no applicants. |
-| `beta_onboarding` | User cascading PK/FK, linked owned search, version/cursor/skips/times; account lifetime, clear search-bound progress on search purge. Export buyer's own state only. |
-| Push preferences/subscriptions | Per-kind/channel consent plus capabilities/session/user FKs; cleanup above. Export only buyer-owned settings, safe labels/origin/times, no endpoints/keys/session IDs/others' preferences. |
-| Channel deliveries | Cascade with envelope/search/user; details 31 days, capability-free NOTIFY dedupe tombstones for scope lifetime. Export safe buyer-visible outcomes only. |
-| `beta_households`, `beta_activity_days` | Cascading Plan FK; cohort/capture/definition/activation plus 90-day actor/day markers. Export household milestones/activity using export-local attribution, no auth IDs. Account purge removes attributable daily rows; buyer/search purge removes cohort/milestones. Recompute reports/invalidate exports, no independent cached archive. |
+| `beta_waitlist` | Email, state, notice version and times last 90 days or until withdrawal or redemption. Export buyer's retained entry. Purge by normalized email before auth deletion, including unlinked entries. Pre-account requests use the owner-approved policy contact. |
+| `beta_access_grants` and `beta_account_admissions` | Store kind, email, lifecycle, user and grant references, readiness and operation UUID. Receipt has unique cascading user and verification time. Terminal unredeemed grants last 31 days; admission lasts for the account. Erase identity; null never grants access. Search deletion retains account admission. Export own kind and times. Readiness excludes applicant data. |
+| Onboarding | Keep progress with cascading user until account deletion; clear search-bound progress on search purge. Export own state. |
+| Push | Apply device removal above and NOTIFY delivery retention. Export own settings, safe labels, origin and times, never capabilities, session references or others' preferences. |
+| Metrics | Cascade with Plan. Export cohort, milestone and 90-day household markers without people. Another member's erasure preserves shared days; search purge deletes them. Recompute reports and invalidate affected exports. |
 
-Pending deletion immediately fences redemption, setup, capture, enrollment and sending. Verified waitlist withdrawal removes its live entry without account-deletion grace. TRUST restore replay must cover these records before traffic resumes, including restored endpoints/expired grants. Limiter HMACs expire within 24 hours, are pseudonymous abuse records, not export/analytics content. Expired records deny use immediately; physical cleanup follows TRUST's worker/delayed-state contract, never a new 24-hour erasure promise. Exclude other people's identities and capabilities from exports.
+TRUST fences cover admission, setup, capture and sending. Expired records deny use immediately. Waitlist withdrawal has no account grace. Limiter HMACs expire within 24 hours, outside metrics and exports.
 
-Use CORE UUID/checked-text/indexed-FK conventions, UTC times, mutation UUIDs and positive JSON schemas. New push preferences reference NOTIFY preference IDs with cascade; preserve email columns/token meanings. **New tables and nullable additions only.** Generate/check SQL; reviewed idempotent shape-checked/time-bounded scripts apply only new statements with owner OK. Rebase metadata. Shared Neon has **no migrations table: never db:migrate**, replay, startup migration or real-DB tests; rollback retains data.
+Use CORE schema conventions and NOTIFY preference IDs. Add tables or nullable columns only. Generate with `npm run db:generate` and check with `npm run db:check`; owner approves reviewed new statements applied by bounded, shape-checked scripts. Shared Neon has no migration table: never `db:migrate`, replay or startup migration. Rebase metadata; retain rollback data.
 
-After `npm ci`, installed **Next 16.4.6** Route Handler, caching/non-Cache-Components, Server Action, `after` and PWA guides were read. Reads are private/request-time/no-store, no shared auth cache. Actions reauthorize/revalidate and preserve async params/headers. No render/prefetch progress or analytics writes; await bounded NOTIFY dispatch, not `after()`. Layout checks are not authorization. Local fakes require no live keys/network.
+Reads stay private and no-store without shared auth caches. Actions reauthorize and revalidate with async params and headers. Rendering writes no setup or metrics. Await NOTIFY dispatch; `after()` is not durable. Layout checks are insufficient authorization.
 
 ## Verification and PR plan
 
-First tests use `describe("docs/specs/private-beta.md", ...)`; push also proves NOTIFY, intake retains PLAN. Use fake clock/mail/push, isolated PGlite, local Postgres races, guarded Playwright/axe. No real DB/email/push/paid API. Implementations require relevant local test/typecheck/lint/browser proof, `/review` with no open issues and owner rehearsals; leave GitHub billing alone.
+Tests name `docs/specs/private-beta.md`. Use fakes, PGlite, local Postgres races, Playwright and axe. Prove section boundaries, typecheck, lint and `/review` without open issues. Never call real services.
 
-All rows require approved RLT-20, CORE **RLT-34/RLT-103**, and **RLT-35** for home context. Consume RULES **RLT-36/RLT-104** and merged **RLT-37**, without new ingestion/checking/calculation. State opening additionally needs its gate evidence. Enablement requires TRUST **RLT-69–71/RLT-122**, LEGAL **RLT-18/RLT-78** and the checklist; code order below is not live approval.
+All rows depend on RLT-20 approval, CORE **RLT-34, RLT-103**, home context **RLT-35**, and RULES **RLT-36, RLT-104, RLT-37**. Enablement also needs TRUST **RLT-69–71, RLT-122**, LEGAL **RLT-18, RLT-78** and the gate.
 
-| PR / dependencies | Changes | First failing test | Schema; owner action |
-| --- | --- | --- | --- |
-| **RLT-86a**; CI 28/30. | Waitlist, limits, readiness/grants/script, TRUST adapters; legacy auth active. | `tests/beta/waitlist.test.ts`: **“Duplicates reveal/change nothing and cannot extend retention.”** Parallel caps, expiry/withdrawal and erasure inventory. | New waitlist/grant/account-admission/readiness/limiter tables, nullable server-controlled metadata. Owner OK/apply new SQL, BETA_ABUSE_KEY, policy/contact, seed dry-run; grants off. |
-| **RLT-86b**; 86a, ROOM RLT-119 integration when present. | Auth/session hooks, metered grant mail, create-search guards, env rule replacement and recovery. | `tests/beta/access.test.ts`: **“Revocation defeats an issued code; seeded owner still signs in.”** Raw API/HTTP, both invite families, orphan account/undo recovery, concurrency, metadata injection, no household bootstrap. | Reuse schema. Owner seeds current entitlements, retires/drains old builds/challenges, switches both deployments, verifies recovery/rollback, removes allowlist last. |
-| **RLT-85**; 86b, PLAN **44**, existing invitations. | Four-step setup, intake return, resume/Homes entry and TRUST adapters. | `tests/ui/private-beta-onboarding.spec.ts`: **“Skip every step and resume on another device without duplicate search, invitation or facts.”** No-search exit, stale intake, role denial, phone/axe. | New onboarding table; owner OK/apply/deploy after intake. |
-| **RLT-87**; 86b, Sign-in; enabled NOTIFY/TRUST URL seams. | Canonical domain/config, cookies/trust, redirects/recovery and runbook. | `tests/auth/private-beta-domain.test.ts`: **“Old RP fails safely; email recovery adds a working new passkey.”** Virtual authenticator, hostile Host/callback, old tokens, compatibility POSTs and beta isolation. | None. Owner purchase approval, DNS/TLS/sender setup, manual cutover/recovery/rollback. |
-| **RLT-88a**; NOTIFY **118**, domain before outside enrollment. | Worker/manifest, devices/channel consent and TRUST cleanup; dispatch off. | `tests/beta/push-subscriptions.test.ts`: **“Consent enrolls only this session and rejects endpoint takeover.”** SSRF, per-kind off, denial, sign-out/erase, expiry. | Push tables/nullable channel plan. Owner OK/apply, locally generated VAPID/contact, compatible senders; no account purchase. |
-| **RLT-88b**; 88a; NOTIFY **118/55/56**; enabled ROOM **119/64**. | Shared opportunities/batches/caps, child dispatch/email receipts, safe payload/no uncertain retry. | `tests/notifications/private-beta-push.test.ts`: **“Three Steps use one batch; email/push share limits and never repeat push after crash.”** Push-only/dual, independent copies/child opt-out, revocation, digest exclusion, origin/dedupe. | Channel delivery table; owner OK/apply, drain old dispatchers/select production. Rehearse actual iPhone Home Screen/desktop delivery and disable; label fake vs manual proof. |
-| **RLT-89**; PLAN **44**, current CORE/ROOM/DEAL writers. | Milestone/day hooks, owner report/privacy suppression and TRUST adapters. | `tests/beta/success.test.ts`: **“Saved evidence honors day-7/day-21/day-28 boundaries, excluding retries and professional-only work.”** All metrics, false/unknown, 9/10, maturity, title/attorney, erasure/private props. | Cohort/activity tables; owner OK/apply, approve disclosure, capture baseline/exclusions and all live writers before enabling. |
+| PR and dependencies | Change and first failing test | Schema and owner action |
+| --- | --- | --- |
+| **RLT-86a**, CI RLT-28 and RLT-30 | Add admission foundations. `tests/beta/waitlist.test.ts`: **“Duplicates change nothing and cannot extend retention.”** | Add admission tables and nullable metadata. Owner approves SQL, policy, contact and key; dry-runs seed with grants off. |
+| **RLT-86b**, 86a and enabled ROOM RLT-119 | Gate auth and Create search; amend CI, Vision, shared-search and ROOM. `tests/beta/access.test.ts`: **“Revocation defeats an issued code; seeded users keep access.”** | Reuse schema. Set `BETA_ACCESS_MODE=legacy` before deploy; seed, drain, switch and prove recovery. Deploy removed list validation before deleting the variable. |
+| **RLT-85**, 86b and PLAN RLT-44 | Compose setup and resume. `tests/ui/private-beta-onboarding.spec.ts`: **“Skip and resume without duplicate search, invitation or facts.”** | Add onboarding table. Owner approves SQL and deploys after intake. |
+| **RLT-87**, 86b and enabled auth and link seams | Move canonical identity and User-Agent; amend decision-room. `tests/auth/private-beta-domain.test.ts`: **“Email recovery replaces an old RP key safely.”** | No schema. Owner purchases only after approval and runs configuration, cutover, 14-day redirect and rollback proof. |
+| **RLT-88a**, NOTIFY RLT-118; domain before enrollment | Add worker, consent and durable devices. `tests/beta/push-subscriptions.test.ts`: **“Idle devices survive expiry; explicit revocation stops push.”** | Add push tables and nullable channel plan. Owner approves SQL, keys, contact and compatibility. |
+| **RLT-88b**, 88a, NOTIFY RLT-118, RLT-55 and RLT-56; enabled ROOM RLT-119 and RLT-64 | Add channel delivery amendments. `tests/notifications/private-beta-push.test.ts`: **“Three Steps share one batch; crash never repeats push.”** | Add channel table. Owner approves SQL, drains dispatchers and selects production; proves actual iPhone Home Screen and desktop delivery, distinct from fakes. |
+| **RLT-89**, PLAN RLT-44 and current domain writers | Capture household metrics. `tests/beta/success.test.ts`: **“Days 7, 21 and 28 exclude retries and professional activity.”** | Add metric tables. Owner approves SQL and disclosure; verifies baseline, exclusions and all writers before capture. |
 
-Split 86/88 for reviewable storage/consent foundations before coordinated auth/delivery. Keep existing outcomes; create split tracker rows only after approval. Each enabling row includes its export/erasure/restore proof, never an unnamed follow-up. This PR changes only this file; Claude reviews/merges. No agent merge/deploy or claim that a live gate passed.
+Each row includes TRUST adapters. Split 86 and 88 for reviewable foundations; create tracker rows after approval without duplicate outcomes.
 
 ## Open questions for the owner
 
-- **Domain purchase:** Recommend an available nonpremium `.com` and one canonical host; [Porkbun's public table](https://porkbun.com/products/domains), checked **2026-11-12**, lists `.com` registration/renewal at **$11.81/year** (availability/premium names extra), with no free registration tier; budget **$12–20/year** pending the exact quote and approval, buying nothing meanwhile.
-- **Privacy:** Recommend first-party operational measurement, generic browser-relay push and a **90-day** pending-waitlist/activity limit at **$0**; approve the disclosed purposes, processors and monitored privacy contact through LEGAL/TRUST before collection or enrollment is enabled.
-- **Legal/public promise:** Recommend counsel-approved private-beta terms and the exact access/recovery/retention disclosures through **RLT-18/RLT-78/RLT-122**; retain missing legal clearance as a gate and make no availability, invitation-date or notification-delivery guarantee. Counsel cost has no assumed free tier or authorized spend; obtain an owner-approved quote.
+- **Domain:** Recommend an available nonpremium `.com` and canonical host; [Porkbun](https://porkbun.com/products/domains), checked **2026-11-12**, lists **$11.81 yearly** registration and renewal, with no free tier. Budget **$12–20 yearly**, subject to quote and approval.
+- **Hosting:** Recommend **Hobby at $0** while beta is free and earns no revenue, subject to RLT-18 clearance; move to Pro before a paid tier. [Terms](https://vercel.com/legal/terms#4-hobby-plan) restrict Hobby to personal or non-commercial use; [fair-use rules](https://vercel.com/docs/limits/fair-use-guidelines) apply. [Developer seats](https://vercel.com/docs/plans/hobby), checked **2026-11-12**, cost **$20 monthly**. Having no revenue does not establish eligibility; counsel clearance and upgrade approval remain required.
+- **Privacy:** Recommend first-party metrics, generic relay push, 90-day waitlist and activity retention and an owner-approved policy contact at **$0**. LEGAL and TRUST approve purposes and processors before enablement.
+- **Legal promises:** Recommend reviewed terms and access, recovery and retention disclosures through **RLT-18, RLT-78, RLT-122**. Promise no availability, invite date or delivery. Counsel has no assumed free tier; obtain an approved quote.
