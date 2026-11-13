@@ -25,6 +25,9 @@ describe("docs/specs/plan.md — completion Server Actions", () => {
     vi.mocked(getSession).mockResolvedValue({ user: { id: f.people.partner } } as Awaited<ReturnType<typeof getSession>>);
     expect(await transitionStepAction(f.search.id, created.stepId, { ...input, completedByUserId: f.people.agent })).toEqual({ ok: false, code: "validation" });
     expect(await transitionStepAction(f.search.id, created.stepId, { ...input, expectedVersion: "stale" })).toEqual({ ok: false, code: "stale_step" });
+    for (const [searchId, stepId] of [["not-a-uuid", created.stepId], [f.search.id, "not-a-uuid"]]) {
+      expect(await transitionStepAction(searchId, stepId, input)).toEqual({ ok: false, code: "validation" });
+    }
     expect(revalidatePath).not.toHaveBeenCalled();
     expect(await transitionStepAction(f.search.id, created.stepId, input)).toMatchObject({ ok: true, view: { status: "done", history: [{ actorRole: "partner", note: "Called the lender" }] } });
     expect(revalidatePath).toHaveBeenCalledWith(`/s/${f.search.id}/plan`, "layout");
