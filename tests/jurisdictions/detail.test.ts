@@ -1,10 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { JurisdictionsCard } from "../../app/s/[searchId]/homes/[homeId]/jurisdictions-card";
 import { emptyFacts, newLookup } from "../../lib/jurisdictions/model";
 import { jurisdictionsCopy as copy } from "../../lib/copy/jurisdictions";
 import { lookupAddress } from "../../lib/jurisdictions/census";
 import { geographyFixture, publicAddress } from "./fixtures";
+import { prepareTestDb } from "../helpers/db";
 
 describe("docs/specs/deal-model.md — jurisdiction detail copy", () => {
   it("shows Unified plus a single extra split district without a missing-companion warning", async () => {
@@ -29,6 +30,7 @@ describe("docs/specs/deal-model.md — jurisdiction detail copy", () => {
 
 
 describe("docs/specs/deal-model.md — repair failure isolation", () => {
+  beforeAll(prepareTestDb);
   it("renders the saved home with missing facts when detail repair throws and logs only sanitized fields", async () => {
     const { resetApp, insertUser } = await import("../helpers/db");
     const { createSearch } = await import("../../lib/searches/create-search");
