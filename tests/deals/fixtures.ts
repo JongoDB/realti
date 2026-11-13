@@ -1,11 +1,7 @@
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
+import { createTestDatabase } from "../helpers/db-snapshot.mjs";
 
 export async function isolatedDb() {
-  const db = new PGlite();
-  await migrate(drizzle(db), { migrationsFolder: "./drizzle" });
-  return db;
+  return createTestDatabase();
 }
 
 export interface SqlDb {

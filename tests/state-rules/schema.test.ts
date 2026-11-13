@@ -23,7 +23,7 @@ const tableNames = async (db: PGlite) =>
     )
   ).rows.map((r) => r.table_name);
 describe("docs/specs/state-rules.md: additive schema rollout", () => {
-  it("generated SQL installs on empty isolated PGlite and the one-off adds only its tables to the pre-change schema", async () => {
+  it("the full migration snapshot built from empty PGlite includes its tables", async () => {
     const empty = await historicalDatabase();
     try {
       for (const table of tables)
@@ -31,6 +31,8 @@ describe("docs/specs/state-rules.md: additive schema rollout", () => {
     } finally {
       await empty.close();
     }
+  });
+  it("the one-off adds only its tables to the pre-change schema", async () => {
     const db = await historicalDatabase(migration);
     try {
       const before = await tableNames(db);
@@ -125,9 +127,8 @@ describe("docs/specs/state-rules.md: additive schema rollout", () => {
     }
   });
   it("source identity and rights stay fixed while scheduling, health and approved limits can change", async () => {
-    const db = await historicalDatabase();
+    const db = await resetStorage();
     try {
-      await resetStorage(db);
       await importStatePack(publicPack(), {
         apply: true,
         databaseUrl: "postgresql://localhost/isolated",
@@ -157,9 +158,8 @@ describe("docs/specs/state-rules.md: additive schema rollout", () => {
     }
   });
   it("published versions cannot gain source or calendar dependencies in a later transaction", async () => {
-    const db = await historicalDatabase();
+    const db = await resetStorage();
     try {
-      await resetStorage(db);
       const pack = publicPack();
       await importStatePack(pack, {
         apply: true,
@@ -208,9 +208,8 @@ describe("docs/specs/state-rules.md: additive schema rollout", () => {
     }
   });
   it("guards immutable versions, snapshots, dependencies and releases in the database", async () => {
-    const db = await historicalDatabase();
+    const db = await resetStorage();
     try {
-      await resetStorage(db);
       await importStatePack(publicPack(), {
         apply: true,
         databaseUrl: "postgresql://localhost/isolated",

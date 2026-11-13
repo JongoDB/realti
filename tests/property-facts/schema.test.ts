@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, readdir, rm, symlink } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
@@ -7,6 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { getTableColumns, getTableName } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as schema from "../../lib/db/schema";
+import { createTestDatabase } from "../helpers/db-snapshot.mjs";
 
 const pgliteConstructions = vi.hoisted(() => ({ count: 0 }));
 vi.mock("@electric-sql/pglite", async importOriginal => {
@@ -25,12 +26,6 @@ const homeId = "00000000-0000-4000-8000-000000000001";
 const searchId = "00000000-0000-4000-8000-000000000002";
 const inputKey = "a".repeat(64);
 const helper = () => import("../../scripts/apply-property-facts-schema");
-
-async function legacySchema(db: PGlite) {
-  for (const name of (await readdir("drizzle")).filter(name => /^\d{4}_.*\.sql$/.test(name) && name < "0015_").sort()) {
-    await db.exec(await readFile(`drizzle/${name}`, "utf8"));
-  }
-}
 
 async function legacyInsert(db: PGlite) {
   await db.query(`INSERT INTO "user" (id,email,email_verified,created_at,updated_at) VALUES ('facts-schema','schema@example.com',true,now(),now())`);
@@ -58,7 +53,7 @@ describe("docs/specs/property-facts.md — additive schema and owner apply", () 
 
   describe("PGlite only", () => {
     let db: PGlite;
-    beforeAll(async () => { db = new PGlite(); await legacySchema(db); await legacyInsert(db); }, 30000);
+    beforeAll(async () => { db = await createTestDatabase({ before: "0015_" }); await legacyInsert(db); }, 30000);
     afterAll(async () => { await db.close(); });
 
     it("derives expected definitions without constructing a second database engine", async () => {
@@ -205,10 +200,9 @@ describe("docs/specs/property-facts.md — additive schema and owner apply", () 
       } finally { await isolated.close(); }
     });
 
-    it("fresh full migration chain also installs the schema", async () => {
-      const fresh = new PGlite();
+    it("the full migration snapshot built from empty PGlite also installs the schema", async () => {
+      const fresh = await createTestDatabase();
       try {
-        for (const name of (await readdir("drizzle")).filter(name => /^\d{4}_.*\.sql$/.test(name)).sort()) await fresh.exec(await readFile(`drizzle/${name}`, "utf8"));
         expect(await (await helper()).applyPropertyFactsStatements(fresh, true)).toEqual({ tablesApplied: false });
       } finally { await fresh.close(); }
     });
