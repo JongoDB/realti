@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { factsSchema, type PropertyFactsContext, type SourceDependencies } from "../../lib/property-facts/model";
 import { registeredSources } from "../../lib/property-facts/sources";
-import { matchOpa } from "../../lib/property-facts/adapters/pa/philadelphia";
+import { eventDate, matchOpa } from "../../lib/property-facts/adapters/pa/philadelphia";
 import { opa, permits, violations, philadelphiaFetch } from "./fixtures/philadelphia";
 
 const NOW = Date.parse("2026-11-12T12:00:00Z");
@@ -9,6 +9,13 @@ const context: PropertyFactsContext = { situs: { line: "1400 John F Kennedy Blvd
 const deps = (fetchImpl = philadelphiaFetch()): SourceDependencies => ({ fetchImpl, now: () => NOW, deadline: NOW + 3000, datasets: async () => null, cachedFacts: async () => null });
 const source = (id: string) => registeredSources().find(s => s.id === id)!;
 describe("docs/specs/property-facts.md — RLT-52 exact Philadelphia contracts", () => {
+  it.each([
+    ["2021-04-30T02:15:00Z", "2021-04-29"],
+    ["2026-11-05T05:00:00Z", "2026-11-05"],
+    ["2021-04-30", "2021-04-30"],
+  ])("uses the City's calendar date for %s", (instant, expected) => {
+    expect(eventDate(instant)).toBe(expected);
+  });
   it.each([null, 0, "0", "0000"])("treats the City's unknown year_built sentinel %s as ready with no year", async year_built => {
     const result = await source("pa.opa").load(context, deps(philadelphiaFetch({ rows: [{ ...opa.rows[0], year_built }] })));
     expect(result).toMatchObject({ status: "ready", facts: { "pa.opa": { value: { yearBuilt: null } } } });

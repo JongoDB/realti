@@ -12,8 +12,8 @@ export const recordedPermits = { rows: [{ permitnumber: "MP-2026-005835", permit
 export const recordedViolations = { rows: [{ casenumber: "CF-2021-034284", violationnumber: "VI-2021-025996", violationcode: "FC-13-1006.1", violationcodetitle: "MEANS OF EGRESS ILLUMINATION", violationdate: "2021-04-27T04:00:00Z", violationstatus: "OPEN", violationresolutiondate: null, casecreateddate: "2021-04-30T13:33:10Z", casestatus: "IN VIOLATION" }] };
 // Synthetic variations for leading zeros, missing values, bounds and hostile additions.
 export const opa = { rows: [{ ...recordedOpa.rows[0], parcel_number: "001234567", market_value: 100000, total_area: 1000, total_livable_area: 2000 }] };
-export const permits = { rows: [{ ...recordedPermits.rows[0], permitnumber: "P1", permitissuedate: "2026-01-02T00:00:00Z", status: "COMPLETED" }] };
-export const violations = { rows: [{ ...recordedViolations.rows[0], casenumber: "C1", violationnumber: "V1", violationcode: "PM-1", violationcodetitle: "EXTERIOR STRUCTURE", violationdate: "2026-02-03T00:00:00Z", casecreateddate: "2026-01-01T00:00:00Z", casestatus: "OPEN" }] };
+export const permits = { rows: [{ ...recordedPermits.rows[0], permitnumber: "P1", permitissuedate: "2026-01-02T05:00:00Z", status: "COMPLETED" }] };
+export const violations = { rows: [{ ...recordedViolations.rows[0], casenumber: "C1", violationnumber: "V1", violationcode: "PM-1", violationcodetitle: "EXTERIOR STRUCTURE", violationdate: "2026-02-03T05:00:00Z", casecreateddate: "2026-01-01T05:00:00Z", casestatus: "OPEN" }] };
 export function philadelphiaFetch(opaResponse: unknown = opa, permitResponse: unknown = permits, violationResponse: unknown = violations): typeof fetch {
   return async input => {
     const url = new URL(String(input));

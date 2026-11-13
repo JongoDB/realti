@@ -5,6 +5,7 @@ import type { PropertyFactSource, PropertyFactsContext, Registration, SourceDepe
 
 export const cartoUrl = "https://phl.carto.com/api/v2/sql";
 const accountSchema = z.string().regex(/^\d{1,20}$/);
+const cityDate = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" });
 const normalize = (s: string) => s.trim().toUpperCase().replace(/\s+/g, " ");
 const literal = (s: string) => `'${s.replace(/'/g, "''")}'`;
 export const opaFields = "parcel_number,location,unit,zip_code,assessment_date,market_value,market_value_date,taxable_land,taxable_building,total_area,total_livable_area,year_built";
@@ -39,12 +40,13 @@ export async function liAccount(context: PropertyFactsContext, deps: SourceDepen
   if (account.success) return { account: account.data, reason: undefined };
   return matchOpa(context, deps);
 }
-// Source dates are event days in UTC, never retrieval or a status-effective date.
+// City timestamps use New York calendar days; date-only values retain their day.
+// These are event dates, never retrieval or a status-effective date.
 export function eventDate(value: unknown): string | null {
   if (value === null || value === undefined || value === "") return null;
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)?$/.test(value) || !z.iso.date().safeParse(value.slice(0, 10)).success) throw new Error("bad_response");
   if (value.length > 10 && !Number.isFinite(Date.parse(value))) throw new Error("bad_response");
-  return value.slice(0, 10);
+  return value.length === 10 ? value : cityDate.format(new Date(value));
 }
 export const responseDate = z.union([z.string(), z.null()]).transform(eventDate);
 export const responseText = z.string().min(1).max(500);
