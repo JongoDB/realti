@@ -583,6 +583,6 @@ describe("docs/specs/state-rules.md: calendar invalidation and effective version
       "2027-01-01",
     );
     expect(gated.proposals).toHaveLength(0);
-    expect(gated.gaps.join(" ")).toMatch(/selected version 2/);
+    expect(gated.gaps.map(gap => gap.text).join(" ")).toMatch(/selected version 2/);
   });
 });

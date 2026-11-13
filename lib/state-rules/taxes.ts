@@ -22,15 +22,15 @@ function formulaValue(formula: Tax["formula"], base: bigint): Fraction {
   }, { n: 0n, d: 1n });
 }
 type Liability = Tax["liability"];
-type Allocation = { buyerCents: number | null; sellerCents: number | null; allocationBasis: "statutory" | "negotiated" | "customary" | "unknown"; statutoryLiability: Liability; customarySplit: Tax["customarySplit"]; assumptions: string[]; gaps: string[] };
+type Allocation = { buyerCents: number | null; sellerCents: number | null; allocationBasis: "statutory" | "negotiated" | "customary" | "unknown"; statutoryLiability: Liability; customarySplit: Tax["customarySplit"]; assumptions: string[]; gaps: string[]; conflicts: string[] };
 function allocation(tax: Tax, cents: number, liability: Liability, facts: Facts): Allocation {
-  const result: Allocation = { buyerCents: null, sellerCents: null, allocationBasis: "unknown", statutoryLiability: liability, customarySplit: tax.customarySplit, assumptions: [], gaps: [] };
+  const result: Allocation = { buyerCents: null, sellerCents: null, allocationBasis: "unknown", statutoryLiability: liability, customarySplit: tax.customarySplit, assumptions: [], gaps: [], conflicts: [] };
   const input = tax.negotiatedBuyerBpsFact ? facts[tax.negotiatedBuyerBpsFact] : undefined;
   const supplied = input?.value;
   const valid = typeof supplied === "number" && Number.isInteger(supplied) && supplied >= 0 && supplied <= 10000 && input?.provenance !== "census";
   if (input && supplied != null && !valid) { result.gaps.push("Not on file: confirm the negotiated allocation with your title company."); return result; }
   if (liability && !liability.overridableByAgreement && valid && BigInt(supplied!) * BigInt(liability.split.denominator) !== BigInt(liability.split.buyerNumerator) * 10000n) {
-    result.gaps.push("Ask your title company to resolve the agreement conflicting with mandatory statutory liability."); return result;
+    result.conflicts.push("Ask your title company to resolve the agreement conflicting with mandatory statutory liability."); result.gaps.push(...result.conflicts); return result;
   }
   let split = liability?.split ?? tax.customarySplit;
   if (valid && (!liability || liability.overridableByAgreement)) {
@@ -67,7 +67,7 @@ export function factsWithoutInvalidAllocations(pack: StatePack, facts: Facts, ad
 export function calculateTax(pack: StatePack, raw: Tax, facts: Facts): TaxLine {
   const tax = taxSchema.parse(raw);
   const closing = factValue(facts, tax.effectiveDateEvent) as { on: string } | undefined;
-  const line: TaxLine = { componentId: tax.componentId, scope: tax.scope, taxKind: tax.taxKind, combination: tax.combination, effectiveOn: closing?.on ?? null, ordinaryCents: null, amountCents: null, buyerCents: null, sellerCents: null, allocationBasis: "unknown", statutoryLiability: tax.liability, customarySplit: tax.customarySplit, assumptions: [], gaps: [], possible: [], appliedExemption: null, questions: [] };
+  const line: TaxLine = { componentId: tax.componentId, scope: tax.scope, taxKind: tax.taxKind, combination: tax.combination, effectiveOn: closing?.on ?? null, ordinaryCents: null, amountCents: null, buyerCents: null, sellerCents: null, allocationBasis: "unknown", statutoryLiability: tax.liability, customarySplit: tax.customarySplit, assumptions: [], gaps: [], conflicts: [], possible: [], appliedExemption: null, questions: [] };
   try {
     // Invalid allocation is a line-level gap, even while the base amount is known.
     const calculationFacts = factsWithoutInvalidAllocations(pack, facts, tax.negotiatedBuyerBpsFact);
@@ -86,7 +86,7 @@ export function calculateTax(pack: StatePack, raw: Tax, facts: Facts): TaxLine {
       return { exemption, condition, eligible, relevant: condition.value !== false && attestation !== "ineligible" };
     });
     const applicable = candidates.filter(candidate => candidate.relevant && candidate.condition.value === true && candidate.eligible);
-    if (applicable.length > 1) { line.gaps.push("Not on file: ask your title company to resolve conflicting exemptions."); return line; }
+    if (applicable.length > 1) { line.conflicts.push("Not on file: ask your title company to resolve conflicting exemptions."); line.gaps.push(...line.conflicts); return line; }
     const adjusted = (exemption: Tax["exemptions"][number]) => {
       const adjustment = exemption.adjustment;
       if (adjustment.kind === "waive") return 0;
@@ -117,7 +117,7 @@ export function calculateTax(pack: StatePack, raw: Tax, facts: Facts): TaxLine {
   }
   return line;
 }
-export type TaxTotals = { lines: TaxLine[]; totalCents: number | null; buyerCents: number | null; sellerCents: number | null; label: "Estimate" | "Known costs subtotal"; gaps: string[] };
+export type TaxTotals = { lines: TaxLine[]; totalCents: number | null; buyerCents: number | null; sellerCents: number | null; label: "Estimate" | "Known costs subtotal"; gaps: string[]; conflicts: string[] };
 function componentMayApply(pack: StatePack, componentId: string, facts: Facts): boolean {
   const versions = pack.rules.filter(rule => rule.effect.kind === "tax" && rule.effect.componentId === componentId).sort((a, b) => b.version - a.version);
   const effect = versions[0]?.effect;
@@ -182,5 +182,5 @@ export function combineTaxes(pack: StatePack, suppliedLines: TaxLine[], facts: F
     if (included.some(line => line.buyerCents === null || line.sellerCents === null)) { buyerCents = null; sellerCents = null; }
     else { buyerCents = safeCents(included.reduce((sum, line) => sum + BigInt(line.buyerCents!), 0n)); sellerCents = safeCents(included.reduce((sum, line) => sum + BigInt(line.sellerCents!), 0n)); }
   } catch { gaps.push("Not on file: cost subtotal exceeds safe integer cents."); totalCents = null; buyerCents = null; sellerCents = null; }
-  return { lines: included, totalCents, buyerCents, sellerCents, gaps: [...new Set(gaps)], label: gaps.length ? "Known costs subtotal" : "Estimate" };
+  return { lines: included, totalCents, buyerCents, sellerCents, gaps: [...new Set(gaps)], conflicts: [...new Set([...(conflicts.size ? ["Not on file: ask your title company to resolve ambiguous components or replacement conflicts."] : []), ...included.flatMap(line => line.conflicts)])], label: gaps.length ? "Known costs subtotal" : "Estimate" };
 }
