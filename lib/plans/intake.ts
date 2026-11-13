@@ -78,7 +78,8 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
     const key = home ? addressKey(home) : null;
     if (home && patch.addressKey !== key) return failure("stale_context");
     const reported = "confirmation" in patch ? patch.confirmation as z.infer<typeof reportSchema>["confirmation"] : null;
-    const dateHome = home ?? savedHomes.find(home => home.id === (patch.homeId ?? intake.contextHomeId));
+    const dateHomeId = patch.homeId === undefined ? intake.contextHomeId : patch.homeId;
+    const dateHome = home ?? savedHomes.find(home => home.id === dateHomeId);
     const confirmationContext = reported ? await loadIntakeConfirmationContext(tx, dateHome ? currentJurisdictions(dateHome).jurisdictionState : null) : null;
     const declarations = confirmationContext?.facts ?? await intakeDeclarations(tx, home ? currentJurisdictions(home).jurisdictionState : null);
     const byKey = new Map(declarations.map(d => [d.key, d]));
