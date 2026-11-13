@@ -63,14 +63,22 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
       intake = stored.data;
     }
     if (patch.expectedRevision !== undefined && patch.expectedRevision !== intake.revision) return failure("stale_revision");
-    const previousContext = intake.contextHomeId;
-    const selected = patch.homeId === undefined ? previousContext : patch.homeId;
-    const [home] = selected ? await tx.select().from(homes).where(and(eq(homes.id, selected), eq(homes.searchId, searchId))) : [];
-    if (selected && !home) return denied("not_found");
+    const changes: FactChange[] = [];
+    if (intake.contextHomeId) {
+      const [contextHome] = await tx.select({ id: homes.id }).from(homes)
+        .where(and(eq(homes.id, intake.contextHomeId), eq(homes.searchId, searchId)));
+      if (!contextHome) {
+        intake.contextHomeId = null;
+        changes.push({ key: "contextHomeId", scope: "household", provenance: null, reported: false });
+      }
+    }
+    const hasHomeAnswers = Object.keys(patch.answers).some(key => !key.startsWith("household.") && !key.startsWith("legacy."));
+    if (hasHomeAnswers && (!patch.homeId || !patch.addressKey)) return denied("validation");
+    const [home] = hasHomeAnswers ? await tx.select().from(homes)
+      .where(and(eq(homes.id, patch.homeId!), eq(homes.searchId, searchId))) : [];
+    if (hasHomeAnswers && !home) return denied("not_found");
     const key = home ? addressKey(home) : null;
-    if (patch.addressKey && patch.addressKey !== key) return failure("stale_context");
-    // An address-bound write must include the address the household saw.
-    if (Object.keys(patch.answers).some(key => !key.startsWith("household.") && !key.startsWith("legacy.")) && (!home || !patch.addressKey)) return denied("validation");
+    if (home && patch.addressKey !== key) return failure("stale_context");
     const declarations = await intakeDeclarations(tx, home ? currentJurisdictions(home).jurisdictionState : null);
     const byKey = new Map(declarations.map(d => [d.key, d]));
     const stamp = new Date();
@@ -78,7 +86,6 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
     const reported = "confirmation" in patch ? patch.confirmation as z.infer<typeof reportSchema>["confirmation"] : null;
     if (reported && (reported.confirmedOn > asOf.slice(0, 10) || Object.values(patch.answers).some(v => v == null || v === "unknown"))) return denied("validation");
     const facts: PlanFacts = { ...ctx.plan.facts };
-    const changes: FactChange[] = [];
     for (const [answerKey, value] of Object.entries(patch.answers)) {
       const legacy = Object.values(legacyHome).includes(answerKey as typeof legacyHome[keyof typeof legacyHome]);
       const national = Object.hasOwn(nationalFacts, answerKey) ? nationalFacts[answerKey] : undefined;
