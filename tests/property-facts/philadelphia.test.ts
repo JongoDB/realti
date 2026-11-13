@@ -79,7 +79,8 @@ describe("docs/specs/property-facts.md — RLT-52 Philadelphia", () => {
     expect((await stored("pa.permits")).expiresAt).toEqual(new Date(NOW + 86400000));
   });
   it("reuses a ready current OPA account with leading zeros without another OPA request", async () => {
-    await ensureHomeFacts(actor, searchId, homeId, { sources: sources().filter(s => s.id === "pa.opa"), fetchImpl: philadelphiaFetch(), now: () => NOW });
+    await ensureHomeFacts(actor, searchId, homeId, { sources: sources().filter(s => s.id === "pa.opa"), fetchImpl: philadelphiaFetch({ rows: [{ ...opa.rows[0], year_built: "0" }] }), now: () => NOW });
+    expect(await stored("pa.opa")).toMatchObject({ status: "ready", expiresAt: new Date(NOW + 7 * 86400000) });
     const fetchImpl = vi.fn(philadelphiaFetch());
     await load(fetchImpl);
     const queries = fetchImpl.mock.calls.map(([input]) => new URL(String(input)).searchParams.get("q")!);
