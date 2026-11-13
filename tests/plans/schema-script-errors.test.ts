@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import type { RulesConnection } from "../../lib/state-rules/persistence";
 
 const { targetClient } = vi.hoisted(() => ({ targetClient: vi.fn() }));
@@ -36,7 +36,7 @@ function connection(table: string, state: "missing" | "drift" | "installed_misma
 
 let originalArgv: string[];
 let originalExitCode: typeof process.exitCode;
-let errors: ReturnType<typeof vi.spyOn<typeof console, "error">>;
+let errors: MockInstance<typeof console.error>;
 beforeEach(() => {
   originalArgv = process.argv;
   originalExitCode = process.exitCode;

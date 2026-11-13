@@ -4,13 +4,13 @@ import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
 import { logEvent } from "@/lib/log";
 import { generatePlan } from "@/lib/plans/generation";
-import { usePlanHome } from "@/lib/plans/intake";
+import { usePlanHome as selectPlanHome } from "@/lib/plans/intake";
 
 async function run(searchId: string, input: unknown, command: "build" | "refresh" | "context") {
   const session = await getSession();
   if (!session) return { ok: false as const, code: "unauthenticated" as const };
   try {
-    const result = command === "context" ? await usePlanHome(session.user.id, searchId, input) : await generatePlan(session.user.id, searchId, input, command);
+    const result = command === "context" ? await selectPlanHome(session.user.id, searchId, input) : await generatePlan(session.user.id, searchId, input, command);
     if (result.ok) {
       revalidatePath(`/s/${searchId}/plan`);
       revalidatePath(`/s/${searchId}/plan/intake`);
