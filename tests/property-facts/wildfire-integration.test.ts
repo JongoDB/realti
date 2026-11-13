@@ -42,7 +42,7 @@ describe("docs/specs/property-facts.md — wildfire uses the existing panel and 
     const { dto, row } = await read(NOW + 91 * DAY);
     expect(row).toMatchObject({
       value: kind === "known" ? "Modeled annual burn probability: 0.00767% in this county" : null,
-      asOf: kind === "known" ? "2026-06-15" : null,
+      asOf: kind === "known" ? "2020–2022" : null,
       checkedAt: kind === "known" ? wildfireManifest.verifiedAt : new Date(NOW).toISOString(),
       source: { label: "US Forest Service", url: wildfire.sourceUrl }, followUp: "Ask your insurance agent.",
     });
@@ -66,7 +66,7 @@ describe("docs/specs/property-facts.md — wildfire uses the existing panel and 
     const [stored] = await getDb().select().from(propertyFactSources);
     expect(stored).toMatchObject({ status: "unavailable", reason: "bad_response", retryAfter: new Date(NOW + 92 * DAY) });
     const { row } = await read(NOW + 91 * DAY);
-    expect(row).toMatchObject({ value: "Modeled annual burn probability: 0.00767% in this county", asOf: "2026-06-15", checkedAt: wildfireManifest.verifiedAt });
+    expect(row).toMatchObject({ value: "Modeled annual burn probability: 0.00767% in this county", asOf: "2020–2022", checkedAt: wildfireManifest.verifiedAt });
     expect(row.note).toContain("Update unavailable; showing previously checked data");
   });
 });
