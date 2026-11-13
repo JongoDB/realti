@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { generatePlan } from "@/lib/plans/generation";
-import { saveIntake, usePlanHome } from "@/lib/plans/intake";
+import { saveIntake, usePlanHome as selectPlanHome } from "@/lib/plans/intake";
 import { homes, planStepOrigins, steps } from "@/lib/db/schema";
 import { addressKey, newLookup } from "@/lib/jurisdictions/model";
 import { contextKey } from "@/lib/plans/proposals";
@@ -33,13 +33,13 @@ describe("docs/specs/plan.md — reviewed national and home gap scopes", () => {
     await saveIntake(f.people.partner, f.search.id, { ...mutation(), answers: { "household.homeToSell": false } });
     await assertShown(null);
     for (const home of selected) {
-      expect(await usePlanHome(f.people.buyer, f.search.id, { ...mutation(), homeId: home.id, addressKey: addressKey(home) })).toMatchObject({ ok: true });
+      expect(await selectPlanHome(f.people.buyer, f.search.id, { ...mutation(), homeId: home.id, addressKey: addressKey(home) })).toMatchObject({ ok: true });
       await assertShown(home);
     }
   });
   it("a home without resolved state materializes only national work and the household financing Ask", async () => {
     const f = await commandFixture();
-    await usePlanHome(f.people.buyer, f.search.id, { ...mutation(), homeId: f.home.id, addressKey: addressKey(f.home) });
+    await selectPlanHome(f.people.buyer, f.search.id, { ...mutation(), homeId: f.home.id, addressKey: addressKey(f.home) });
     const rows = await f.db.select().from(planStepOrigins);
     expect(rows).toHaveLength(5);
     expect(rows.every(row => row.contextKey === "household")).toBe(true);

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createDeal, enrollFromVerifiedInvite } from "@/lib/deals/commands";
 import { generatePlan, readPlanPreview } from "@/lib/plans/generation";
-import { saveIntake, usePlanHome } from "@/lib/plans/intake";
+import { saveIntake, usePlanHome as selectPlanHome } from "@/lib/plans/intake";
 import { addressKey } from "@/lib/jurisdictions/model";
 import { homes, memberships, participants, planEvents, plans, searches, steps } from "@/lib/db/schema";
 import { commandFixture } from "../deals/command-fixtures";
@@ -20,7 +20,7 @@ describe("docs/specs/plan.md — professional and foreign-home generation access
       const actor = f.people[role];
       expect(await generatePlan(actor, f.search.id, mutation())).toEqual({ ok: false, code: "not_found" });
       expect(await saveIntake(actor, f.search.id, { ...mutation(), answers: { "household.homeToSell": true } })).toEqual({ ok: false, code: "not_found" });
-      expect(await usePlanHome(actor, f.search.id, { ...mutation(), homeId: f.home.id, addressKey: addressKey(f.home) })).toEqual({ ok: false, code: "not_found" });
+      expect(await selectPlanHome(actor, f.search.id, { ...mutation(), homeId: f.home.id, addressKey: addressKey(f.home) })).toEqual({ ok: false, code: "not_found" });
       expect(await readPlanPreview(actor, f.search.id)).toEqual({ ok: false, code: "not_found" });
     }
     expect(await f.db.select().from(plans)).toEqual(before.plans);
@@ -33,7 +33,7 @@ describe("docs/specs/plan.md — professional and foreign-home generation access
     const [other] = await f.db.insert(searches).values({ ownerUserId: f.people.other, name: "Other search" }).returning();
     await f.db.insert(memberships).values({ searchId: other.id, userId: f.people.other, role: "buyer" });
     const [home] = await f.db.insert(homes).values({ searchId: other.id, source: "other", sourceUrl: "https://example.com/other", canonicalUrl: "https://example.com/other", savedByUserId: f.people.other, addressLine: "Other home" }).returning();
-    expect(await usePlanHome(f.people.buyer, f.search.id, { ...mutation(), homeId: home.id, addressKey: addressKey(home) })).toEqual({ ok: false, code: "not_found" });
+    expect(await selectPlanHome(f.people.buyer, f.search.id, { ...mutation(), homeId: home.id, addressKey: addressKey(home) })).toEqual({ ok: false, code: "not_found" });
     expect(await readPlanPreview(f.people.partner, f.search.id, home.id)).toEqual({ ok: false, code: "not_found" });
     expect(await f.db.select().from(steps)).toEqual([]);
     expect(await f.db.select().from(planEvents)).toEqual([]);
