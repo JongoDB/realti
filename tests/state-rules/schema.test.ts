@@ -1,11 +1,12 @@
-import { PGlite } from "@electric-sql/pglite";
-import { describe, expect, it, vi } from "vitest";
+import type { PGlite } from "@electric-sql/pglite";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   applySchemaCli,
   applyStatePackSchema,
   migration,
   schemaStatements,
   tables,
+  setStatePackSchemaReferenceForTests,
 } from "../../scripts/apply-state-pack-schema";
 import {
   historicalDatabase,
@@ -15,6 +16,13 @@ import {
 } from "./storage-fixtures";
 import { importStatePack } from "../../lib/state-rules/packs";
 import type { RulesConnection } from "../../lib/state-rules/persistence";
+
+beforeAll(async () => {
+  const reference = await historicalDatabase("0015_");
+  try { await setStatePackSchemaReferenceForTests(reference); }
+  finally { await reference.close(); }
+});
+afterAll(() => setStatePackSchemaReferenceForTests(null));
 
 const tableNames = async (db: PGlite) =>
   (
@@ -26,8 +34,9 @@ describe("docs/specs/state-rules.md: additive schema rollout", () => {
   it("the full migration snapshot built from empty PGlite includes its tables", async () => {
     const empty = await historicalDatabase();
     try {
+      const installed = await tableNames(empty);
       for (const table of tables)
-        expect(await tableNames(empty)).toContain(table);
+        expect(installed).toContain(table);
     } finally {
       await empty.close();
     }

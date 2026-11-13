@@ -52,6 +52,12 @@ async function catalog(db: RulesConnection) {
   };
 }
 let expected: ReturnType<typeof referenceCatalog> | undefined;
+// Tests supply the same catalog from a prebuilt PGlite migration snapshot.
+// The owner-run CLI keeps the default disposable-reference path below.
+export async function setStatePackSchemaReferenceForTests(db: RulesConnection | null) {
+  expected = db ? catalog(db) : undefined;
+  await expected;
+}
 async function referenceCatalog() {
   const db = new PGlite();
   try {
