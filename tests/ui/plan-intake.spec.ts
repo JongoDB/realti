@@ -37,6 +37,7 @@ test.describe("docs/specs/plan.md — sourced household intake", () => {
     await page.getByRole("button", { name: "Save facts", exact: true }).click();
     await expect(firstTime.getByRole("radio", { name: "Not sure", exact: true })).toBeChecked();
     await expect.poll(async () => (await getDb().select().from(plans))[0].facts.first_time_buyer).toBeUndefined();
+    await expect(page.getByRole("button", { name: "Save facts", exact: true })).toBeEnabled();
     await page.getByText("Confirm financing type", { exact: true }).click();
     const report = page.locator("details").filter({ has: page.locator("summary", { hasText: "Confirm financing type" }) });
     await report.getByLabel("financing type", { exact: true }).selectOption("conventional");
