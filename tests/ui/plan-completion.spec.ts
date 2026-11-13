@@ -58,10 +58,12 @@ test.describe("docs/specs/plan.md — completion controls (RLT-46)", () => {
       await expect(page.getByText("Status: To do", { exact: true })).toBeVisible();
       await expect(page.getByText("Discussed next steps with our lender. <plain text>")).toBeVisible();
       expect((await getDb().select().from(steps))[0].completedAt).toBeNull();
+      await expect(page.getByRole("button", { name: "Start step" })).toBeEnabled();
       await page.getByRole("button", { name: "Start step" }).focus();
       await page.keyboard.press("Enter");
       await expect(page.getByText("Status: In progress", { exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "Mark done", exact: true })).toBeFocused();
+      await expect(page.getByRole("button", { name: "Reset to to do" })).toBeEnabled();
       await page.getByRole("button", { name: "Reset to to do" }).focus();
       await page.keyboard.press("Enter");
       await expect(page.getByText("Status: To do", { exact: true })).toBeVisible();
