@@ -29,7 +29,7 @@ export function IntakeForm({ searchId, view }: { searchId: string; view: View })
     mutationId.current ??= crypto.randomUUID();
     const answers = Object.fromEntries(view.fields.filter(field => dirty.current.has(field.key)).map(field => [field.key, fieldValue(field, values[field.key], events[field.key])]));
     let result;
-    try { result = await saveIntakeAction(searchId, { mutationId: mutationId.current, expectedRevision: revision, answers, contextHomeId: view.home?.id ?? null,
+    try { result = await saveIntakeAction(searchId, { mutationId: mutationId.current, expectedRevision: revision, answers, homeId: view.home?.id ?? null,
       ...(view.home ? { addressKey: view.home.addressKey } : {}), ...(dirty.current.has("targetMoveOn") ? { targetMoveOn: target || null } : {}),
     }); } catch { return { ok: false, text: copy.failed }; }
     if (!result.ok) return { ok: false, text: message(result.code) };
@@ -88,7 +88,7 @@ function ConfirmationForm({ field, searchId, view, revision, saved }: { field: V
     mutationId.current ??= crypto.randomUUID();
     let result;
     try { result = await reportConfirmationAction(searchId, { mutationId: mutationId.current, expectedRevision: revision,
-      contextHomeId: view.home?.id ?? null, ...(view.home ? { addressKey: view.home.addressKey } : {}),
+      homeId: view.home?.id ?? null, ...(view.home ? { addressKey: view.home.addressKey } : {}),
       answers: { [field.key]: fieldValue(field, value, event) }, confirmation: { role, confirmedOn: date, statement: checked ? copy.confirmation : "" },
     }); } catch { return { ok: false, text: copy.failed }; }
     if (!result.ok) return { ok: false, text: message(result.code) };

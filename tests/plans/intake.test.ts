@@ -27,7 +27,7 @@ describe("docs/specs/plan.md — household facts intake (RLT-44)", () => {
     expect(intake.household["household.financing"].asOf).toEqual(expect.any(String));
     expect(intake.household["household.homeToSell"].value).toBe(false);
     expect(intake.household["household.firstTimeBuyer"]).toBeUndefined();
-    expect(plan.facts.first_time_buyer).not.toBe(false);
+    expect(plan.facts).not.toHaveProperty("first_time_buyer");
   });
 });
 
@@ -47,7 +47,7 @@ describe("docs/specs/plan.md — sole writer, confirmation, size and events", ()
     }
     expect(await saveIntake(f.people.buyer, f.search.id, { ...patch({}), actor: f.people.agent })).toEqual({ ok: false, code: "validation" });
     expect(await saveIntake(f.people.buyer, f.search.id, { ...patch({}), provenance: "census" })).toEqual({ ok: false, code: "validation" });
-    expect(await saveIntake(f.people.buyer, f.search.id, patch({ toString: null }, { contextHomeId: f.home.id, addressKey: addressKey(f.home) }))).toEqual({ ok: false, code: "validation" });
+    expect(await saveIntake(f.people.buyer, f.search.id, patch({ toString: null }, { homeId: f.home.id, addressKey: addressKey(f.home) }))).toEqual({ ok: false, code: "validation" });
     expect(await f.db.select().from(planEvents)).toHaveLength(2);
   });
 
@@ -79,7 +79,7 @@ describe("docs/specs/plan.md — sole writer, confirmation, size and events", ()
   it("retains home and address scope, rejects stale addresses, and never transfers well/septic", async () => {
     const f = await commandFixture();
     const key = addressKey(f.home);
-    const input = patch({ "home.well": true, "home.septic": false, "home.hoa": false, "home.condo": true }, { contextHomeId: f.home.id, addressKey: key });
+    const input = patch({ "home.well": true, "home.septic": false, "home.hoa": false, "home.condo": true }, { homeId: f.home.id, addressKey: key });
     expect(await saveIntake(f.people.buyer, f.search.id, input)).toMatchObject({ ok: true });
     let [stored] = await f.db.select().from(plans);
     expect(toRulesFacts(stored.facts, f.home)).toMatchObject({ "home.well": { value: true }, "home.septic": { value: false } });
@@ -95,24 +95,24 @@ describe("docs/specs/plan.md — sole writer, confirmation, size and events", ()
     expect(stored.facts.intake!.household["legacy.well"]).toMatchObject({ value: true, provenance: "household_confirmed" });
   });
 
-  it("deduplicates mutation IDs before stale checks under the Plan lock, with one primary and linked context event", async () => {
+  it("deduplicates mutation IDs before stale checks under the Plan lock, without changing the Plan context", async () => {
     const f = await commandFixture();
-    const input = patch({ "home.well": false }, { contextHomeId: f.home.id, addressKey: addressKey(f.home), expectedRevision: 0 });
+    const input = patch({ "home.well": false }, { homeId: f.home.id, addressKey: addressKey(f.home), expectedRevision: 0 });
     const result = await saveIntake(f.people.partner, f.search.id, input);
     expect(result).toEqual({ ok: true, revision: 1 });
     expect(await saveIntake(f.people.partner, f.search.id, { ...input, expectedRevision: 999 })).toEqual(result);
     const rows = await f.db.select().from(planEvents);
-    expect(rows).toHaveLength(2);
-    const primary = rows.find(row => row.event === "plan.facts_saved")!;
-    const child = rows.find(row => row.event === "plan.context_changed")!;
+    expect(rows).toHaveLength(1);
+    const primary = rows[0];
+    expect(primary.event).toBe("plan.facts_saved");
     expect(primary.mutationId).toBe(input.mutationId);
-    expect(child.mutationId).toBeNull();
-    expect(child.parentEventId).toBe(primary.id);
+    expect(primary.parentEventId).toBeNull();
     expect(primary.payload.result).toEqual(result);
     expect(primary.payload.changes).toEqual([{ key: "home.well", scope: `home:${f.home.id}:${addressKey(f.home)}`, provenance: "household_confirmed", reported: false }]);
     expect(JSON.stringify(rows)).not.toContain('"value"');
-    expect(await saveIntake(f.people.partner, f.search.id, patch({}, { expectedRevision: 0 }))).toEqual({ ok: false, code: "stale_revision" });
-    expect(await f.db.select().from(planEvents)).toHaveLength(2);
+    expect((await f.db.select().from(plans))[0].facts.intake!.contextHomeId).toBeNull();
+    expect(await saveIntake(f.people.partner, f.search.id, patch({ "household.primaryResidence": true }, { expectedRevision: 0 }))).toEqual({ ok: false, code: "stale_revision" });
+    expect(await f.db.select().from(planEvents)).toHaveLength(1);
   });
 
   it("accepts exactly 128 KiB, rejects the next UTF-8 byte without truncation, and preserves unrelated namespaces", async () => {

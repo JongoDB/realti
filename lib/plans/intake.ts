@@ -12,7 +12,7 @@ import { confirmationStatement, coreHousehold, INTAKE_LIMIT, legacyHome, emptyIn
 
 const patchSchema = z.strictObject({
   mutationId: z.uuid(), expectedRevision: z.number().int().nonnegative().optional(),
-  contextHomeId: z.uuid().nullable().optional(), addressKey: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  homeId: z.uuid().nullable().optional(), addressKey: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   targetMoveOn: dateSchema.nullable().optional(), answers: z.record(z.string(), z.unknown()),
 });
 const reportSchema = patchSchema.extend({
@@ -64,7 +64,7 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
     }
     if (patch.expectedRevision !== undefined && patch.expectedRevision !== intake.revision) return failure("stale_revision");
     const previousContext = intake.contextHomeId;
-    const selected = patch.contextHomeId === undefined ? previousContext : patch.contextHomeId;
+    const selected = patch.homeId === undefined ? previousContext : patch.homeId;
     const [home] = selected ? await tx.select().from(homes).where(and(eq(homes.id, selected), eq(homes.searchId, searchId))) : [];
     if (selected && !home) return denied("not_found");
     const key = home ? addressKey(home) : null;
@@ -120,20 +120,15 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
       intake.targetMoveOn = patch.targetMoveOn;
       changes.push({ key: "targetMoveOn", scope: "household", provenance: null, reported: false });
     }
-    intake.contextHomeId = selected;
     intake.revision++;
     if (!intakeWithinLimit(intake)) return failure("intake_too_large");
     facts.intake = intake;
     const result: IntakeResult = { ok: true, revision: intake.revision };
     const contextKey = home ? `home:${home.id}:${key}` : "household";
     await tx.update(plans).set({ facts, updatedAt: stamp }).where(eq(plans.id, ctx.plan.id));
-    const [event] = await tx.insert(planEvents).values({ planId: ctx.plan.id, actorUserId: ctx.actor, actorRole: ctx.role,
+    await tx.insert(planEvents).values({ planId: ctx.plan.id, actorUserId: ctx.actor, actorRole: ctx.role,
       event: "plan.facts_saved", mutationId: patch.mutationId, createdAt: stamp,
       payload: { contextKey, semanticKey: "intake", changes, revision: intake.revision, result },
-    }).returning({ id: planEvents.id });
-    if (previousContext !== selected) await tx.insert(planEvents).values({ planId: ctx.plan.id, actorUserId: ctx.actor, actorRole: ctx.role,
-      event: "plan.context_changed", parentEventId: event.id, createdAt: stamp,
-      payload: { contextKey, semanticKey: "intake", changes: [{ key: "contextHomeId", scope: contextKey, provenance: null, reported: false }], revision: intake.revision },
     });
     return result;
   });

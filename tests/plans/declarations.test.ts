@@ -24,7 +24,7 @@ describe("docs/specs/plan.md — RULES declarations and household reads", () => 
   beforeEach(resetApp);
   it("validates generic declared bounds and events, preserves zero/false, and requires the separate report for tax attestations", async () => {
     const f = await fixture();
-    const patch = (answers: Record<string, unknown>) => ({ mutationId: crypto.randomUUID(), contextHomeId: f.home.id, addressKey: addressKey(f.home), answers });
+    const patch = (answers: Record<string, unknown>) => ({ mutationId: crypto.randomUUID(), homeId: f.home.id, addressKey: addressKey(f.home), answers });
     expect(await saveIntake(f.people.buyer, f.search.id, patch({ "money.consideration": 0, "terms.reportedCondition": false, "events.closing": { on: "2027-01-01", at: null, zone: null } }))).toMatchObject({ ok: true });
     for (const answers of [{ "money.consideration": -1 }, { "money.unknown": 0 }, { "terms.stateBuyerBps": 10001 }, { "events.closing": { on: "2027-02-30", at: null, zone: null } }, { "taxAttestations.firstTime": "eligible" }, { "home.timeZone": "America/New_York" }]) expect(await saveIntake(f.people.buyer, f.search.id, patch(answers))).toEqual({ ok: false, code: "validation" });
     const report = { ...patch({ "taxAttestations.firstTime": "eligible" }), confirmation: { role: "attorney", confirmedOn: "2026-01-01", statement: confirmationStatement } };

@@ -30,7 +30,7 @@ describe("docs/specs/plan.md and docs/specs/state-rules.md — Applies when inta
     expect(mapped).not.toHaveProperty("home.propertyType");
     expect(mapped).not.toHaveProperty("home.condo");
     expect(toRulesFacts({}, { ...home, addressLine: "An older writer changed this address" })).not.toHaveProperty("home.state");
-    const result = await saveIntake(f.people.buyer, f.search.id, { mutationId: crypto.randomUUID(), contextHomeId: home.id, addressKey: addressKey(home), answers: { "home.propertyType": "condo", "home.units": 1 } });
+    const result = await saveIntake(f.people.buyer, f.search.id, { mutationId: crypto.randomUUID(), homeId: home.id, addressKey: addressKey(home), answers: { "home.propertyType": "condo", "home.units": 1 } });
     expect(result.ok).toBe(true);
     const [plan] = await f.db.select().from(plans);
     expect(toRulesFacts(plan.facts, home)["home.propertyType"]).toMatchObject({ value: "condo", provenance: "household_confirmed" });
