@@ -2,7 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { eq } from "drizzle-orm";
 import { expect, test } from "@playwright/test";
 import { getDb } from "../../lib/db/client";
-import { planEvents, plans } from "../../lib/db/schema";
+import { homes, memberships, planEvents, plans } from "../../lib/db/schema";
+import { emptyIntake } from "../../lib/plans/model";
 import { planCopy } from "../../lib/copy/plan";
 import { appOrigin } from "./env.mjs";
 import { seedHousehold } from "./session";
@@ -52,6 +53,32 @@ test.describe("docs/specs/plan.md — sourced household intake", () => {
     await page.setViewportSize({ width: 640, height: 900 });
     await page.evaluate(() => { document.body.style.zoom = "2"; });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
+  test("saving preview-home answers leaves the active Plan context unchanged", async ({ page, context }) => {
+    const f = await seedHousehold();
+    const db = getDb();
+    const [buyer] = await db.select().from(memberships).where(eq(memberships.searchId, f.searchId));
+    const [second] = await db.insert(homes).values({ searchId: f.searchId, savedByUserId: buyer.userId, source: "other", sourceUrl: "https://example.com/second", canonicalUrl: "https://example.com/second", addressLine: "2 Main St" }).returning();
+    const intake = { ...emptyIntake(), contextHomeId: f.homeId };
+    await db.update(plans).set({ facts: { intake } }).where(eq(plans.searchId, f.searchId));
+    await context.addCookies([{ ...f.cookies.buyer, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: false }]);
+    await page.goto(`/s/${f.searchId}/plan/intake?homeId=${second.id}`);
+    const purchase = page.getByRole("group", { name: "Purchase facts", exact: true });
+    await purchase.getByRole("group", { name: "home to sell", exact: true }).getByRole("radio", { name: "No", exact: true }).check();
+    await purchase.getByRole("group", { name: "private well", exact: true }).getByRole("radio", { name: "Yes", exact: true }).check();
+    await page.getByRole("button", { name: "Save facts", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: planCopy.saved })).toBeVisible();
+    let [plan] = await db.select().from(plans).where(eq(plans.searchId, f.searchId));
+    expect(plan.facts.intake!.contextHomeId).toBe(f.homeId);
+    expect(plan.facts.intake!.homes[second.id]).toBeDefined();
+    expect((await db.select().from(planEvents)).map(row => row.event)).toEqual(["plan.facts_saved"]);
+    await page.goto(`/s/${f.searchId}/plan/intake?homeId=`);
+    await page.getByRole("group", { name: "first-time buyer status", exact: true }).getByRole("radio", { name: "Yes", exact: true }).check();
+    await page.getByRole("button", { name: "Save facts", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: planCopy.saved })).toBeVisible();
+    [plan] = await db.select().from(plans).where(eq(plans.searchId, f.searchId));
+    expect(plan.facts.intake!.contextHomeId).toBe(f.homeId);
   });
 
   test("stale saves keep answers and focus the error; navigation and professional views expose no raw intake", async ({ page, context }) => {
