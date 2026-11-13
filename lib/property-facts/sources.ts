@@ -1,6 +1,9 @@
 import "server-only";
 import pa from "@/data/property-facts/registrations/PA.json";
 import { mineSource } from "./adapters/pa/mine";
+import { opaSource } from "./adapters/pa/opa";
+import { permitsSource } from "./adapters/pa/permits";
+import { violationsSource } from "./adapters/pa/violations";
 import { registrationSchema, type FactKey, type PropertyFactSource, type PropertyFactsContext, type Registration, type SourceId } from "./model";
 import { firmLayer, loadFlood } from "./adapters/flood";
 import { loadNri } from "./adapters/nri";
@@ -65,9 +68,7 @@ export function coverageMatches(coverage: PropertyFactSource["coverage"], contex
   return !coverage || coverage.state === context.state && (!coverage.countyFips || !!context.countyFips && coverage.countyFips.includes(context.countyFips)) && (!coverage.placeGeoids || !!context.placeGeoid && coverage.placeGeoids.includes(context.placeGeoid));
 }
 export function registeredSources(registrations: readonly unknown[] = optionalRegistrations): readonly PropertyFactSource[] {
-  const extra = parseRegistrations(registrations).flatMap(pack => pack.sources.map(registration => registration.adapterId === "pa.mine" ? mineSource(registration) : ({
-    ...source(registration.id, "City of Philadelphia", registration.sourceUrl, "address", registration.factKeys, registration.id === "pa.opa" ? 7 * DAY : DAY),
-    coverage: registration.coverage,
-  })));
+  const adapters = { "pa.mine": mineSource, "pa.opa": opaSource, "pa.permits": permitsSource, "pa.violations": violationsSource };
+  const extra = parseRegistrations(registrations).flatMap(pack => pack.sources.map(registration => adapters[registration.adapterId](registration)));
   return [...nationalSources, ...extra];
 }

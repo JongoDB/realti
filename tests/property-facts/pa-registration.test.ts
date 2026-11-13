@@ -3,7 +3,7 @@ import pa from "../../data/property-facts/registrations/PA.json";
 import { registrationSchema, type PropertyFactsContext } from "../../lib/property-facts/model";
 import { coverageMatches, registeredSources } from "../../lib/property-facts/sources";
 
-const context: PropertyFactsContext = { addressKey: "a", censusAddressKey: "a", state: "PA", stateFips: "42", point: null, countyFips: "42101", countyName: null, tractGeoid: null, placeGeoid: "4260000", subdivisionGeoid: null, resolvedAt: null, benchmark: null, vintage: null, censusPending: false };
+const context: PropertyFactsContext = { situs: null, addressKey: "a", censusAddressKey: "a", state: "PA", stateFips: "42", point: null, countyFips: "42101", countyName: null, tractGeoid: null, placeGeoid: "4260000", subdivisionGeoid: null, resolvedAt: null, benchmark: null, vintage: null, censusPending: false };
 describe("docs/specs/property-facts.md — RLT-53 reviewed registration", () => {
   it("validates the shipped PA pack and leaves national facts when optional data is removed", () => {
     const pack = registrationSchema.parse(pa);
@@ -20,11 +20,11 @@ describe("docs/specs/property-facts.md — RLT-53 reviewed registration", () => 
     expect(coverageMatches(coverage, context)).toBe(true);
     for (const change of [{ countyFips: "42003" }, { placeGeoid: "4200001" }, { countyFips: null }, { placeGeoid: null }]) expect(coverageMatches(coverage, { ...context, ...change })).toBe(false);
     const updated = structuredClone(pa);
-    updated.sources[0].program.annualPremiumCents++;
+    updated.sources[0].program!.annualPremiumCents++;
     const original = registeredSources([pa]);
     const revised = registeredSources([updated]);
     expect(original.find(source => source.id === "pa.mine")!.datasetVersion).not.toBe(revised.find(source => source.id === "pa.mine")!.datasetVersion);
-    expect(original.filter(source => source.id !== "pa.mine")).toEqual(revised.filter(source => source.id !== "pa.mine"));
+    expect(original.filter(source => source.id !== "pa.mine").map(source => ({ ...source, load: undefined }))).toEqual(revised.filter(source => source.id !== "pa.mine").map(source => ({ ...source, load: undefined })));
   });
   it("rejects unknown fields, executable coverage, duplicate sources, bad geography and mismatched adapters", () => {
     const mine = pa.sources[0];

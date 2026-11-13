@@ -8,7 +8,7 @@ import zones from "../../app/s/[searchId]/homes/e2e-property-facts-fixtures/city
 import panels from "../../app/s/[searchId]/homes/e2e-property-facts-fixtures/city-hall-panels.json";
 import nri from "../../app/s/[searchId]/homes/e2e-property-facts-fixtures/city-hall-nri.json";
 
-const context: PropertyFactsContext = { addressKey: "private", censusAddressKey: "private", state: "PA", stateFips: "42", point: { latitude: 39.9526, longitude: -75.1636 }, countyFips: "42101", countyName: "Philadelphia County", tractGeoid: "42101000500", placeGeoid: null, subdivisionGeoid: null, resolvedAt: null, benchmark: null, vintage: null, censusPending: false };
+const context: PropertyFactsContext = { situs: null, addressKey: "private", censusAddressKey: "private", state: "PA", stateFips: "42", point: { latitude: 39.9526, longitude: -75.1636 }, countyFips: "42101", countyName: "Philadelphia County", tractGeoid: "42101000500", placeGeoid: null, subdivisionGeoid: null, resolvedAt: null, benchmark: null, vintage: null, censusPending: false };
 const NOW = Date.parse("2026-11-12T12:00:00Z");
 const recordedRequests: URL[][] = [];
 beforeEach(() => { recordedRequests.length = 0; });
@@ -30,7 +30,7 @@ afterEach(() => {
 });
 function deps(zoneResponse: unknown = zones.response, panelResponse: unknown = panels.response, nriResponse: unknown = nri.response): SourceDependencies {
   const requests: URL[] = []; recordedRequests.push(requests);
-  return { now: () => NOW, deadline: NOW + 3000, datasets: propertyFactsDataset, fetchImpl: async input => {
+  return { cachedFacts: async () => null, now: () => NOW, deadline: NOW + 3000, datasets: propertyFactsDataset, fetchImpl: async input => {
     const url = new URL(String(input)); requests.push(url);
     const layer = `${url.origin}${url.pathname}`;
     if (layer === `${nriLayer}/query`) return Response.json(nriResponse);

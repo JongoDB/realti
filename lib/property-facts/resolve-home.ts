@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { propertyFactSources } from "../db/schema";
-import { sourceResultSchema, type PropertyFactSource, type SourceResult } from "./model";
+import { sourceResultSchema, type PropertyFactSource, type SourceId, type SourceResult } from "./model";
 import { authorizedHome, factsContext, hasSourceContext, homeFence, sourceInputKey, validatedSourceFacts } from "./context";
 import { CHAIN_TIMEOUT_MS, FAILURE_COOLDOWN_MS, LEASE_MS, SOURCE_TIMEOUT_MS, coverageMatches, registeredSources, sourceDisabled } from "./sources";
 import { boundedFetch, requestLimiter, SourceFailure } from "./transport";
@@ -27,6 +27,12 @@ export async function ensureHomeFacts(actor: string | null, searchId: string, ho
     const db = getDb();
     const limited = requestLimiter();
     const sources = (deps.sources ?? registeredSources()).filter(s => coverageMatches(s.coverage, context));
+    const cachedFacts = async (sourceId: SourceId) => {
+      const source = sources.find(source => source.id === sourceId);
+      if (!source || sourceDisabled(source)) return null;
+      const [row] = await budget.run(() => db.select().from(propertyFactSources).where(and(eq(propertyFactSources.homeId, homeId), eq(propertyFactSources.sourceId, sourceId))));
+      return row?.status === "ready" && row.schemaVersion === source.schemaVersion && row.inputKey === sourceInputKey(source, context) ? validatedSourceFacts(source, row.facts) : null;
+    };
     // Sources run independently. The shared limiter also bounds each adapter's internal requests.
     const runSource = async (source: PropertyFactSource) => {
       const disabled = sourceDisabled(source);
@@ -66,7 +72,7 @@ export async function ensureHomeFacts(actor: string | null, searchId: string, ho
           if (disabled) return { status: "disabled", reason: "disabled", facts: {} };
           if (!hasSourceContext(source, context)) return { status: "missing", reason: "no_context", facts: {} };
           loaded = true;
-          const result = sourceResultSchema.parse(await source.load(context, { now, deadline, fetchImpl: boundedFetch(source, deps.fetchImpl ?? fetch, now, controller.signal, limited), datasets: deps.datasets ?? propertyFactsDataset }));
+          const result = sourceResultSchema.parse(await source.load(context, { now, deadline, fetchImpl: boundedFetch(source, deps.fetchImpl ?? fetch, now, controller.signal, limited), datasets: deps.datasets ?? propertyFactsDataset, cachedFacts }));
           if (now() >= deadline) throw new SourceFailure("timeout");
           if (!validatedSourceFacts(source, result.facts)) throw new SourceFailure("bad_response");
           return result;

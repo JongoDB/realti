@@ -30,6 +30,7 @@ export function factsContext(home: StoredHome, now: number): PropertyFactsContex
   const latitude = home.geocodeLatitude, longitude = home.geocodeLongitude;
   const point = current && latitude !== null && longitude !== null && Number.isFinite(latitude) && Number.isFinite(longitude) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : null;
   return {
+    situs: home.addressLine?.trim() ? { line: home.addressLine, zip5: /^\d{5}(?:-\d{4})?$/.test(home.zip?.trim() ?? "") ? home.zip!.trim().slice(0, 5) : null } : null,
     addressKey: key, censusAddressKey: home.jurisdictionAddressKey, state, stateFips: state ? home.stateFips : null,
     point, countyFips, countyName: countyFips ? home.countyName : null,
     tractGeoid: tract && (!countyFips || tract.startsWith(countyFips)) ? tract : null,
