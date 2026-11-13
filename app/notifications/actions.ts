@@ -20,9 +20,11 @@ async function updateOptionalEmail(stop: boolean) {
 
 // Identity always comes from the session, never from submitted fields.
 export async function stopOptionalEmailAction(_formData: FormData) {
+  void _formData; // Submitted identity is deliberately ignored.
   await updateOptionalEmail(true);
 }
 
 export async function resumeOptionalEmailAction(_formData: FormData) {
+  void _formData; // Submitted identity is deliberately ignored.
   await updateOptionalEmail(false);
 }
