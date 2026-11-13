@@ -9,6 +9,11 @@ const context: PropertyFactsContext = { situs: { line: "1400 John F Kennedy Blvd
 const deps = (fetchImpl = philadelphiaFetch()): SourceDependencies => ({ fetchImpl, now: () => NOW, deadline: NOW + 3000, datasets: async () => null, cachedFacts: async () => null });
 const source = (id: string) => registeredSources().find(s => s.id === id)!;
 describe("docs/specs/property-facts.md — RLT-52 exact Philadelphia contracts", () => {
+  it.each([null, 0, "0", "0000"])("treats the City's unknown year_built sentinel %s as ready with no year", async year_built => {
+    const result = await source("pa.opa").load(context, deps(philadelphiaFetch({ rows: [{ ...opa.rows[0], year_built }] })));
+    expect(result).toMatchObject({ status: "ready", facts: { "pa.opa": { value: { yearBuilt: null } } } });
+    expect(result.reason).toBeUndefined();
+  });
   it.each([null, "1910", "19107' OR true"])("does not query OPA without validated ZIP5 (%s)", async zip5 => {
     const fetchImpl = vi.fn(philadelphiaFetch());
     expect(await matchOpa({ ...context, situs: { line: "1400 JOHN F KENNEDY BLVD", zip5 } }, deps(fetchImpl))).toEqual({ reason: "no_context" });

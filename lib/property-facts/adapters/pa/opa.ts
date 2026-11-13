@@ -20,9 +20,10 @@ export function opaSource(registration: Registration["sources"][number]) {
       try { return eventDate(row[field]); } catch { invalid = true; return null; }
     };
     const rawYear = row.year_built;
+    const unknownYear = rawYear === null || rawYear === 0 || rawYear === "0" || rawYear === "0000";
     const year = typeof rawYear === "string" && /^\d{4}$/.test(rawYear) ? Number(rawYear) : rawYear;
     const validYear = z.number().int().min(1000).max(3000).safeParse(year);
-    if (rawYear !== null && !validYear.success) invalid = true;
+    if (!unknownYear && !validYear.success) invalid = true;
     const value = opaValueSchema.parse({
       assessmentDate: date("assessment_date"), marketValueCents: numeric("market_value", true), marketValueDate: date("market_value_date"),
       taxableLandCents: numeric("taxable_land", true), taxableBuildingCents: numeric("taxable_building", true),
