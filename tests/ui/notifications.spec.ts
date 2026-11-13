@@ -7,7 +7,7 @@ import { signUnsubscribe } from "../../lib/notifications/unsubscribe";
 import { seedBuyerSession } from "./session";
 
 test.describe("docs/specs/notifications.md", () => {
-  test("unsubscribe survives scanner GET/HEAD, is accessible at 320px and works by keyboard without JavaScript", async ({ browser }) => {
+  test("unsubscribe survives scanner GET/HEAD, is accessible at 320px and works by keyboard without JavaScript", async ({ browser }, testInfo) => {
     const seed = await seedBuyerSession(); const db = getDb();
     const [search] = await db.select().from(searches).where(eq(searches.id, seed.searchId));
     const [pref] = await db.insert(notificationPreferences).values({ searchId: seed.searchId, userId: search.ownerUserId,
@@ -25,7 +25,8 @@ test.describe("docs/specs/notifications.md", () => {
       await expect(page.getByRole("heading", { name: "Email preferences" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Stop these emails", exact: true })).toBeVisible();
       expect((await db.select().from(notificationPreferences).where(eq(notificationPreferences.id, pref.id)))[0].reminders).toBe(true);
-      await page.screenshot({ path: "/tmp/rlt118-unsubscribe-mobile.png" });
+      await page.screenshot({ path: testInfo.outputPath("unsubscribe-mobile.png") });
+      await testInfo.attach("unsubscribe mobile", { path: testInfo.outputPath("unsubscribe-mobile.png"), contentType: "image/png" });
       await page.keyboard.press("Tab"); await page.keyboard.press("Tab");
       await expect(page.getByRole("button", { name: "Stop all optional Realti email", exact: true })).toBeFocused();
       await page.keyboard.press("Enter");
@@ -38,6 +39,48 @@ test.describe("docs/specs/notifications.md", () => {
     const audit = await auditContext.newPage();
     try {
       await audit.goto(path);
+      expect((await new AxeBuilder({ page: audit }).analyze()).violations).toEqual([]);
+      await audit.setViewportSize({ width: 320, height: 740 });
+      await audit.evaluate(() => { document.body.style.zoom = "2"; });
+      expect(await audit.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    } finally { await auditContext.close(); }
+  });
+  test("an unavailable row-bound link leads to authenticated global stop and resume without restoring consent", async ({ browser }, testInfo) => {
+    const seed = await seedBuyerSession(); const db = getDb();
+    const [search] = await db.select().from(searches).where(eq(searches.id, seed.searchId));
+    const [pref] = await db.insert(notificationPreferences).values({ searchId: seed.searchId, userId: search.ownerUserId,
+      reminders: true, digest: true, copies: true, remindersEnabledAt: new Date(), digestEnabledAt: new Date(), reminderCopyVersion: 1, digestCopyVersion: 1 }).returning();
+    const token = signUnsubscribe({ preferenceId: pref.id, kinds: "both", issuedAt: new Date() });
+    await db.delete(notificationPreferences).where(eq(notificationPreferences.id, pref.id));
+    const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL, javaScriptEnabled: false, viewport: { width: 320, height: 740 } });
+    const page = await context.newPage();
+    try {
+      await page.goto(`/api/email/unsubscribe/${token}`);
+      await expect(page.locator("main")).toContainText("This email preference link is unavailable.");
+      await page.getByRole("link", { name: "Email preferences", exact: true }).click();
+      await expect(page).toHaveURL(/\/login\?callbackUrl=%2Fnotifications$/);
+      await context.addCookies([{ name: seed.cookieName, value: seed.cookieValue, url: testInfo.project.use.baseURL! }]);
+      await page.goto("/notifications");
+      await expect(page).toHaveTitle("Email preferences · Realti");
+      await expect(page.getByRole("heading", { name: "Email preferences", exact: true })).toBeVisible();
+      expect(await db.select().from(notificationUsers).where(eq(notificationUsers.userId, search.ownerUserId))).toEqual([]);
+      await page.getByRole("button", { name: "Stop all optional Realti email", exact: true }).focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("status")).toHaveText("Email preferences updated.");
+      expect((await db.select().from(notificationUsers).where(eq(notificationUsers.userId, search.ownerUserId)))[0].stopAll).toBe(true);
+      await page.getByRole("button", { name: "Resume optional email", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Stop all optional Realti email", exact: true })).toBeVisible();
+      await expect(page.locator("main")).toContainText("Resuming does not restore subscriptions.");
+      expect((await db.select().from(notificationUsers).where(eq(notificationUsers.userId, search.ownerUserId)))[0].stopAll).toBe(false);
+      expect(await db.select().from(notificationPreferences).where(eq(notificationPreferences.userId, search.ownerUserId))).toEqual([]);
+      await page.screenshot({ path: testInfo.outputPath("email-preferences-mobile.png") });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    } finally { await context.close(); }
+    const auditContext = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
+    try {
+      await auditContext.addCookies([{ name: seed.cookieName, value: seed.cookieValue, url: testInfo.project.use.baseURL! }]);
+      const audit = await auditContext.newPage();
+      await audit.goto("/notifications");
       expect((await new AxeBuilder({ page: audit }).analyze()).violations).toEqual([]);
       await audit.setViewportSize({ width: 320, height: 740 });
       await audit.evaluate(() => { document.body.style.zoom = "2"; });

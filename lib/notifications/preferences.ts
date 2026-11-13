@@ -7,8 +7,8 @@ import { databaseNow } from "../email/meter";
 import type { DomainTx } from "../plans/commands";
 
 export function accessEpochKey(epoch: NotificationAccessEpoch | null | undefined) {
-  return epoch ? JSON.stringify([epoch.membershipId, epoch.inviteEpoch, epoch.grantedAt,
-    [...epoch.participants].sort((a, b) => a.id.localeCompare(b.id)).map(p => [p.id, p.dealId, p.grantedAt])]) : "";
+  // Consent survives Deal enrollment; scope grant intervals belong to digest access checks.
+  return epoch ? JSON.stringify([epoch.membershipId, epoch.inviteEpoch]) : "";
 }
 
 export async function lockNotificationUser(tx: DomainTx, userId: string) {
@@ -73,11 +73,20 @@ export async function resumeOptionalEmail(actor: string) {
     await tx.update(notificationUsers).set({ stopAll: false, disabledAt: null, revision: sql`${notificationUsers.revision} + 1` }).where(eq(notificationUsers.userId, actor));
   });
 }
+export async function preferenceExists(preferenceId: string) {
+  const [preference] = await getDb().select({ id: notificationPreferences.id }).from(notificationPreferences)
+    .where(eq(notificationPreferences.id, preferenceId));
+  return !!preference;
+}
 export async function disablePreference(preferenceId: string, kinds: "reminders" | "digest" | "both", all: boolean) {
   return getDb().transaction(async tx => {
     const [pref] = await tx.select().from(notificationPreferences).where(eq(notificationPreferences.id, preferenceId));
-    if (!pref) return;
+    if (!pref) return false;
     await lockNotificationUser(tx, pref.userId);
+    // The token stays bound to this row, including after waiting on another preference write.
+    const [current] = await tx.select({ id: notificationPreferences.id }).from(notificationPreferences)
+      .where(eq(notificationPreferences.id, preferenceId)).for("update");
+    if (!current) return false;
     if (all) {
       await tx.update(notificationUsers).set({ stopAll: true, disabledAt: await databaseNow(tx), revision: sql`${notificationUsers.revision} + 1` }).where(eq(notificationUsers.userId, pref.userId));
       await clearSubscriptions(tx, pref.userId);
@@ -87,5 +96,6 @@ export async function disablePreference(preferenceId: string, kinds: "reminders"
         ...(kinds !== "reminders" ? { digest: false } : {}), revision: sql`${notificationPreferences.revision} + 1`,
       }).where(eq(notificationPreferences.id, preferenceId));
     }
+    return true;
   });
 }

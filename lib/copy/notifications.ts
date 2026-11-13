@@ -1,4 +1,8 @@
 export const notificationCopy = {
+  preferencesTitle: "Email preferences",
+  optionalTitle: "Optional email",
+  allStopped: "All optional Realti email is stopped.",
+  resumeHelp: "Resuming does not restore subscriptions. Each search needs a separate opt-in.",
   reminderConsent: "Get reminders 3 days before, 1 day before and on the due date. Emails run once a day and may arrive late or not arrive. Check your Plan for current dates.",
   digestConsent: "Get a weekly count of changes you can see. Details stay in realti.",
   stop: "Stop these emails",
