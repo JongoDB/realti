@@ -1,6 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { dealCopy } from "../copy/deals";
-import { documents, documentGrants, stepDocuments, steps } from "../db/schema";
+import { documents, documentGrants, stepDocuments, steps, plans } from "../db/schema";
 import { type DomainTx } from "../plans/commands";
 import { isHousehold, isLightRole } from "../roles";
 import { type Context, type Step, type StaleSearches, denied, effectiveAssignment, planContext, stepVisible, uuidPattern } from "./context";
@@ -66,8 +66,12 @@ export async function stepMutationAccess(tx: DomainTx, ctx: Context, step: Step,
 
 export async function stepAccess(tx: DomainTx, actor: string | null, searchId: string, stepId: string, action: StepAction, stale?: StaleSearches) {
   if (!actor) return denied("unauthenticated");
-  if (!uuidPattern.test(stepId)) return denied("not_found");
-  const [found] = await tx.select().from(steps).where(eq(steps.id, stepId));
+  if (!uuidPattern.test(stepId) || !uuidPattern.test(searchId)) return denied("not_found");
+  // Scope first: the read-only caller must never provision a different legacy
+  // search's Plan before discovering that this Step belongs elsewhere.
+  const [found] = await tx.select({ dealId: steps.dealId }).from(steps)
+    .innerJoin(plans, eq(plans.id, steps.planId))
+    .where(and(eq(steps.id, stepId), eq(plans.searchId, searchId)));
   if (!found) return denied("not_found");
   const ctx = await planContext(tx, actor, searchId, found.dealId, stale);
   if (!ctx.ok) return ctx;
