@@ -185,3 +185,27 @@ describe("docs/specs/ci-hardening.md · RLT-28 origin and fixture boundary", () 
     expect(() => parseEnv({ ...deployed, E2E: "1", BETTER_AUTH_URL: "http://localhost:3338", DATABASE_URL: "postgresql://fixture:fixture@127.0.0.1/fixture?host=remote.example.com" })).toThrow("E2E");
   });
 });
+
+describe("docs/specs/ci-hardening.md · RLT-28 review regressions", () => {
+  it.each(["production", "preview"])("%s rejects IPv4-mapped IPv6 loopback auth origins", async (environment) => {
+    const { parseEnv } = await import("../../lib/env-schema");
+    expect(() => parseEnv({ ...deployed, VERCEL_ENV: environment, BETTER_AUTH_URL: "https://[::ffff:127.0.0.1]:3338" })).toThrow("BETTER_AUTH_URL");
+  });
+
+  it.each(["postgresql://fixture:%FF@db.example.com/fixture", "postgresql://%FF:fixture@db.example.com/fixture", "postgresql://fixture:fixture@db.example.com/%FF"])("rejects invalid PostgreSQL percent encoding without exposing credentials (%#)", async (database) => {
+    const { parseEnv } = await import("../../lib/env-schema");
+    expect(() => parseEnv({ ...deployed, DATABASE_URL: database })).toThrow("DATABASE_URL");
+  });
+
+  it("memory blob adapter registration survives separate module graphs", async () => {
+    configEnv("preview");
+    vi.stubEnv("VERCEL_ENV", undefined);
+    const first = await import("../../lib/photos/blob-store");
+    const store = first.createMemoryBlobStore();
+    first.setBlobStoreForTests(store);
+    vi.resetModules();
+    const second = await import("../../lib/photos/blob-store");
+    try { expect(second.getBlobStore()).toBe(store); }
+    finally { first.setBlobStoreForTests(null); second.setBlobStoreForTests(null); }
+  });
+});
