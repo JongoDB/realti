@@ -60,4 +60,11 @@ export type PlanEventPayload = {
   status?: string;
   hashes?: string[];
   versions?: (number | null)[];
+  commandResult?: { ok: true; stepId: string; status: "todo" | "in_progress" | "done"; completedAt: string | null; completedByUserId: string | null; completedActorErased: boolean };
+  sharingNotice?: string | null;
+  oldDerivation?: Record<string, unknown>;
+  newDerivation?: Record<string, unknown>;
+  ownerRole?: string;
+  oldAssignment?: { role: string; userId: string | null };
+  newAssignment?: { role: string; userId: string | null };
 };

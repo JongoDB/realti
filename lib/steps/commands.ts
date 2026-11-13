@@ -1,13 +1,15 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client";
-import { documents, steps } from "../db/schema";
+import { documents, steps, planEvents } from "../db/schema";
 import { stepAccess, projectStep } from "../deals/access";
 import { currentMember, denied, effectiveAssignment, withContext, type Context } from "../deals/context";
 import { rebindAttachments } from "../deals/sharing";
 import { type DomainTx, validDate } from "../plans/commands";
 import { isHousehold } from "../roles";
+import { mutationOptions, previousStepMutation, recordStepEvents, stepVersion } from "./events";
 
 const nullableText = (max: number) => z.string().max(max).nullable().default(null);
 const date = z.string().refine(validDate).nullable().default(null);
@@ -66,10 +68,18 @@ export async function createStep(actor: string | null, searchId: string, input: 
     return { ok: true as const, stepId: step.id };
   });
 }
-export async function updateStep(actor: string | null, searchId: string, stepId: string, patch: unknown) {
+export async function updateStep(actor: string | null, searchId: string, stepId: string, patch: unknown, options: unknown = {}) {
   return getDb().transaction(async tx => {
     const access = await stepAccess(tx, actor, searchId, stepId, "edit");
     if (!access.ok) return access;
+    const opts = mutationOptions.omit({ note: true }).safeParse(options);
+    if (!opts.success) return denied("validation");
+    if (opts.data.mutationId) {
+      const [event] = await tx.select().from(planEvents).where(and(eq(planEvents.planId, access.ctx.plan.id), eq(planEvents.mutationId, opts.data.mutationId)));
+      if (event) return event.payload.commandResult && event.stepId === stepId && ["step.edited", "step.assignment_changed", "step.date_changed"].includes(event.event)
+        ? { ok: true as const, stepId, sharingNotice: event.payload.sharingNotice ?? null } : denied("validation");
+    }
+    if (opts.data.expectedVersion !== undefined && opts.data.expectedVersion !== stepVersion(access.step)) return { ok: false as const, code: "stale_step" as const };
     const partial = contentSchema.partial().safeParse(patch);
     if (!partial.success) return denied("validation");
     // Zod defaults are for creation. A partial edit must preserve every omitted field.
@@ -80,8 +90,24 @@ export async function updateStep(actor: string | null, searchId: string, stepId:
     if (!parsed.success || !sourceAndPeriodValid(parsed.data, access.step.sourceKind === "document" && access.step.sourceDocumentId === null && !sourceChanged)) return denied("validation");
     const links = await validateLinks(tx, access.ctx, parsed.data, !sourceChanged);
     if (!links.ok) return links;
-    const [step] = await tx.update(steps).set({ ...parsed.data, updatedAt: new Date() }).where(eq(steps.id, stepId)).returning();
+    const changedFields = Object.keys(changes).filter(key => JSON.stringify(access.step[key as keyof typeof access.step]) !== JSON.stringify(parsed.data[key as keyof Content]));
+    if (!changedFields.length) return { ok: true as const, stepId, sharingNotice: null };
+    const stamp = new Date();
+    const [step] = await tx.update(steps).set({ ...parsed.data, updatedAt: stamp }).where(eq(steps.id, stepId)).returning();
     const sharingNotice = "assignedUserId" in changes || "ownerRole" in changes ? await rebindAttachments(tx, access.ctx, step) : null;
+    const assignment = changedFields.filter(key => ["assignedUserId", "ownerRole"].includes(key));
+    const dates = changedFields.filter(key => ["dueOn", "countsFromKey", "countsFromOn", "periodDays", "dayBasis", "countingConvention"].includes(key));
+    const edited = changedFields.filter(key => !assignment.includes(key) && !dates.includes(key));
+    const events: Parameters<typeof recordStepEvents>[4] = [];
+    if (edited.length) events.push({ event: "step.edited", payload: { fields: edited } });
+    if (assignment.length) events.push({ event: "step.assignment_changed", payload: { fields: assignment, oldAssignment: { role: access.step.ownerRole, userId: access.step.assignedUserId }, newAssignment: { role: step.ownerRole, userId: step.assignedUserId } } });
+    if (dates.length) events.push({ event: "step.date_changed", payload: { fields: dates, oldDate: access.step.dueOn, newDate: step.dueOn,
+      oldDerivation: { countsFromKey: access.step.countsFromKey, countsFromOn: access.step.countsFromOn, periodDays: access.step.periodDays, dayBasis: access.step.dayBasis, countingConvention: access.step.countingConvention },
+      newDerivation: { countsFromKey: step.countsFromKey, countsFromOn: step.countsFromOn, periodDays: step.periodDays, dayBasis: step.dayBasis, countingConvention: step.countingConvention },
+    } });
+    events[0].payload.sharingNotice = sharingNotice;
+    events[0].payload.commandResult = { ok: true, stepId, status: step.status, completedAt: step.completedAt?.toISOString() ?? null, completedByUserId: step.completedByUserId, completedActorErased: step.completedActorErased };
+    await recordStepEvents(tx, access.ctx, step, opts.data.mutationId ?? randomUUID(), events, stamp);
     return { ok: true as const, stepId, sharingNotice };
   });
 }
@@ -93,18 +119,41 @@ export async function deleteStep(actor: string | null, searchId: string, stepId:
     return { ok: true as const };
   });
 }
-export async function transitionStep(actor: string | null, searchId: string, stepId: string, action: "start" | "complete" | "reopen") {
+export async function transitionStep(actor: string | null, searchId: string, stepId: string, action: "start" | "complete" | "reopen", options: unknown = {}) {
   return getDb().transaction(async tx => {
     const access = await stepAccess(tx, actor, searchId, stepId, action);
     if (!access.ok) return access;
     const { step, ctx } = access;
+    if (!["start", "complete", "reopen"].includes(action)) return denied("validation");
+    const identity = mutationOptions.pick({ mutationId: true }).safeParse(
+      options && typeof options === "object" ? { mutationId: "mutationId" in options ? options.mutationId : undefined } : null,
+    );
+    if (!identity.success) return denied("validation");
+    const event = action === "complete" ? "step.completed" : action === "start" ? "step.started" : step.status === "in_progress" ? "step.reset" : "step.reopened";
+    if (identity.data.mutationId) {
+      // Reopen retries must still find the original reset event after status became todo.
+      const previous = await previousStepMutation(tx, ctx, step, identity.data.mutationId, event);
+      if (previous) {
+        if (!previous.ok) return previous;
+        return { ok: true as const, step: await projectStep(tx, ctx, { ...step, status: previous.status, completedByUserId: previous.completedByUserId, completedActorErased: previous.completedActorErased, completedAt: previous.completedAt ? new Date(previous.completedAt) : null }) };
+      }
+    }
+    const parsed = mutationOptions.safeParse(options);
+    if (!parsed.success) return denied("validation");
+    if (parsed.data.expectedVersion !== undefined && parsed.data.expectedVersion !== stepVersion(step)) return { ok: false as const, code: "stale_step" as const };
     const next = action === "start" && step.status === "todo" ? "in_progress"
       : action === "complete" && ["todo", "in_progress"].includes(step.status) ? "done"
       : action === "reopen" && (step.status === "done" || (step.status === "in_progress" && isHousehold(ctx.role))) ? "todo" : null;
     if (!next) return denied("illegal_transition");
-    const [changed] = await tx.update(steps).set({ status: next, completedAt: next === "done" ? new Date() : null, completedByUserId: next === "done" ? ctx.actor : null, completedActorErased: false, updatedAt: new Date() })
+    if (next === "done" && isHousehold(ctx.role) && !isHousehold(step.ownerRole) && !parsed.data.note) return denied("validation");
+    const stamp = new Date();
+    const [changed] = await tx.update(steps).set({ status: next, completedAt: next === "done" ? stamp : null, completedByUserId: next === "done" ? ctx.actor : null, completedActorErased: false, updatedAt: stamp })
       .where(and(eq(steps.id, stepId), eq(steps.status, step.status))).returning();
     if (!changed) return denied("illegal_transition");
+    await recordStepEvents(tx, ctx, changed, parsed.data.mutationId ?? randomUUID(), [{ event, payload: {
+      status: next, ownerRole: step.ownerRole, ...(parsed.data.note ? { note: parsed.data.note } : {}),
+      commandResult: { ok: true, stepId, status: next, completedAt: changed.completedAt?.toISOString() ?? null, completedByUserId: changed.completedByUserId, completedActorErased: changed.completedActorErased },
+    } }], stamp);
     return { ok: true as const, step: await projectStep(tx, ctx, changed) };
   });
 }
