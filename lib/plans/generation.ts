@@ -63,7 +63,7 @@ export async function hasBuiltPlan(tx: DomainTx, planId: string) {
 export async function syncPlan(tx: DomainTx, ctx: Context, event: { parentEventId?: string; mutationId?: string; createdAt?: Date } = {}) {
   const proposal = await proposalsInContext(tx, ctx);
   const origins = await tx.select().from(planStepOrigins).where(eq(planStepOrigins.planId, ctx.plan.id));
-  const stepIds: string[] = [], semanticKeys: string[] = [], hashes: string[] = [], versions: number[] = [];
+  const stepIds: string[] = [], semanticKeys: string[] = [], hashes: string[] = [], versions: (number | null)[] = [];
   for (const candidate of proposal.candidates) {
     if (!candidate.materialize || candidate.phase !== "pre_offer") continue;
     // All history/tombstones reserve identity. Review/archives belong to 45b.
@@ -84,7 +84,7 @@ export async function syncPlan(tx: DomainTx, ctx: Context, event: { parentEventI
       phase: candidate.phase, inputHash: candidate.inputHash, generatedFields: candidate.generatedFields,
     }).returning();
     origins.push(origin); stepIds.push(step.id); semanticKeys.push(candidate.semanticKey); hashes.push(candidate.inputHash);
-    if (candidate.originVersion && /^\d+$/.test(candidate.originVersion)) versions.push(Number(candidate.originVersion));
+    versions.push(candidate.originKind === "rule" && candidate.originVersion ? Number(candidate.originVersion) : null);
   }
   if (!stepIds.length) return;
   const revision = readIntake(ctx.plan.facts).revision;
