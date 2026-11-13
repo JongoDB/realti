@@ -33,11 +33,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { importPackCli } from "../../scripts/import-state-pack";
+import * as snapshots from "../helpers/db-snapshot.mjs";
 
 let db: PGlite;
-beforeEach(async () => {
-  db = await resetStorage(db);
-});
+async function resetDatabase() {
+  const previous = db;
+  // Test bodies run only after a successful reset. A failed replacement must
+  // leave no closed clone for the next hook (or teardown) to close again.
+  db = undefined!;
+  db = await resetStorage(previous);
+}
+beforeEach(resetDatabase);
 afterAll(async () => {
   await db?.close();
 });
@@ -56,6 +62,27 @@ const count = async (table: string) =>
   ).rows[0].count;
 
 describe("docs/specs/state-rules.md: reviewed pack import", () => {
+  it("RLT-112: a failed storage clone preserves its error and the next reset recovers", async () => {
+    const original = db;
+    const failure = new Error("Injected storage clone failure");
+    const clone = vi
+      .spyOn(snapshots, "createTestDatabase")
+      .mockRejectedValueOnce(failure);
+    try {
+      await expect(resetDatabase()).rejects.toBe(failure);
+      expect(original.closed).toBe(true);
+      await resetDatabase();
+      expect(db).not.toBe(original);
+      expect(
+        (await db.query('SELECT id FROM public."user" WHERE id=$1', [actorId]))
+          .rows,
+      ).toEqual([{ id: actorId }]);
+    } finally {
+      clone.mockRestore();
+      // Let teardown run even when the regression leaves the old clone closed.
+      if (db?.closed) db = undefined!;
+    }
+  });
   it("state-rules.md: pack import dry-runs without writes or provider calls", async () => {
     // Real public evidence from the pure-engine fixture, tested only in memory.
     const pack = publicPack();
