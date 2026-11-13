@@ -10,7 +10,7 @@ export const planCopy = {
   saved: "Facts saved",
   unreadable: "Saved answers could not be read, so nothing was saved.",
   failed: "Your answers could not be saved. Try again.",
-  stale: "This Plan changed. Reload before saving. Your answers are still here.",
-  contextStale: "This home's address changed. Reload before saving. Your answers are still here.",
+  stale: "This Plan changed. Copy any answers you want to keep, then reload.",
+  contextStale: "This home's address changed. Copy any answers you want to keep, then reload.",
   invalid: "Check your answers and try again.",
 };
