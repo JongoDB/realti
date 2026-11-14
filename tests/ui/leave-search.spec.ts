@@ -1,4 +1,3 @@
-import { mkdir } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { appOrigin } from "./env.mjs";
@@ -6,7 +5,6 @@ import { housePicture } from "./pictures";
 import { revokeLeaveMembership, seedLeaveAccessCases, seedLeaveDeal, seedLeaveSearch } from "./seed-leave";
 import type { SessionCookie } from "./session";
 
-const proofDirectory = "/private/tmp/rlt-139-proof";
 const body = "You'll lose access to this search now. Your votes, comments and the homes you added stay. Bea can invite you again.";
 const warning = "You're on this home's deal. Leaving removes you from it and unassigns your open steps.";
 const viewports = [{ width: 390, height: 844 }, { width: 1280, height: 800 }] as const;
@@ -92,7 +90,7 @@ test.describe("docs/specs/search-management.md — Leave search (RLT-139)", () =
 
   for (const viewport of viewports) {
     for (const colorScheme of ["light", "dark"] as const) {
-      test(`agent with a Deal leaves at ${viewport.width}px in ${colorScheme}`, async ({ page, context }) => {
+      test(`agent with a Deal leaves at ${viewport.width}px in ${colorScheme}`, async ({ page, context }, testInfo) => {
         const household = await seedLeaveSearch();
         seedLeaveDeal(household);
         await page.setViewportSize(viewport);
@@ -106,8 +104,7 @@ test.describe("docs/specs/search-management.md — Leave search (RLT-139)", () =
         await expect(trigger).toBeVisible();
         expect((await trigger.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
         await accessibleScreen(page);
-        await mkdir(proofDirectory, { recursive: true });
-        await page.screenshot({ path: `${proofDirectory}/settings-leave-${viewport.width}-${colorScheme}.png`, fullPage: true, animations: "disabled" });
+        await page.screenshot({ path: testInfo.outputPath(`settings-leave-${viewport.width}-${colorScheme}.png`), fullPage: true, animations: "disabled" });
 
         await trigger.click();
         const dialog = confirmation(page);
@@ -116,7 +113,7 @@ test.describe("docs/specs/search-management.md — Leave search (RLT-139)", () =
         await expect(dialog.getByText(warning, { exact: true })).toBeVisible();
         await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
         await accessibleScreen(page);
-        await page.screenshot({ path: `${proofDirectory}/confirm-leave-${viewport.width}-${colorScheme}.png`, fullPage: true, animations: "disabled" });
+        await page.screenshot({ path: testInfo.outputPath(`confirm-leave-${viewport.width}-${colorScheme}.png`), fullPage: true, animations: "disabled" });
         await dialog.getByRole("button", { name: "Leave search", exact: true }).click();
         await expectLeft(page, household.searchId);
       });
@@ -179,6 +176,37 @@ test.describe("docs/specs/search-management.md — Leave search (RLT-139)", () =
     await expect(leaveSection(page)).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Leave search", exact: true })).toHaveCount(0);
     await accessibleScreen(page);
+  });
+
+  test("double clicking through a successful redirect leaves once without an alert", async ({ page, context }) => {
+    const household = await seedLeaveSearch();
+    await signInAs(context, household.cookies.family);
+    await page.goto(`/s/${household.searchId}/settings`);
+    await leaveSection(page).getByRole("button", { name: "Leave search", exact: true }).click();
+    const dialog = confirmation(page);
+    const confirm = dialog.getByRole("button", { name: "Leave search", exact: true });
+    let actionRequests = 0;
+    page.on("request", request => {
+      if (request.method() === "POST" && request.headers()["next-action"]) actionRequests++;
+    });
+    let releaseModules!: () => void;
+    const modules = new Promise<void>(resolve => { releaseModules = resolve; });
+    await page.route("**/_next/static/chunks/**", async route => {
+      if (route.request().resourceType() === "script") await modules;
+      await route.continue();
+    });
+    try {
+      const response = page.waitForResponse(response => response.request().method() === "POST" && !!response.request().headers()["next-action"]);
+      await confirm.click();
+      await response;
+      // Flush event/state updates while the destination is still awaiting its modules.
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await expect(confirm).toHaveAttribute("aria-busy", "true");
+      await confirm.dblclick({ force: true });
+      await expect(dialog.getByRole("alert")).toHaveCount(0);
+      expect(actionRequests).toBe(1);
+    } finally { releaseModules(); }
+    await expectLeft(page, household.searchId);
   });
 
   test("membership revoked while confirming keeps the denial visible without claiming success", async ({ page, context }) => {
