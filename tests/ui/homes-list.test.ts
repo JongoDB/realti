@@ -8,7 +8,7 @@ import { homes, memberships, photos, user } from "../../lib/db/schema";
 import { saveHome } from "../../lib/homes/commands";
 import { createSearch } from "../../lib/searches/create-search";
 import { resetApp, insertUser } from "../helpers/db";
-import { elements, links, textContent, type Element } from "../helpers/html";
+import { buttonNames, elements, links, textContent, type Element } from "../helpers/html";
 import { setTestRequestHeaders } from "../helpers/request-headers";
 import { signIn } from "../helpers/session";
 import { seedRichHousehold, type SessionCookie } from "./session";
@@ -84,13 +84,13 @@ describe("docs/specs/ui-overhaul.md", () => {
       const text = main(html).text;
       expect(text).toContain("4 saved");
       expect(text).toContain("4 saved. 2 are waiting on your vote.");
-      // Bea owns this search and is in no other, so "/" would send her straight back: plain text.
+      // Bea still gets New search through the menu even though / redirects back.
       expect(text).toContain("Lake Norman search");
       expect(links(html).filter((link) => link.href === "/")).toEqual([]);
 
       useCookie(rich.cookies.partner);
       const partner = await renderList(rich.searchId);
-      expect(links(partner)).toContainEqual({ name: "Switch search, current: Lake Norman search", href: "/" });
+      expect(buttonNames(partner)).toContain("Switch search, current: Lake Norman search");
     });
 
     it("has a search field, Filters, sort, and the pile chips with counts", async () => {
