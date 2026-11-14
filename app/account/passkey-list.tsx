@@ -1,5 +1,6 @@
 "use client";
 
+import { postNativeMessage } from "@/lib/native/client";
 import { KeyRound, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
@@ -230,7 +231,7 @@ function ConfirmItsYou({ email }: { email: string }) {
 
 // Add a passkey, for a session from the last 24 hours. The browser names nothing: the server
 // names the passkey for this browser. WebAuthn starts only from this click.
-function AddPasskey({ fresh, email }: { fresh: boolean; email: string }) {
+function AddPasskey({ fresh, email, shell }: { fresh: boolean; email: string; shell: boolean }) {
   const router = useRouter();
   const supported = useWebAuthnSupport();
   const [adding, setAdding] = useState(false);
@@ -265,6 +266,8 @@ function AddPasskey({ fresh, email }: { fresh: boolean; email: string }) {
     toast.error(fallbackErrorMessage);
   }
 
+  if (shell) return <Button variant="secondary" onClick={() => postNativeMessage({ version: 1, type: "add-passkey" })} className="mt-3"><Plus aria-hidden="true" className="size-[18px]" />{copy.add}</Button>;
+
   if (supported === false) return <p className="mt-3 text-[15px] text-muted">{copy.unsupported}</p>;
   return (
     <div data-slot="add-passkey" hidden={supported !== true}>
@@ -282,7 +285,7 @@ function AddPasskey({ fresh, email }: { fresh: boolean; email: string }) {
 
 // Passkeys (docs/specs/sign-in-and-account.md § Account page › Passkeys), newest first. Removing
 // one drops its row, so focus goes back to the heading.
-export function PasskeyList({ passkeys, fresh, email }: { passkeys: PasskeyRow[]; fresh: boolean; email: string }) {
+export function PasskeyList({ passkeys, fresh, email, shell = false }: { passkeys: PasskeyRow[]; fresh: boolean; email: string; shell?: boolean }) {
   const heading = useRef<HTMLHeadingElement>(null);
   return (
     <section aria-labelledby="account-passkeys">
@@ -299,7 +302,7 @@ export function PasskeyList({ passkeys, fresh, email }: { passkeys: PasskeyRow[]
       ) : (
         <p className={`${card} px-4 py-4 text-[15px] text-muted`}>{copy.empty}</p>
       )}
-      <AddPasskey fresh={fresh} email={email} />
+      <AddPasskey fresh={fresh} email={email} shell={shell} />
     </section>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { postNativeMessage, nativeHaptic } from "@/lib/native/client";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/realti/confirm-dialog";
@@ -54,6 +55,7 @@ function MoreIcon() {
 export function ShareButton({ title }: { title: string }) {
   async function share() {
     const url = window.location.href;
+    if (postNativeMessage({ version: 1, type: "share", url, title })) return;
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({ title, url });
@@ -171,7 +173,7 @@ export function MoreMenu({
   const [removing, setRemoving] = useState(false);
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu onOpenChange={(open) => { if (open) nativeHaptic("medium"); }}>
         <DropdownMenuTrigger asChild>
           <button type="button" aria-label={detailCopy.moreActions} className={roundButton}>
             <span>

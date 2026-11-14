@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { NativeShellBridge } from "@/components/realti/native-shell-bridge";
 import { Toaster } from "@/components/ui/toaster";
 import { fontVariables } from "./fonts";
 import "./globals.css";
@@ -19,6 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={fontVariables}>
       <body className="font-sans">
         {children}
+        <NativeShellBridge />
         <Toaster />
       </body>
     </html>

@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { nativeHaptic } from "@/lib/native/client";
 import { homeCopy } from "@/lib/copy";
 import type { VoteValue } from "@/lib/homes/collaborate";
 import { cn } from "@/lib/utils";
@@ -86,6 +87,7 @@ export function VoteButtons({ value, onVote, variant, pending = false, label = h
             aria-disabled={pending || undefined}
             onClick={() => {
               if (pending) return;
+              nativeHaptic("light");
               onVote(pressed ? null : vote);
             }}
             className={cn(

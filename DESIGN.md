@@ -113,3 +113,11 @@ its modal closes, and stays disabled in selection mode.
 Browser evidence: `tests/ui/select-homes.spec.ts` and `tests/ui/tile-menus.spec.ts`
 at 390 and 1280, keyboard, CDP hold, right-click and axe.
 The existing palette remains light under both system color-scheme preferences.
+The iPhone web shell follows `docs/specs/native-apps.md` (RLT-143). SearchChrome
+continues to own role-based navigation through `searchNavItems`; the shell hides
+the web TabBar and its spacer, and NativeShellBridge sends those same items to
+the app. Headers and content retain the browser tokens and light color scheme.
+Account's existing Add a passkey control delegates to native registration, and
+the web passkey offer stays absent. ShareButton and VoteButtons delegate only
+the shell's share and haptic effects. Browser and axe proof at 390px in both
+system color preferences lives in `tests/ui/native-shell.spec.ts`.

@@ -3,6 +3,8 @@ import {
   getRenderSearchName,
   listRenderSearchSwitcher,
 } from "@/lib/request-reads";
+import { headers } from "next/headers";
+import { isNativeShell } from "@/lib/native/shell";
 import { PasskeyOffer } from "@/components/realti/passkey-offer";
 import { SearchChrome } from "@/components/realti/search-chrome";
 import { isFreshSession } from "@/lib/auth";
@@ -23,6 +25,7 @@ export default async function SearchLayout({
   // Without a session or a membership the page itself redirects or 404s; render it bare.
   if (!session || !access?.ok) return <div className="min-h-dvh">{children}</div>;
 
+  const shell = isNativeShell((await headers()).get("user-agent"));
   const role = access.role;
   const offers = role !== "family";
   const [searchName, offersBadge, switcher] = await Promise.all([
@@ -38,6 +41,7 @@ export default async function SearchLayout({
   return (
     <>
       <SearchChrome
+        shell={shell}
         searchId={searchId}
         searchName={searchName}
         offers={offers}
@@ -49,7 +53,7 @@ export default async function SearchLayout({
         {children}
       </SearchChrome>
       {/* Mounted here once for every /s page, so it stays put across their navigations. */}
-      <PasskeyOffer fresh={isFreshSession(session.session.createdAt)} />
+      {!shell && <PasskeyOffer fresh={isFreshSession(session.session.createdAt)} />}
     </>
   );
 }

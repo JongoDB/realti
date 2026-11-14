@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+import { navItemSchema, pageMessageSchema, navigationSchema } from "../../lib/native/bridge";
+import { isNativeShell } from "../../lib/native/shell";
+
+const href = "/s/123e4567-e89b-42d3-a456-426614174000";
+const item = { key: "homes", label: "Homes", href, current: true };
+
+describe("docs/specs/native-apps.md", () => {
+  it("detects the app token without treating normal browsers as the shell", () => {
+    for (const ua of ["RealtiApp/0.2.0 (4)", "Mozilla/5.0 RealtiApp/1.2.3 (10; iPhone; iOS 27)"]) expect(isNativeShell(ua)).toBe(true);
+    for (const ua of [null, "", "Safari/1.2.3", "NotRealtiApp/0.2.0 (4)", "RealtiApp/nope", "RealtiApp/0.2.0 (x)"]) expect(isNativeShell(ua)).toBe(false);
+  });
+  it("parses version 1 chrome, haptic, share and add-passkey messages", () => {
+    for (const message of [
+      { version: 1, type: "chrome", nav: [item] },
+      { version: 1, type: "chrome", nav: null },
+      ...["selection", "light", "medium", "success", "error"].map(kind => ({ version: 1, type: "haptic", kind })),
+      { version: 1, type: "share", url: "https://realti.example/s/123", title: "A home" },
+      { version: 1, type: "add-passkey" },
+    ]) expect(pageMessageSchema.parse(message)).toEqual(message);
+    for (const message of [{ version: 2, type: "chrome", nav: null }, { version: 1, type: "haptic", kind: "heavy" }, { version: 1, type: "share", url: "javascript:alert(1)", title: "" }, { version: 1, type: "unknown" }]) expect(pageMessageSchema.safeParse(message).success).toBe(false);
+  });
+  it("constrains NavItem.href to a UUID search path without traversal or another host", () => {
+    for (const valid of [href, `${href}/offers`, `${href}/homes/new`]) expect(navItemSchema.parse({ ...item, href: valid }).href).toBe(valid);
+    for (const invalid of ["https://other.example" + href, "//other.example" + href, "javascript:alert(1)", `${href}/../account`, `${href}/%2e%2e/account`, `${href}/.%2e`, `${href}/homes/..`, `${href}\\..\\account`, "/s/not-a-uuid/offers", "/account", `${href}/offers?to=https://other.example`, `${href}/offers#x`]) expect(navItemSchema.safeParse({ ...item, href: invalid }).success, invalid).toBe(false);
+  });
+  it("validates injected navigation arguments before passing them to the router", () => {
+    expect(navigationSchema.parse([`${href}/homes/new`, "push"])).toEqual([`${href}/homes/new`, "push"]);
+    expect(navigationSchema.parse(["/account", "replace"])).toEqual(["/account", "replace"]);
+    for (const args of [["javascript:alert(1)", "push"], ["//other.example", "replace"], ["/a/../account", "replace"], [href, "reload"]]) expect(navigationSchema.safeParse(args).success).toBe(false);
+  });
+});
