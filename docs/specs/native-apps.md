@@ -20,7 +20,7 @@ Realti has no version. Production runs a9b9f79, deployed on 2026-10-15, and noth
 - internal TestFlight testers only;
 - Claude doing the Apple work.
 
-Settled in review the same day, and reversible by the owner: semantic versions held once in the root `package.json` (`v0.1.0` at a9b9f79, `v0.2.0` the next production deploy); annotated tags and a generated `CHANGELOG.md`; the app's version equal to the release version, with a rising build number; version and commit on Account; local Xcode builds at no cost; the owner deploying the web app.
+Claude settled these in review the same day, under the owner's standing instruction to work autonomously; the owner can reverse any of them: semantic versions held once in the root `package.json` (`v0.1.0` at a9b9f79, `v0.2.0` the next production deploy); annotated tags and a generated `CHANGELOG.md`; the app's version equal to the release version, with a rising build number; version and commit on Account; local Xcode builds at no cost; the owner deploying the web app.
 
 This spec decides the rest.
 
@@ -29,73 +29,53 @@ This spec decides the rest.
 | The app lives in `mobile/`, a separate npm package with its own lockfile, not an npm workspace. | Installing the web app on Vercel never pulls in React Native. |
 | Expo SDK 58 (`expo` ~58.0.25; 58.0.0 shipped on 2026-09-29), React Native 0.88.1, React 19.3.0. | It's the current stable SDK, on the web app's React. |
 | `mobile/ios/` comes from `expo prebuild --clean` on every build and is never committed. | The Xcode project can't drift from `app.config.ts`. |
-| Bundle ID `com.jongodb.realti` (registered, UNIVERSAL). iPhone only, portrait. | No iPad screenshots and no one-way orientation rules. |
+| Bundle ID `com.jongodb.realti`, which Claude registered (UNIVERSAL) through the API on 2026-11-14. iPhone only, portrait. | No iPad screenshots and no one-way orientation rules. |
 | One web view under a native tab bar whose items the page sends over a bridge. Tab taps replace the history entry. | One history, one cookie store, no stale tabs. Role rules stay in `searchNavItems`. |
 | The native session lives in the Keychain (`@better-auth/expo`). The web view gets the same session through a one-time handoff, in which the server sets the httpOnly cookie. | No native code touches the cookie, and the server tests the handoff. Injecting cookies races the first load. One session means one Account device, and signing out anywhere ends both. |
 | Native passkeys use `react-native-passkey` 3.6.2 against the passkey plugin's endpoints. | The app never relies on WebAuthn inside a web view. |
-| Sign-in emails the app requests link to `/app/sign-in`, a universal link the app claims. Links requested from Safari don't change. | A link requested in Safari keeps signing in Safari, as `sign-in-and-account.md` requires. |
+| Sign-in emails the app requests link to `/app/sign-in`, a universal link the app claims. Links requested from Safari don't change. | A link requested in Safari keeps signing in Safari, avoiding the problem `sign-in-and-account.md` describes. |
 | Universal links claim only `/app/*`, `/s/*` and `/invite/*`. The AASA file comes from a route handler, with `APPLE_TEAM_ID`. | Auth endpoints stay in the browser, and the team ID stays out of the repo. |
 | TestFlight builds use beta until production serves the app's API version, then production. | Server changes reach beta first. The real purchase belongs on production. Both sites share one database. |
-| Uploads come only from a release tag. The build number is the UTC time, `YYYYMMDDHHMMSS`. | The phone's version always names a commit. A timestamp needs no counter and only rises. |
-| Signing and upload use the apple-app-submission skill's `release-ios.sh`, with the Team key from `ASC_CONFIG`. | It already checks the key, the entitlements and the build number, and it scrubs its logs. |
+| Uploads come only from a release commit that the chosen server runs, which is the tag once it exists. The build number is App Store Connect's highest plus one. | The phone's version names the server's commit. A 14-digit timestamp would exceed Android's `versionCode` limit (2,100,000,000). |
+| Signing and upload use the apple-app-submission skill's `release-ios.sh`, with the per-project Team key config named by `ASC_CONFIG`. | It already checks the key, the entitlements and the build number, and it scrubs its logs. |
 | One internal group, "Realti internal", with access to all builds. The owner is its only tester. | Builds reach the owner with no extra step. Adding people waits for the owner. |
 | The first build doesn't ask for notification permission. | NOTIFY sends email only. |
-| The changelog comes from an in-repo script. The commit comes from `REALTI_COMMIT`, then `git archive`'s `export-subst`, then local git. | No new dependency. The deploy recipe uploads a `git archive`, which has no `.git` folder. |
-| Other sites open in an in-app browser (`expo-web-browser`). The smoke test uses the Maestro CLI 2.12.1 (Apache-2.0, a separate process). | The person stays in Realti. Maestro drives a real build with no account. |
+| The changelog comes from an in-repo script, in RLT-137's format. The commit comes from `REALTI_COMMIT`, then `git archive`'s `export-subst`, then local git. | No new dependency. The deploy recipe uploads a `git archive`, which has no `.git` folder. |
+| Other sites open in an in-app browser (`expo-web-browser`). The smoke test uses the Maestro CLI 2.12.1 (Apache-2.0) on OpenJDK (GPL-2.0 with the Classpath exception), each a separate process. | The person stays in Realti. Maestro drives a real build with no account. |
 
-Packages are MIT unless noted and pinned at SDK 58's `bundledNativeModules.json` versions (`react-native-webview` 14.0.1, `expo-router` ~58.0.31, `expo-secure-store` ~58.0.3, `expo-haptics` ~58.0.8, `expo-web-browser` ~58.0.8, `expo-network` ~58.0.5, `expo-symbols` ~58.0.5, `jest-expo` ~58.0.14), plus `@testing-library/react-native` 14.1.0 and `@better-auth/expo` 1.7.7. SDK 58 needs Xcode 26.4+ (this Mac has 27.0) and iOS 16.4+. App-only strings live in `lib/copy/native.ts`.
+Packages are MIT unless noted and pinned at SDK 58's `bundledNativeModules.json` versions (`react-native-webview` 14.0.1, `expo-router` ~58.0.31, `expo-secure-store` ~58.0.3, `expo-haptics` ~58.0.8, `expo-web-browser` ~58.0.8, `expo-network` ~58.0.5, `expo-symbols` ~58.0.5, `jest-expo` ~58.0.14), plus `@testing-library/react-native` 14.1.0, and `better-auth` 1.7.7 (for `createAuthClient`) with `@better-auth/expo` 1.7.7 and its peers `expo-linking` and `expo-constants`. The root also gains `@better-auth/expo` 1.7.7. SDK 58 needs Xcode 26.4+ (this Mac has 27.0) and iOS 16.4+. App-only strings live in `lib/copy/native.ts`.
 
 ## Versioning
 
-**The one version** is the root `package.json` `"version"`, now `0.1.0`.
+**The one version** is the root `package.json` `"version"`, `0.2.0` since RLT-137 prepared that release.
 - `mobile/package.json` stays `"version": "0.0.0"`, `"private": true`. `mobile/app.config.ts` reads the root file.
 - Before 1.0, a minor release carries features and a patch carries fixes only. The major stays 0 until LAUNCH.
 - A breaking native API change raises `nativeApi` (§ Then native), not the major.
 
-**Tags** are annotated, `vX.Y.Z`. An annotated `v0.1.0` on a9b9f79 exists on this Mac (made 2026-11-14) but not on `origin`. After the versioning PR merges, its author checks the tag's commit and pushes it.
+**Tags** are annotated, `vX.Y.Z`, on the commit production runs, made after the owner deploys it. RLT-137 does this for `v0.1.0` (a9b9f79; made on this Mac on 2026-11-14, not yet on `origin`) and `v0.2.0`. From the next release, `release:tag` does it.
 
-**`npm run release:prepare -- <patch|minor|X.Y.Z>`** (`scripts/release.ts`, run by `tsx`):
+**`CHANGELOG.md`** keeps RLT-137's format: `## vX.Y.Z — <title>`, a hand-written "What you'll notice" list, then `<details>` groups listing every commit subject in full with a linked SHA, oldest first: Breaking changes (a `type!:` subject or `BREAKING CHANGE:` footer, when any), Features, Fixes (with `perf`), Docs, Tests and chores (everything else), and Release preparation. Nothing is dropped.
+
+**`npm run release:prepare -- <patch|minor|X.Y.Z>`** (`scripts/release.ts`, run by `tsx`, no new dependency):
 1. Needs a clean tree on `chore/release-vX.Y.Z` cut from an up-to-date `origin/main`, and no `vX.Y.Z` tag locally or on `origin`.
 2. Reads `git log <previous>..HEAD --no-merges`, where the previous release is the highest reachable `v*` tag.
-3. Writes the section at the top of `CHANGELOG.md`, runs `npm version X.Y.Z --no-git-tag-version`, and commits only those three files as `chore(release): vX.Y.Z`.
+3. Writes the section with a "What you'll notice" placeholder, runs `npm version X.Y.Z --no-git-tag-version`, and commits only those three files as `chore(release): vX.Y.Z`. The release PR replaces the placeholder.
 
-**`npm run release:tag`**, on an up-to-date `main` after that PR merges:
-1. Finds the commit that set the version (`git log -1 -G'"version": "X.Y.Z"' origin/main -- package.json`), which works after squash, rebase and later merges.
-2. Checks that the section exists, creates the annotated tag with the message `vX.Y.Z` plus the section, and pushes only that tag. It refuses if the tag exists.
-
-**Changelog format** (UTC dates):
-
-```
-## 0.2.0 — <UTC date>
-
-### Breaking changes
-- <subject> `sha`
-### Features
-- <subject> (RLT-n) `sha`
-### Fixes
-- Reject wrong-scope steps before loading legacy plans `e78dbc0`
-### Other
-- 41 test, 18 docs, 9 chore and 3 refactor commits.
-- <each non-conventional subject, in full> `sha`
-```
-
-- Breaking means a `type!:` subject or a `BREAKING CHANGE:` footer. Features are `feat`. Fixes are `fix` and `perf`.
-- A subject loses its `type(scope):` prefix, starts with a capital letter, and keeps its `(RLT-n)`. Other types are counted. Nothing is dropped.
-- The versioning PR writes the first section by hand: `## 0.1.0 — 2026-10-15`, then "Production from 2026-10-15 (`a9b9f79`), tagged on 2026-11-14. This is the first tagged release; earlier changes aren't listed."
+**`npm run release:tag -- <sha>`**, after the owner deploys: the SHA must be on `origin/main`, match the commit production's `/api/version` reports, and have version X.Y.Z in its `package.json` (read with `git show` and parsed as JSON). The section must exist without the placeholder. It creates the tag (message `vX.Y.Z` plus the section) and pushes only that tag, and refuses if the tag exists. Taking the deployed SHA avoids searching history for the version change.
 
 **At build time,** `next.config.ts` sets `env.REALTI_VERSION` from the root `package.json`, and `env.REALTI_COMMIT` (7 characters) from the first source that has it: the `REALTI_COMMIT` build variable; `build-commit.txt`, which holds `$Format:%H$` and is marked `export-subst` in `.gitattributes`, so `git archive` fills it in; then `git rev-parse HEAD`. Otherwise it's empty.
 
 `lib/version.ts` exports `appVersion`, `appCommit`, `nativeApi` and `minAppBuild`. `GET /api/version` returns those four, with no session needed and `cache-control: no-store`. The app reads it before sign-in.
 
-**Where it shows.** Account ends with a muted line: "Realti 0.2.0 · abc1234", or "Realti 0.2.0" with no commit. In the app, a second line reads "iPhone app 0.2.1 (build 20261120143000)", taken from the User-Agent's `RealtiApp/<version> (<build>)` token.
+**Where it shows.** Account ends with a muted line: "Realti 0.3.0 · abc1234", or "Realti 0.3.0" with no commit. In the app, a second line reads "iPhone app 0.3.0 (build 4)", from the User-Agent's `RealtiApp/<version> (<build>)` token.
 
-**Release checklist.** The owner deploys.
-1. Claude runs `release:prepare`, opens the PR, runs the local full gate, reviews and merges it, then runs `release:tag`.
+**Release checklist.** The owner deploys. A release with owner steps, such as migrations, also gets a runbook at `docs/releases/vX.Y.Z.md`, as v0.2.0 has.
+1. Claude runs `release:prepare`, writes "What you'll notice", opens the PR, runs the local full gate, reviews and merges it, and names the release commit (main at the PR's last commit) on the release issue.
 2. If the section lists a migration, the owner approves it and runs its apply script first (`AGENTS.md` § Database).
-3. The owner deploys the tag to beta with the usual recipe (`git archive vX.Y.Z`, then `vercel deploy`) and checks Account.
-4. The owner deploys the same tag to production and checks `https://realti.jondevs.com/api/version`.
+3. The owner deploys that commit to beta with the usual recipe (`git archive <sha>`, then `vercel deploy`) and checks Account.
+4. The owner deploys the same commit to production and checks `https://realti.jondevs.com/api/version`. Claude runs `release:tag -- <sha>`.
 
-To roll back, redeploy the previous tag. A release that changes only `mobile/` needs no web deploy. Claude uploads an app build from the tag when the app or its server routes changed.
+To roll back, redeploy the previous tag. Every release deploys the web app, even one that changes only `mobile/`, so a tag always names what production ran. Claude uploads an app build when the app or its server routes changed.
 
 ## The shell (first build)
 
@@ -134,7 +114,7 @@ After 10 minutes or more in the background, the app calls `refresh()`.
 - **Clipboard.** Copy address and paste work as in Safari, with iOS's paste prompt.
 - **Share.** `ShareButton` sends `share`, and the app opens the share sheet with the page's https URL.
 - **Downloads.** No screen downloads a file yet. `onFileDownload` shows "Downloads aren't in the app yet" / "Open Realti in Safari to download this file." / Open in Safari. DOCS and TRUST add a native path (save, then the share sheet) before their downloads ship in the app.
-- **Press and hold.** `ui-facelift.md`'s panels and `search-management.md`'s tile actions (RLT-136) work unchanged. Opening one sends `medium`.
+- **Press and hold.** The panels of `ui-facelift.md` and `search-management.md` (RLT-136) work unchanged. Opening one sends `medium`.
 
 **Bridge.** `lib/native/bridge.ts` holds the zod schemas for version 1, shared by both sides.
 - **Page to app** (`window.ReactNativeWebView.postMessage`):
@@ -269,32 +249,26 @@ mobile/
 - `ITSAppUsesNonExemptEncryption: false`, added only after the owner answers (§ Open questions).
 
 **App gate**, in `mobile/`: `npm ci`, `npm run typecheck` (strict), `npm run lint` (`eslint-config-expo` plus the import rule), `npm test` (`jest-expo`) and `npm run smoke:ios`. The root gate still runs whenever web files change.
-- `smoke:ios` builds a Debug simulator app with `REALTI_SERVER=local` and runs `next start` with the Playwright E2E harness on a unique port. Then `smoke/shell.yaml` runs on the iOS 27 simulator:
-  1. Native Sign in; a seeded allowlisted email reaches Check your email.
-  2. A code from `seedSignInCode` loads the homes list, with no web tab bar and the role's native items.
-  3. Tapping Brief shows `/criteria`, and a back swipe doesn't return to Homes.
-  4. A listing link opens and closes the in-app browser.
-  5. Account shows the app line; Sign out returns to Sign in.
-  6. With the server stopped, a relaunch shows the unreachable view.
-- Free tools: CocoaPods through Homebrew (MIT; not installed on this Mac on 2026-11-14) and the Maestro CLI 2.12.1, which needs Java.
+- `smoke:ios` builds a Release simulator app (no Metro) with `REALTI_SERVER=local`, runs `next start` with the Playwright E2E harness on a unique port, seeds a code with `seedSignInCode` (`tests/ui/session.ts`), and runs `smoke/shell.yaml` on the iOS 27 simulator with `-e CODE=<code>`, `MAESTRO_CLI_NO_ANALYTICS=true` and `EXPO_NO_TELEMETRY=1`. It checks the passkey button (so `Passkey.isSupported()`, a legacy bridge module on RN 0.88, loads), code sign-in to the homes list with native tabs only, Brief replacing Homes, the in-app browser, Account's app line, Sign out, and the unreachable view with the server stopped.
+- Free tools: CocoaPods through Homebrew (MIT; not installed on 2026-11-14) and the Maestro CLI 2.12.1, which needs Java 17+ (this Mac has OpenJDK 26.0.1).
 - The device checklist covers passkeys, universal links and the camera.
 
 **`npm --prefix mobile run release:ios -- --server beta|production --out <private dir>`**
-1. **Checks.** The tree is clean, and HEAD is tag `v<root version>`. `<out>` is outside the repo, with mode 0700.
-   - `ASC_CONFIG` is set: here `$HOME/.appstoreconnect/realti.env`, which the owner created. Neither the script nor Claude reads it. It only passes through the environment to the skill's `release-ios.sh` (named by `RELEASE_IOS_SH`) and `asc.py`.
+1. **Checks.** The tree is clean. HEAD is the commit the server's `/api/version` reports, and `v<root version>`, if it exists, points at it. `<out>` is outside the repo, with mode 0700.
+   - `ASC_CONFIG` is set. It names the per-project Team key config, which Claude created on 2026-11-14 with the owner's permission. Neither the script nor Claude reads it; it only passes through the environment to the skill's `release-ios.sh` (named by `RELEASE_IOS_SH`) and `asc.py`.
    - The server's `/api/version` reports a `nativeApi` of at least `minNativeApi`, and a `minAppBuild` no higher than the new build.
-   - Its AASA file answers 200 JSON and lists `<team>.com.jongodb.realti` under both keys.
+   - Its AASA file, and Apple's CDN copy at `https://app-site-association.cdn-apple.com/a/v1/<host>`, answer 200 JSON listing `<team>.com.jongodb.realti` under both keys.
    - `sips -g hasAlpha mobile/assets/icon.png` reports `no`.
 2. **Team ID.** The bundle ID record's `seedId`, read with `asc.py`.
-3. **Build number** `N`. The UTC time as `YYYYMMDDHHMMSS`. It must be above App Store Connect's highest build.
+3. **Build number** `N`: App Store Connect's highest build for the app plus one (`asc.py builds`), or 1.
 4. **Prebuild.** `expo prebuild --platform ios --clean`, with `REALTI_SERVER`, `REALTI_BUILD_NUMBER` and `APPLE_TEAM_ID`.
 5. **Upload.** `release-ios.sh --workspace mobile/ios/Realti.xcworkspace --scheme Realti --team <team> --bundle-id com.jongodb.realti --build-number N --out <out> --upload --no-device` archives signed, checks the entitlements and build numbers, and uploads with the Team key.
 6. **Processing.** It polls `asc.py builds` every 2 minutes, for up to 45, until the build is `VALID`. Then it sets What to Test to "Server: <name>." and the changelog section, cut at 4,000 characters with "See CHANGELOG.md".
 7. **Report.** It prints the version, build, server, commit and state ("uploaded", "processing" or "available"), and writes `<out>/release-receipt.json`.
 
-**Apple setup.** Claude does this once.
+**Apple setup.** Claude does this once. The bundle ID is already registered.
 - Turn on Associated Domains for the bundle ID (or let automatic signing do it), and check it after the first archive.
-- Create the app record: iOS, "Realti", English (U.S.), SKU `com.jongodb.realti`, Full Access. If the name is taken, stop and ask the owner.
+- Create the app record, which doesn't exist yet: iOS, "Realti", English (U.S.), SKU `com.jongodb.realti`, Full Access. The API can't, so Claude uses the App Store Connect website after the owner signs in. If the name is taken, stop and ask the owner.
 - Create "Realti internal" with all builds and the owner as its only tester. No external group and no Beta App Review. New testers and legal answers wait for the owner.
 
 **Device checklist** for the first TestFlight build. The owner checks each item, and Claude records the results in RLT-100: email-code sign-in; adding a passkey and signing in with it; a sign-in email's link and a `/s/` link from Mail opening the app; Take Photo and a HEIC photo on Add photos; Share; Sign out.
@@ -348,8 +322,8 @@ Each step adds its screen to `mobile/src/shell/routes.ts`, so that path opens na
 
 | Step | Native screen | What RLT-99 must provide |
 | --- | --- | --- |
-| 1 | **Homes list** `/s/[searchId]`, with `search-management.md`'s home-tile actions by role (press and hold with a medium haptic, More), quick votes (light haptic), sort and filter | `GET /api/v1/searches/{id}/homes`: `listHomes` cards for the `parseListState` state, brief chips, household rail, the viewer's role and each home's allowed `actions`. `PUT`/`DELETE …/homes/{homeId}/vote` (`quickVoteAction`). The home-tile commands. Photos from `/api/photos/{id}` with the session cookie. |
-| 2 | **Switcher** `/`, with search tile actions | `GET /api/v1/searches` (`app/searches/cards.ts`), create search, and the search-tile commands `search-management.md` defines |
+| 1 | **Homes list** `/s/[searchId]`, with the tile actions `search-management.md` defines (a medium haptic on open), quick votes (light haptic), sort and filter | `GET /api/v1/searches/{id}/homes`: `listHomes` cards for the `parseListState` state, brief chips, household rail, the viewer's role and each home's allowed `actions`. `PUT`/`DELETE …/homes/{homeId}/vote` (`quickVoteAction`). The tile actions' commands. Photos from `/api/photos/{id}` with the session cookie. |
+| 2 | **Switcher** `/`, with search tile actions | `GET /api/v1/searches` (`app/searches/cards.ts`), create search, and the tile actions' commands |
 | 3 | **Home detail**: votes with notes, comments, household notes, photos | The detail view (`lib/homes/detail-view.ts`), the vote, comment, note and photo-delete commands, and a native photo token: `/api/photos/token` accepts `X-Realti-App` with no `Origin` in place of its Origin check. Add photos uses the native picker and camera. |
 | 4 | **Plan**, the P1 gate's screen | Plan read and Step completion over `lib/plans/*` |
 | 5 | **Add home**, plus a Share to Realti extension for Safari and listing apps | Listing preview and save. The extension is a new target with its own privacy review. |
@@ -366,20 +340,25 @@ Each step adds its screen to `mobile/src/shell/routes.ts`, so that path opens na
 
 ## PR plan
 
-Every first failing test uses `describe("docs/specs/native-apps.md", …)`. A row is done when its tests and the local full gate pass (`npm test`, `typecheck`, `lint`, `build` and Playwright, plus the app gate when `mobile/` changes) and `/review` has no open issues. **V and 100a can start now, in parallel; with one at a time, V goes first.** The first TestFlight build (100c) never waits on RLT-99.
+Every first failing test uses `describe("docs/specs/native-apps.md", …)`. A row is done when its tests and the local full gate pass (`npm test`, `typecheck`, `lint`, `build` and Playwright, plus the app gate when `mobile/` changes) and `/review` has no open issues.
 
-| Row | Changes | First failing test | Schema | Owner |
-| --- | --- | --- | --- | --- |
-| **V. Versioning** (a new issue in this project, made at approval). No dependencies. | `scripts/release.ts`, `CHANGELOG.md` with 0.1.0, `build-commit.txt` and `.gitattributes`, `next.config.ts` env, `lib/version.ts` (`nativeApi` 0, `minAppBuild` 0), `/api/version`, and Account's version line. After merge, push `v0.1.0`. | `tests/release/changelog.test.ts`: "groups conventional commits since the last tag and lists every other subject". Also the tag commit after a squash, refusals, `/api/version` and the Account line. | None | Deploy `v0.2.0` to beta, then production, per the checklist |
-| **100a. Shell server** (RLT-100). Parallel with V. | § Sign-in's server parts (AASA route, auth config, `/api/native/*`, app-link emails, `/app/sign-in`, `deviceLabel`, the shared code mapping), web shell mode, `nativeApi` 1 | `tests/native/auth-callbacks.test.ts`: "a realti:// callbackURL is refused, and no Location header from any auth route contains cookie=". Also the handoff (once, app headers only), the AASA file, disabled paths, app-link email and page. `tests/ui/native-shell.spec.ts` (Playwright, `RealtiApp/` User-Agent, stub bridge): tab bar hidden, `chrome` by role, no offer, `share`, `haptic`, axe. | None; one-time tokens use `verification` | Set `APPLE_TEAM_ID` for Preview and Production (Claude supplies the value), then deploy to beta |
-| **100b. Expo shell** (RLT-100). After 100a merges. Doesn't need RLT-99. | `mobile/` as specified, the root excludes, `release:ios`, and the Maestro smoke test | `mobile/src/shell/navigation-policy.test.ts`: "same-origin pages stay in the web view, /login goes to native sign-in, other sites open the in-app browser". Also config version and build, `release:ios` refusals, the bridge origin check, theme, import guard and smoke flow. | None | None |
-| **100c. First internal TestFlight build** (RLT-100; operations, no PR). Needs a tag with V, 100a and 100b; 100a on beta; the export answer. | Claude: Associated Domains, the "Realti" record, "Realti internal", `release:ios --server beta` and What to Test | Evidence: the receipt, the build "available", and the device checklist in RLT-100 | None | Answer the export question; accept any pending agreement; install from TestFlight and run the checklist |
-| **99a. API foundation and homes list** (RLT-99). After 100a. | `app/api/v1/` rules, `lib/api/v1/homes.ts`, step 1 endpoints, `nativeApi` 2 | `tests/api/homes-list.test.ts`: "returns the homes list and only the actions each role may take, with the server actions' refusals" | None expected | Deploy |
-| **100d. Native homes list** (RLT-100). After 99a and RLT-136. | Step 1 screen with tile actions and haptics | `mobile/src/screens/homes-list.test.tsx`: "press and hold on a home opens the role's actions with a medium haptic", plus a Maestro flow | None | None |
-| **Later** | Steps 2–6, each with an RLT-99 row and a screen row. Push after a NOTIFY amendment. Android after its own section here (Digital Asset Links, the Android passkey origin). | Named when each row opens | Additive only: `npm run db:generate`, then a reviewed apply script exporting `migration`, with the owner's OK. Never `db:migrate`. | Deploy |
+**V goes first**: it's small, and it creates `lib/version.ts` and `/api/version`. Then 100a1 and 100a2 can run in parallel. The first TestFlight build (100c) never waits on RLT-99. No row changes the schema (one-time tokens use `verification`). A later row that needs one is additive only: `npm run db:generate`, then a reviewed apply script exporting `migration`, with the owner's OK; never `db:migrate`.
+
+| Row | Changes | First failing test | Owner |
+| --- | --- | --- | --- |
+| **V. Versioning** (a new issue in this project, made at approval). First. | `scripts/release.ts`, `build-commit.txt` and `.gitattributes`, `next.config.ts` env, `lib/version.ts` (`nativeApi` 0, `minAppBuild` 0), `/api/version`, Account's version line | `tests/release/changelog.test.ts`: "writes every commit since the last tag into CHANGELOG.md's groups". Also refusals and `/api/version`. | None |
+| **100a1. Auth server** (RLT-100). After V. | `expo` and `oneTimeToken`, the callback hook, `trustedOrigins`, `disabledPaths`, `/api/native/*` and their guard, app-link emails, `/app/sign-in`, AASA, `deviceLabel`, `lib/native/sign-in-errors.ts`, `nativeApi` 1 | `tests/native/auth-callbacks.test.ts`: "a realti:// callbackURL is refused, and no Location header from any auth route contains cookie=". Also the handoff (once, cookie lifetime with fake time), each route's guard, link-error, AASA. | Set `APPLE_TEAM_ID` for Preview and Production (Claude supplies the value) |
+| **100a2. Web shell mode** (RLT-100). After V. | `lib/native/shell.ts` and `bridge.ts`, `data-shell`, `NativeShellBridge`, share, haptics, Account's passkey button and app line | `tests/ui/native-shell.spec.ts`: "with a RealtiApp/ User-Agent the web tab bar is hidden and the page posts the role's nav items". Also no offer, the `href` rule, axe. | None |
+| **100b1. App and sign-in** (RLT-100). After 100a1. | The `mobile/` package and config, import guard, native sign-in, Keychain wrapper, handoff, web view and navigation policy, `+native-intent` | `mobile/src/shell/navigation-policy.test.ts`: "same-origin pages stay in the web view, /login goes to native sign-in, other sites open the in-app browser". Also each SecureStore call's class and incoming URLs. | None |
+| **100b2. Native chrome** (RLT-100). After 100b1 and 100a2. | Tab bar, bridge, haptics, offline and error views | `mobile/src/shell/bridge.test.ts`: "drops messages that don't parse or come from another frame or origin". Also `JSON.stringify` calls and each error view. | None |
+| **100b3. Release and smoke** (RLT-100). After 100b2. | `release:ios`, icon and splash, the Maestro smoke test | `mobile/scripts/release-ios.test.ts`: "refuses to upload unless HEAD is the server's commit, the icon has no alpha and both AASA copies list the app" | None |
+| **100c. First internal TestFlight build** (RLT-100; operations, no PR). Needs a release with V, 100a1–2 and 100b1–3 on beta, the app record and the export answer. | Claude: the app record, Associated Domains, "Realti internal", the crypto check, `release:ios --server beta`, What to Test. Evidence: the receipt, the build "available", the device checklist in RLT-100. | None (operations) | Deploy the release to beta; sign in to App Store Connect for the record; answer the export question; accept any pending agreement; run the checklist |
+| **99a. API foundation and homes list** (RLT-99). After 100a1. | `app/api/v1/` rules, `lib/api/v1/homes.ts`, step 1 endpoints, `nativeApi` 2 | `tests/api/homes-list.test.ts`: "returns the homes list and only the actions each role may take, with the server actions' refusals" | None |
+| **100d. Native homes list** (RLT-100). After 99a and RLT-136. | Step 1 screen with tile actions and haptics | `mobile/src/screens/homes-list.test.tsx`: "opening a home's actions shows the role's actions with a medium haptic", plus a Maestro flow | None |
+| **Later** | Steps 2–6, each with an RLT-99 row and a screen row. Push after a NOTIFY amendment. Android after its own section here (Digital Asset Links, the Android passkey origin). | Named when each row opens | — |
 
 ## Open questions for the owner
 
-- **Export compliance (legal).** I recommend declaring no non-exempt encryption (`ITSAppUsesNonExemptEncryption = NO`), because the app uses only Apple's HTTPS and Keychain. Every build, internal ones included, waits at Missing Compliance until you answer.
+- **Export compliance (legal).** I recommend declaring no non-exempt encryption (`ITSAppUsesNonExemptEncryption = NO`), because the app uses only Apple's HTTPS and Keychain. This is provisional until 100c runs the submission skill's crypto check on the built app. Every build, internal ones included, waits at Missing Compliance until you answer.
 
 Money: no cost beyond the Apple Developer Program membership you already have. CocoaPods, Maestro and APNs are free.
