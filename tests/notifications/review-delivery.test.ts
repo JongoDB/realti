@@ -44,7 +44,7 @@ describe("docs/specs/notifications.md — reviewed delivery boundaries", () => {
       await expect(getMailer().send({ kind: "invitation", to: "invite@example.com", subject: "Synthetic", text: "Synthetic" })).rejects.toThrow("configuration");
       expect((await db.select().from(notificationRuntime))[0].pauseReason).toBeNull();
     }
-    expect(logs.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual(expect.arrayContaining([expect.objectContaining({ level: "warn", reason: "configuration" })]));
+    expect(logs.mock.calls.map(([line]) => JSON.parse(String(line))).filter(e => e.event.startsWith("notification."))).toEqual([]);
     logs.mockRestore();
   });
   it("later core quota errors cannot shorten monthly or indefinite NOTIFY pauses", async () => {
@@ -110,7 +110,7 @@ describe("docs/specs/notifications.md — reviewed delivery boundaries", () => {
     expect(await dispatchEnvelope(envelope!.id, run, deps)).toBe("failed");
     vi.setSystemTime(new Date(noon.getTime() + 4000));
     expect(await dispatchEnvelope(envelope!.id, run, deps)).toBe("failed");
-    expect(await db.select().from(mailAttempts)).toHaveLength(1);
+    expect(await db.select().from(mailAttempts)).toHaveLength(0);
     expect((await db.select().from(notificationDeliveries))[0]).toMatchObject({ state: "failed", attemptCount: 1, retryAt: null });
     expect((await db.select().from(notificationRuntime))[0].pauseReason).toBeNull();
   });

@@ -2,11 +2,20 @@ import AxeBuilder from "@axe-core/playwright";
 import { eq } from "drizzle-orm";
 import { expect, test } from "@playwright/test";
 import { getDb } from "../../lib/db/client";
-import { notificationPreferences, notificationUsers, searches } from "../../lib/db/schema";
+import { emailDispatches, mailAttempts, notificationPreferences, notificationUsers, searches } from "../../lib/db/schema";
 import { signUnsubscribe } from "../../lib/notifications/unsubscribe";
 import { seedBuyerSession } from "./session";
 
 test.describe("docs/specs/notifications.md", () => {
+  test("a missing provider key leaves the browser sign-in quiet and consumes no provider budget", async ({ page }) => {
+    await seedBuyerSession();
+    await page.goto("/login");
+    await page.getByLabel("Email").fill("buyer@example.com");
+    await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Check your email" })).toBeVisible();
+    expect(await getDb().select().from(mailAttempts)).toHaveLength(0);
+    expect(await getDb().select().from(emailDispatches)).toHaveLength(0);
+  });
   test("unsubscribe survives scanner GET/HEAD, is accessible at 320px and works by keyboard without JavaScript", async ({ browser }, testInfo) => {
     const seed = await seedBuyerSession(); const db = getDb();
     const [search] = await db.select().from(searches).where(eq(searches.id, seed.searchId));

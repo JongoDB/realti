@@ -82,6 +82,12 @@ const negativeOutcomes = ["failed", "bounced", "complained", "suppressed"];
 export async function finalizeMailAttempt(tx: DomainTx, id: string, result: void | MailReceipt, failure?: MailFailure, now?: Date) {
   const [attempt] = await tx.select().from(mailAttempts).where(eq(mailAttempts.id, id)).for("update");
   if (!attempt || negativeOutcomes.includes(attempt.outcome)) return;
+  if (failure?.code === "configuration" && failure.source === "local") {
+    // Configuration failed before HTTP. Release only the unused reservation;
+    // uncertain timeouts and every actual provider attempt remain charged.
+    await tx.delete(mailAttempts).where(and(eq(mailAttempts.id, id), eq(mailAttempts.outcome, "reserved")));
+    return;
+  }
   let outcome = failure ? (failure.uncertain ? "unknown" : "failed") : "accepted";
   const providerId = result?.providerId ?? attempt.providerId;
   if (providerId) {
@@ -97,9 +103,11 @@ export async function finalizeMailAttempt(tx: DomainTx, id: string, result: void
     const failedAt = now ?? await databaseNow(tx);
     const pausedUntil = quotaDays ? new Date(failedAt.getTime() + quotaDays * dayMs) : null;
     const [runtime] = await tx.select().from(notificationRuntime).where(eq(notificationRuntime.id, 1));
-    // Only reconciliation may end an indefinite pause; later failures may
-    // extend a timed pause, never reduce its expiry or weaken its reason.
-    if (runtime.pauseReason && (!runtime.pausedUntil || (pausedUntil && runtime.pausedUntil >= pausedUntil))) return;
+    // Keep an active pause unless a later quota reset extends it. In-flight
+    // configuration errors preserve that reason/expiry; indefinite pauses
+    // still require owner clearance.
+    const activePause = runtime.pauseReason && (!runtime.pausedUntil || runtime.pausedUntil > failedAt);
+    if (activePause && (!runtime.pausedUntil || !pausedUntil || runtime.pausedUntil >= pausedUntil)) return;
     await tx.update(notificationRuntime).set({ pauseReason: failure.code,
       pausedUntil,
     }).where(eq(notificationRuntime.id, 1));
@@ -124,7 +132,7 @@ export async function withMailReservation<T>(to: string, kind: MailKind, transpo
       try { receipt = await dispatchTransport(transport, mail); return receipt; }
       catch (error) {
         failure = safeMailFailure(error);
-        logEvent({ event: failure.uncertain ? "notification.unknown" : "notification.failed", msg: "", reason: failure.code });
+        if (kind === "notification" || kind === "security_notice") logEvent({ event: failure.uncertain ? "notification.unknown" : "notification.failed", msg: "", reason: failure.code });
         throw failure;
       }
     });

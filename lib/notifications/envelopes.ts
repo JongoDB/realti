@@ -195,7 +195,8 @@ export async function dispatchEnvelope(id: string, run: NotificationRun, deps: E
     const [envelope] = await tx.select().from(deliveries).where(eq(deliveries.id, id)).for("update");
     if (!envelope || !runOwns(runtime, run, now) || envelope.leaseToken !== claim.claimToken || envelope.runtimeGeneration !== run.generation || !envelope.leaseExpiresAt || envelope.leaseExpiresAt <= now) return "stale";
     const [attempt] = await tx.select().from(mailAttempts).where(eq(mailAttempts.id, claim.attemptId));
-    let state = attempt.outcome === "delivered" ? "delivered" : ["failed", "bounced", "complained", "suppressed"].includes(attempt.outcome) && !failure ? "failed" : "accepted";
+    const outcome = attempt?.outcome;
+    let state = outcome === "delivered" ? "delivered" : outcome && ["failed", "bounced", "complained", "suppressed"].includes(outcome) && !failure ? "failed" : "accepted";
     let retryAt: Date | null = null;
     if (failure) {
       const delay = Math.max(failure.retryAfterMs ?? 0, (envelope.attemptCount === 1 ? 1000 : 3000) + Math.floor((deps.random ?? Math.random)() * 1000));
