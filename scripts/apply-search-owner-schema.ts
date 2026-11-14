@@ -37,7 +37,7 @@ export async function applySearchOwnerSchema(db: RulesConnection) {
       if (!(await state(db)).after) throw new SchemaScriptError("Installed search owner schema definitions do not match; stop for owner review");
     }
     await db.query("COMMIT");
-    return current.after ? "Search owner schema already installed; definitions match" : "Search owner schema installed; apply before code deploys anywhere";
+    return current.after ? "Search owner schema already installed; definitions match" : "Search owner schema installed; code may now deploy";
   } catch (error) {
     await db.query("ROLLBACK");
     throw error;

@@ -9,6 +9,7 @@ import { getSession, isFreshSession } from "@/lib/auth";
 import { realtorRef, roleNames, switcherCopy } from "@/lib/copy/rest";
 import { personName, realtorName } from "@/lib/names";
 import { listSearchSwitcher, redirectsHome } from "@/lib/searches/switcher";
+import { ownedSearchCap } from "@/lib/searches/switcher-types";
 import { leaveSearchCopy, searchManagementCopy as copy } from "@/lib/copy/search-management";
 import { errorMessage } from "@/lib/errors";
 import { Button } from "@/components/ui/button";
@@ -102,9 +103,9 @@ export default async function HomePage({
       <main className="mx-auto w-full max-w-[1280px] px-4 pt-2 pb-10 lg:px-8 lg:pt-8 lg:pb-16">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className={pageTitle}>{fresh ? switcherCopy.titleNew : switcherCopy.title}</h1>
-          {ownedCount > 0 && ownedCount < 5 ? <Button asChild><Link href="/searches/new">{copy.newSearch}</Link></Button> : null}
+          {ownedCount > 0 && ownedCount < ownedSearchCap ? <Button asChild><Link href="/searches/new">{copy.newSearch}</Link></Button> : null}
         </div>
-        {ownedCount >= 5 ? <p className="mt-3 max-w-xl text-sm text-muted">{errorMessage("search_cap")}</p> : null}
+        {ownedCount >= ownedSearchCap ? <p className="mt-3 max-w-xl text-sm text-muted">{errorMessage("search_cap")}</p> : null}
         <p className="mt-1.5 text-[15px] leading-[1.45] text-muted lg:text-base">
           {fresh ? switcherCopy.subtitleNew : switcherCopy.subtitle}
         </p>

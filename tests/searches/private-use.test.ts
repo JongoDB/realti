@@ -7,7 +7,7 @@ import { insertUser, resetApp } from "../helpers/db";
 
 describe("docs/specs/search-management.md", () => {
   afterEach(() => vi.unstubAllEnvs());
-  it.each(["uppercase", "padded"] as const)("private use accepts a %s configured search ID", async (variant) => {
+  it.each(["uppercase", "padded"] as const)("private use accepts %s configured search IDs", async (variant) => {
     await resetApp();
     const buyer = await insertUser("buyer@example.com");
     const searchId = "abcdef12-3456-4789-abcd-ef1234567890";

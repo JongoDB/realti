@@ -6,7 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { frameCopy } from "@/lib/copy";
 import { searchManagementCopy as copy } from "@/lib/copy/search-management";
 import { errorMessage } from "@/lib/errors";
-import { redirectsHome, type SearchSwitcherData } from "@/lib/searches/switcher-types";
+import { ownedSearchCap, redirectsHome, type SearchSwitcherData } from "@/lib/searches/switcher-types";
 import { cn } from "@/lib/utils";
 
 export function SearchSwitcher({ searchId, searchName, data, label, className }: {
@@ -33,7 +33,7 @@ export function SearchSwitcher({ searchId, searchName, data, label, className }:
         </DropdownMenuGroup>;
       })}
       <DropdownMenuSeparator />
-      {data.ownedCount >= 5 ? <DropdownMenuItem disabled className="h-auto min-h-11 items-start py-3 leading-relaxed opacity-100!">{errorMessage("search_cap")}</DropdownMenuItem> :
+      {data.ownedCount >= ownedSearchCap ? <DropdownMenuItem disabled className="h-auto min-h-11 items-start py-3 leading-relaxed opacity-100!">{errorMessage("search_cap")}</DropdownMenuItem> :
         <DropdownMenuItem asChild className="h-11"><Link href="/searches/new"><Plus aria-hidden="true" />{copy.newSearch}</Link></DropdownMenuItem>}
       {!redirectsHome(data.rows) ? <DropdownMenuItem asChild className="h-11"><Link href="/"><LayoutGrid aria-hidden="true" />{frameCopy.allSearches}</Link></DropdownMenuItem> : null}
     </DropdownMenuContent>
