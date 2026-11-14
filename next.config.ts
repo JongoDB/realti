@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { buildVersion } from "./scripts/build-version";
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -7,6 +8,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  env: buildVersion(),
   // The dev "N" badge covers the phone tab bar's Homes tab in e2e runs and screenshots. Compile
   // and runtime errors still show.
   devIndicators: false,

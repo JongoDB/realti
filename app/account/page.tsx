@@ -8,6 +8,7 @@ import { listPasskeys } from "@/lib/account/passkeys";
 import { getSession, isFreshSession } from "@/lib/auth";
 import { frameCopy } from "@/lib/copy";
 import { accountCopy, shortDate } from "@/lib/copy/rest";
+import { appVersion, appCommit } from "@/lib/version";
 import { DeviceList, type DeviceRow } from "./device-list";
 import { PasskeyList, type PasskeyRow } from "./passkey-list";
 import { ProfileForm } from "./profile-form";
@@ -78,6 +79,7 @@ export default async function AccountPage() {
 
             <DeviceList devices={rows} />
           </div>
+          <p className="mt-7 text-sm text-muted">{accountCopy.version(appVersion, appCommit)}</p>
         </div>
       </main>
     </div>
