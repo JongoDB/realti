@@ -234,13 +234,13 @@ Analytics are privacy-friendly, with no third-party ad tracking.
 
 ## Platforms and language
 
-Web first, installable. Native iPhone and Android apps in P4 with Expo, sharing types and validation with the web app, on a typed API layer added in P4. English at launch. Spanish in P4. User-facing text stays in `lib/copy`.
+Web first, installable. A native iPhone app in P1 with Expo, on internal TestFlight first: a native shell around the web screens, then native screens on a typed API layer that shares types and validation with the web app (`docs/specs/native-apps.md`). Android later, from the same code. English at launch. Spanish in P4. User-facing text stays in `lib/copy`.
 
 ## Superseded non-goals
 
 | Non-goal in `docs/specs/shared-search.md` or `docs/specs/ui-overhaul.md` | Now |
 | --- | --- |
-| Native iOS or Android apps | P4, Expo |
+| Native iOS or Android apps | iPhone in P1, Android later, both with Expo |
 | A licensed MLS / RESO feed implementation | P3 |
 | MLS write-back, e-sign, offer PDFs, wiring instructions, earnest money, or a transaction platform | Realti becomes the household's deal workspace. E-sign, money movement, and MLS write-back stay out. Wiring becomes fraud prevention only. |
 | Mortgage pre-approval | A Plan step and a lender role. Realti does not underwrite. |
@@ -289,6 +289,7 @@ Each project gets a spec before code. Its first Linear issue is "Write `docs/spe
 | COST | Cash to close and assistance programs | Estimate by state, county, and municipality. PHFA programs shown. |
 | PROP | Property facts | The Property facts table, with sources and as-of dates. |
 | NOTIFY | Email reminders and digest | Per-step reminders to owners. Weekly digest. |
+| APPS | iPhone app | Versioned releases. An Expo iPhone app on internal TestFlight: a native shell around the web screens first, then native screens on a typed API layer. Android later, from the same code. |
 
 ### P2: Under contract. Gate: a household can go from offer to keys in realti.
 
@@ -318,7 +319,6 @@ Each project gets a spec before code. Its first Linear issue is "Write `docs/spe
 | PRO | Pro tier | Cross-client dashboard, templates, branding, team accounts, billing. |
 | DATA | Closed-deal benchmarks | Opt-in sharing at closing. County aggregates of at least 10 deals. |
 | SCALE | National scale-out kit | State readiness checklist as a workflow. Next states chosen. |
-| APPS | Native apps | Expo apps on a typed API layer. Push. |
 | REACH | Text alerts and Spanish | Text messages for urgent steps. Spanish interface and AI explanations. |
 
 ### Later, parked
