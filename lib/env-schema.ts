@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { parseMailKeyring } from "./email/keys";
+import { parseMailKeyring } from "./email/keys.ts";
 
 // Deployed required names, also used by the owner's private pre-deploy inventory.
 // Local memory services still require the three core DB/auth variables.
