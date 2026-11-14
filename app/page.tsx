@@ -4,6 +4,7 @@ import { HomeImage } from "@/components/realti/home-image";
 import { PasskeyOffer } from "@/components/realti/passkey-offer";
 import { SearchTileMenu } from "@/components/realti/search-tile-menu";
 import { SiteHeader } from "@/components/realti/site-header";
+import { TileMenuTrigger } from "@/components/realti/tile-menu";
 import { getSession, isFreshSession } from "@/lib/auth";
 import { realtorRef, roleNames, switcherCopy } from "@/lib/copy/rest";
 import { personName, realtorName } from "@/lib/names";
@@ -46,8 +47,9 @@ function SearchCardLink({ card }: { card: SearchCard }) {
     <SearchTileMenu searchId={card.searchId} name={card.name} role={card.role}>
       <article
         aria-label={card.name}
-        className="relative flex h-full flex-col overflow-hidden rounded-card border border-line bg-surface transition-colors duration-150 hover:border-line-strong"
+        className="relative flex h-full flex-col overflow-hidden rounded-card border border-line bg-surface transition-colors duration-150 hover:border-line-strong has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-brand"
       >
+        <TileMenuTrigger />
         {card.home ? (
           <HomeImage
             cover={card.home.cover}
@@ -61,7 +63,7 @@ function SearchCardLink({ card }: { card: SearchCard }) {
         )}
         <div className="flex flex-1 flex-col p-4">
           <h2 className="truncate font-display text-[22px] leading-tight font-bold tracking-[-0.02em] text-ink">
-            <Link href={`/s/${card.searchId}`} className="after:absolute after:inset-0 after:content-['']">{card.name}</Link>
+            <Link href={`/s/${card.searchId}`} className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none">{card.name}</Link>
           </h2>
           <p className="mt-1 text-sm text-muted">{switcherCopy.meta(roleName(card.role), switcherCopy.homes(card.homeCount))}</p>
           {card.buyer ? <p className="mt-1 text-sm text-muted">{copy.sharedBy(personName(card.buyer))}</p> : null}

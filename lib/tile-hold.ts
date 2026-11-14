@@ -12,7 +12,7 @@ type MovePointer = Pick<HoldPointer, "pointerId" | "clientX" | "clientY">;
 export function createTileHold(onFire: () => void) {
   let origin: MovePointer | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let suppressClick = false;
+  let firedAt: number | undefined;
   let disposed = false;
 
   function cancel(): void {
@@ -26,7 +26,7 @@ export function createTileHold(onFire: () => void) {
       if (disposed) return;
 
       // A fresh input must never inherit a previous hold's swallowed click.
-      suppressClick = false;
+      firedAt = undefined;
       if (origin) {
         if (origin.pointerId !== pointer.pointerId) cancel();
         return;
@@ -43,7 +43,7 @@ export function createTileHold(onFire: () => void) {
       };
       timer = setTimeout(() => {
         timer = undefined;
-        suppressClick = true;
+        firedAt = Date.now();
         onFire();
       }, 500);
     },
@@ -62,15 +62,21 @@ export function createTileHold(onFire: () => void) {
     // Scroll and pointercancel stop the hold, preserving a fired release click.
     cancel,
 
-    consumeClick(): boolean {
-      const consume = suppressClick;
-      suppressClick = false;
-      return consume;
+    consumeClick(detail: number): boolean {
+      if (firedAt === undefined) return false;
+      if (Date.now() - firedAt >= 700) {
+        firedAt = undefined;
+        return false;
+      }
+      // Keyboard activation leaves the pending physical release click intact.
+      if (!(detail > 0)) return false;
+      firedAt = undefined;
+      return true;
     },
 
     dispose(): void {
       cancel();
-      suppressClick = false;
+      firedAt = undefined;
       disposed = true;
     },
   };

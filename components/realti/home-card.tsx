@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/realti/confirm-dialog";
 import { FitMeter } from "@/components/realti/fit-meter";
 import { PriceText } from "@/components/realti/price-text";
 import { StatLine } from "@/components/realti/stat-line";
-import { TileMenu } from "@/components/realti/tile-menu";
+import { TileMenu, TileMenuTrigger } from "@/components/realti/tile-menu";
 import { StatusPill } from "@/components/realti/status-pill";
 import { VoteButtons } from "@/components/realti/vote-buttons";
 import { VoteStack } from "@/components/realti/vote-stack";
@@ -207,6 +207,7 @@ export function HomeCard({
         >
           <StatusPill status={home.status} className="absolute top-3 left-3" />
         </CardPhotos>
+        <TileMenuTrigger />
         <div className="px-4 pt-3.5 pb-4">
           <div className="flex items-start justify-between gap-3">
             <PriceText cents={home.priceCents} size="card" />
