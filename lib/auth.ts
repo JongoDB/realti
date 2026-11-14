@@ -1,10 +1,10 @@
 import { getEnv } from "./env-runtime";
 import { expo } from "@better-auth/expo";
-import { setSessionCookie } from "better-auth/cookies";
 import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
+import { setSessionCookie } from "better-auth/cookies";
 import { nextCookies } from "better-auth/next-js";
 import { emailOTP, lastLoginMethod, magicLink, oneTimeToken } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
