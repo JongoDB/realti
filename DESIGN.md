@@ -94,7 +94,8 @@ a single status line confirms the result. The behavior and copy authority is
 Search-card Leave uses the same `LeaveSearch` confirmation and Server Action as
 Search settings. Partner, family and realtor menus place it last, after a
 separator; buyers never get it. Cancelling or escaping returns to that card's
-More button. The server supplies the existing buyer-name copy and checks the
-realtor's effective Deal participation through `withRenderContext`, matching
-settings without provisioning or repairing data during render. Tile-menu proof
+More button. The server supplies the existing buyer-name copy and reads all realtor-card
+Participant flags in one SELECT in `loadSearchCards`. A Participant row with
+`removed_at` null supplies the advisory warning; this read never opens a
+transaction or repairs data. The Leave action owns actual retirement. Tile-menu proof
 also covers the Leave dialog and Deal warning at both widths and appearances.
