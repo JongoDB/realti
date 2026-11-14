@@ -57,7 +57,7 @@
   }
   /* Below lg the fixed tab bar covers the bottom of the screen. Scroll focused controls clear of
      it. Sub-pages render no tab bar (components/realti/search-chrome.tsx), so they get no padding. */
-  html:has([data-slot="tab-bar"]) {
+  html:has([data-slot="tab-bar"]):not(:has([data-shell])) {
     @variant max-lg {
       scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom));
     }
@@ -77,3 +77,14 @@
 body:has([data-home-selecting="true"]) [data-slot="tab-bar"] { display: none; }
 html:has([data-home-selecting="true"]) { scroll-padding-bottom: 144px; }
 [data-home-selecting="true"] { padding-bottom: 144px; }
+/* The native bar owns its height and safe area in the iPhone shell. */
+[data-shell] [data-slot="tab-bar"],
+[data-shell] [data-slot="tab-bar-spacer"] {
+  display: none;
+}
+
+@media (width < 64rem) {
+  [data-shell] [data-slot="brief-save-bar"] {
+    bottom: 12px;
+  }
+}

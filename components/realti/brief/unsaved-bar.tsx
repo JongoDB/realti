@@ -34,6 +34,7 @@ export function UnsavedBar({
     <form
       action={formAction}
       aria-label={copy.label}
+      data-slot="brief-save-bar"
       className="fixed inset-x-3 bottom-[calc(73px+env(safe-area-inset-bottom))] z-40 flex min-h-15 items-center gap-2 rounded-2xl bg-ink py-2 pr-2 pl-4 text-white shadow-[0_10px_28px_rgb(24_33_43/0.25)] duration-200 ease-out animate-in fade-in-0 slide-in-from-bottom-2 lg:inset-x-auto lg:bottom-6 lg:left-1/2 lg:w-[calc(100%-4rem)] lg:max-w-[640px] lg:-translate-x-1/2"
     >
       <input type="hidden" name="searchId" value={searchId} />

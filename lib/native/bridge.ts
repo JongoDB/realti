@@ -1,0 +1,34 @@
+import { z } from "zod";
+
+export const bridgeVersion = 1;
+
+// Navigation items are paths, never URLs. Only literal, non-traversing path segments are allowed.
+export const navHrefSchema = z.string().refine((href) => {
+  const match = /^\/s\/([^/]+)(?:\/[A-Za-z0-9_-]+)*\/?$/.exec(href);
+  return match !== null && z.uuid().safeParse(match[1]).success;
+}, "Expected a UUID search path");
+
+export const navItemSchema = z.strictObject({
+  key: z.enum(["homes", "offers", "add", "brief", "people"]),
+  label: z.string().min(1),
+  href: navHrefSchema,
+  current: z.boolean(),
+  badge: z.number().int().positive().optional(),
+});
+export type NavItem = z.infer<typeof navItemSchema>;
+export const hapticKindSchema = z.enum(["selection", "light", "medium", "success", "error"]);
+export type HapticKind = z.infer<typeof hapticKindSchema>;
+
+export const pageMessageSchema = z.discriminatedUnion("type", [
+  z.strictObject({ version: z.literal(bridgeVersion), type: z.literal("chrome"), nav: z.array(navItemSchema).nullable() }),
+  z.strictObject({ version: z.literal(bridgeVersion), type: z.literal("haptic"), kind: hapticKindSchema }),
+  // Origin depends on the selected server, and is checked by the sender and the native receiver.
+  z.strictObject({ version: z.literal(bridgeVersion), type: z.literal("share"), url: z.url({ protocol: /^https?$/ }), title: z.string() }),
+  z.strictObject({ version: z.literal(bridgeVersion), type: z.literal("add-passkey") }),
+]);
+export type PageMessage = z.infer<typeof pageMessageSchema>;
+
+export const navigationSchema = z.tuple([
+  z.string().refine((href) => /^\/(?!\/)[A-Za-z0-9_/?=&%-]*$/.test(href) && !href.includes("%"), "Expected a local path"),
+  z.enum(["replace", "push"]),
+]);

@@ -8,13 +8,14 @@ import { DesktopNav } from "@/components/realti/desktop-nav";
 import { FramedSearch, useFramedSearchId, useHiddenPhoneChrome } from "@/components/realti/search-frame";
 import { TabBar } from "@/components/realti/tab-bar";
 import type { SearchSwitcherData } from "@/lib/searches/switcher-types";
-import { isSubPage } from "@/lib/search-nav";
+import { isSubPage, searchNavItems } from "@/lib/search-nav";
 
 // The frame around every page in a search. Sub-pages bring their own back control and bottom bar,
 // so below lg they get neither the phone header nor the tab bar (and so no tab bar spacer).
 // The desktop nav shows at lg and up on every page.
 export function SearchChrome({
   searchId,
+  shell = false,
   searchName,
   offers,
   offersBadge,
@@ -24,6 +25,7 @@ export function SearchChrome({
   children,
 }: {
   searchId: string;
+  shell?: boolean;
   searchName: string | null;
   offers: boolean;
   offersBadge?: number;
@@ -34,8 +36,10 @@ export function SearchChrome({
 }) {
   const path = usePathname() ?? "";
   const phoneFrame = !isSubPage(searchId, path);
+  const items = searchNavItems(searchId, path, { offers, offersBadge });
+  const nav = items.some(item => item.key !== "add" && item.href === path) ? items : null;
   return (
-    <div className="min-h-dvh">
+    <div className="min-h-dvh" data-shell={shell ? "ios" : undefined} data-native-path={path} data-native-nav={JSON.stringify(nav)}>
       <DesktopNav
         searchId={searchId}
         searchName={searchName}

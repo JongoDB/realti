@@ -1,3 +1,5 @@
+import { headers } from "next/headers";
+import { isNativeShell } from "@/lib/native/shell";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { HomeImage } from "@/components/realti/home-image";
@@ -95,10 +97,11 @@ export default async function HomePage({
   if (redirectsHome(rows) && !left) redirect(`/s/${rows[0].searchId}`);
   const cards = await loadSearchCards(rows, session.user.id);
   const user = { id: session.user.id, name: session.user.name, email: session.user.email };
+  const shell = isNativeShell((await headers()).get("user-agent"));
   const fresh = ownedCount === 0 && cards.length === 0;
 
   return (
-    <div className="min-h-dvh">
+    <div className="min-h-dvh" data-shell={shell ? "ios" : undefined}>
       <SiteHeader user={user} />
       <main className="mx-auto w-full max-w-[1280px] px-4 pt-2 pb-10 lg:px-8 lg:pt-8 lg:pb-16">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -127,7 +130,7 @@ export default async function HomePage({
           </section>;
         })}
       </main>
-      <PasskeyOffer fresh={isFreshSession(session.session.createdAt)} />
+      {!shell && <PasskeyOffer fresh={isFreshSession(session.session.createdAt)} />}
     </div>
   );
 }
