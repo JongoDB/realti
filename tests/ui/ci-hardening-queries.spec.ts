@@ -32,6 +32,25 @@ async function settled(request: APIRequestContext) {
 }
 
 test.describe("docs/specs/ci-hardening.md · RLT-31 request reads", () => {
+  test("a real render shares one membership row across alternating fresh role allowlists", async ({ request }) => {
+    const rich = await seedQueryHousehold(1);
+    for (const role of ["buyer", "partner", "family", "realtor"] as const) {
+      const cookie = rich.cookies[role];
+      const path = `/__e2e/request-policies?searchId=${rich.searchId}`;
+      const warm = await request.get(path, { headers: { cookie: `${cookie.name}=${cookie.value}` } });
+      expect(warm.status()).toBe(200);
+      await warm.text();
+      await settled(request);
+      await request.post(`${counter}/reset`);
+      const response = await request.get(path, { headers: { cookie: `${cookie.name}=${cookie.value}` } });
+      expect(response.status()).toBe(200);
+      expect((await response.text()).replace(/<!--.*?-->/g, "")).toContain("allowed:true|denied:false|again:true");
+      const measured = await settled(request);
+      expect(measured.sessions).toBe(1);
+      expect(measured.memberships).toBe(1);
+    }
+  });
+
   test("isolated production HTML: measured buyer routes and constant list batching", async ({ request }, testInfo) => {
     const measurements = [];
     for (const size of [20, 1, 200]) {

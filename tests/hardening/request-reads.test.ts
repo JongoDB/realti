@@ -27,6 +27,7 @@ describe("docs/specs/ci-hardening.md · RLT-31 role policies and fixture boundar
       const { default: config } = await import("../../next.config");
       expect(config.turbopack?.rules?.["client.ts"]).toBeUndefined();
       expect(config.turbopack?.rules?.["resolve-home.ts"]).toBeUndefined();
+      expect(config.turbopack?.rules?.["page.tsx"]).toBeUndefined();
     } finally { vi.unstubAllEnvs(); }
   });
 });
