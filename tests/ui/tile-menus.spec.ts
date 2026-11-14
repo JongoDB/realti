@@ -24,6 +24,17 @@ async function hold(page: Page, target: Locator, move = 0) {
   }
 }
 
+async function expectTileInteractive(page: Page, link: Locator) {
+  await expect.poll(() => page.evaluate(() => document.querySelectorAll("[inert]").length)).toBe(0);
+  const href = await link.getAttribute("href");
+  if (!href) throw new Error("No tile link destination");
+  const destination = new URL(href, page.url()).href;
+  await link.click();
+  await expect(page).toHaveURL(destination);
+  await page.goBack();
+  await expect(link).toBeVisible();
+}
+
 test.describe("docs/specs/search-management.md", () => {
   test.use({ hasTouch: true });
 
@@ -126,6 +137,33 @@ test.describe("docs/specs/search-management.md", () => {
     await expect(nextMore).toBeFocused();
   });
 
+  test("closing by Escape, an item or a cancelled confirmation removes inert and restores the tile link", async ({ page, context }) => {
+    const seeded = await seedMockupList();
+    await serveListImages(page);
+    await signInAs(context, seeded.cookies.buyer);
+    await page.goto(`/s/${seeded.searchId}`);
+    const card = page.getByRole("article", { name: "2210 Brantley Rd", exact: true });
+    const more = card.getByRole("button", { name: /^More actions/ });
+    const link = card.locator('[data-slot="card-link"]');
+    for (const close of ["Escape", "Copy address", "Remove home"] as const) {
+      await more.click();
+      await expect(page.getByRole("menu")).toBeVisible();
+      if (close === "Escape") {
+        await page.keyboard.press("Escape");
+      } else {
+        await page.getByRole("menuitem", { name: close, exact: true }).click();
+        if (close === "Remove home") {
+          const dialog = page.getByRole("alertdialog", { name: "Remove 2210 Brantley Rd?" });
+          await expect(dialog).toBeVisible();
+          await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+          await expect(dialog).toHaveCount(0);
+        }
+      }
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await expectTileInteractive(page, link);
+    }
+  });
+
   test("Tapping outside an open menu closes it and doesn't navigate or vote", async ({ page, context }) => {
     const seeded = await seedMockupList();
     await serveListImages(page);
@@ -146,6 +184,7 @@ test.describe("docs/specs/search-management.md", () => {
       else await page.mouse.click(point.x, point.y);
       await expect(page.getByRole("menu")).toHaveCount(0);
       await expect(page).toHaveURL(new RegExp(`/s/${seeded.searchId}$`));
+      await expectTileInteractive(page, link);
     };
     await outside(link);
     if (width === 390) {
