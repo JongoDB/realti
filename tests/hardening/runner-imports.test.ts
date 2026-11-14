@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
@@ -37,4 +39,43 @@ describe("docs/specs/ci-hardening.md · RLT-28 tools outside Next", () => {
     expect(result.stdout).toContain("runner isolated");
   });
 
+});
+
+// Execute the published procedure itself so loader changes cannot silently
+// break the owner's plain-Node command while tsx-based runner tests still pass.
+const ownerSection = readFileSync(new URL("../../docs/specs/ci-hardening.md", import.meta.url), "utf8").split("**Owner pre-deploy gate for PR 1a")[1];
+const ownerScript = ownerSection?.match(/```js\n([\s\S]*?)\n\s*```/)?.[1];
+if (!ownerScript) throw new Error("Documented owner preflight snippet is missing");
+
+const ownerRing = () => JSON.stringify({ active: "fixture", keys: { fixture: randomBytes(32).toString("hex") } });
+const ownerFixture = {
+  ...process.env,
+  VERCEL: "1", VERCEL_ENV: "preview", E2E: undefined, E2E_AUTH_LIMITS: undefined,
+  DATABASE_URL: "postgresql://fixture:fixture@db.invalid/fixture", AUTH_SECRET: "short",
+  BETTER_AUTH_URL: "https://app.example.com", SIGNUP_ALLOWLIST: "private-owner-allowlist@example.com",
+  AUTH_RESEND_KEY: "private-owner-provider-key", EMAIL_FROM: "noreply@example.com",
+  MAIL_HASH_KEY: ownerRing(), MAIL_UNSUBSCRIBE_KEY: ownerRing(),
+};
+
+describe("docs/specs/ci-hardening.md · RLT-28 plain-Node owner preflight", () => {
+  it("runs the documented plain-Node parser against a valid fixture", async () => {
+    const result = await run(process.execPath, ["--input-type=module", "-e", ownerScript], { env: ownerFixture });
+    expect(result.stdout.trim()).toBe("PASS");
+  });
+
+  it("rejects a placeholder key with the variable name and no value", async () => {
+    const canary = "private-owner-placeholder-canary-0123456789";
+    let caught: unknown;
+    try {
+      await run(process.execPath, ["--input-type=module", "-e", ownerScript], { env: { ...ownerFixture, MAIL_HASH_KEY: JSON.stringify({ active: "fixture", keys: { fixture: canary } }) } });
+    } catch (error) { caught = error; }
+    expect(caught).toMatchObject({ code: 1 });
+    const output = caught as { stdout: string; stderr: string };
+    expect(output.stderr).toContain("MAIL_HASH_KEY");
+    expect(output.stderr).toContain("placeholder secrets are forbidden");
+    expect(output.stderr).not.toContain("ERR_MODULE_NOT_FOUND");
+    for (const value of [canary, ownerFixture.MAIL_UNSUBSCRIBE_KEY, ownerFixture.AUTH_SECRET, ownerFixture.DATABASE_URL, ownerFixture.SIGNUP_ALLOWLIST, ownerFixture.AUTH_RESEND_KEY]) {
+      expect(output.stdout + output.stderr).not.toContain(value);
+    }
+  });
 });
