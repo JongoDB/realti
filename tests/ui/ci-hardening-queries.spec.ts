@@ -83,6 +83,9 @@ test.describe("docs/specs/ci-hardening.md · RLT-31 request reads", () => {
       expect(item.samples[0].total).toBeLessThanOrEqual(item.route === "detail" ? 30 : 14);
       expect(item.samples[0].total).toBeLessThan(item.route === "detail" ? 40 : 26);
       expect(item.samples[0].writes).toBe(0);
+      if (item.route === "list") {
+        expect(item.samples[0].batches).toEqual({ photos: 1, votes: 1, comments: 1, offers: 1 });
+      }
     }
     expect(measurements[2].samples[0].batches).toEqual(measurements[3].samples[0].batches);
   });
