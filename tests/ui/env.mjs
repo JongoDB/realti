@@ -2,6 +2,8 @@
 // Override the ports when the defaults are taken, e.g. by another worktree:
 //   E2E_APP_PORT  Next dev server port (default 3310)
 //   E2E_DB_PORT   PGlite socket port (default 54329)
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 function port(name, fallback) {
   const raw = process.env[name];
@@ -15,6 +17,8 @@ function port(name, fallback) {
 
 export const appPort = port("E2E_APP_PORT", 3310);
 export const dbPort = port("E2E_DB_PORT", 54329);
+// The counter listener chooses its own free port. This private file advertises it to the runner.
+export const queryCounterFile = join(tmpdir(), `realti-query-counter-${appPort}-${dbPort}.json`);
 // The dev server listens on 127.0.0.1, and the browser reaches it as localhost: WebAuthn rejects
 // an IP address as the passkey's relying party (docs/specs/sign-in-and-account.md § Auth
 // configuration), so BETTER_AUTH_URL and every page use this origin.

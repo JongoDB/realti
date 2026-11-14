@@ -6,3 +6,4 @@ export const listenOrigin: string;
 export const dbPort: number;
 export const mailHashKey: string;
 export const mailUnsubscribeKey: string;
+export const queryCounterFile: string;

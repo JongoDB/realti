@@ -1,7 +1,10 @@
 import { spawn } from "node:child_process";
+import { rm } from "node:fs/promises";
 import { createTestDatabase } from "../helpers/db-snapshot.mjs";
 import { FramedPGliteSocketServer } from "../helpers/pglite-socket.mjs";
-import { appOrigin, appPort, authSecret, databaseUrl, dbPort, mailHashKey, mailUnsubscribeKey } from "./env.mjs";
+import { appOrigin, appPort, authSecret, databaseUrl, dbPort, mailHashKey, mailUnsubscribeKey, queryCounterFile } from "./env.mjs";
+
+await rm(queryCounterFile, { force: true });
 
 const client = await createTestDatabase();
 const socket = new FramedPGliteSocketServer({
@@ -19,6 +22,7 @@ const mode = process.env.E2E_NEXT === "start" ? "start" : "dev";
 const env = {
   ...process.env,
   DATABASE_URL: databaseUrl,
+  E2E_QUERY_COUNTER_FILE: queryCounterFile,
   AUTH_SECRET: authSecret,
   BETTER_AUTH_URL: appOrigin,
   EMAIL_FROM: "Realti <noreply@example.com>",

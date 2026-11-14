@@ -1,14 +1,18 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "../../lib/db/client";
 import { householdNotes, memberships, offerIntents, photos, session } from "../../lib/db/schema";
 import { createSearch } from "../../lib/searches/create-search";
-import { dbPort } from "./env.mjs";
+import { queryCounterFile } from "./env.mjs";
 import { seedQueryHousehold } from "./query-fixture";
 
-const counter = `http://127.0.0.1:${dbPort + 1}`;
+async function counter() {
+  const { port } = JSON.parse(await readFile(queryCounterFile, "utf8"));
+  return `http://127.0.0.1:${port}`;
+}
 async function counts(request: APIRequestContext) {
-  const response = await request.get(`${counter}/counts`);
+  const response = await request.get(`${await counter()}/counts`);
   expect(response.ok()).toBe(true);
   return response.json();
 }
@@ -41,7 +45,7 @@ test.describe("docs/specs/ci-hardening.md · RLT-31 request reads", () => {
       expect(warm.status()).toBe(200);
       await warm.text();
       await settled(request);
-      await request.post(`${counter}/reset`);
+      await request.post(`${await counter()}/reset`);
       const response = await request.get(path, { headers: { cookie: `${cookie.name}=${cookie.value}` } });
       expect(response.status()).toBe(200);
       expect((await response.text()).replace(/<!--.*?-->/g, "")).toContain("allowed:true|denied:false|again:true");
@@ -61,7 +65,7 @@ test.describe("docs/specs/ci-hardening.md · RLT-31 request reads", () => {
         await settled(request);
         const samples = [];
         for (let sample = 0; sample < 3; sample++) {
-          await request.post(`${counter}/reset`);
+          await request.post(`${await counter()}/reset`);
           await html(request, path, rich.cookies.buyer);
           samples.push(await settled(request));
         }
