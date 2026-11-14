@@ -30,9 +30,18 @@ function state() {
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify(entry.counts));
     });
-    server.listen(0, "127.0.0.1", () => {
+    // Shared-Mac fixture services use only 55000–55999. Availability is checked
+    // with lsof before the run; retry a bind race without touching another service.
+    let attempts = 0;
+    const listen = () => server.listen(55000 + ((360 + attempts++) % 1000), "127.0.0.1");
+    server.on("error", error => {
+      if (error.code === "EADDRINUSE" && attempts < 1000) { listen(); server.unref(); }
+      else throw error;
+    });
+    server.once("listening", () => {
       writeFileSync(file, JSON.stringify({ port: server.address().port }), { mode: 0o600 });
     });
+    listen();
     server.unref();
   }
   return globalThis[key];

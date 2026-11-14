@@ -7,9 +7,18 @@ import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 
 describe("docs/specs/ci-hardening.md · RLT-31 isolated counter transport", () => {
-  it("uses an available loopback port when the adjacent fixture port belongs to another worktree", async () => {
+  it("uses an available loopback port in 55000–55999 and avoids an occupied listener", async () => {
     const occupied = createServer();
-    await new Promise<void>(resolve => occupied.listen(0, "127.0.0.1", resolve));
+    await new Promise<void>((resolve, reject) => {
+      let port = 55360;
+      const retry = (error: NodeJS.ErrnoException) => {
+        if (error.code === "EADDRINUSE" && port <= 55999) occupied.listen(port++, "127.0.0.1");
+        else reject(error);
+      };
+      occupied.on("error", retry);
+      occupied.once("listening", () => { occupied.off("error", retry); resolve(); });
+      occupied.listen(port++, "127.0.0.1");
+    });
     const address = occupied.address();
     if (!address || typeof address === "string") throw new Error("missing local fixture port");
     const directory = await mkdtemp(join(tmpdir(), "realti-counter-test-"));
@@ -24,7 +33,7 @@ describe("docs/specs/ci-hardening.md · RLT-31 isolated counter transport", () =
           catch { await new Promise(resolve => setTimeout(resolve, 10)); }
         }
         const result = await fetch("http://127.0.0.1:" + port + "/counts").then(response => response.json());
-        if (port === ${address.port} || result.selects !== 1 || result.total !== 1) process.exit(2);
+        if (port < 55000 || port > 55999 || port === ${address.port} || result.selects !== 1 || result.total !== 1) process.exit(2);
         process.exit(0);
       `;
       const result = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", code], {
