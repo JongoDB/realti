@@ -77,7 +77,7 @@ function HomeTileMenu({ home, searchId, role, children }: { home: CardHome; sear
   const postal = formatPostalAddress(home);
   const site = listingSiteName(home.source) ?? home.displayHost;
   const href = `/s/${searchId}/homes/${home.id}`;
-  const actions = homeTileActions(role, { hasAddress: Boolean(home.addressLine?.trim()), canRemove: home.canRemove });
+  const actions = homeTileActions(role, { hasAddress: Boolean(postal), canRemove: home.canRemove });
 
   async function copyAddress() {
     try {
