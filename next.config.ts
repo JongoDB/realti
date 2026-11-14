@@ -19,8 +19,8 @@ const nextConfig: NextConfig = {
   // The dev "N" badge covers the phone tab bar's Homes tab in e2e runs and screenshots. Compile
   // and runtime errors still show.
   devIndicators: false,
-  // Compile a local polling catalog only in the guarded browser harness. The
-  // loader runs at build time; production code never imports test fixtures.
+  // Compile local fixture modules only in the guarded browser harness. The
+  // loaders run at build time; production code never imports test fixtures.
   ...(process.env.E2E === "1" && process.env.VERCEL_ENV === undefined ? {
     turbopack: { rules: {
       "page.tsx": {
@@ -34,6 +34,10 @@ const nextConfig: NextConfig = {
       "resolve-home.ts": {
         condition: { all: [{ not: "foreign" }, { path: /(^|\/)lib\/property-facts\/resolve-home\.ts$/ }] },
         loaders: ["./tests/ui/query-counter-loader.cjs"], as: "*.js",
+      },
+      "local-mailer.ts": {
+        condition: { all: [{ not: "foreign" }, { path: /(^|\/)lib\/email\/local-mailer\.ts$/ }] },
+        loaders: ["./tests/ui/local-mailer-loader.cjs"], as: "*.js",
       },
       "sources.ts": {
         condition: { all: [{ not: "foreign" }, { path: /(^|\/)lib\/property-facts\/sources\.ts$/ }] },
