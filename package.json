@@ -11,6 +11,7 @@
     "start": "next start",
     "test": "vitest run",
     "test:concurrency": "vitest run --config vitest.concurrency.config.mts",
+    "test:build-artifacts": "node --test tests/hardening/query-production-build.test.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "release:prepare": "tsx scripts/release.ts prepare",
