@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "../../lib/db/client";
-import { householdNotes, memberships, photos, session } from "../../lib/db/schema";
+import { householdNotes, memberships, offerIntents, photos, session } from "../../lib/db/schema";
 import { createSearch } from "../../lib/searches/create-search";
 import { dbPort } from "./env.mjs";
 import { seedQueryHousehold } from "./query-fixture";
@@ -55,7 +55,11 @@ test.describe("docs/specs/ci-hardening.md · RLT-31 request reads", () => {
     await testInfo.attach("query-counts", { body: JSON.stringify(measurements, null, 2), contentType: "application/json" });
     for (const item of measurements) {
       expect(item.samples[0].sessions).toBe(1);
-      expect(item.samples[0].memberships).toBe(1);
+      expect(item.samples[0].memberships - item.samples[0].backgroundMemberships).toBe(1);
+      // Ceilings come from the candidate's three stable samples (14 list / 30 detail).
+      expect(item.samples[0].total).toBeLessThanOrEqual(item.route === "detail" ? 30 : 14);
+      expect(item.samples[0].total).toBeLessThan(item.route === "detail" ? 40 : 26);
+      expect(item.samples[0].writes).toBe(0);
     }
     expect(measurements[2].samples[0].batches).toEqual(measurements[3].samples[0].batches);
   });
@@ -76,6 +80,12 @@ test.describe("docs/specs/ci-hardening.md · RLT-31 request reads", () => {
       expect(response.status).toBe(200);
       expect(response.body).not.toContain("RLT31_PRIVATE_HOUSEHOLD_CANARY");
     }
+    await db.update(offerIntents).set({ status: "draft", sentAt: null, note: "RLT31_PRIVATE_DRAFT_CANARY" });
+    expect((await read("buyer")).body).toContain("RLT31_PRIVATE_DRAFT_CANARY");
+    expect((await read("partner")).body).toContain("RLT31_PRIVATE_DRAFT_CANARY");
+    for (const role of ["family", "realtor"] as const) {
+      expect((await read(role)).body).not.toContain("RLT31_PRIVATE_DRAFT_CANARY");
+    }
     const scope = and(eq(memberships.userId, rich.users.partner), eq(memberships.searchId, rich.searchId));
     expect((await read("partner")).body).toContain("RLT31_PRIVATE_HOUSEHOLD_CANARY");
     await db.update(memberships).set({ role: "family" }).where(scope);
@@ -85,16 +95,32 @@ test.describe("docs/specs/ci-hardening.md · RLT-31 request reads", () => {
 
     const other = await createSearch(rich.users.family, "RLT31_OTHER_SEARCH_CANARY");
     if (!other.ok) throw new Error(other.code);
-    expect((await read("buyer", `/s/${other.searchId}`)).status).toBe(404);
-    expect((await read("family", `/s/${other.searchId}/homes/${rich.homes.dogwood}`)).status).toBe(404);
+    // Next can send the stream's 200 headers before notFound(). Assert the denial document too.
+    const assertDenied = (response: { status: number; body: string }) => {
+      expect([200, 404]).toContain(response.status);
+      expect(response.body).toContain("Page not found");
+      expect(response.body).not.toContain("RLT31_PRIVATE_HOUSEHOLD_CANARY");
+    };
+    const otherSearch = await read("buyer", `/s/${other.searchId}`);
+    assertDenied(otherSearch);
+    expect(otherSearch.body).not.toContain("RLT31_OTHER_SEARCH_CANARY");
+    assertDenied(await read("family", `/s/${other.searchId}/homes/${rich.homes.dogwood}`));
 
     const [photo] = await db.select().from(photos).where(eq(photos.homeId, rich.homes.dogwood));
     await db.update(memberships).set({ removedAt: new Date() }).where(scope);
-    expect((await read("partner")).status).toBe(404);
+    assertDenied(await read("partner"));
     expect((await read("partner", `/api/photos/${photo.id}`)).status).toBe(404);
     await db.delete(session).where(eq(session.token, rich.cookies.buyer.value.split(".")[0]));
-    expect((await read("buyer")).status).toBe(307);
-    expect((await read("buyer", `/s/${rich.searchId}`)).status).toBe(307);
+    for (const url of [path, `/s/${rich.searchId}`]) {
+      const response = await read("buyer", url);
+      expect([200, 307]).toContain(response.status);
+      expect(response.body).not.toContain("RLT31_PRIVATE_HOUSEHOLD_CANARY");
+      expect(response.body).not.toContain("RLT31_PRIVATE_DRAFT_CANARY");
+      if (response.status === 200) {
+        expect(response.body).toContain("/login?callbackUrl");
+        expect(response.body).toMatch(/NEXT_REDIRECT|http-equiv="refresh"/);
+      }
+    }
     expect((await read("buyer", `/api/photos/${photo.id}`)).status).toBe(401);
   });
 });

@@ -1,3 +1,8 @@
+import {
+  getRenderSession,
+  readRenderBrief,
+  listRenderMembers,
+} from "@/lib/request-reads";
 import { resolveHome } from "@/lib/jurisdictions/resolve-home";
 import { after } from "next/server";
 import { ensureHomeFacts } from "@/lib/property-facts/resolve-home";
@@ -12,9 +17,7 @@ import { PriceText } from "@/components/realti/price-text";
 import { StatGrid } from "@/components/realti/stat-grid";
 import { StatusPill } from "@/components/realti/status-pill";
 import { formatPostalAddress } from "@/lib/address";
-import { getSession } from "@/lib/auth";
-import { isRole, requireMember } from "@/lib/authz";
-import { readBrief } from "@/lib/brief/commands";
+import { isRole, requireRenderMember } from "@/lib/authz";
 import { effectiveBrief } from "@/lib/brief/model";
 import { briefFit } from "@/lib/brief/score";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
@@ -34,7 +37,6 @@ import {
   shortDate,
   verdictRows,
 } from "@/lib/homes/detail-view";
-import { listMembers } from "@/lib/members";
 import { formatMoney } from "@/lib/money";
 import { personName, realtorName } from "@/lib/names";
 import { confirmedByName, draftReaderNames, offerPill, offerSteps } from "@/lib/offers/status-view";
@@ -100,18 +102,18 @@ export default async function HomeDetailPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const { searchId, homeId } = await params;
-  const session = await getSession();
+  const session = await getRenderSession();
   if (!session) {
     const origin = process.env.BETTER_AUTH_URL || "http://localhost:3000";
     const callback = acceptedCallbackUrl(`/s/${searchId}/homes/${homeId}`, origin);
     redirect(callback === "/" ? "/login" : `/login?callbackUrl=${encodeURIComponent(callback)}`);
   }
-  const access = await requireMember(session.user.id, searchId);
+  const access = await requireRenderMember(session.user.id, searchId);
   if (!access.ok) notFound();
   const repairStarted = new Date().getTime();
   let scheduleFacts = false;
   try {
-    const resolution = await resolveHome(session.user.id, searchId, homeId, { fetchImpl: await censusFetch() });
+    const resolution = await resolveHome(session.user.id, searchId, homeId, { fetchImpl: await censusFetch(), mode: "render" });
     scheduleFacts = !["denied", "raced", "interrupted", "pending"].includes(resolution.status);
   }
   catch {
@@ -126,14 +128,14 @@ export default async function HomeDetailPage({
   }
   let propertyFacts: Awaited<ReturnType<typeof readHomeFacts>> = { ok: false, code: "unavailable" };
   const factsReadStarted = new Date().getTime();
-  try { propertyFacts = await readHomeFacts(actor, searchId, homeId, { scheduled: scheduleFacts }); }
+  try { propertyFacts = await readHomeFacts(actor, searchId, homeId, { scheduled: scheduleFacts, mode: "render" }); }
   catch {
     console.info(JSON.stringify({ homeId, status: "unavailable", elapsedMs: Math.max(0, new Date().getTime() - factsReadStarted), errorCode: "property_facts_read" }));
   }
   const query = await searchParams;
   const { home } = loaded;
   const { facts, can } = home;
-  const [savedBrief, memberRows] = await Promise.all([readBrief(searchId), listMembers(searchId)]);
+  const [savedBrief, memberRows] = await Promise.all([readRenderBrief(searchId), listRenderMembers(searchId)]);
   const now = new Date();
 
   const members = memberRows.flatMap((member) =>

@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 // RLT31_E2E_QUERY_COUNTER: build-artifact canary. SQL and parameters are never retained.
 const loopback = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -9,7 +10,7 @@ function local(value, protocols) {
   } catch { return false; }
 }
 function empty() {
-  return { selects: 0, writes: 0, total: 0, sessions: 0, memberships: 0, batches: { photos: 0, votes: 0, comments: 0, offers: 0 } };
+  return { selects: 0, writes: 0, total: 0, sessions: 0, memberships: 0, backgroundMemberships: 0, batches: { photos: 0, votes: 0, comments: 0, offers: 0 } };
 }
 const key = Symbol.for("realti.e2e.query-counter");
 function state() {
@@ -17,7 +18,7 @@ function state() {
     !local(process.env.DATABASE_URL, ["postgres:", "postgresql:"]) ||
     !local(process.env.BETTER_AUTH_URL, ["http:", "https:"])) throw new Error("local_e2e_only");
   if (!globalThis[key]) {
-    const entry = { counts: empty() };
+    const entry = { counts: empty(), background: new AsyncLocalStorage() };
     globalThis[key] = entry;
     // A separate loopback listener, with no public Next route or SQL of its own.
     const server = createServer((req, res) => {
@@ -41,9 +42,13 @@ export const queryLogger = {
     counts.total++;
     if (!select) return;
     if (/\bfrom "session"/i.test(query)) counts.sessions++;
-    if (/^select "id", "search_id", "user_id", "role"/.test(query) && /\bfrom "memberships"/i.test(query)) counts.memberships++;
+    if (/^select "id", "search_id", "user_id", "role"/.test(query) && /\bfrom "memberships"/i.test(query)) {
+      counts.memberships++;
+      if (state().background.getStore()) counts.backgroundMemberships++;
+    }
     for (const [name, table] of Object.entries({ photos: "photos", votes: "votes", comments: "comments", offers: "offer_intents" })) {
       if (new RegExp(`\\bfrom "${table}"`, "i").test(query)) counts.batches[name]++;
     }
   },
 };
+export const backgroundQueries = callback => state().background.run(true, callback);

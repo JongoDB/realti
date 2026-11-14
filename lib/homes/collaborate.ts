@@ -1,9 +1,10 @@
 import { and, asc, count, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { isRole, requireMember, type Role } from "../authz";
 import { getDb } from "../db/client";
-import { comments, homes, householdNotes, memberships, user, votes } from "../db/schema";
+import { comments, homes, householdNotes, user, votes } from "../db/schema";
 import { logEvent } from "../log";
 import { personName } from "../names";
+import { readRenderSearchPeople } from "../searches/people";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const hourMs = 60 * 60 * 1000;
@@ -125,10 +126,7 @@ function tallyFrom(rows: { userId: string; vote: string }[], active: Set<string>
 }
 
 async function membershipSets(searchId: string) {
-  const rows = await getDb()
-    .select({ userId: memberships.userId, removedAt: memberships.removedAt })
-    .from(memberships)
-    .where(eq(memberships.searchId, searchId));
+  const rows = await readRenderSearchPeople(searchId);
   const active = new Set<string>();
   const removed = new Set<string>();
   for (const row of rows) {
@@ -145,17 +143,7 @@ function byRoleThenName(a: ListVoter, b: ListVoter) {
 }
 
 export async function readListVotes(searchId: string, homeIds: string[], actorUserId: string) {
-  const memberRows = await getDb()
-    .select({
-      userId: memberships.userId,
-      role: memberships.role,
-      removedAt: memberships.removedAt,
-      name: user.name,
-      email: user.email,
-    })
-    .from(memberships)
-    .innerJoin(user, eq(user.id, memberships.userId))
-    .where(eq(memberships.searchId, searchId));
+  const memberRows = await readRenderSearchPeople(searchId);
   const active = new Set<string>();
   const people = new Map<string, { name: string; role: Role }>();
   for (const row of memberRows) {

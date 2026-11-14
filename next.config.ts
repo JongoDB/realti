@@ -20,6 +20,10 @@ const nextConfig: NextConfig = {
         condition: { all: [{ not: "foreign" }, { path: /(^|\/)lib\/db\/client\.ts$/ }] },
         loaders: ["./tests/ui/query-counter-loader.cjs"], as: "*.js",
       },
+      "resolve-home.ts": {
+        condition: { all: [{ not: "foreign" }, { path: /(^|\/)lib\/property-facts\/resolve-home\.ts$/ }] },
+        loaders: ["./tests/ui/query-counter-loader.cjs"], as: "*.js",
+      },
       "sources.ts": {
         condition: { all: [{ not: "foreign" }, { path: /(^|\/)lib\/property-facts\/sources\.ts$/ }] },
         loaders: ["./tests/ui/property-facts-catalog-loader.cjs"], as: "*.js",
