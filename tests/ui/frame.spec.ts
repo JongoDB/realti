@@ -204,10 +204,10 @@ test.describe("docs/specs/ui-overhaul.md", () => {
 
     const switcher = page.getByRole("banner").getByRole("button", { name: "Switch search, current: Lake Norman search" });
     await expect(switcher).toBeVisible();
+    expect((await switcher.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     await switcher.click();
     await expect(page.getByRole("menuitem", { name: "All searches" })).toHaveAttribute("href", "/");
     await expect(page.getByRole("menuitem", { name: "New search" })).toHaveAttribute("href", "/searches/new");
-    expect((await switcher.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   });
 
   test("keyboard focus in the account menu is plainly visible", async ({ page, context }) => {

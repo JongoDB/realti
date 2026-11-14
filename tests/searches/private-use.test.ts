@@ -26,6 +26,9 @@ describe("docs/specs/search-management.md", () => {
     expect(await check(ids[1])).toBe(false);
     vi.stubEnv("RULES_PRIVATE_USE_SEARCH_ID", ids[2]);
     expect(await check(ids[2])).toBe(false);
+    vi.stubEnv("RULES_PRIVATE_USE_SEARCH_ID", "not-a-uuid");
+    expect(await check(ids[0])).toBe(false);
+    vi.stubEnv("RULES_PRIVATE_USE_SEARCH_ID", ids[0]);
     vi.stubEnv("RULES_PRIVATE_USE_ENABLED", "false");
     expect(await check(ids[0])).toBe(false);
   });
