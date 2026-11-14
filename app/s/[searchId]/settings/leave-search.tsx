@@ -1,5 +1,6 @@
 "use client";
 
+import { unstable_rethrow } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/realti/confirm-dialog";
@@ -24,7 +25,8 @@ export function LeaveSearch({ searchId, searchName, buyer, onDeal }: {
         let result;
         try { result = await leaveSearchAction(searchId); }
         catch (failure) {
-          // Next's redirect is handled by the action dispatcher; genuine transport errors stay retryable.
+          // Preserve Next's redirect control flow before reporting genuine transport errors.
+          unstable_rethrow(failure);
           setError(fallbackErrorMessage);
           toast.error(fallbackErrorMessage);
           throw failure;
