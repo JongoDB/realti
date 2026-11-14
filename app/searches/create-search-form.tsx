@@ -36,7 +36,6 @@ export function CreateSearchForm({ titled }: { titled: boolean }) {
           <Input
             ref={input}
             id="search-name"
-            maxLength={80}
             name="name"
             autoComplete="off"
             placeholder={copy.placeholder}
