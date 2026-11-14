@@ -32,6 +32,7 @@ export function TileMenu({
 }) {
   const [open, setOpen] = useState(false);
   const tile = useRef<HTMLElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   const ownMore = useRef<HTMLButtonElement>(null);
   const more = moreRef ?? ownMore;
   const ignoreRelease = useRef(false);
@@ -126,9 +127,10 @@ export function TileMenu({
         )}
       </Slot.Root>
       <DropdownMenuContent
+        ref={menu}
         align="end"
         collisionPadding={8}
-        className="w-60 motion-reduce:animate-none"
+        className="w-60 data-[state=closed]:animate-none motion-reduce:animate-none"
         onPointerDownOutside={(event) => {
           // An exiting menu can still observe the press that reopens it through More.
           // The trigger already toggles the controlled state; don't dismiss it again.
@@ -136,11 +138,16 @@ export function TileMenu({
         }}
         onFocusOutside={(event) => {
           // A held link may receive native focus on release. It must not dismiss the menu.
-          if (ignoreRelease.current && tile.current?.contains(event.target as Node)) event.preventDefault();
+          if (ignoreRelease.current && tile.current?.contains(event.target as Node)) {
+            event.preventDefault();
+            menu.current?.focus({ preventScroll: true });
+          }
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           if (!restoreFocus) return;
+          // Unmount cleanup defers this callback. A newly opened menu now owns focus.
+          if (document.querySelector('[data-slot="dropdown-menu-content"][data-state="open"]')) return;
           more.current?.focus({ preventScroll: true });
         }}
         onPointerDownCapture={() => { ignoreRelease.current = false; }}

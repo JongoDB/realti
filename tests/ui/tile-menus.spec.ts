@@ -99,6 +99,30 @@ test.describe("docs/specs/search-management.md", () => {
     }
   });
 
+  test("hold release keeps keyboard focus and a closing tile menu cannot dismiss the next one", async ({ page, context }) => {
+    const seeded = await seedMockupList();
+    await serveListImages(page);
+    await signInAs(context, seeded.cookies.buyer);
+    await page.goto(`/s/${seeded.searchId}`);
+    const first = page.getByRole("article", { name: "2210 Brantley Rd", exact: true });
+    const firstMore = first.getByRole("button", { name: /^More actions/ });
+    await hold(page, first.getByText("$439,900", { exact: true }));
+    await page.getByRole("menu").evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("menuitem", { name: "Open home", exact: true })).toBeFocused();
+    const closingId = await firstMore.getAttribute("aria-controls");
+
+    const nextMore = page.getByRole("article", { name: "118 Dogwood Hollow Rd", exact: true }).getByRole("button", { name: /^More actions/ });
+    await nextMore.click();
+    await expect(page.locator(`[id="${closingId}"]`)).toHaveCount(0);
+    // Flush the closing menu's deferred auto-focus after it unmounts.
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    await expect(nextMore).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("menu")).toHaveAttribute("data-state", "open");
+    await page.keyboard.press("Escape");
+    await expect(nextMore).toBeFocused();
+  });
+
   test("Shift+right-click falls through, moving cancels a real hold, and release cannot pick an item", async ({ page, context }) => {
     const seeded = await seedMockupList();
     await serveListImages(page);
