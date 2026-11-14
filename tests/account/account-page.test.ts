@@ -10,7 +10,7 @@ import { session, user } from "../../lib/db/schema";
 import type { MemoryMailer } from "../../lib/email/memory-mailer";
 import { accountCopy } from "../../lib/copy/rest";
 import { setDisplayName } from "../../lib/members";
-import { buttonNames, elements, links } from "../helpers/html";
+import { buttonNames, elements, links, textContent } from "../helpers/html";
 import { resetApp } from "../helpers/db";
 import { redirectPath } from "../helpers/redirect";
 import { setTestRequestHeaders } from "../helpers/request-headers";
@@ -18,6 +18,8 @@ import { signIn } from "../helpers/session";
 
 const cache = vi.hoisted(() => ({ revalidatePath: vi.fn() }));
 vi.mock("next/cache", () => cache);
+const build = vi.hoisted(() => ({ appVersion: "0.2.0", appCommit: "" }));
+vi.mock("../../lib/version", () => build);
 
 const hourMs = 60 * 60 * 1000;
 const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
@@ -57,6 +59,26 @@ function section(html: string, title: string) {
   if (!found) throw new Error(`no ${title} section`);
   return found;
 }
+
+describe("docs/specs/native-apps.md", () => {
+  beforeEach(async () => {
+    const { mailer } = await resetApp();
+    await signIn("buyer@example.com", mailer);
+  });
+
+  it.each([
+    { commit: "abc1234", line: "Realti 0.2.0 · abc1234" },
+    { commit: "", line: "Realti 0.2.0" },
+  ])("ends Account with the muted version line '$line'", async ({ commit, line }) => {
+    build.appCommit = commit;
+    const html = await renderAccount();
+    const finalLine = elements(html, "p").at(-1);
+    expect(finalLine?.text).toBe(line);
+    expect(finalLine?.attrs.class.split(" ")).toContain("text-muted");
+    expect(textContent(elements(html, "main")[0].html).endsWith(line)).toBe(true);
+    expect(html).not.toContain("iPhone app");
+  });
+});
 
 describe("docs/specs/sign-in-and-account.md: Account page", () => {
   let mailer: MemoryMailer;
