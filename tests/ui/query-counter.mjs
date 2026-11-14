@@ -1,0 +1,49 @@
+import { createServer } from "node:http";
+
+// RLT31_E2E_QUERY_COUNTER: build-artifact canary. SQL and parameters are never retained.
+const loopback = new Set(["localhost", "127.0.0.1", "[::1]"]);
+function local(value, protocols) {
+  try {
+    const url = new URL(value);
+    return protocols.includes(url.protocol) && loopback.has(url.hostname) && !url.searchParams.has("host") && !url.searchParams.has("hostaddr");
+  } catch { return false; }
+}
+function empty() {
+  return { selects: 0, writes: 0, total: 0, sessions: 0, memberships: 0, batches: { photos: 0, votes: 0, comments: 0, offers: 0 } };
+}
+const key = Symbol.for("realti.e2e.query-counter");
+function state() {
+  if (process.env.E2E !== "1" || process.env.VERCEL_ENV !== undefined ||
+    !local(process.env.DATABASE_URL, ["postgres:", "postgresql:"]) ||
+    !local(process.env.BETTER_AUTH_URL, ["http:", "https:"])) throw new Error("local_e2e_only");
+  if (!globalThis[key]) {
+    const entry = { counts: empty() };
+    globalThis[key] = entry;
+    // A separate loopback listener, with no public Next route or SQL of its own.
+    const server = createServer((req, res) => {
+      if (req.method === "POST" && req.url === "/reset") entry.counts = empty();
+      else if (req.method !== "GET" || req.url !== "/counts") { res.writeHead(404).end(); return; }
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify(entry.counts));
+    });
+    server.listen(Number(process.env.E2E_DB_PORT) + 1, "127.0.0.1");
+    server.unref();
+  }
+  return globalThis[key];
+}
+export const queryLogger = {
+  logQuery(query) {
+    const counts = state().counts;
+    const select = /^\s*(select|with)\b/i.test(query);
+    const write = /^\s*(insert|update|delete)\b/i.test(query);
+    if (!select && !write) return; // Identical transaction-bookkeeping exclusion on parent/candidate.
+    counts[select ? "selects" : "writes"]++;
+    counts.total++;
+    if (!select) return;
+    if (/\bfrom "session"/i.test(query)) counts.sessions++;
+    if (/^select "id", "search_id", "user_id", "role"/.test(query) && /\bfrom "memberships"/i.test(query)) counts.memberships++;
+    for (const [name, table] of Object.entries({ photos: "photos", votes: "votes", comments: "comments", offers: "offer_intents" })) {
+      if (new RegExp(`\\bfrom "${table}"`, "i").test(query)) counts.batches[name]++;
+    }
+  },
+};

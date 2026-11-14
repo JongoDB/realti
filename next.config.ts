@@ -16,6 +16,10 @@ const nextConfig: NextConfig = {
   // loader runs at build time; production code never imports test fixtures.
   ...(process.env.E2E === "1" && process.env.VERCEL_ENV === undefined ? {
     turbopack: { rules: {
+      "client.ts": {
+        condition: { all: [{ not: "foreign" }, { path: /(^|\/)lib\/db\/client\.ts$/ }] },
+        loaders: ["./tests/ui/query-counter-loader.cjs"], as: "*.js",
+      },
       "sources.ts": {
         condition: { all: [{ not: "foreign" }, { path: /(^|\/)lib\/property-facts\/sources\.ts$/ }] },
         loaders: ["./tests/ui/property-facts-catalog-loader.cjs"], as: "*.js",
