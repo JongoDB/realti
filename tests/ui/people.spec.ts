@@ -243,7 +243,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       await expect(region(page, "Search name").getByText("Lake Norman search")).toBeVisible();
       await expect(page.getByText("Only Bea can rename this search.")).toBeVisible();
       await expect(page.getByRole("textbox")).toHaveCount(0);
-      await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
+      await expect(page.getByRole("main").getByRole("button")).toHaveText(["Leave search"]);
     }
     expect(await blockingViolations(page)).toEqual([]);
   });

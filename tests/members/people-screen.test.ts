@@ -211,7 +211,7 @@ describe("docs/specs/ui-overhaul.md", () => {
     expect(textContent(partnerHtml)).toContain("Pine Street");
     expect(textContent(partnerHtml)).toContain("Only Bea can rename this search.");
     expect(partnerHtml).not.toContain('id="rename-search"');
-    expect(buttonNames(partnerHtml)).toEqual([]);
+    expect(buttonNames(partnerHtml)).toEqual(["Leave search"]);
 
     await signIn("gran@example.com", mailer);
     expect(textContent(await renderSettings(home.searchId))).toContain("Pine Street");
