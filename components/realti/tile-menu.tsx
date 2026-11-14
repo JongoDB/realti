@@ -130,7 +130,9 @@ export function TileMenu({
         ref={menu}
         align="end"
         collisionPadding={8}
-        className="w-60 data-[state=closed]:animate-none motion-reduce:animate-none"
+        className="w-60 motion-reduce:animate-none"
+        // Unmount on close so the next press reaches the tile underneath the menu.
+        style={open ? undefined : { animation: "none" }}
         onPointerDownOutside={(event) => {
           // An exiting menu can still observe the press that reopens it through More.
           // The trigger already toggles the controlled state; don't dismiss it again.
