@@ -14,7 +14,7 @@ export const selectHomesCopy = {
     if (!r) return k === 1 ? "The selected home has an offer request, so it stays." : "Each selected home has an offer request, so they stay.";
     return k === 1 ? "1 selected home has an offer request and will stay." : `${k} selected homes have an offer request and will stay.`;
   },
-  confirm: (r: number) => `Remove ${r} ${r === 1 ? "home" : "homes"}`,
+  confirm: (r: number) => r === 0 ? "Remove" : `Remove ${r} ${r === 1 ? "home" : "homes"}`,
   failed: (n: number) => `Couldn't remove ${n === 1 ? "this home" : "these homes"}. Nothing was removed.`,
   uncertain: "Couldn't confirm the result. Reload to see the list.",
   result: ({ removed: r, kept: k, missing: m }: { removed: number; kept: number; missing: number }) => [

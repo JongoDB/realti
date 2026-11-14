@@ -298,6 +298,13 @@ export function HomesList(props: HomesListProps) {
                 autoComplete="off"
                 placeholder={listCopy.search.placeholder}
                 onChange={(event) => update({ q: event.target.value })}
+                onKeyDown={(event) => {
+                  if (selection.active && event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    update({ q: "" });
+                  }
+                }}
                 className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted lg:text-[15px]"
               />
             </label>
@@ -374,7 +381,10 @@ export function HomesList(props: HomesListProps) {
       ) : null}
 
       <div className={cn("lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-7", hasHomes ? "lg:mt-4" : "mt-4 lg:mt-5")}>
-        <div className="min-w-0 px-4 pb-6 lg:px-0 lg:pb-0">{results}</div>
+        <div data-slot="home-list-column" className="min-w-0 px-4 pb-6 lg:px-0 lg:pb-0">
+          {results}
+          {selection.active ? <HomeSelectionBar searchId={searchId} shown={shown} selection={selection} /> : null}
+        </div>
         <HouseholdRail
           className="hidden lg:flex"
           searchId={searchId}
@@ -387,7 +397,6 @@ export function HomesList(props: HomesListProps) {
           homeCount={homes.length}
         />
       </div>
-      {selection.active ? <HomeSelectionBar searchId={searchId} shown={shown} selection={selection} /> : null}
     </div>
   );
 }
