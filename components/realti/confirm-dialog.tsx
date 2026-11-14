@@ -9,6 +9,8 @@ import { cn } from "@/lib/utils";
 
 type ConfirmDialogBase = {
   title: string;
+  confirmDisabled?: boolean;
+  onCloseAutoFocus?: (event: Event) => void;
   body: ReactNode;
   confirmLabel: string;
   cancelLabel?: string;
@@ -88,6 +90,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
       <AlertDialogPrimitive.Portal>
         <AlertDialogPrimitive.Overlay className="fixed inset-0 z-50 bg-ink/40 duration-200 ease-out data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <AlertDialogPrimitive.Content
+          onCloseAutoFocus={props.onCloseAutoFocus}
           data-slot="confirm-dialog"
           className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-card bg-surface p-6 shadow-float duration-200 ease-out data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
         >
@@ -115,7 +118,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
                 <SubmitConfirm label={confirmLabel} />
               </form>
             ) : (
-              <Button pending={pending} onClick={() => void confirm()} className={cn(confirmClass, "w-full sm:w-auto")}>
+              <Button disabled={props.confirmDisabled} pending={pending} onClick={() => void confirm()} className={cn(confirmClass, "w-full sm:w-auto")}>
                 {confirmLabel}
               </Button>
             )}

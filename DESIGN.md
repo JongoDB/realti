@@ -99,3 +99,12 @@ Participant flags in one SELECT in `loadSearchCards`. A Participant row with
 `removed_at` null supplies the advisory warning; this read never opens a
 transaction or repairs data. The Leave action owns actual retirement. Tile-menu proof
 also covers the Leave dialog and Deal warning at both widths and appearances.
+
+Homes list selection (`docs/specs/search-management.md`, RLT-135) reuses HomeCard,
+Button and ConfirmDialog. A native checkbox covers each inert card; the brand ring
+and check show its state. The selection bar replaces the phone tabs and floats at
+the bottom of the desktop list column. Search, filters and piles keep working and
+drop hidden selections. Dialog Cancel restores Remove; successful removal restores
+the Homes heading. Batch result and failure copy live in `lib/copy/select-homes.ts`.
+Browser evidence: `tests/ui/select-homes.spec.ts` at 390 and 1280, keyboard and axe.
+The existing palette remains light under both system color-scheme preferences.

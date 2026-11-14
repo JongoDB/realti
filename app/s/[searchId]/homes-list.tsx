@@ -8,6 +8,8 @@ import { EmptyState } from "@/components/realti/empty-state";
 import { HomeCard, pendingRemoval, type CardHome } from "@/components/realti/home-card";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toaster";
+import { selectHomesCopy } from "@/lib/copy/select-homes";
+import { HomeSelectionBar, useHomeSelection } from "./home-selection";
 import { listCopy, type ListPile } from "@/lib/copy/list";
 import { errorMessage } from "@/lib/errors";
 import type { VoteValue } from "@/lib/homes/collaborate";
@@ -170,12 +172,15 @@ export function HomesList(props: HomesListProps) {
     }
   }, [pile]);
   const shown = visibleHomes(homes, state, briefActive);
+  const groups = state.group ? groupHomes(shown, state.group) : null;
+  const selectButton = useRef<HTMLButtonElement>(null);
+  const selection = useHomeSelection(groups ? groups.flatMap((group) => group.homes) : shown, selectButton);
+  const canSelect = viewer.role === "buyer" || viewer.role === "partner";
   const counts = listCounts(homes, state, briefActive);
   const waiting = homes.filter((home) => home.myVote == null).length;
   const hasHomes = homes.length > 0;
   const piles = listPiles.filter((key) => briefActive || key === "all" || key === "turn");
   const narrowed = state.q.trim() !== "" || JSON.stringify(state.filters) !== JSON.stringify(emptyFilters);
-  const groups = state.group ? groupHomes(shown, state.group) : null;
   // The first two cards on screen load their cover at once (docs/specs/listing-gallery.md § Homes
   // list cards, Loading).
   const first = new Set((groups ? groups.flatMap((group) => group.homes) : shown).slice(0, 2).map((home) => home.id));
@@ -197,6 +202,12 @@ export function HomesList(props: HomesListProps) {
           searchId={searchId}
           role={viewer.role}
           onVote={vote}
+          onSelect={canSelect ? () => selection.enter(home.id) : undefined}
+          selection={selection.active ? {
+            checked: selection.selected.includes(home.id),
+            focus: selection.focusId === home.id,
+            toggle: () => selection.toggle(home.id),
+          } : undefined}
           priority={first.has(home.id)}
           // A re-sort or a filter shows each card from its cover again.
           resetKey={query}
@@ -257,7 +268,7 @@ export function HomesList(props: HomesListProps) {
   }
 
   return (
-    <>
+    <div data-home-selecting={selection.active ? "true" : undefined}>
       <div className="px-4 lg:flex lg:flex-wrap lg:items-end lg:justify-between lg:gap-4 lg:px-0">
         <div>
           <SearchSwitcher searchId={props.searchId} searchName={props.searchName} data={props.switcher}
@@ -296,7 +307,10 @@ export function HomesList(props: HomesListProps) {
               countFor={countFor}
               onApply={(draft) => update({ filters: draft.filters, group: draft.group })}
             />
-            <SortMenu sort={state.sort} onSort={(sort) => update({ sort })} variant="button" className="hidden lg:flex" />
+            {canSelect && shown.length > 0 && !selection.active ? (
+              <Button ref={selectButton} variant="secondary" onClick={() => selection.enter()}>{selectHomesCopy.select}</Button>
+            ) : null}
+            {!selection.active ? <SortMenu sort={state.sort} onSort={(sort) => update({ sort })} variant="button" className="hidden lg:flex" /> : null}
           </search>
         ) : null}
       </div>
@@ -353,7 +367,7 @@ export function HomesList(props: HomesListProps) {
             <p role="status" className="lg:sr-only">
               {listCopy.results(shown.length)}
             </p>
-            <SortMenu sort={state.sort} onSort={(sort) => update({ sort })} variant="text" className="lg:hidden" />
+            {!selection.active ? <SortMenu sort={state.sort} onSort={(sort) => update({ sort })} variant="text" className="lg:hidden" /> : null}
           </div>
         </>
       ) : null}
@@ -372,6 +386,7 @@ export function HomesList(props: HomesListProps) {
           homeCount={homes.length}
         />
       </div>
-    </>
+      {selection.active ? <HomeSelectionBar searchId={searchId} shown={shown} selection={selection} /> : null}
+    </div>
   );
 }

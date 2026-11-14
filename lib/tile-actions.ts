@@ -1,7 +1,7 @@
 import { isHousehold, storedSearchRoles } from "./roles";
 
 type SearchTileAction = "open" | "open-new-tab" | "rename" | "invite" | "leave";
-type HomeTileAction = "open" | "open-new-tab" | "listing" | "copy-address" | "edit" | "remove";
+type HomeTileAction = "open" | "open-new-tab" | "listing" | "copy-address" | "edit" | "select" | "remove";
 
 export function searchTileActions(role: string, state?: { scheduled?: boolean }): SearchTileAction[] {
   if (!storedSearchRoles.some((storedRole) => storedRole === role)) return [];
@@ -20,7 +20,7 @@ export function homeTileActions(
   const actions: HomeTileAction[] = ["open", "open-new-tab", "listing"];
   if (state.hasAddress) actions.push("copy-address");
   if (isHousehold(role)) {
-    actions.push("edit");
+    actions.push("edit", "select");
     if (state.canRemove) actions.push("remove");
   }
   return actions;

@@ -26,14 +26,14 @@ describe("docs/specs/search-management.md", () => {
 
   describe.each([undefined, false, true])("home tile actions when selecting=%s", (selecting) => {
     it.each([
-      { role: "buyer", hasAddress: false, canRemove: false, expected: ["open", "open-new-tab", "listing", "edit"] },
-      { role: "buyer", hasAddress: false, canRemove: true, expected: ["open", "open-new-tab", "listing", "edit", "remove"] },
-      { role: "buyer", hasAddress: true, canRemove: false, expected: ["open", "open-new-tab", "listing", "copy-address", "edit"] },
-      { role: "buyer", hasAddress: true, canRemove: true, expected: ["open", "open-new-tab", "listing", "copy-address", "edit", "remove"] },
-      { role: "partner", hasAddress: false, canRemove: false, expected: ["open", "open-new-tab", "listing", "edit"] },
-      { role: "partner", hasAddress: false, canRemove: true, expected: ["open", "open-new-tab", "listing", "edit", "remove"] },
-      { role: "partner", hasAddress: true, canRemove: false, expected: ["open", "open-new-tab", "listing", "copy-address", "edit"] },
-      { role: "partner", hasAddress: true, canRemove: true, expected: ["open", "open-new-tab", "listing", "copy-address", "edit", "remove"] },
+      { role: "buyer", hasAddress: false, canRemove: false, expected: ["open", "open-new-tab", "listing", "edit", "select"] },
+      { role: "buyer", hasAddress: false, canRemove: true, expected: ["open", "open-new-tab", "listing", "edit", "select", "remove"] },
+      { role: "buyer", hasAddress: true, canRemove: false, expected: ["open", "open-new-tab", "listing", "copy-address", "edit", "select"] },
+      { role: "buyer", hasAddress: true, canRemove: true, expected: ["open", "open-new-tab", "listing", "copy-address", "edit", "select", "remove"] },
+      { role: "partner", hasAddress: false, canRemove: false, expected: ["open", "open-new-tab", "listing", "edit", "select"] },
+      { role: "partner", hasAddress: false, canRemove: true, expected: ["open", "open-new-tab", "listing", "edit", "select", "remove"] },
+      { role: "partner", hasAddress: true, canRemove: false, expected: ["open", "open-new-tab", "listing", "copy-address", "edit", "select"] },
+      { role: "partner", hasAddress: true, canRemove: true, expected: ["open", "open-new-tab", "listing", "copy-address", "edit", "select", "remove"] },
       { role: "family", hasAddress: false, canRemove: false, expected: ["open", "open-new-tab", "listing"] },
       { role: "family", hasAddress: false, canRemove: true, expected: ["open", "open-new-tab", "listing"] },
       { role: "family", hasAddress: true, canRemove: false, expected: ["open", "open-new-tab", "listing", "copy-address"] },
@@ -78,6 +78,6 @@ describe("docs/specs/search-management.md", () => {
     const state = Object.freeze({ hasAddress: true, canRemove: true, selecting: false });
     const actions = homeTileActions("buyer", state);
     actions.pop();
-    expect(homeTileActions("buyer", state)).toEqual(["open", "open-new-tab", "listing", "copy-address", "edit", "remove"]);
+    expect(homeTileActions("buyer", state)).toEqual(["open", "open-new-tab", "listing", "copy-address", "edit", "select", "remove"]);
   });
 });
