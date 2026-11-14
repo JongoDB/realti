@@ -119,12 +119,13 @@ To roll back, redeploy the previous tag. A release that changes only `mobile/` n
 | A main-frame same-origin `/login…` | Cancels it, checks the native session, then hands off to the `callbackUrl`, or shows native sign-in first |
 | A same-origin `/app/sign-in…` | Cancels it and handles it as a universal link |
 | Any other same-origin page, including `target=_blank` and `window.open` | Loads it in the web view |
-| Another `http(s)` origin, in any frame or window | Opens the in-app browser; the web view stays put |
+| Another `http(s)` origin in the main frame or a new window | Opens the in-app browser; the web view stays put |
+| Another origin in a subframe (`isTopFrame: false`) | Cancels it |
 | `mailto:`, `tel:`, `sms:` | Opens the system app |
 | Any other top-level scheme (`data:`, `blob:` and the rest) | Refuses it |
 | Subresources (images, fetches, Blob uploads) | Lets them through |
 
-Web view settings: `allowsBackForwardNavigationGestures`, `pullToRefreshEnabled` (reloads), `allowsLinkPreview={false}` (so press and hold opens Realti's panel), `javaScriptCanOpenWindowsAutomatically={false}`, `originWhitelist` of the server origin only, and `applicationNameForUserAgent` of `RealtiApp/<version> (<build>)`.
+Web view settings: `allowsBackForwardNavigationGestures`, `pullToRefreshEnabled` (reloads), `allowsLinkPreview={false}` (so press and hold opens Realti's panel), `javaScriptCanOpenWindowsAutomatically={false}`, `originWhitelist={["*"]}` (react-native-webview opens any non-matching URL in Safari without asking the policy, so the policy enforces the origin), and `applicationNameForUserAgent` of `RealtiApp/<version> (<build>)`.
 
 After 10 minutes or more in the background, the app calls `refresh()`.
 
@@ -137,14 +138,14 @@ After 10 minutes or more in the background, the app calls `refresh()`.
 
 **Bridge.** `lib/native/bridge.ts` holds the zod schemas for version 1, shared by both sides.
 - **Page to app** (`window.ReactNativeWebView.postMessage`):
-  - `chrome {nav: NavItem[] | null}` on every pathname change, with `searchNavItems` on section pages and `null` elsewhere;
+  - `chrome {nav: NavItem[] | null}` on every pathname change, with `searchNavItems` on section pages and `null` elsewhere; the schema allows only `href`s matching `/s/<uuid>/…`;
   - `haptic {kind}`, where the kind is `selection`, `light`, `medium`, `success`, `warning` or `error`;
   - `share {url, title}`, same-origin only;
   - `add-passkey {}`.
-- **App to page** (`injectJavaScript`): `window.__realti.navigate(href, "replace" | "push")` through the Next router, `refresh()` and `scrollTop()`.
+- **App to page** (`injectJavaScript`): `window.__realti.navigate(href, "replace" | "push")` through the Next router, `refresh()` and `scrollTop()`. Arguments are built with `JSON.stringify`, never by concatenation.
 - The app ignores messages that don't parse or aren't from the main frame on the server origin.
 
-**Web changes in shell mode.** `isNativeShell(userAgent)` (`lib/native/shell.ts`) looks for `RealtiApp/`. When it's true, the root layout sets `data-shell="ios"` on `<html>` and mounts `NativeShellBridge`, which defines `window.__realti` and posts `chrome`. CSS under `[data-shell]` hides `[data-slot=tab-bar]` and its spacer. `PasskeyOffer` doesn't mount, Account's "Add a passkey" sends `add-passkey`, and vote buttons send `light`. `nativeHaptic()` does nothing outside the app.
+**Web changes in shell mode.** `isNativeShell(userAgent)` (`lib/native/shell.ts`) looks for `RealtiApp/`. The search layout, `/` and Account already read the session, so they also read the User-Agent, set `data-shell="ios"` on their wrapper and skip `PasskeyOffer`. The root layout stays static: `NativeShellBridge`, a client component there, turns on when `navigator.userAgent` has `RealtiApp/`, defines `window.__realti` and posts `chrome`. CSS under `[data-shell]` hides `[data-slot=tab-bar]` and its spacer. Account's "Add a passkey" sends `add-passkey`, and vote buttons send `light`. `nativeHaptic()` does nothing outside the app.
 
 **Haptics.** `selection` for a tab change, `light` for a vote, `medium` when an action panel opens, `success` for a native sign-in and `error` for a wrong or expired code. No others play, and the iOS system setting applies.
 
@@ -168,7 +169,7 @@ After 10 minutes or more in the background, the app calls `refresh()`.
   - "Email me a sign-in link" calls `POST /api/native/sign-in/email {email}`. That calls `requestMagicLink` with `callbackUrl: "/"`, `errorToLogin: true` and `metadata: {client: "app"}`, so the allowlist, the cap and CI's limit codes apply. `no_access` shows under the field.
   - Under an "or" divider, "Sign in with a passkey" shows when `Passkey.isSupported()`.
 - **Check your email.** The code field (`textContentType="oneTimeCode"`, so iOS offers the code from Mail) submits on the sixth digit. It goes to Better Auth's `POST /api/auth/sign-in/email-otp` through the Expo client.
-  - Errors map as in `signInWithCode`: `INVALID_OTP` is `code_invalid`, `OTP_EXPIRED` and `TOO_MANY_ATTEMPTS` are `code_expired`, and anything else gets `fallbackErrorMessage`. That mapping moves to `lib/sign-in-code.ts`, so both sides use it.
+  - Errors map as in `signInWithCode`: `INVALID_OTP` is `code_invalid`, `OTP_EXPIRED` and `TOO_MANY_ATTEMPTS` are `code_expired`, and anything else gets `fallbackErrorMessage`. That mapping moves to a pure `lib/native/sign-in-errors.ts` (`lib/sign-in-code.ts` imports `node:crypto` and the schema), so both sides use it.
   - "Send a new email" and "Use a different email" stay.
 - **The passkey offer.** After an email sign-in, the native offer follows the web offer's rules and copy (`sign-in-and-account.md` § Passkey offer), with its state in SecureStore under `realti.passkeyOffer`.
 
@@ -180,20 +181,23 @@ After 10 minutes or more in the background, the app calls `refresh()`.
 - `sendMagicLink` passes `metadata` to `deliverMagicLink`, which builds every link from the token, callbacks re-checked by the hook's rule, and `BETTER_AUTH_URL`, never from Better Auth's `url` or request headers.
 
 **The native session.**
-- `expoClient({ scheme: "realti", storagePrefix: "realti", storage: SecureStore })` keeps the session cookie in the Keychain, with `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`, so a backup never restores it onto another phone.
-- iOS keeps Keychain items after an uninstall, so the first launch after an install deletes any that are left.
+- `expoClient({ scheme: "realti", storagePrefix: "realti", storage })` keeps the session cookie in the Keychain. The client passes no options, and SecureStore's default (`WHEN_UNLOCKED`) can be restored onto another phone, so `storage` wraps SecureStore and sets `keychainAccessible: AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY` on every call. A test checks each call.
+- iOS keeps Keychain items after an uninstall, so the first launch after an install, or after the build's server differs from the last launch's, deletes any that are left.
 - Native requests send `User-Agent: RealtiApp/<version> (<build>; iPhone; iOS <x>)` and `X-Realti-App: <version>/<build>`.
 
 **Handoff** (`app/api/native/handoff/route.ts`):
-1. `POST` needs `X-Realti-App` and no `Origin` header. Browsers send `Origin` on every POST, and they can't add the custom header cross-site without a preflight, which gets no CORS headers.
+1. `POST`, sent through `authClient.$fetch`. Browsers send `Origin` on every POST and can't add `X-Realti-App` cross-site without a preflight, which gets no CORS headers (§ Native routes).
    - With a session, it returns `{ token }` from `auth.api.generateOneTimeToken({ headers })`. The token lasts 60 s, works once, and is stored hashed in `verification`.
+   - It also re-sets the session cookie with the session's remaining lifetime. The Expo client fixes a cookie's expiry when it stores it, and web-view use extends only the session row, so this keeps the Keychain copy alive with daily use. A fake-time test covers it.
    - Without one, it returns `401 {ok: false, code: "unauthenticated"}`.
 2. The web view loads `GET /api/native/handoff?to=<path>` with the header `X-Realti-Handoff: <token>`. On iOS, `react-native-webview` sends `source.headers` only on that first request.
 3. `auth.api.verifyOneTimeToken({ body: { token }, headers })` sets the session cookie through `nextCookies()`, then the route answers `303` to `acceptedCallbackUrl(to)`.
-   - A missing, used or expired token answers `303 /login?callbackUrl=<to>`, which the app intercepts.
+   - A missing, used or expired token answers `303 /login?callbackUrl=${encodeURIComponent(acceptedCallbackUrl(to))}`, never the raw `to`, which the app intercepts.
    - Every answer has `cache-control: no-store`.
 
 The app hands off on every cold start, after every native sign-in, and when the web view reaches `/login`. It never hands off per page.
+
+**Native routes.** Every route under `/api/native` answers 403 without `X-Realti-App` or with any `Origin`, so a cross-site form can't send sign-in email; a test covers each route. The one exception is `GET /api/native/sign-in/link-error`, which changes nothing, is reached by redirect, and returns `{ok: false, code}` from its `error` query. Native fetches here and to `/api/v1` use `credentials: "omit"` and the stored cookie, as the Expo client does, so iOS's shared cookie store never holds a second copy.
 
 **Sign-out and expiry.** Sign out in the web account menu runs `signOutAction`, which deletes the shared session row and the cookie, then goes to `/login`. The app intercepts that, finds no session through `getSession`, clears the Keychain and shows Sign in. A sign-out from another device's Account page, 30 days without use, and any `401` (after one `getSession` check) end the same way at the app's next call.
 
@@ -206,7 +210,8 @@ The app hands off on every cold start, after every native sign-in, and when the 
   - Signed out, the app calls `GET /api/auth/magic-link/verify?token=…&errorCallbackURL=/api/native/sign-in/link-error` through the Expo client, with no `callbackURL`. Query values aren't rewritten to `realti://` as body values are. Success returns JSON and the client stores the cookie. Failure redirects to that route, which returns `{ok: false, code}`, and Sign in shows `signInCopy.linkError(code)`.
   - Signed in, the app ignores the token and opens `/`.
 - **In a browser.** `app/app/sign-in/page.tsx` shows "Finish signing in in the app" / "Open Realti on your iPhone and type the 6-digit code from this email." Its secondary "Sign in on this browser instead" links to `/api/auth/magic-link/verify?token=…&callbackURL=%2F&errorCallbackURL=%2Flogin`. No custom-scheme link carries the token.
-- **`/s/*` and `/invite/*`** open in the web view, after native Sign in if the app is signed out.
+- **`/s/*` and `/invite/*`** open in the web view, after native Sign in if needed.
+- **Incoming URLs.** The app accepts one only on its server's host, on a claimed path that `isSafeCallbackUrl` accepts, and otherwise opens `/`. `src/app/+native-intent.tsx` routes every incoming URL through that check, so a `realti://` link never reaches a screen with parameters.
 
 **Associated Domains.**
 - The entitlement lists `applinks:<host>` and `webcredentials:<host>` for the build's server only.
@@ -251,7 +256,7 @@ mobile/
 
 **Outside `mobile/`.**
 - The root `tsconfig.json` and `eslint.config.mjs` exclude `mobile`, `.vercelignore` lists it, and `.gitignore` adds `mobile/ios/` and `mobile/android/`.
-- The app imports from `../lib` only `lib/copy/*`, `lib/errors.ts`, `lib/sign-in-code.ts`, `lib/native/*` and, later, `lib/api/v1/*`. A `no-restricted-imports` rule and a Jest test enforce this. The test fails if the module graph reaches `server-only`, `next/*`, `drizzle-orm`, `pg` or `lib/db`.
+- The app imports from `../lib` only `lib/copy.ts`, `lib/copy/*`, `lib/errors.ts`, `lib/native/*` and, later, `lib/api/v1/*`, by relative path (inside `mobile/`, `@/` means `mobile/`). A `no-restricted-imports` rule and a Jest test enforce this. The test fails if the module graph reaches `server-only`, `next/*`, `drizzle-orm`, `pg` or `lib/db`.
 - `mobile/src/theme.ts` copies the tokens the app uses, and a test compares them with `app/globals.css`.
 
 **`app.config.ts`.**
