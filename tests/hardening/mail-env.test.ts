@@ -16,12 +16,15 @@ describe("docs/specs/ci-hardening.md · RLT-28 metered-mail env contract", () =>
     for (const name of ["MAIL_HASH_KEY", "MAIL_UNSUBSCRIBE_KEY"] as const) {
       it.each([
         { label: "missing", raw: undefined }, { label: "malformed", raw: "private-mail-env-canary" },
-        { label: "placeholder", raw: JSON.stringify({ active: "v1", keys: { v1: "replace-me" } }) },
-      ])(`${environment} config refuses ${name}: $label`, async ({ raw }) => {
+        { label: "short-placeholder", raw: JSON.stringify({ active: "v1", keys: { v1: "replace-me" } }) },
+        { label: "long-placeholder", raw: JSON.stringify({ active: "v1", keys: { v1: "REPLACE_WITH_INDEPENDENT_SECRET_AT_LEAST_32_CHARACTERS" } }) },
+      ])(`${environment} config refuses ${name}: $label`, async ({ label, raw }) => {
         for (const [key, value] of Object.entries(deployed)) vi.stubEnv(key, value);
         vi.stubEnv("VERCEL_ENV", environment); vi.stubEnv("VERCEL", "1"); vi.stubEnv("E2E", undefined); vi.stubEnv("E2E_AUTH_LIMITS", undefined);
         vi.stubEnv(name, raw);
-        await expect(import("../../next.config")).rejects.toThrow(name);
+        const configured = import("../../next.config");
+        await expect(configured).rejects.toThrow(name);
+        if (label === "long-placeholder") await expect(configured).rejects.toThrow(/placeholder secrets/);
       });
     }
   }
