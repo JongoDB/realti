@@ -4,6 +4,7 @@ import { createStep, transitionStep, updateStep } from "../../lib/steps/commands
 import { createDeal, enrollFromVerifiedInvite, removeParticipant } from "../../lib/deals/commands";
 import { createDocument, attachDocument } from "../../lib/documents/commands";
 import { readStepCompletion } from "../../lib/plans/completion";
+import { saveIntake } from "../../lib/plans/intake";
 import { planEvents, stepDocuments, steps, user } from "../../lib/db/schema";
 import { stepVersion } from "../../lib/steps/events";
 import { resetApp } from "../helpers/db";
@@ -60,6 +61,25 @@ describe("docs/specs/plan.md — reviewed command privacy and retries", () => {
     const edit = { mutationId: crypto.randomUUID(), expectedVersion: current.view.version };
     expect(await updateStep(f.people.partner, f.search.id, created.stepId, { title: "Edited" }, edit)).toMatchObject({ ok: true });
     expect(await updateStep(f.people.buyer, f.search.id, created.stepId, { title: "Edited" }, edit)).toEqual({ ok: false, code: "validation" });
+  });
+  it("keeps Plan intake and Step completion receipts bound to their original command", async () => {
+    const f = await commandFixture();
+    const created = await createStep(f.people.buyer, f.search.id, { title: "Work", reason: "Review", ownerRole: "buyer", domain: "general" });
+    if (!created.ok) throw new Error(created.code);
+    const intake = { mutationId: crypto.randomUUID(), expectedRevision: 0, answers: { "household.financing": "cash" } };
+    const saved = await saveIntake(f.people.buyer, f.search.id, intake);
+    expect(saved).toEqual({ ok: true, revision: 1 });
+    const current = await readStepCompletion(f.people.buyer, f.search.id, created.stepId);
+    if (!current.ok) throw new Error(current.code);
+    expect(await transitionStep(f.people.buyer, f.search.id, created.stepId, "complete", { mutationId: intake.mutationId, expectedVersion: current.view.version })).toEqual({ ok: false, code: "validation" });
+    expect((await f.db.select().from(steps))[0].status).toBe("todo");
+    const completion = { mutationId: crypto.randomUUID(), expectedVersion: current.view.version };
+    const completed = await transitionStep(f.people.buyer, f.search.id, created.stepId, "complete", completion);
+    expect(completed).toMatchObject({ ok: true });
+    expect(await saveIntake(f.people.buyer, f.search.id, { ...intake, mutationId: completion.mutationId, expectedRevision: 1, answers: { "household.homeToSell": true } })).toEqual({ ok: false, code: "validation" });
+    expect(await saveIntake(f.people.buyer, f.search.id, { ...intake, expectedRevision: 999 })).toEqual(saved);
+    expect(await transitionStep(f.people.buyer, f.search.id, created.stepId, "complete", completion)).toEqual(completed);
+    expect(await f.db.select().from(planEvents)).toHaveLength(2);
   });
   it("does not write or log a no-op; a stale no-op retry cannot replace a later edit", async () => {
     const f = await commandFixture();
