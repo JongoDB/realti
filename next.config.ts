@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 import { buildVersion } from "./scripts/build-version";
 import { parseEnv } from "./lib/env-schema";
 
+const versionEnv = buildVersion();
+
 if (process.env.VERCEL_ENV !== undefined || process.env.VERCEL !== undefined) {
   const env = parseEnv(process.env);
   const label = env.VERCEL_ENV === "production" ? "production" : env.VERCEL_ENV === "preview" ? "preview" : env.VERCEL_ENV === "development" ? "development" : "deployed";
@@ -15,7 +17,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  env: buildVersion(),
+  env: versionEnv,
   // The dev "N" badge covers the phone tab bar's Homes tab in e2e runs and screenshots. Compile
   // and runtime errors still show.
   devIndicators: false,

@@ -69,6 +69,7 @@ export const envSchema = z.object({
   MAIL_HASH_KEY: optionalBlank,
   MAIL_UNSUBSCRIBE_KEY: optionalBlank,
   LISTING_PROVENANCE_ENABLED: z.string().optional(),
+  RULES_PRIVATE_USE_SEARCH_ID: optionalBlank.transform(value => value?.trim().toLowerCase()),
   VERCEL_ENV: z.string().optional(),
   VERCEL: z.string().optional(),
   E2E: z.string().optional(),
@@ -95,6 +96,7 @@ export const envSchema = z.object({
       }
     }
   }
+  if (values.RULES_PRIVATE_USE_SEARCH_ID !== undefined && !z.uuid().safeParse(values.RULES_PRIVATE_USE_SEARCH_ID).success) issue("RULES_PRIVATE_USE_SEARCH_ID", "must be a UUID when provided");
   if (values.LISTING_PROVENANCE_ENABLED !== undefined && !["true", "false"].includes(values.LISTING_PROVENANCE_ENABLED)) issue("LISTING_PROVENANCE_ENABLED", "must be true or false");
   if (deployed && values.E2E !== undefined) issue("E2E", "is local only; VERCEL_ENV must be unset");
   if (values.E2E === "1" && !deployed) {
