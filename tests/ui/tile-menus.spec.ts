@@ -51,7 +51,7 @@ test.describe("docs/specs/search-management.md", () => {
       await page.goto(`/s/${seeded.searchId}`);
       const card = page.getByRole("article", { name: "2210 Brantley Rd", exact: true });
       const more = card.getByRole("button", { name: "More actions for 2210 Brantley Rd" });
-      const expected = ["Open home", "Open in new tab", "Open on Zillow", "Copy address", ...(role === "buyer" ? ["Edit facts", "Remove home"] : [])];
+      const expected = ["Open home", "Open in new tab", "Open on Zillow", "Copy address", ...(role === "buyer" ? ["Edit facts", "Select", "Remove home"] : [])];
 
       await hold(page, card.getByText("$439,900", { exact: true }));
       await page.getByRole("menu").evaluate((element) => Promise.allSettled(element.getAnimations().map((animation) => animation.finished)));
@@ -88,7 +88,7 @@ test.describe("docs/specs/search-management.md", () => {
       const household = role === "buyer" || role === "partner";
       await expect(page.getByRole("menuitem")).toHaveText([
         "Open home", "Open in new tab", "Open on Zillow", "Copy address",
-        ...(household ? ["Edit facts", "Remove home"] : []),
+        ...(household ? ["Edit facts", "Select", "Remove home"] : []),
       ]);
       await expect(page.getByRole("menuitem", { name: "Open in new tab", exact: true })).toHaveAttribute("target", "_blank");
       await expect(page.getByRole("menuitem", { name: "Open in new tab", exact: true })).toHaveAttribute("href", `/s/${seeded.searchId}/homes/${seeded.homes.brantley}`);
@@ -110,6 +110,40 @@ test.describe("docs/specs/search-management.md", () => {
       await page.keyboard.press("Escape");
     }
   });
+
+  for (const role of ["buyer", "partner"] as const) {
+    test(`${role} selects from a tile menu, then right-click and CDP hold cannot open it`, async ({ page, context }) => {
+      const seeded = await seedMockupList();
+      await serveListImages(page);
+      await signInAs(context, seeded.cookies[role]);
+      await page.goto(`/s/${seeded.searchId}`);
+      const card = page.getByRole("article", { name: "2210 Brantley Rd", exact: true });
+      const more = card.getByRole("button", { name: /^More actions/ });
+      // More follows the photo controls in the keyboard order.
+      await card.locator('[data-slot="photo-strip"]').focus();
+      await page.keyboard.press("Tab");
+      await expect(more).toBeFocused();
+      await page.keyboard.press("Enter");
+      await page.getByRole("menuitem", { name: "Select", exact: true }).focus();
+      await page.keyboard.press("Enter");
+      const checkbox = card.getByRole("checkbox", { name: "Select 2210 Brantley Rd", exact: true });
+      await expect(checkbox).toBeChecked();
+      await expect(checkbox).toBeFocused();
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await expect(more).toHaveCount(0);
+      await card.click({ button: "right" });
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await hold(page, card.getByText("$439,900", { exact: true }));
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await expect(page).toHaveURL(new RegExp(`/s/${seeded.searchId}$`));
+      await page.locator('[data-slot="home-select-bar"]').getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(more).toBeVisible();
+      await more.click();
+      await expect(page.getByRole("menuitem", { name: "Select", exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(more).toBeFocused();
+    });
+  }
 
   test("hold release keeps keyboard focus and Escape returns to More before switching tiles", async ({ page, context }) => {
     const seeded = await seedMockupList();
