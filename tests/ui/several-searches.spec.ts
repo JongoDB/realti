@@ -12,11 +12,15 @@ import { seedRichHousehold } from "./session";
 const scratch = process.env.E2E_SCREENSHOT_DIR ?? join(tmpdir(), "rlt134b-scratch/screenshots");
 const cap = "You own 5 searches, the most one person can own. Rename one you no longer use.";
 async function accessible(page: Page) {
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  const axe = new AxeBuilder({ page });
+  // Match the account menu proof: Radix makes the background aria-hidden while
+  // a modal menu is open. Audit that overlay, and the full page when closed.
+  if (await page.getByRole("menu").count()) axe.include('[role="menu"]');
+  expect((await axe.analyze()).violations).toEqual([]);
 }
 async function capture(page: Page, name: string) {
   await mkdir(scratch, { recursive: true });
-  await page.screenshot({ path: `${scratch}/${name}.png`, fullPage: true });
+  await page.screenshot({ path: `${scratch}/${name}.png`, fullPage: true, animations: "disabled" });
   await accessible(page);
 }
 
