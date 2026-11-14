@@ -1,4 +1,4 @@
-import { getEnv } from "./env";
+import { getEnv } from "./env-runtime";
 import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";

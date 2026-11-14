@@ -3,6 +3,7 @@ import { appOrigin, appPort, authSecret, databaseUrl, dbPort, listenOrigin, mail
 
 // Seeding must reach the same PGlite socket the dev server uses, so the
 // port-derived values win over anything already in the shell.
+process.env.E2E = "1";
 process.env.DATABASE_URL = databaseUrl;
 process.env.AUTH_SECRET ??= authSecret;
 process.env.BETTER_AUTH_URL = appOrigin;

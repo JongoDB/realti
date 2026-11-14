@@ -1,4 +1,4 @@
-import { getEnv } from "../env";
+import { getEnv } from "../env-runtime";
 import { drizzle as drizzlePg, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "./schema";
