@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { test } from "node:test";
+import { runSchemaDryRuns, type SchemaRunner } from "./dry-run-schema.ts";
+
+// RLT-137 / docs/releases/v0.2.0.md. Only the process boundary is fake:
+// importing an apply script would risk executing its entry point.
+const databaseUrl = "postgresql://fake:fake@invalid.example/release_test";
+const scripts = [
+  "scripts/apply-home-jurisdictions-schema.ts",
+  "scripts/apply-deal-schema.ts",
+  "scripts/apply-state-pack-schema.ts",
+  "scripts/apply-property-facts-schema.ts",
+  "scripts/apply-source-ingestion-schema.ts",
+  "scripts/apply-plan-events-schema.ts",
+  "scripts/apply-plan-origins-schema.ts",
+];
+const migrationsByScript = [[11], [12, 13], [14], [15], [16], [17], [18]];
+
+function fakeRunner(failAt = -1, throws = false) {
+  const calls: Parameters<SchemaRunner>[] = [];
+  const messages: string[] = [];
+  const run: SchemaRunner = (...call) => {
+    calls.push(call);
+    if (calls.length - 1 === failAt) {
+      if (throws) throw new Error(databaseUrl);
+      return 7;
+    }
+    return 0;
+  };
+  return { calls, messages, run, log: (message: string) => messages.push(message) };
+}
+
+test("RLT-137: previews every schema in numeric migration order and matches the runbook", () => {
+  const fake = fakeRunner();
+  assert.equal(runSchemaDryRuns({ env: { DATABASE_URL: databaseUrl }, ...fake }), 0);
+  const invoked = fake.calls.map(([, args]) => args.at(-1));
+  assert.deepEqual(invoked, scripts);
+  const applyScripts = readdirSync(new URL("../", import.meta.url))
+    .filter((name) => /^apply-.*-schema\.ts$/.test(name)).map((name) => `scripts/${name}`).sort();
+  assert.deepEqual([...invoked].sort(), applyScripts);
+  const orderedMigrations = invoked.flatMap((script) => migrationsByScript[scripts.indexOf(script!)]);
+  const actualMigrations = readdirSync(new URL("../../drizzle/", import.meta.url))
+    .filter((name) => /^00(1[1-8])_.*\.sql$/.test(name))
+    .sort().map((name) => Number(name.slice(0, 4)));
+  assert.deepEqual(orderedMigrations, actualMigrations);
+  const runbook = readFileSync(new URL("../../docs/releases/v0.2.0.md", import.meta.url), "utf8");
+  const positions = scripts.map((script) => runbook.indexOf(script));
+  assert.ok(positions.every((position) => position >= 0));
+  assert.deepEqual(positions, [...positions].sort((a, b) => a - b));
+});
+
+test("RLT-137: never passes --apply or ambient environment to a child", () => {
+  const fake = fakeRunner();
+  assert.equal(runSchemaDryRuns({
+    env: { DATABASE_URL: databaseUrl, NODE_OPTIONS: "--env-file=.env", PGPASSWORD: "ambient", PATH: "ambient" },
+    ...fake,
+  }), 0);
+  for (const [executable, args, options] of fake.calls) {
+    assert.equal(executable, process.execPath);
+    assert.ok(!args.includes("--apply"));
+    assert.deepEqual(options.env, { DATABASE_URL: databaseUrl });
+    assert.equal(options.cwd, new URL("../../", import.meta.url).pathname.replace(/\/$/, ""));
+  }
+  assert.deepEqual(fake.calls.map(([, args]) => args), [
+    ["--conditions=react-server", "--import", "tsx", scripts[0]],
+    [scripts[1]],
+    ["--import", "tsx", scripts[2]],
+    [scripts[3]],
+    ["--import", "tsx", scripts[4]],
+    ["--import", "tsx", scripts[5]],
+    ["--import", "tsx", scripts[6]],
+  ]);
+});
+
+test("RLT-137: the first failing step stops later previews and names the failure", () => {
+  const fake = fakeRunner(2);
+  assert.equal(runSchemaDryRuns({ env: { DATABASE_URL: databaseUrl }, ...fake }), 7);
+  assert.deepEqual(fake.calls.map(([, args]) => args.at(-1)), scripts.slice(0, 3));
+  assert.match(fake.messages.at(-1)!, /FAILED.*0014.*apply-state-pack-schema\.ts.*7/);
+});
+
+test("RLT-137: a runner failure stops without exposing its error or the URL", () => {
+  const fake = fakeRunner(0, true);
+  assert.equal(runSchemaDryRuns({ env: { DATABASE_URL: databaseUrl }, ...fake }), 1);
+  assert.equal(fake.calls.length, 1);
+  assert.match(fake.messages.at(-1)!, /FAILED.*0011/);
+  assert.ok(!fake.messages.join("\n").includes(databaseUrl));
+});
+
+test("RLT-137: missing or blank explicit DATABASE_URL runs no steps", () => {
+  for (const value of [undefined, "", "  "]) {
+    const fake = fakeRunner();
+    assert.equal(runSchemaDryRuns({ env: { DATABASE_URL: value }, ...fake }), 1);
+    assert.equal(fake.calls.length, 0);
+    assert.match(fake.messages.at(-1)!, /explicit DATABASE_URL/);
+  }
+});
+
+test("RLT-137: rejects all CLI arguments, including --apply, before any step", () => {
+  for (const args of [["--apply"], ["--env-file=.env"], ["unexpected"]]) {
+    const fake = fakeRunner();
+    assert.equal(runSchemaDryRuns({ args, env: { DATABASE_URL: databaseUrl }, ...fake }), 1);
+    assert.equal(fake.calls.length, 0);
+    assert.match(fake.messages.at(-1)!, /accepts no arguments/);
+  }
+});
