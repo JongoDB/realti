@@ -8,6 +8,14 @@ afterEach(() => {
 });
 
 describe("docs/specs/native-apps.md", () => {
+  it("leaves build fields empty when no version or commit was injected", async () => {
+    vi.stubEnv("REALTI_VERSION", undefined);
+    vi.stubEnv("REALTI_COMMIT", undefined);
+    vi.resetModules();
+    const { GET } = await import("../../app/api/version/route");
+    expect(await (await GET()).json()).toEqual({ appVersion: "", appCommit: "", nativeApi: 0, minAppBuild: 0 });
+  });
+
   it.each(["abc1234", ""])("returns exactly four version fields without a session, with commit %j and no caching", async (commit) => {
     vi.stubEnv("REALTI_VERSION", "0.2.0");
     vi.stubEnv("REALTI_COMMIT", commit);

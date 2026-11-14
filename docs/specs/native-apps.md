@@ -43,17 +43,17 @@ Packages are MIT unless noted, pinned at SDK 58's `bundledNativeModules.json` ve
 
 **Tags** are annotated, `vX.Y.Z`, on the commit production runs, made after the owner deploys it. RLT-137 does this for `v0.1.0` (a9b9f79; made on this Mac on 2026-11-14, not yet on `origin`) and `v0.2.0`. From the next release, `release:tag` does it.
 
-**`CHANGELOG.md`** keeps RLT-137's format: `## vX.Y.Z — <title>`, a hand-written "What you'll notice", then `<details>` groups of full commit subjects with linked SHAs, oldest first: Breaking changes (`type!:` or a `BREAKING CHANGE:` footer), Features, Fixes (with `perf`), Docs, Tests and chores (the rest), Release preparation.
+**`CHANGELOG.md`** keeps RLT-137's format: `## vX.Y.Z — <title>`, a hand-written "What you'll notice", then `<details>` groups of full commit subjects with linked SHAs, oldest first: Breaking changes (`type!:` or a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer), Features, Fixes (with `perf`), Docs, Tests and chores (the rest), Release preparation.
 
 **`npm run release:prepare -- <patch|minor|X.Y.Z>`** (`scripts/release.ts`, run by `tsx`, no new dependency):
-1. Needs a clean tree on `chore/release-vX.Y.Z` cut from an up-to-date `origin/main`, and no `vX.Y.Z` tag locally or on `origin`.
-2. Reads `git log <highest reachable v* tag>..HEAD --no-merges`, writes the section with a "What you'll notice" placeholder, runs `npm version X.Y.Z --no-git-tag-version`, and commits only those three files as `chore(release): vX.Y.Z`.
+1. Needs a clean tree on `chore/release-vX.Y.Z` cut from an up-to-date `origin/main`, and no `vX.Y.Z` tag locally or on `origin`. The highest reachable release tag must equal the current package version. Otherwise it refuses with “Tag v<current> before preparing v<next>.”, so an untagged release is never repeated in the notes.
+2. Reads `git log <highest reachable v* tag>..HEAD --no-merges`, writes the section with a "What you'll notice" placeholder, runs `npm version X.Y.Z --no-git-tag-version`, and commits only those three files as `chore(release): vX.Y.Z`. On failure it restores those files and their index entries, leaving the tree clean.
 
-**`npm run release:tag -- <sha>`**, after the owner deploys: the SHA must be on `origin/main`, match production's `/api/version` commit, and have version X.Y.Z in its `package.json` (`git show`, parsed as JSON), and the section must exist without the placeholder. It creates the tag (message `vX.Y.Z` plus the section), pushes only that tag, and refuses if the tag exists.
+**`npm run release:tag -- <sha>`**, after the owner deploys: the SHA must be on `origin/main`, match production's `/api/version` commit and version, and have version X.Y.Z in its `package.json` (`git show`, parsed as JSON), and the section must exist without either the “What you'll notice” placeholder or the generic “release” title. It creates the tag (message `vX.Y.Z` plus the section), pushes only that tag, and refuses if the tag exists. If the push fails it keeps the local tag and prints `git push origin refs/tags/vX.Y.Z`. A rerun gives the same command when that local annotated tag names the checked release commit and is absent on `origin`; it never recreates or moves it. These safeguards were approved in review on 2026-11-14.
 
 **At build time,** `next.config.ts` sets `env.REALTI_VERSION` from the root `package.json`, and `env.REALTI_COMMIT` (7 characters) from the first source that has it: the `REALTI_COMMIT` build variable; `build-commit.txt`, which holds `$Format:%H$` and is marked `export-subst` in `.gitattributes`, so the deploy recipe's `git archive` (which has no `.git`) fills it in; then `git rev-parse HEAD`. Otherwise it's empty.
 
-`lib/version.ts` exports `appVersion`, `appCommit`, `nativeApi` and `minAppBuild`. `GET /api/version` returns those four, with no session needed and `cache-control: no-store`. The app reads it before sign-in.
+`lib/version.ts` exports `appVersion`, `appCommit`, `nativeApi` and `minAppBuild`. The version and commit come only from the injected build values; it does not import `package.json` into application chunks. `GET /api/version` returns those four, with no session needed and `cache-control: no-store`. The app reads it before sign-in.
 
 **Where it shows.** Account ends with a muted line: "Realti 0.3.0 · abc1234", or "Realti 0.3.0" with no commit. In the app, a second line reads "iPhone app 0.3.0 (build 4)", from the User-Agent's `RealtiApp/<version> (<build>)` token.
 

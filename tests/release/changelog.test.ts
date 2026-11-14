@@ -16,7 +16,7 @@ describe("docs/specs/native-apps.md", () => {
       expect(section).toContain(`- ${subject} ([${sha.slice(0, 7)}](https://github.com/JongoDB/realti/commit/${sha}))`);
     }
     const groups: Record<string, number[]> = {
-      "Breaking changes": [0, 8], Features: [7], Fixes: [1, 2], Docs: [3], "Tests and chores": [4, 5], "Release preparation": [6],
+      "Breaking changes": [0, 8, 9], Features: [7], Fixes: [1, 2], Docs: [3], "Tests and chores": [4, 5], "Release preparation": [6],
     };
     for (const [group, indices] of Object.entries(groups)) {
       const details = section.split(`<summary>${group} (`)[1]?.split("</details>")[0];
