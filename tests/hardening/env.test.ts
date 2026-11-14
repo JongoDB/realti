@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+// Vitest has no Next loader: inject the same local E2E fixture at its build seam.
+vi.mock("../../lib/email/local-mailer", async () => {
+  const { E2EMailer } = await import("../ui/mailer");
+  return { LocalMailer: E2EMailer };
+});
+
 const deployed = {
   DATABASE_URL: "postgresql://fixture:fixture@db.example.com/realti_fixture",
   AUTH_SECRET: "short",
