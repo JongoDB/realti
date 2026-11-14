@@ -244,7 +244,7 @@ test.describe("docs/specs/search-management.md", () => {
       await expect(card.getByRole("link")).toBeFocused();
       await hold(page, card.getByRole("heading", { name: "Lake Norman search" }));
       await expect(page.getByRole("menuitem")).toHaveText([
-        "Open", "Open in new tab", ...(role === "buyer" ? ["Rename", "Invite people"] : []),
+        "Open", "Open in new tab", ...(role === "buyer" ? ["Rename", "Invite people"] : ["Leave search"]),
       ]);
       if (role === "buyer") {
         await expect(page.getByRole("menuitem", { name: "Rename", exact: true })).toHaveAttribute("href", `/s/${seeded.searchId}/settings`);
@@ -255,7 +255,7 @@ test.describe("docs/specs/search-management.md", () => {
         await page.keyboard.press("Escape");
         await expect(card.getByRole("button", { name: "More actions for Lake Norman search" })).toBeFocused();
         await card.click({ button: "right" });
-        await expect(page.getByRole("menuitem")).toHaveText(["Open", "Open in new tab"]);
+        await expect(page.getByRole("menuitem")).toHaveText(["Open", "Open in new tab", "Leave search"]);
         await page.keyboard.press("Escape");
       }
     }
@@ -275,8 +275,10 @@ test.describe("docs/specs/search-management.md", () => {
       const dialog = page.getByRole("alertdialog", { name: "Leave Lake Norman search?", exact: true });
       for (const dismissal of ["Cancel", "Escape"] as const) {
         await more.click();
+        await expect(page.getByRole("menuitem", { name: "Leave search", exact: true })).toBeVisible();
         await page.getByRole("menuitem", { name: "Leave search", exact: true }).click();
         await expect(dialog).toBeVisible();
+        await dialog.evaluate(element => Promise.allSettled(element.getAnimations({ subtree: true }).map(animation => animation.finished)));
         await expect(dialog).toHaveAccessibleDescription(body + (role === "realtor" ? ` ${warning}` : ""));
         await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
         const axe = await new AxeBuilder({ page }).include('[role="alertdialog"]').analyze();
@@ -288,6 +290,7 @@ test.describe("docs/specs/search-management.md", () => {
         await expectTileInteractive(page, card.getByRole("link"));
       }
       await more.click();
+      await expect(page.getByRole("menuitem", { name: "Leave search", exact: true })).toBeVisible();
       await page.getByRole("menuitem", { name: "Leave search", exact: true }).click();
       await dialog.getByRole("button", { name: "Leave search", exact: true }).click();
       await expect(page).toHaveURL(/\/\?left=1$/);
@@ -342,12 +345,15 @@ test.describe("docs/specs/search-management.md", () => {
     test(`menus pass axe and visual evidence in ${colorScheme} system appearance`, async ({ page, context }) => {
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       await serveListImages(page);
-      const screenshot = async (name: string, menuOpen = true) => {
-        if (menuOpen) await expect(page.getByRole("menu")).toBeVisible();
+      const screenshot = async (name: string, menuOpen: boolean | "dialog" = true) => {
+        if (menuOpen === "dialog") {
+          await expect(page.getByRole("alertdialog")).toBeVisible();
+          await page.getByRole("alertdialog").evaluate(element => Promise.allSettled(element.getAnimations({ subtree: true }).map(animation => animation.finished)));
+        } else if (menuOpen) await expect(page.getByRole("menu")).toBeVisible();
         else await expect(page.getByRole("menu")).toHaveCount(0);
-        const results = await new AxeBuilder({ page })
-          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-          .analyze();
+        const axe = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]);
+        if (menuOpen === "dialog") axe.include('[role="alertdialog"]');
+        const results = await axe.analyze();
         expect(results.violations).toEqual([]);
         if (process.env.E2E_TILE_SCREENSHOTS) {
           await page.screenshot({ path: `${process.env.E2E_TILE_SCREENSHOTS}/${name}-${width}-${colorScheme}.png` });
@@ -387,6 +393,15 @@ test.describe("docs/specs/search-management.md", () => {
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "More for sam@example.com" }).click();
       await screenshot("invite-menu");
+      await page.keyboard.press("Escape");
+      const leaving = await seedLeaveSearch();
+      seedLeaveDeal(leaving);
+      await signInAs(context, leaving.cookies.realtor);
+      await page.goto("/");
+      await page.getByRole("button", { name: "More actions for Lake Norman search" }).click();
+      await screenshot("search-leave-menu");
+      await page.getByRole("menuitem", { name: "Leave search", exact: true }).click();
+      await screenshot("search-leave-confirm", "dialog");
     });
   }
   });

@@ -11,6 +11,7 @@ import { personName, realtorName } from "@/lib/names";
 import { listSearchSwitcher, redirectsHome } from "@/lib/searches/switcher";
 import { leaveSearchCopy, searchManagementCopy as copy } from "@/lib/copy/search-management";
 import { errorMessage } from "@/lib/errors";
+import { withRenderContext } from "@/lib/deals/context";
 import { Button } from "@/components/ui/button";
 import { loadSearchCards, type SearchCard } from "./searches/cards";
 import { CreateSearchForm } from "./searches/create-search-form";
@@ -34,7 +35,9 @@ function NoHomesArt() {
   );
 }
 
-function SearchCardLink({ card }: { card: SearchCard }) {
+async function SearchCardLink({ card, userId }: { card: SearchCard; userId: string }) {
+  const onDeal = card.role === "realtor" && await withRenderContext(userId, card.searchId, null,
+    async (_tx, context) => context.active.some(participant => participant.userId === userId)) === true;
   // Family never sees offer requests, so their card leaves the count off (docs/specs/family-role.md).
   const waiting =
     card.role !== "family" && card.sentIntentCount > 0
@@ -44,7 +47,7 @@ function SearchCardLink({ card }: { card: SearchCard }) {
         )
       : null;
   return (
-    <SearchTileMenu searchId={card.searchId} name={card.name} role={card.role}>
+    <SearchTileMenu searchId={card.searchId} name={card.name} role={card.role} buyer={card.buyer ? personName(card.buyer) : leaveSearchCopy.buyerFallback} onDeal={onDeal}>
       <article
         aria-label={card.name}
         className="relative flex h-full flex-col overflow-hidden rounded-card border border-line bg-surface transition-colors duration-150 hover:border-line-strong has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-brand"
@@ -121,7 +124,7 @@ export default async function HomePage({
           return <section key={String(owned)} className="mt-6" aria-label={grouped ? (owned ? copy.owned : copy.shared) : undefined}>
             {grouped ? <h2 className="mb-3 text-lg font-semibold text-ink">{owned ? copy.owned : copy.shared}</h2> : null}
             <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {group.map((card) => <li key={card.searchId}><SearchCardLink card={card} /></li>)}
+              {group.map((card) => <li key={card.searchId}><SearchCardLink card={card} userId={session.user.id} /></li>)}
             </ul>
           </section>;
         })}
