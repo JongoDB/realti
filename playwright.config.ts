@@ -9,6 +9,10 @@ process.env.AUTH_SECRET ??= authSecret;
 process.env.BETTER_AUTH_URL = appOrigin;
 process.env.MAIL_HASH_KEY = mailHashKey;
 process.env.MAIL_UNSUBSCRIBE_KEY = mailUnsubscribeKey;
+// The runner also seeds mail; shell credentials must never select an external transport.
+process.env.AUTH_RESEND_KEY = "";
+process.env.EMAIL_FROM = "";
+process.env.SIGNUP_ALLOWLIST = "";
 
 export default defineConfig({
   testDir: "tests/ui",
