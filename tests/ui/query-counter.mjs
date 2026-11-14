@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { writeFileSync } from "node:fs";
 
 // RLT31_E2E_QUERY_COUNTER: build-artifact canary. SQL and parameters are never retained.
 const loopback = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -18,6 +19,8 @@ function state() {
     !local(process.env.DATABASE_URL, ["postgres:", "postgresql:"]) ||
     !local(process.env.BETTER_AUTH_URL, ["http:", "https:"])) throw new Error("local_e2e_only");
   if (!globalThis[key]) {
+    const file = process.env.E2E_QUERY_COUNTER_FILE;
+    if (!file) throw new Error("missing_query_counter_file");
     const entry = { counts: empty(), background: new AsyncLocalStorage() };
     globalThis[key] = entry;
     // A separate loopback listener, with no public Next route or SQL of its own.
@@ -27,7 +30,9 @@ function state() {
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify(entry.counts));
     });
-    server.listen(Number(process.env.E2E_DB_PORT) + 1, "127.0.0.1");
+    server.listen(0, "127.0.0.1", () => {
+      writeFileSync(file, JSON.stringify({ port: server.address().port }), { mode: 0o600 });
+    });
     server.unref();
   }
   return globalThis[key];
