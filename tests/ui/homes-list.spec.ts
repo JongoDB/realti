@@ -417,7 +417,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       const saddle = card(page, "42 Saddle Creek Ln");
       await saddle.hover();
       await saddle.getByRole("button", { name: "More actions for 42 Saddle Creek Ln" }).click();
-      await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Open home", "Open on Redfin", "Copy address"]);
+      await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Open home", "Open in new tab", "Open on Redfin", "Copy address"]);
       await page.keyboard.press("Escape");
 
       // On phone the realtor votes from the card too.
