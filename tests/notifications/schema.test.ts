@@ -1,17 +1,14 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import { applyNotificationSchema, notificationMigration, notificationTables } from "../../scripts/apply-notification-schema";
 import { selectNotificationSender } from "../../scripts/select-notification-sender";
+import { createTestDatabase } from "../helpers/db-snapshot.mjs";
 
 describe("docs/specs/notifications.md", () => {
   let db: PGlite;
   let applied: Awaited<ReturnType<typeof applyNotificationSchema>>;
   beforeAll(async () => {
-    db = new PGlite();
-    for (const name of readdirSync("drizzle").filter(n => /^\d{4}_.*\.sql$/.test(n) && n < notificationMigration).sort()) {
-      await db.exec(readFileSync(`drizzle/${name}`, "utf8"));
-    }
+    db = await createTestDatabase({ before: notificationMigration });
   });
   beforeAll(async () => {
     expect(await applyNotificationSchema(db)).toMatchObject({ dryRun: true });
