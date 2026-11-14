@@ -99,6 +99,21 @@ describe("docs/specs/notifications.md — reviewed delivery boundaries", () => {
     expect(await db.select().from(mailAttempts)).toHaveLength(2);
     expect((await db.select().from(notificationRuntime))[0].pauseReason).toBeNull();
   });
+  it("a local NOTIFY configuration failure ends the envelope after one attempt", async () => {
+    const { db, mailer } = await resetApp();
+    vi.stubEnv("VERCEL_ENV", "production"); vi.stubEnv("VERCEL_PROJECT_ID", "prj_test"); vi.stubEnv("BETTER_AUTH_URL", "https://realti.example");
+    vi.stubEnv("NOTIFY_SEND_ENABLED", "true"); vi.stubEnv("RESEND_WEBHOOK_SECRET", "synthetic"); vi.stubEnv("EMAIL_REPLY_TO", "support@example.com");
+    const fixture = await envelopeFixture(1); const run = await selectedRuntime();
+    const deps = { evaluate: fakeEligibility(), transport: mailer, now: () => new Date() };
+    const envelope = await queueDailyEnvelope({ ...fixture, userId: fixture.owner.id }, deps);
+    mailer.outcomes.push(new MailFailure("configuration"));
+    expect(await dispatchEnvelope(envelope!.id, run, deps)).toBe("failed");
+    vi.setSystemTime(new Date(noon.getTime() + 4000));
+    expect(await dispatchEnvelope(envelope!.id, run, deps)).toBe("failed");
+    expect(await db.select().from(mailAttempts)).toHaveLength(1);
+    expect((await db.select().from(notificationDeliveries))[0]).toMatchObject({ state: "failed", attemptCount: 1, retryAt: null });
+    expect((await db.select().from(notificationRuntime))[0].pauseReason).toBeNull();
+  });
   it.each(["configuration", "payload_mismatch"] as const)("only provider NOTIFY %s pauses the optional sender", async code => {
     const { db, mailer } = await resetApp();
     vi.stubEnv("VERCEL_ENV", "production"); vi.stubEnv("VERCEL_PROJECT_ID", "prj_test"); vi.stubEnv("BETTER_AUTH_URL", "https://realti.example");
@@ -106,10 +121,6 @@ describe("docs/specs/notifications.md — reviewed delivery boundaries", () => {
     const fixture = await envelopeFixture(1); const run = await selectedRuntime();
     const deps = { evaluate: fakeEligibility(), transport: mailer, now: () => new Date(), random: () => 0 };
     const envelope = await queueDailyEnvelope({ ...fixture, userId: fixture.owner.id }, deps);
-    mailer.outcomes.push(new MailFailure("configuration"));
-    expect(await dispatchEnvelope(envelope!.id, run, deps)).toBe("pending");
-    expect((await db.select().from(notificationRuntime))[0].pauseReason).toBeNull();
-    vi.setSystemTime(new Date(noon.getTime() + 1000));
     mailer.outcomes.push(providerFailure(code === "configuration" ? "invalid_api_key" : "invalid_idempotent_request", code === "configuration" ? 401 : 409, null));
     expect(await dispatchEnvelope(envelope!.id, run, deps)).toBe(code === "configuration" ? "pending" : "failed");
     expect((await db.select().from(notificationRuntime))[0]).toMatchObject({ pauseReason: code, pausedUntil: null });

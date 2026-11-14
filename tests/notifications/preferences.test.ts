@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { homes, memberships, notificationPreferences, notificationUsers, participants, searches } from "../../lib/db/schema";
+import * as preferences from "../../lib/notifications/preferences";
 import { accessEpochKey, notificationAccess, savePreferences, stopOptionalEmail, resumeOptionalEmail } from "../../lib/notifications/preferences";
 import { createDeal } from "../../lib/deals/commands";
 import { queueDailyEnvelope } from "../../lib/notifications/envelopes";
@@ -79,6 +80,19 @@ describe("docs/specs/notifications.md", () => {
     expect((await db.select().from(notificationPreferences))[0]).toMatchObject({ reminders: false, digest: false, copies: false });
     await POST(new Request(url, { method: "POST", body: new URLSearchParams({ action: "all" }) }), ctx);
     expect((await db.select().from(notificationUsers))[0].stopAll).toBe(true);
+  });
+  it("GET renders unavailable copy when preference lookup fails", async () => {
+    const token = signUnsubscribe({ preferenceId: crypto.randomUUID(), kinds: "both", issuedAt: new Date() });
+    const lookup = vi.spyOn(preferences, "preferenceExists").mockRejectedValueOnce(new Error("PRIVATE_DATABASE_CANARY"));
+    try {
+      const result = await GET(new Request("http://localhost:3000/api/email/unsubscribe/synthetic"), { params: Promise.resolve({ token }) });
+      expect(result.status).toBe(200);
+      const html = await result.text();
+      expect(html).toContain("We couldn't update email preferences. Try again.");
+      expect(html).toContain('<a href="/notifications">Email preferences</a>');
+      expect(html).not.toContain("PRIVATE_DATABASE_CANARY");
+      expect(html).not.toContain("<form");
+    } finally { lookup.mockRestore(); }
   });
   it.each(["preference", "search"])("a deleted %s leaves its token unavailable and cannot stop a replacement subscription", async deletion => {
     const { owner, searchId } = await fixture();

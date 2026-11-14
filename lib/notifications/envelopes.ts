@@ -199,8 +199,10 @@ export async function dispatchEnvelope(id: string, run: NotificationRun, deps: E
     let retryAt: Date | null = null;
     if (failure) {
       const delay = Math.max(failure.retryAfterMs ?? 0, (envelope.attemptCount === 1 ? 1000 : 3000) + Math.floor((deps.random ?? Math.random)() * 1000));
-      retryAt = new Date(now.getTime() + delay);
-      state = (failure.retryable || ["daily_quota", "monthly_quota", "configuration"].includes(failure.code)) && envelope.attemptCount < 3 && retryAt < envelope.expiresAt && retryAt.getTime() < envelope.firstAttemptAt!.getTime() + 23 * 3_600_000 ? "pending" : failure.uncertain ? "unknown" : "failed";
+      const deferred = new Date(now.getTime() + delay);
+      const retryable = failure.retryable || ["daily_quota", "monthly_quota"].includes(failure.code) || (failure.code === "configuration" && failure.source === "provider");
+      state = retryable && envelope.attemptCount < 3 && deferred < envelope.expiresAt && deferred.getTime() < envelope.firstAttemptAt!.getTime() + 23 * 3_600_000 ? "pending" : failure.uncertain ? "unknown" : "failed";
+      retryAt = state === "pending" ? deferred : null;
     }
     await tx.update(deliveries).set({ state, providerId: receipt?.providerId ?? envelope.providerId, reason: failure?.code ?? (state === "failed" ? "failed" : null), retryAt,
       leaseToken: null, leaseExpiresAt: null }).where(eq(deliveries.id, id));
