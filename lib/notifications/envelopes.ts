@@ -1,0 +1,216 @@
+import { createHash } from "node:crypto";
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { z } from "zod";
+import { getDb } from "../db/client";
+import { mailAttempts, notificationDeliveries as deliveries, notificationOpportunities as opportunities, notificationPreferences as preferences, notificationRuntime as runtimeTable, user, type NotificationCounts, type NotificationDigestCounts } from "../db/schema";
+import { uuidPattern } from "../deals/context";
+import { mailOrigin } from "../email/config";
+import { MailFailure, safeMailFailure } from "../email/failure";
+import { activeRecipientHash, mailKeyring } from "../email/keys";
+import { getMailTransport, type Mailer, type MailReceipt, type OutboundMail } from "../email/mailer";
+import { databaseNow, dispatchTransport, finalizeMailAttempt, isSuppressed, lockMailRuntime, maintainMail, reserveMailAttempt } from "../email/meter";
+import { logEvent } from "../log";
+import { validDate, type DomainTx } from "../plans/commands";
+import { accessEpochKey, lockNotificationUser, notificationAccess } from "./preferences";
+import { renderEnvelope } from "./template";
+
+type Opportunity = typeof opportunities.$inferSelect;
+type Delivery = typeof deliveries.$inferSelect;
+export type EnvelopeDependencies = {
+  // 55b/56 supply authoritative eligibility and current safe digest counts. There
+  // is deliberately no permissive default, HTTP endpoint, scan or scheduler.
+  evaluate: (tx: DomainTx, opportunity: Opportunity) => Promise<{ fingerprint: string; digestCounts?: NotificationDigestCounts } | null>;
+  transport?: Mailer;
+  now?: () => Date;
+  random?: () => number;
+};
+export type NotificationRun = { token: string; generation: number };
+type Draft = Omit<typeof opportunities.$inferInsert, "id" | "searchId" | "userId" | "state" | "attemptedAt" | "envelopeId">;
+const fingerprint = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const time = (tx: DomainTx, deps: EnvelopeDependencies) => deps.now ? Promise.resolve(deps.now()) : databaseNow(tx);
+const countSchema = z.strictObject({ homes: z.int().min(0), votes: z.int().min(0), comments: z.int().min(0), steps: z.int().min(0), dates: z.int().min(0), warnings: z.int().min(0) });
+
+async function personalAuthorization(tx: DomainTx, searchId: string, userId: string) {
+  const state = await lockNotificationUser(tx, userId);
+  const [pref] = await tx.select().from(preferences).where(and(eq(preferences.searchId, searchId), eq(preferences.userId, userId)));
+  const access = await notificationAccess(tx, userId, searchId);
+  const [recipient] = await tx.select({ email: user.email }).from(user).where(eq(user.id, userId));
+  if (!pref || !access || !recipient || state.stopAll || accessEpochKey(pref.accessEpoch) !== accessEpochKey(access.epoch)) return null;
+  return { state, pref, email: recipient.email };
+}
+async function evaluateGroup(tx: DomainTx, rows: Opportunity[], deps: EnvelopeDependencies, now: Date, pref: typeof preferences.$inferSelect) {
+  const good: Opportunity[] = [];
+  const counts: NotificationCounts = { threeDays: 0, tomorrow: 0, today: 0, coordinator: 0, warnings: 0 };
+  const fingerprints: unknown[] = [];
+  for (const row of rows) {
+    if (row.expiresAt <= now || (row.cutoff && row.cutoff <= now) || (row.kind === "reminder" ? !pref.reminders : !pref.digest || !process.env.NOTIFY_POSTAL_ADDRESS?.trim())) continue;
+    const evaluation = await deps.evaluate(tx, row);
+    if (!evaluation || evaluation.fingerprint !== row.fingerprint) continue;
+    if (row.kind === "digest") {
+      const parsed = countSchema.safeParse(evaluation.digestCounts);
+      if (!parsed.success || !Object.values(parsed.data).some(n => n > 0)) continue;
+      counts.digest = parsed.data;
+    } else {
+      if (row.lead === 3) counts.threeDays++; else if (row.lead === 1) counts.tomorrow++; else counts.today++;
+      if (row.coordinator) counts.coordinator++; if (row.warning) counts.warnings++;
+    }
+    good.push(row);
+    fingerprints.push([row.id, row.fingerprint, row.dueOn, row.lead, row.zone, row.cutoff, row.expiresAt, row.coordinator, row.warning, evaluation.digestCounts]);
+  }
+  return { rows: good, counts, fingerprint: fingerprint(fingerprints) };
+}
+
+export async function queueDailyEnvelope(input: { searchId: string; userId: string; batchOn: string; opportunities: Draft[] }, deps: EnvelopeDependencies) {
+  if (!uuidPattern.test(input.searchId) || !validDate(input.batchOn) || !input.opportunities.length) throw new MailFailure("schema");
+  return getDb().transaction(async tx => {
+    await lockMailRuntime(tx);
+    const auth = await personalAuthorization(tx, input.searchId, input.userId);
+    if (!auth || await isSuppressed(tx, auth.email)) return null;
+    const now = await time(tx, deps);
+    const [existing] = await tx.select().from(deliveries).where(and(eq(deliveries.searchId, input.searchId), eq(deliveries.userId, input.userId), eq(deliveries.batchOn, input.batchOn)));
+    if (existing?.firstAttemptAt || (existing && !["pending", "skipped"].includes(existing.state))) return existing;
+    const selected: Opportunity[] = [];
+    for (const draft of input.opportunities) {
+      if (!/^[a-f0-9]{64}$/.test(draft.fingerprint)) throw new MailFailure("schema");
+      const values = { ...draft, searchId: input.searchId, userId: input.userId };
+      await tx.insert(opportunities).values(values).onConflictDoNothing();
+      let [row] = await tx.select().from(opportunities).where(and(eq(opportunities.searchId, input.searchId), eq(opportunities.userId, input.userId), draft.kind === "reminder" ? and(eq(opportunities.stepId, draft.stepId!), eq(opportunities.dueOn, draft.dueOn!), eq(opportunities.lead, draft.lead!)) : eq(opportunities.windowEnd, draft.windowEnd!)));
+      if (row && !row.attemptedAt && row.expiresAt > now && (!row.cutoff || row.cutoff > now) && ["pending", "selected"].includes(row.state) && (!row.envelopeId || row.envelopeId === existing?.id)) {
+        // Zone/cutoff/revision changes refresh current evidence, never identity.
+        // Attempted and expired tombstones cannot be reset by a later scan.
+        [row] = await tx.update(opportunities).set(values).where(and(eq(opportunities.id, row.id), isNull(opportunities.attemptedAt))).returning();
+        if (row) selected.push(row);
+      }
+    }
+    const previouslySelected = existing ? await tx.select().from(opportunities).where(eq(opportunities.envelopeId, existing.id)).orderBy(opportunities.id) : [];
+    const merged = [...new Map([...previouslySelected, ...selected].map(r => [r.id, r])).values()].sort((a, b) => a.id.localeCompare(b.id));
+    const group = await evaluateGroup(tx, merged, deps, now, auth.pref);
+    if (!group.rows.length) return null;
+    const expiresAt = new Date(Math.min(...group.rows.map(o => Math.min(o.expiresAt.getTime(), o.cutoff?.getTime() ?? Infinity))));
+    const values = { counts: group.counts, fingerprint: group.fingerprint, reminders: group.rows.some(o => o.kind === "reminder"), digest: group.rows.some(o => o.kind === "digest"), expiresAt, state: "pending", evaluatedAt: now };
+    const [envelope] = existing ? await tx.update(deliveries).set(values).where(eq(deliveries.id, existing.id)).returning() : await tx.insert(deliveries).values({ searchId: input.searchId, userId: input.userId, batchOn: input.batchOn, ...values }).returning();
+    await tx.update(opportunities).set({ envelopeId: envelope.id, state: "selected" }).where(inArray(opportunities.id, group.rows.map(o => o.id)));
+    return envelope;
+  });
+}
+
+function senderConfiguration(runtime: typeof runtimeTable.$inferSelect) {
+  const origin = mailOrigin();
+  if (process.env.NOTIFY_SEND_ENABLED !== "true" || process.env.VERCEL_ENV !== "production" || !runtime.projectId || process.env.VERCEL_PROJECT_ID !== runtime.projectId || runtime.senderOrigin !== origin || !process.env.RESEND_WEBHOOK_SECRET) return null;
+  const fromRaw = process.env.EMAIL_FROM ?? "";
+  const address = fromRaw.match(/<([^<>]+)>$/)?.[1] ?? fromRaw;
+  if (!z.email().safeParse(address).success || !z.email().safeParse(process.env.EMAIL_REPLY_TO).success) return null;
+  const from = `Realti <${address}>`; const replyTo = process.env.EMAIL_REPLY_TO!;
+  const signing = mailKeyring("MAIL_UNSUBSCRIBE_KEY"); mailKeyring("MAIL_HASH_KEY");
+  return { origin, from, replyTo, keyVersion: signing.active, fingerprint: fingerprint([origin, from, replyTo, process.env.NOTIFY_POSTAL_ADDRESS?.trim() ?? null]) };
+}
+function runOwns(runtime: typeof runtimeTable.$inferSelect, run: NotificationRun, now: Date) {
+  return runtime.generation === run.generation && runtime.leaseToken === run.token && !!runtime.leaseExpiresAt && runtime.leaseExpiresAt > now;
+}
+export async function claimNotificationRun(deps: EnvelopeDependencies): Promise<NotificationRun | null> {
+  return getDb().transaction(async tx => {
+    const runtime = await lockMailRuntime(tx); const now = await time(tx, deps);
+    if (!senderConfiguration(runtime) || (runtime.leaseExpiresAt && runtime.leaseExpiresAt > now)) return null;
+    const token = crypto.randomUUID();
+    await tx.update(runtimeTable).set({ leaseToken: token, leaseExpiresAt: new Date(now.getTime() + 330_000), runStartedAt: now }).where(eq(runtimeTable.id, 1));
+    logEvent({ event: "notification.run", msg: "", runId: token });
+    return { token, generation: runtime.generation };
+  });
+}
+async function skip(tx: DomainTx, envelope: Delivery, reason: string, now: Date) {
+  let state = "skipped";
+  if (envelope.firstAttemptAt) {
+    const attempts = await tx.select({ outcome: mailAttempts.outcome }).from(mailAttempts).where(eq(mailAttempts.envelopeId, envelope.id));
+    state = envelope.state === "claimed" || !attempts.length || attempts.some(a => ["reserved", "unknown", "accepted", "delivered"].includes(a.outcome)) ? "unknown" : "failed";
+  }
+  await tx.update(deliveries).set({ state, reason, leaseToken: null, leaseExpiresAt: null }).where(eq(deliveries.id, envelope.id));
+  const rows = await tx.select().from(opportunities).where(eq(opportunities.envelopeId, envelope.id));
+  for (const row of rows) {
+    const expired = row.expiresAt <= now || (row.cutoff && row.cutoff <= now);
+    await tx.update(opportunities).set(row.attemptedAt ? { state } : expired ? { state: "skipped" } : { state: "pending", envelopeId: null }).where(eq(opportunities.id, row.id));
+  }
+  logEvent({ event: state === "unknown" ? "notification.unknown" : state === "failed" ? "notification.failed" : "notification.skipped", msg: "", deliveryId: envelope.id, reason });
+  return { state };
+}
+type Claimed = { state: "claimed"; envelope: Delivery; attemptId: string; claimToken: string; mail: OutboundMail };
+async function claimEnvelope(id: string, run: NotificationRun, deps: EnvelopeDependencies): Promise<Claimed | { state: string }> {
+  return getDb().transaction(async tx => {
+    const runtime = await lockMailRuntime(tx); const now = await time(tx, deps);
+    const config = senderConfiguration(runtime);
+    if (!config || !runOwns(runtime, run, now)) return { state: "pending" };
+    const [initial] = await tx.select().from(deliveries).where(eq(deliveries.id, id));
+    if (!initial) return { state: "skipped" };
+    const auth = await personalAuthorization(tx, initial.searchId, initial.userId);
+    const [envelope] = await tx.select().from(deliveries).where(eq(deliveries.id, id)).for("update");
+    if (!envelope) return { state: "skipped" };
+    if (["accepted", "delivered", "failed", "unknown"].includes(envelope.state) || (envelope.state === "skipped" && envelope.firstAttemptAt)) return { state: envelope.state };
+    if (envelope.leaseExpiresAt && envelope.leaseExpiresAt > now) return { state: "pending" };
+    if (!auth) return skip(tx, envelope, "ineligible", now);
+    if (await isSuppressed(tx, auth.email)) return skip(tx, envelope, "suppressed", now);
+    if (envelope.expiresAt <= now) return skip(tx, envelope, "expired", now);
+    if (envelope.firstAttemptAt && now.getTime() >= envelope.firstAttemptAt.getTime() + 23 * 3_600_000) {
+      return skip(tx, envelope, "retry_window", now);
+    }
+    if (envelope.attemptCount >= 3) return skip(tx, envelope, "attempt_limit", now);
+    if ((envelope.retryAt && envelope.retryAt > now) || (runtime.nextAttemptAt && runtime.nextAttemptAt > now) || (runtime.mailLeaseExpiresAt && runtime.mailLeaseExpiresAt > now)) return { state: "pending" };
+    const selected = await tx.select().from(opportunities).where(eq(opportunities.envelopeId, id)).orderBy(opportunities.id);
+    const group = await evaluateGroup(tx, selected, deps, now, auth.pref);
+    if (!group.rows.length) return skip(tx, envelope, "ineligible", now);
+    const hash = activeRecipientHash(auth.email);
+    if (envelope.firstAttemptAt && (group.rows.length !== selected.length || group.fingerprint !== envelope.fingerprint || envelope.preferenceRevision !== auth.pref.revision || envelope.userRevision !== auth.state.revision || envelope.senderFingerprint !== config.fingerprint || envelope.recipientHash !== hash.hash || envelope.hashKeyVersion !== hash.version)) return skip(tx, envelope, "ineligible", now);
+    const attempt = await reserveMailAttempt(tx, { to: auth.email, kind: "notification", userId: envelope.userId, envelopeId: id }, now);
+    const claimToken = crypto.randomUUID();
+    const first = envelope.firstAttemptAt ?? now;
+    const values = { state: "claimed", attemptCount: envelope.attemptCount + 1, firstAttemptAt: first,
+      signingIssuedAt: envelope.signingIssuedAt ?? now, signingKeyVersion: envelope.signingKeyVersion ?? config.keyVersion,
+      senderFingerprint: config.fingerprint, recipientHash: hash.hash, hashKeyVersion: hash.version,
+      counts: envelope.firstAttemptAt ? envelope.counts : group.counts, fingerprint: group.fingerprint,
+      reminders: group.rows.some(o => o.kind === "reminder"), digest: group.rows.some(o => o.kind === "digest"),
+      preferenceRevision: auth.pref.revision, userRevision: auth.state.revision, leaseToken: claimToken, leaseExpiresAt: new Date(now.getTime() + 330_000), runtimeGeneration: run.generation };
+    const [frozen] = await tx.update(deliveries).set(values).where(eq(deliveries.id, id)).returning();
+    for (const row of selected) await tx.update(opportunities).set(group.rows.some(o => o.id === row.id) ? { attemptedAt: row.attemptedAt ?? now } : { envelopeId: null, state: row.expiresAt <= now ? "skipped" : "pending" }).where(eq(opportunities.id, row.id));
+    await tx.update(runtimeTable).set({ nextAttemptAt: new Date(now.getTime() + 1000), mailLeaseToken: claimToken, mailLeaseExpiresAt: frozen.leaseExpiresAt }).where(eq(runtimeTable.id, 1));
+    const digest = group.rows.find(o => o.kind === "digest");
+    const template = renderEnvelope({ id, searchId: frozen.searchId, preferenceId: auth.pref.id, batchOn: frozen.batchOn,
+      evaluatedAt: frozen.evaluatedAt!, issuedAt: frozen.signingIssuedAt!, keyVersion: frozen.signingKeyVersion!, counts: frozen.counts!, reminders: frozen.reminders, digest: frozen.digest,
+      windowStart: digest?.windowStart, windowEnd: digest?.windowEnd, origin: config.origin, postalAddress: process.env.NOTIFY_POSTAL_ADDRESS?.trim() });
+    logEvent({ event: "notification.claim", msg: "", deliveryId: id, runId: run.token, count: group.rows.length });
+    return { state: "claimed", envelope: frozen, attemptId: attempt.id, claimToken, mail: { ...template, to: auth.email, from: config.from, replyTo: config.replyTo, kind: "notification" } };
+  });
+}
+
+export async function dispatchEnvelope(id: string, run: NotificationRun, deps: EnvelopeDependencies): Promise<string> {
+  await maintainMail(deps.now?.());
+  let claim: Awaited<ReturnType<typeof claimEnvelope>>;
+  try { claim = await claimEnvelope(id, run, deps); }
+  catch (error) { if (error instanceof MailFailure && error.code === "budget") return "pending"; throw error; }
+  if (!("mail" in claim)) return claim.state;
+  let receipt: void | MailReceipt = undefined; let failure: MailFailure | undefined;
+  try { receipt = await dispatchTransport(deps.transport ?? getMailTransport(), claim.mail); }
+  catch (error) { failure = safeMailFailure(error); }
+  return getDb().transaction(async tx => {
+    const runtime = await lockMailRuntime(tx); const now = await time(tx, deps);
+    await finalizeMailAttempt(tx, claim.attemptId, receipt, failure, now);
+    await lockNotificationUser(tx, claim.envelope.userId);
+    const [envelope] = await tx.select().from(deliveries).where(eq(deliveries.id, id)).for("update");
+    if (!envelope || !runOwns(runtime, run, now) || envelope.leaseToken !== claim.claimToken || envelope.runtimeGeneration !== run.generation || !envelope.leaseExpiresAt || envelope.leaseExpiresAt <= now) return "stale";
+    const [attempt] = await tx.select().from(mailAttempts).where(eq(mailAttempts.id, claim.attemptId));
+    const outcome = attempt?.outcome;
+    let state = outcome === "delivered" ? "delivered" : outcome && ["failed", "bounced", "complained", "suppressed"].includes(outcome) && !failure ? "failed" : "accepted";
+    let retryAt: Date | null = null;
+    if (failure) {
+      const delay = Math.max(failure.retryAfterMs ?? 0, (envelope.attemptCount === 1 ? 1000 : 3000) + Math.floor((deps.random ?? Math.random)() * 1000));
+      const deferred = new Date(now.getTime() + delay);
+      const retryable = failure.retryable || ["daily_quota", "monthly_quota"].includes(failure.code) || (failure.code === "configuration" && failure.source === "provider");
+      state = retryable && envelope.attemptCount < 3 && deferred < envelope.expiresAt && deferred.getTime() < envelope.firstAttemptAt!.getTime() + 23 * 3_600_000 ? "pending" : failure.uncertain ? "unknown" : "failed";
+      retryAt = state === "pending" ? deferred : null;
+    }
+    await tx.update(deliveries).set({ state, providerId: receipt?.providerId ?? envelope.providerId, reason: failure?.code ?? (state === "failed" ? "failed" : null), retryAt,
+      leaseToken: null, leaseExpiresAt: null }).where(eq(deliveries.id, id));
+    if (state !== "pending") await tx.update(opportunities).set({ state }).where(eq(opportunities.envelopeId, id));
+    if (runtime.mailLeaseToken === claim.claimToken) await tx.update(runtimeTable).set({ mailLeaseToken: null, mailLeaseExpiresAt: null, nextAttemptAt: new Date(Math.max(runtime.nextAttemptAt?.getTime() ?? 0, now.getTime() + Math.max(1000, failure?.retryAfterMs ?? receipt?.retryAfterMs ?? 0))) }).where(eq(runtimeTable.id, 1));
+    const event = state === "accepted" || state === "delivered" ? "notification.accepted" : state === "unknown" ? "notification.unknown" : "notification.failed";
+    logEvent({ event, msg: "", deliveryId: id, reason: failure?.code });
+    return state;
+  });
+}

@@ -1,11 +1,13 @@
 import { defineConfig } from "@playwright/test";
-import { appOrigin, appPort, authSecret, databaseUrl, dbPort, listenOrigin } from "./tests/ui/env.mjs";
+import { appOrigin, appPort, authSecret, databaseUrl, dbPort, listenOrigin, mailHashKey, mailUnsubscribeKey } from "./tests/ui/env.mjs";
 
 // Seeding must reach the same PGlite socket the dev server uses, so the
 // port-derived values win over anything already in the shell.
 process.env.DATABASE_URL = databaseUrl;
 process.env.AUTH_SECRET ??= authSecret;
 process.env.BETTER_AUTH_URL = appOrigin;
+process.env.MAIL_HASH_KEY = mailHashKey;
+process.env.MAIL_UNSUBSCRIBE_KEY = mailUnsubscribeKey;
 
 export default defineConfig({
   testDir: "tests/ui",

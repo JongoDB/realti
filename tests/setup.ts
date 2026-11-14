@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, vi } from "vitest";
 process.env.AUTH_SECRET ??= "test-secret-test-secret-test-secret";
 process.env.BETTER_AUTH_URL ??= "http://localhost:3000";
 process.env.EMAIL_FROM ??= "Realti <noreply@example.com>";
+process.env.MAIL_HASH_KEY = JSON.stringify({ active: "test1", keys: { test1: "synthetic-mail-hash-key-for-local-tests-only" } });
+process.env.MAIL_UNSUBSCRIBE_KEY = JSON.stringify({ active: "test1", keys: { test1: "synthetic-mail-unsubscribe-key-local-tests-only" } });
 
 // Public-source adapters must receive recorded transports. Never fall back to live HTTP.
 let unexpectedFetch: ReturnType<typeof vi.fn<typeof fetch>>;

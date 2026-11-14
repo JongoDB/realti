@@ -225,7 +225,7 @@ async function deliver(
   let emailDelivered = true;
   for (const to of recipients) {
     try {
-      await getMailer().send({ to, subject: mail.subject, text: mail.text });
+      await getMailer().send({ kind: "offer", to, subject: mail.subject, text: mail.text });
     } catch {
       emailDelivered = false;
       logEvent({

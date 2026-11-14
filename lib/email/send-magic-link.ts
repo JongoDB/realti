@@ -3,7 +3,9 @@ import { getDb } from "../db/client";
 import { emailDispatches, invitations, memberships, user, verification } from "../db/schema";
 import { logEvent } from "../log";
 import { newSignInCode, storeSignInCode } from "../sign-in-code";
-import { getMailer } from "./mailer";
+import { getMailTransport } from "./mailer";
+import { MailFailure } from "./failure";
+import { withMailReservation } from "./meter";
 
 const hourMs = 60 * 60 * 1000;
 
@@ -80,7 +82,15 @@ function signInText(url: string, code: string) {
 export async function deliverMagicLink(input: { email: string; url: string; token: string }) {
   const email = input.email.trim().toLowerCase();
   if (await allowlistBlocks(email)) return;
-  await getDb().transaction(async (tx) => {
+  // Fast preflight precedes reservations and key validation. The existing
+  // advisory-locked check below remains authoritative for concurrent requests.
+  const [recent] = await getDb().select({ n: count() }).from(emailDispatches).where(and(
+    eq(emailDispatches.kind, "magic_link"), eq(emailDispatches.email, email),
+    gt(emailDispatches.createdAt, new Date(Date.now() - hourMs)),
+  ));
+  if (Number(recent?.n ?? 0) >= 5) return;
+  try {
+  await withMailReservation(email, "magic_link", getMailTransport(), send => getDb().transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('magic-link'), hashtext(${email}))`);
     const since = new Date(Date.now() - hourMs);
     const [row] = await tx
@@ -97,7 +107,7 @@ export async function deliverMagicLink(input: { email: string; url: string; toke
     const code = newSignInCode();
     const codeId = await storeSignInCode(tx, email, code);
     try {
-      await getMailer().send({
+      await send({
         to: email,
         subject: "Sign in to Realti",
         text: signInText(input.url, code),
@@ -115,5 +125,9 @@ export async function deliverMagicLink(input: { email: string; url: string; toke
       kind: "magic_link",
       email,
     });
-  });
+  }));
+  } catch (error) {
+    if (!(error instanceof MailFailure)) throw error;
+    logEvent({ level: "error", msg: "magic link email failed", event: "email.failed" });
+  }
 }

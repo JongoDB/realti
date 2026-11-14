@@ -159,6 +159,7 @@ export async function inviteMember(actorUserId: string | null, searchId: string,
   let emailDelivered = true;
   try {
     await getMailer().send({
+      kind: "invitation",
       to: outcome.email,
       subject: `You're invited to ${oneLine(outcome.searchName)}`,
       text: [
