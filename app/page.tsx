@@ -7,7 +7,7 @@ import { getSession, isFreshSession } from "@/lib/auth";
 import { realtorRef, roleNames, switcherCopy } from "@/lib/copy/rest";
 import { personName, realtorName } from "@/lib/names";
 import { listSearchSwitcher, redirectsHome } from "@/lib/searches/switcher";
-import { searchManagementCopy as copy } from "@/lib/copy/search-management";
+import { leaveSearchCopy, searchManagementCopy as copy } from "@/lib/copy/search-management";
 import { errorMessage } from "@/lib/errors";
 import { Button } from "@/components/ui/button";
 import { loadSearchCards, type SearchCard } from "./searches/cards";
@@ -80,10 +80,11 @@ export default async function HomePage({
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const query = await searchParams;
+  const left = query?.left === "1";
   const session = await getSession();
   if (!session) redirect("/login");
   const { rows, ownedCount } = await listSearchSwitcher(session.user.id);
-  if (redirectsHome(rows) && query?.left !== "1") redirect(`/s/${rows[0].searchId}`);
+  if (redirectsHome(rows) && !left) redirect(`/s/${rows[0].searchId}`);
   const cards = await loadSearchCards(rows);
   const user = { id: session.user.id, name: session.user.name, email: session.user.email };
   const fresh = ownedCount === 0 && cards.length === 0;
@@ -100,6 +101,7 @@ export default async function HomePage({
         <p className="mt-1.5 text-[15px] leading-[1.45] text-muted lg:text-base">
           {fresh ? switcherCopy.subtitleNew : switcherCopy.subtitle}
         </p>
+        {left ? <p role="status" className="mt-4 text-sm font-medium text-ink">{leaveSearchCopy.left}</p> : null}
         {ownedCount > 0 ? null : (
           <div className="mt-5 lg:mt-6">
             <CreateSearchForm titled={!fresh} />

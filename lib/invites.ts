@@ -288,7 +288,10 @@ export async function acceptInvite(actorUserId: string | null, rawToken: string)
       .select({ id: memberships.id, removedAt: memberships.removedAt, userId: memberships.userId })
       .from(memberships)
       .innerJoin(user, eq(user.id, memberships.userId))
-      .where(and(eq(memberships.searchId, row.searchId), sql`lower(${user.email}) = ${row.email}`));
+      .where(and(eq(memberships.searchId, row.searchId), sql`lower(${user.email}) = ${row.email}`))
+      // Leave/remove lock membership before Plan and pending invitations. Take the
+      // same order before accepting; a waiting old invite must not restore access.
+      .for("update", { of: memberships });
 
     if (row.acceptedAt) {
       if (!membership || membership.removedAt) return { ok: false as const, code: "invite_revoked" as const };
@@ -298,7 +301,7 @@ export async function acceptInvite(actorUserId: string | null, rawToken: string)
     if (row.expiresAt.getTime() <= Date.now()) return { ok: false as const, code: "invite_expired" as const };
     if (actorEmail !== row.email) return { ok: false as const, code: "invite_email_mismatch" as const };
 
-    // Revoke, replace, and remove do not take this lock, so this update is the pending check.
+    // Revoke and replace do not take the token lock, so this CAS is the pending check.
     const updated = await tx
       .update(invitations)
       .set({ acceptedAt: new Date() })

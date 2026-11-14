@@ -39,6 +39,7 @@ type LogEventName =
   | "invite.accepted"
   | "invite.revoked"
   | "member.removed"
+  | "member.left"
   | "home.created"
   | "home.updated"
   | "home.deleted"

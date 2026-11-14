@@ -62,3 +62,15 @@ DropdownMenu on desktop and in the phone homes header, with 44px links, grouped
 memberships, the current-page marker, and a disabled cap explanation. The account
 menu uses the same redirect predicate for All searches. Browser and axe evidence:
 `tests/ui/several-searches.spec.ts`, at 390/1280px in light and dark.
+
+Search settings offers non-owners Leave this search, using the existing surface,
+heading, and danger Button tokens. `ConfirmDialog` owns confirmation focus,
+pending state, Escape and focus return; errors remain in its live description.
+The Leave Server Action owns session identity and navigates to `/?left=1`, where
+a single status line confirms the result. The behavior and copy authority is
+`docs/specs/search-management.md` (RLT-139); browser proof and axe checks live in
+`tests/ui/leave-search.spec.ts` at 390/1280px in light and dark themes.
+
+| Capability | Canonical owner | Source of truth | Allowed variants | Verification |
+| --- | --- | --- | --- | --- |
+| Leave confirmation | ConfirmDialog, Button | Search management, Leave search | Optional Deal warning | leave-search.spec.ts |

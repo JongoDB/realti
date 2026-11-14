@@ -1,9 +1,10 @@
 "use server";
 
+import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
 import type { ErrorCode } from "@/lib/errors";
-import { renameSearch } from "@/lib/members";
+import { leaveSearch, renameSearch } from "@/lib/members";
 
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -22,4 +23,14 @@ export async function renameSearchAction(_previous: RenameResult | null, formDat
   // The frame shows the name on every page in the search.
   revalidatePath(`/s/${searchId}`, "layout");
   return { ok: true };
+}
+
+// Identity always comes from the server session, never the confirmation payload.
+export async function leaveSearchAction(searchId: string): Promise<{ ok: false; code: ErrorCode } | never> {
+  const session = await getSession();
+  const result = await leaveSearch(session?.user.id ?? null, searchId);
+  if (!result.ok) return result;
+  revalidatePath(`/s/${searchId}`, "layout");
+  revalidatePath("/");
+  redirect("/?left=1");
 }

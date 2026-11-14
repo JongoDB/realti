@@ -7,6 +7,9 @@ import { acceptedCallbackUrl } from "@/lib/callback-url";
 import { settingsCopy } from "@/lib/copy/rest";
 import { getSearchName, listMembers } from "@/lib/members";
 import { personName } from "@/lib/names";
+import { withRenderContext } from "@/lib/deals/context";
+import { leaveSearchCopy } from "@/lib/copy/search-management";
+import { LeaveSearch } from "./leave-search";
 import { RenameForm } from "./rename-form";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +32,8 @@ export default async function SettingsPage({ params }: { params: Promise<{ searc
   const [name, members] = await Promise.all([getSearchName(searchId), listMembers(searchId)]);
   if (name == null) notFound();
   const buyer = members.find((member) => member.role === "buyer");
+  const onDeal = access.role === "realtor" && await withRenderContext(session.user.id, searchId, null,
+    async (_tx, context) => context.active.some(participant => participant.userId === session.user.id)) === true;
 
   return (
     <main className="mx-auto w-full max-w-[1280px] lg:px-8 lg:pt-8 lg:pb-16">
@@ -62,6 +67,15 @@ export default async function SettingsPage({ params }: { params: Promise<{ searc
             <div className="mt-3 rounded-card border border-line bg-surface p-[18px]">
               <p className="text-sm text-muted">{planCopy.intro}</p>
               <Link href={`/s/${searchId}/plan/intake`} className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-brand underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">{planCopy.title}</Link>
+            </div>
+          </section>
+        ) : null}
+        {access.role !== "buyer" ? (
+          <section aria-labelledby="settings-leave" className="mt-6 lg:max-w-2xl">
+            <h2 id="settings-leave" className={sectionTitle}>{leaveSearchCopy.section}</h2>
+            <div className="mt-3 rounded-card border border-line bg-surface p-[18px]">
+              <p className="mb-4 text-sm leading-relaxed text-muted">{leaveSearchCopy.body(buyer ? personName(buyer) : "The buyer")}</p>
+              <LeaveSearch searchId={searchId} searchName={name} buyer={buyer ? personName(buyer) : "The buyer"} onDeal={onDeal} />
             </div>
           </section>
         ) : null}
