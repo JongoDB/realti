@@ -66,21 +66,22 @@ describe("docs/specs/native-apps.md", () => {
     expect(state(r.cwd, r.git)).toEqual(before);
   });
 
-  it.each(["npm version", "git commit"])("restores a clean tree when %s fails during preparation", async (failure) => {
+  it.each(["npm version", "locked index", "git commit"])("restores a clean tree when %s fails during preparation", async (failure) => {
     const r = repository();
-    const directory = join(r.cwd, "..", failure === "npm version" ? "bin" : "hooks");
+    const directory = join(r.cwd, "..", failure === "git commit" ? "hooks" : "bin");
     mkdirSync(directory);
-    const executable = join(directory, failure === "npm version" ? "npm" : "pre-commit");
+    const executable = join(directory, failure === "git commit" ? "pre-commit" : "npm");
     // npm can fail after partially writing both version files. No real npm or Git is replaced outside this fixture.
     writeFileSync(executable, failure === "npm version"
       ? "#!/bin/sh\nprintf 'partial package' > package.json\nprintf 'partial lock' > package-lock.json\nexit 1\n"
+      : failure === "locked index" ? "#!/bin/sh\nprintf 'partial package' > package.json\nprintf 'partial lock' > package-lock.json\ntouch .git/index.lock\nexit 0\n"
       : "#!/bin/sh\nexit 1\n");
     chmodSync(executable, 0o755);
-    if (failure === "npm version") vi.stubEnv("PATH", `${directory}:${process.env.PATH}`);
+    if (failure !== "git commit") vi.stubEnv("PATH", `${directory}:${process.env.PATH}`);
     else r.git("config", "core.hooksPath", directory);
     const before = state(r.cwd, r.git);
     const { prepareRelease } = await commands();
-    expect(() => prepareRelease("minor", { cwd: r.cwd })).toThrow();
+    expect(() => prepareRelease("minor", { cwd: r.cwd })).toThrow(failure === "locked index" ? /index.lock/ : undefined);
     expect(state(r.cwd, r.git)).toEqual(before);
   });
 
