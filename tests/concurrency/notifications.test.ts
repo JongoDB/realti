@@ -1,6 +1,6 @@
-import { readFileSync, readdirSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
 import type { Pool, PoolClient } from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb, setTestDb } from "../../lib/db/client";
@@ -29,7 +29,6 @@ function gatedTransport(memory: MemoryMailer) {
 
 describe("docs/specs/notifications.md · real Postgres delivery races", () => {
   let pool: Pool;
-  let created = false;
   let memory: MemoryMailer;
   const released = new WeakSet<PoolClient>();
   const clock = new Date(); clock.setUTCHours(12, 0, 0, 0);
@@ -38,10 +37,11 @@ describe("docs/specs/notifications.md · real Postgres delivery races", () => {
     const a = await pool.connect(); const b = await pool.connect();
     try {
       expect((await a.query("select pg_backend_pid() as pid")).rows[0].pid).not.toBe((await b.query("select pg_backend_pid() as pid")).rows[0].pid);
-      if ((await a.query("select to_regclass('public.\"user\"') as existing")).rows[0].existing) throw new Error("Notification races require a fresh disposable hardening database");
-      created = true;
-      for (const file of readdirSync("drizzle").filter(name => /^\d{4}_.*\.sql$/.test(name)).sort()) await a.query(readFileSync(`drizzle/${file}`, "utf8"));
+
     } finally { a.release(); b.release(); }
+    // The guarded disposable database persists across files and repeated lane
+    // runs. Reuse canonical migrations, matching the Plan completion fixture.
+    await migrate(drizzle(pool, { schema }), { migrationsFolder: "./drizzle" });
     setTestDb(drizzle(pool, { schema }));
   });
   beforeEach(async () => {
@@ -57,8 +57,8 @@ describe("docs/specs/notifications.md · real Postgres delivery races", () => {
   afterEach(() => { vi.unstubAllEnvs(); });
   afterAll(async () => {
     setTestDb(null); setMailerForTests(null);
-    try { if (created) await pool.query("drop schema public cascade; create schema public"); }
-    finally { await pool?.end(); }
+    // Do not drop public while other suites share its migration journal.
+    await pool?.end();
   });
   async function blockedAtLeast(n: number) {
     await vi.waitFor(async () => {
