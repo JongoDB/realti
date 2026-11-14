@@ -8,7 +8,8 @@ describe("docs/specs/native-apps.md", () => {
   beforeEach(async () => { await resetApp(); });
   for (const [name, method, handler] of [["handoff", "GET", handoff], ["handoff", "POST", generate], ["sign-in/email", "POST", email]] as const) {
     it(`${method} /api/native/${name} requires X-Realti-App and refuses every Origin`, async () => {
-      for (const headers of [{}, { "X-Realti-App": "" }, { "X-Realti-App": "0.2.0/1", Origin: "http://localhost:3000" }, { "X-Realti-App": "0.2.0/1", Origin: "null" }, { "X-Realti-App": "0.2.0/1", Origin: "" }]) {
+      const cases: HeadersInit[] = [{}, { "X-Realti-App": "" }, { "X-Realti-App": "0.2.0/1", Origin: "http://localhost:3000" }, { "X-Realti-App": "0.2.0/1", Origin: "null" }, { "X-Realti-App": "0.2.0/1", Origin: "" }];
+      for (const headers of cases) {
         const response = await handler(new Request(`http://localhost:3000/api/native/${name}`, { method, headers }));
         expect(response.status).toBe(403);
         expect(response.headers.has("access-control-allow-origin")).toBe(false);
