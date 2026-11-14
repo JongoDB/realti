@@ -34,7 +34,9 @@ async function readMembership(actorUserId: string, searchId: string) {
 
 const renderMembership = cache(readMembership);
 
-// Mutations and API routes always use the uncached lookup.
+// Writes and route handlers can use this fresh lookup directly. Read commands
+// may use requireRenderMember: React cache is a no-op outside a render, and
+// mutation commands recheck authority before writing rather than reusing a read.
 export function requireMember(actorUserId: string | null, searchId: string, allowed?: readonly Role[]) {
   return checkMember(readMembership, actorUserId, searchId, allowed);
 }
