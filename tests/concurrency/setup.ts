@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, expect, vi } from "vitest";
+import { hardeningDatabaseUrl } from "./postgres";
+
+// The normal application DB accessor must use only the guarded disposable target.
+process.env.DATABASE_URL = hardeningDatabaseUrl();
 
 process.env.AUTH_SECRET ??= "test-secret-test-secret-test-secret";
 process.env.BETTER_AUTH_URL ??= "http://localhost:3000";
