@@ -369,7 +369,8 @@ test.describe("docs/specs/ui-overhaul.md", () => {
         "Open in new tab",
         "Open on Realtor.com",
         "Copy address",
-        "Edit facts", "Select",
+        "Edit facts",
+        "Select",
         "Remove home",
       ]);
       await page.keyboard.press("Escape");

@@ -108,5 +108,8 @@ when a scrollbar narrows the page. Search, filters and piles keep working and dr
 hidden selections. Escape in the focused list search clears its query and keeps
 selection mode. Dialog Cancel restores Remove; successful removal restores
 the Homes heading. Batch result and failure copy live in `lib/copy/select-homes.ts`.
-Browser evidence: `tests/ui/select-homes.spec.ts` at 390 and 1280, keyboard and axe.
+The shared home tile menu adds Select for buyers and partners, transfers focus after
+its modal closes, and stays disabled in selection mode.
+Browser evidence: `tests/ui/select-homes.spec.ts` and `tests/ui/tile-menus.spec.ts`
+at 390 and 1280, keyboard, CDP hold, right-click and axe.
 The existing palette remains light under both system color-scheme preferences.

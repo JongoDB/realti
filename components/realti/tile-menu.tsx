@@ -29,6 +29,7 @@ export function TileMenu({
   triggerClassName,
   restoreFocus = true,
   disabled = false,
+  onCloseAutoFocus,
 }: {
   children: ReactElement;
   label: string;
@@ -37,8 +38,10 @@ export function TileMenu({
   triggerClassName?: string;
   restoreFocus?: boolean;
   disabled?: boolean;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const [open, setOpen] = useState(false);
+  if (disabled && open) setOpen(false);
   const tile = useRef<HTMLElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const [menuElement, setMenuElement] = useState<HTMLDivElement | null>(null);
@@ -211,6 +214,7 @@ export function TileMenu({
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
+            onCloseAutoFocus?.(event);
             if (!restoreFocus) return;
             // Unmount cleanup defers this callback. A newly opened menu now owns focus.
             if (document.querySelector('[data-slot="dropdown-menu-content"][data-state="open"]')) return;
