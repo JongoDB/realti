@@ -30,7 +30,10 @@ describe("docs/specs/search-management.md", () => {
     }
     vi.stubEnv("RULES_PRIVATE_USE_ENABLED", "true");
     vi.stubEnv("RULES_ADMIN_EMAIL", " BUYER@Example.COM ");
-    const check = (id: string) => getDb().transaction(tx => privateUseForSearch(tx, id));
+    // Capture the local fixture before mutating env: this tests the generation
+    // policy's own fail-closed checks; hardening tests cover startup validation.
+    const db = getDb();
+    const check = (id: string) => db.transaction(tx => privateUseForSearch(tx, id));
     vi.stubEnv("RULES_PRIVATE_USE_SEARCH_ID", "");
     expect(await check(ids[0])).toBe(false);
     vi.stubEnv("RULES_PRIVATE_USE_SEARCH_ID", ids[0]);
