@@ -263,6 +263,7 @@ mobile/
 - `name: "Realti"`, `slug` and `scheme` `realti`, portrait, with `version` from the root `package.json`.
 - iOS: `bundleIdentifier: "com.jongodb.realti"`, `supportsTablet: false`, `buildNumber` from `REALTI_BUILD_NUMBER`, `appleTeamId` from `APPLE_TEAM_ID`, and `associatedDomains` for the server.
 - `ios.privacyManifests` and `extra: { server, serverOrigin, minNativeApi }`.
+- `icon`: `mobile/assets/icon.png`, 1024 px with no alpha (App Store Connect rejects one with alpha), flattened from `app/icon.svg` onto a solid fill. `splash`: the same mark on `--ground`.
 - `NSCameraUsageDescription`: "Realti uses the camera when you take a photo of a home to add to your search."
 - `NSPhotoLibraryUsageDescription`: "Realti opens your photo library when you choose photos of a home to add to your search."
 - `ITSAppUsesNonExemptEncryption: false`, added only after the owner answers (§ Open questions).
@@ -283,6 +284,7 @@ mobile/
    - `ASC_CONFIG` is set: here `$HOME/.appstoreconnect/realti.env`, which the owner created. Neither the script nor Claude reads it. It only passes through the environment to the skill's `release-ios.sh` (named by `RELEASE_IOS_SH`) and `asc.py`.
    - The server's `/api/version` reports a `nativeApi` of at least `minNativeApi`, and a `minAppBuild` no higher than the new build.
    - Its AASA file answers 200 JSON and lists `<team>.com.jongodb.realti` under both keys.
+   - `sips -g hasAlpha mobile/assets/icon.png` reports `no`.
 2. **Team ID.** The bundle ID record's `seedId`, read with `asc.py`.
 3. **Build number** `N`. The UTC time as `YYYYMMDDHHMMSS`. It must be above App Store Connect's highest build.
 4. **Prebuild.** `expo prebuild --platform ios --clean`, with `REALTI_SERVER`, `REALTI_BUILD_NUMBER` and `APPLE_TEAM_ID`.
@@ -316,16 +318,17 @@ The app asks for permission only when someone turns push on, never at launch.
 | Account ID and session | The server | Keychain and the web view's cookie store; Realti | Identifiers → User ID |
 | Passkey | The phone | Private key in iCloud Keychain; Realti stores the public key, credential ID and AAGUID | Not a type; in the policy |
 | Photos the person picks or takes | iOS picker or camera, on Add photos only | Vercel Blob (private), re-encoded | User Content → Photos or Videos |
-| Homes, notes, votes, comments, brief, invites | The household | Realti | User Content → Other User Content |
+| Homes, notes, votes, comments, brief, invites | The household | Realti. A home's address or coordinates, with no identity, also go to the enabled property-facts sources (`lib/property-facts`, `data-rights.md`): the Census geocoder, FEMA, ArcGIS-hosted layers, PA DEP and Philadelphia's Carto. | User Content → Other User Content |
 | Budget, cash, financing type, offer drafts | Brief, Plan intake, offers | Realti | Financial Info → Other Financial Info |
 | App version, build and iOS version (User-Agent); IP address | Each request | The session row (Better Auth defaults; IP not shown) and host logs | Not a type; in the policy |
 | Hotlinked listing images (`no-referrer`) | Pages that show them | Zillow, Redfin and Realtor.com image hosts see IP and User-Agent | Not a type; in the policy |
+| Error reports, only when `NEXT_PUBLIC_SENTRY_DSN` is set (RLT-28) | Web pages in the web view | Sentry | Diagnostics → Crash Data |
 
-Not collected: location, contacts, health, browsing outside Realti, advertising identifiers and diagnostics. There are no analytics or crash SDKs; TestFlight's crash reports are Apple's. There's no tracking, so there's no tracking prompt. The processors are those in `data-rights.md`.
+Not collected: location, contacts, health, browsing outside Realti and advertising identifiers. The app adds no analytics or crash SDK; TestFlight's crash reports are Apple's. There's no tracking, so there's no tracking prompt. The processors are those in `data-rights.md`.
 
 **Privacy manifest.**
 - `NSPrivacyTracking: false` and `NSPrivacyTrackingDomains: []`.
-- `NSPrivacyCollectedDataTypes` lists the six types above, each linked, not used for tracking, and for App Functionality.
+- `NSPrivacyCollectedDataTypes` lists the six types above, plus Crash Data while the server has Sentry on, each linked, not used for tracking, and for App Functionality.
 - `NSPrivacyAccessedAPITypes` declares every required-reason category React Native 0.88 and the SDK 58 modules declare, plus UserDefaults `CA92.1` for the install flag. The gate checks the prebuilt manifest for them; an ITMS-91053 email means one is missing.
 
 Internal TestFlight needs no privacy policy URL and no App Privacy answers. It does need the export answer.
