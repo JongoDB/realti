@@ -124,13 +124,13 @@ export const searches = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     ownerUserId: text("owner_user_id")
       .notNull()
-      .unique()
       .references(() => user.id),
     name: text("name").notNull(),
     brief: jsonb("brief").$type<BuyerBrief>(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
   },
   (table) => [
+    index("searches_owner_user_id_idx").on(table.ownerUserId),
     check("searches_name_len", sql`char_length(${table.name}) between 1 and 80`),
     check("searches_brief_chk", sql`${table.brief} is null or jsonb_typeof(${table.brief}) = 'object'`),
   ],
@@ -184,6 +184,7 @@ export const invitations = pgTable(
       .on(table.searchId, table.email)
       .where(sql`${table.acceptedAt} is null and ${table.revokedAt} is null`),
     index("invitations_search_created_idx").on(table.searchId, table.createdAt),
+    index("invitations_inviter_created_idx").on(table.invitedByUserId, table.createdAt),
     index("invitations_email_idx").on(table.email),
   ],
 );

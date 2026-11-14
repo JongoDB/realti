@@ -45,7 +45,7 @@ export const errorCodes = [
   "invite_rate",
   "already_member",
   "role_cap",
-  "owner_already_has_search",
+  "search_cap",
   "offer_open_exists",
   "deal_open_exists",
   "offer_history_exists",
@@ -92,7 +92,7 @@ const messages: Record<ErrorCode, string> = {
   invite_expired: "This invite has expired. Ask the person who invited you to send a new one.",
   invite_email_mismatch:
     "This invite went to a different email. Sign out, then sign in with the email the invite was sent to.",
-  owner_already_has_search: "You already have your own search. You can still join others when you're invited.",
+  search_cap: "You own 5 searches, the most one person can own. Rename one you no longer use.",
   code_invalid: "That code isn't right. Check the email and try again.",
   code_expired: "That code expired. Send a new email.",
   passkey_unknown: "That passkey isn't set up for Realti here. Email yourself a sign-in link instead.",

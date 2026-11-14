@@ -5,9 +5,11 @@ import { PasskeyOffer } from "@/components/realti/passkey-offer";
 import { SiteHeader } from "@/components/realti/site-header";
 import { getSession, isFreshSession } from "@/lib/auth";
 import { realtorRef, roleNames, switcherCopy } from "@/lib/copy/rest";
-import { listActiveMemberships } from "@/lib/members";
-import { realtorName } from "@/lib/names";
-import { findOwnedSearch } from "@/lib/searches/create-search";
+import { personName, realtorName } from "@/lib/names";
+import { listSearchSwitcher, redirectsHome } from "@/lib/searches/switcher";
+import { searchManagementCopy as copy } from "@/lib/copy/search-management";
+import { errorMessage } from "@/lib/errors";
+import { Button } from "@/components/ui/button";
 import { loadSearchCards, type SearchCard } from "./searches/cards";
 import { CreateSearchForm } from "./searches/create-search-form";
 
@@ -58,6 +60,7 @@ function SearchCardLink({ card }: { card: SearchCard }) {
       <div className="flex flex-1 flex-col p-4">
         <h2 className="truncate font-display text-[22px] leading-tight font-bold tracking-[-0.02em] text-ink">{card.name}</h2>
         <p className="mt-1 text-sm text-muted">{switcherCopy.meta(roleName(card.role), switcherCopy.homes(card.homeCount))}</p>
+        {card.buyer ? <p className="mt-1 text-sm text-muted">{copy.sharedBy(personName(card.buyer))}</p> : null}
         {waiting ? (
           <span className="mt-3 inline-flex h-[26px] items-center self-start rounded-full bg-brand-tint px-2.5 text-xs font-[650] text-brand">
             {waiting}
@@ -69,46 +72,50 @@ function SearchCardLink({ card }: { card: SearchCard }) {
 }
 
 // "/" (docs/specs/shared-search.md § Screens, the switcher rules; docs/specs/ui-overhaul.md
-// § Switcher). No session goes to sign in. An owner with no other search goes straight to it.
+// § Switcher, amended by search-management.md). A single owned membership redirects.
 // Someone who owns no search gets the create form above their searches.
 export default async function HomePage({
   searchParams,
 }: {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await searchParams;
+  const query = await searchParams;
   const session = await getSession();
   if (!session) redirect("/login");
-  const owned = await findOwnedSearch(session.user.id);
-  const memberships = await listActiveMemberships(session.user.id);
-  const hasOther = memberships.some((row) => row.searchId !== owned?.id);
-  if (owned && !hasOther) redirect(`/s/${owned.id}`);
-  const cards = await loadSearchCards(memberships);
+  const { rows, ownedCount } = await listSearchSwitcher(session.user.id);
+  if (redirectsHome(rows) && query?.left !== "1") redirect(`/s/${rows[0].searchId}`);
+  const cards = await loadSearchCards(rows);
   const user = { id: session.user.id, name: session.user.name, email: session.user.email };
-  const fresh = !owned && cards.length === 0;
+  const fresh = ownedCount === 0 && cards.length === 0;
 
   return (
     <div className="min-h-dvh">
       <SiteHeader user={user} />
       <main className="mx-auto w-full max-w-[1280px] px-4 pt-2 pb-10 lg:px-8 lg:pt-8 lg:pb-16">
-        <h1 className={pageTitle}>{fresh ? switcherCopy.titleNew : switcherCopy.title}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className={pageTitle}>{fresh ? switcherCopy.titleNew : switcherCopy.title}</h1>
+          {ownedCount > 0 && ownedCount < 5 ? <Button asChild><Link href="/searches/new">{copy.newSearch}</Link></Button> : null}
+        </div>
+        {ownedCount >= 5 ? <p className="mt-3 max-w-xl text-sm text-muted">{errorMessage("search_cap")}</p> : null}
         <p className="mt-1.5 text-[15px] leading-[1.45] text-muted lg:text-base">
           {fresh ? switcherCopy.subtitleNew : switcherCopy.subtitle}
         </p>
-        {owned ? null : (
+        {ownedCount > 0 ? null : (
           <div className="mt-5 lg:mt-6">
             <CreateSearchForm titled={!fresh} />
           </div>
         )}
-        {cards.length > 0 ? (
-          <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {cards.map((card) => (
-              <li key={card.searchId}>
-                <SearchCardLink card={card} />
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        {[true, false].map((owned) => {
+          const group = cards.filter((card) => (card.role === "buyer") === owned);
+          if (!group.length) return null;
+          const grouped = cards.some((card) => card.role === "buyer") && cards.some((card) => card.role !== "buyer");
+          return <section key={String(owned)} className="mt-6" aria-label={grouped ? (owned ? copy.owned : copy.shared) : undefined}>
+            {grouped ? <h2 className="mb-3 text-lg font-semibold text-ink">{owned ? copy.owned : copy.shared}</h2> : null}
+            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {group.map((card) => <li key={card.searchId}><SearchCardLink card={card} /></li>)}
+            </ul>
+          </section>;
+        })}
       </main>
       <PasskeyOffer fresh={isFreshSession(session.session.createdAt)} />
     </div>

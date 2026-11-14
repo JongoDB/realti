@@ -158,7 +158,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     // The nav's Add home, in the banner: an empty homes list has its own Add home link in <main>.
     await expect(banner.getByRole("link", { name: "Add home", exact: true })).toBeVisible();
     // Bea owns this search and is in no other, so "/" would send her straight back here: the
-    // name is plain text, with no switcher link.
+    // name opens a menu with New search.
     await expect(banner.getByText("Lake Norman search", { exact: true })).toBeVisible();
     await expect(banner.getByRole("link", { name: /Lake Norman search/ })).toHaveCount(0);
 
@@ -197,14 +197,16 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await expect(page.getByRole("banner").getByRole("link", { name: /Offers/ })).toHaveCount(0);
   });
 
-  test("desktop switcher links to the search list for a member with one", async ({ page, context }) => {
+  test("desktop switcher offers all searches and creation for a member with one", async ({ page, context }) => {
     await page.setViewportSize(desktop);
     await signInAs(context, household.cookies.partner);
     await page.goto(`/s/${household.searchId}`);
 
-    const switcher = page.getByRole("banner").getByRole("link", { name: "Switch search, current: Lake Norman search" });
+    const switcher = page.getByRole("banner").getByRole("button", { name: "Switch search, current: Lake Norman search" });
     await expect(switcher).toBeVisible();
-    await expect(switcher).toHaveAttribute("href", "/");
+    await switcher.click();
+    await expect(page.getByRole("menuitem", { name: "All searches" })).toHaveAttribute("href", "/");
+    await expect(page.getByRole("menuitem", { name: "New search" })).toHaveAttribute("href", "/searches/new");
     expect((await switcher.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   });
 

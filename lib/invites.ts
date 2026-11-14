@@ -52,6 +52,7 @@ export async function inviteMember(actorUserId: string | null, searchId: string,
   if (!parsed || !actorUserId) return { ok: false as const, code: "validation" as const };
 
   const outcome = await getDb().transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('invite-by'), hashtext(${actorUserId}))`);
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('invite'), hashtext(${searchId}))`);
     const [active] = await tx
       .select({ id: memberships.id })
@@ -72,6 +73,9 @@ export async function inviteMember(actorUserId: string | null, searchId: string,
       .from(invitations)
       .where(and(eq(invitations.searchId, searchId), gt(invitations.createdAt, since)));
     if (Number(rate?.n ?? 0) >= inviteRateCap) return { kind: "invite_rate" as const };
+    const [inviterRate] = await tx.select({ n: count() }).from(invitations)
+      .where(and(eq(invitations.invitedByUserId, actorUserId), gt(invitations.createdAt, since)));
+    if (Number(inviterRate?.n ?? 0) >= inviteRateCap) return { kind: "invite_rate" as const };
 
     const [memberCount] = await tx
       .select({ n: count() })

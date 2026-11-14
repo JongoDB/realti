@@ -76,20 +76,21 @@ describe("docs/specs/shared-search.md", () => {
     expect(rows[0]?.name).toBe("a".repeat(80));
   });
 
-  it("returns owner_already_has_search when the user already owns one", async () => {
+  it("returns search_cap only when the user already owns five", async () => {
     const buyer = await insertUser("buyer@example.com");
     const first = await createSearch(buyer.id, "One");
     expect(first.ok).toBe(true);
-    expect(await createSearch(buyer.id, "Two")).toEqual({
+    for (const name of ["Two", "Three", "Four", "Five"]) expect(await createSearch(buyer.id, name)).toMatchObject({ ok: true });
+    expect(await createSearch(buyer.id, "Six")).toEqual({
       ok: false,
-      code: "owner_already_has_search",
+      code: "search_cap",
     });
 
     const db = getDb();
     const rows = await db.select().from(searches).where(eq(searches.ownerUserId, buyer.id));
     const memberRows = await db.select().from(memberships).where(eq(memberships.userId, buyer.id));
-    expect(rows).toHaveLength(1);
-    expect(memberRows).toHaveLength(1);
+    expect(rows).toHaveLength(5);
+    expect(memberRows).toHaveLength(5);
   });
 
   it("requireMember returns unauthenticated, not_found, and forbidden", async () => {

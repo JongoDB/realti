@@ -35,7 +35,7 @@ export async function loadGenerationEvidence(tx: DomainTx, state: string | null)
 export const generationEvidence = { load: loadGenerationEvidence };
 export async function privateUseForSearch(tx: DomainTx, searchId: string) {
   const email = process.env.RULES_ADMIN_EMAIL?.trim().toLowerCase();
-  if (process.env.RULES_PRIVATE_USE_ENABLED !== "true" || !email || !z.email().safeParse(email).success) return false;
+  if (process.env.RULES_PRIVATE_USE_ENABLED !== "true" || !z.uuid().safeParse(process.env.RULES_PRIVATE_USE_SEARCH_ID).success || process.env.RULES_PRIVATE_USE_SEARCH_ID !== searchId || !email || !z.email().safeParse(email).success) return false;
   const [owner] = await tx.select({ email: user.email }).from(searches).innerJoin(user, eq(user.id, searches.ownerUserId)).where(eq(searches.id, searchId));
   return owner?.email.trim().toLowerCase() === email;
 }

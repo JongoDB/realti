@@ -1,8 +1,9 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { startTransition, useEffect, useOptimistic, useRef, useState, type ReactNode } from "react";
+import { SearchSwitcher } from "@/components/realti/search-switcher";
+import type { SearchSwitcherData } from "@/lib/searches/switcher-types";
 import { EmptyState } from "@/components/realti/empty-state";
 import { HomeCard, pendingRemoval, type CardHome } from "@/components/realti/home-card";
 import { Button } from "@/components/ui/button";
@@ -65,9 +66,7 @@ const gridClass = "grid gap-3.5 sm:grid-cols-[repeat(auto-fill,minmax(min(100%,3
 export type HomesListProps = {
   searchId: string;
   searchName: string;
-  // A member of more than one search gets a switcher link to "/". A single-search owner would
-  // bounce straight back (app/page.tsx), so for them the name is plain text.
-  switcher: boolean;
+  switcher: SearchSwitcherData;
   homes: HomeListItem[];
   savers: HomeSaver[];
   viewer: Viewer;
@@ -260,18 +259,8 @@ export function HomesList(props: HomesListProps) {
     <>
       <div className="px-4 lg:flex lg:flex-wrap lg:items-end lg:justify-between lg:gap-4 lg:px-0">
         <div>
-          {props.switcher ? (
-            <Link
-              href="/"
-              aria-label={listCopy.switchSearch(props.searchName)}
-              className="inline-flex h-10 max-w-full items-center gap-1 text-sm font-medium text-muted lg:hidden"
-            >
-              <span className="truncate">{props.searchName}</span>
-              <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
-            </Link>
-          ) : (
-            <p className="flex h-10 items-center truncate text-sm font-medium text-muted lg:hidden">{props.searchName}</p>
-          )}
+          <SearchSwitcher searchId={props.searchId} searchName={props.searchName} data={props.switcher}
+            label={listCopy.switchSearch(props.searchName)} className="mb-1 max-w-full lg:hidden" />
           <div className="flex items-baseline justify-between gap-3">
             <h1
               id="homes-title"

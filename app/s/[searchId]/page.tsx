@@ -9,9 +9,9 @@ import { effectiveBrief } from "@/lib/brief/model";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
 import { briefChips } from "@/lib/copy/list";
 import { listHomes } from "@/lib/homes/commands";
-import { getSearchName, listActiveMemberships, listMembers, listPendingInvites } from "@/lib/members";
+import { getSearchName, listMembers, listPendingInvites } from "@/lib/members";
 import { personName } from "@/lib/names";
-import { findOwnedSearch } from "@/lib/searches/create-search";
+import { listSearchSwitcher } from "@/lib/searches/switcher";
 import { HomesList } from "./homes-list";
 import type { RailMember } from "./household-rail";
 import { parseListState } from "./list-view";
@@ -57,13 +57,12 @@ export default async function SearchPage({
   if (!session) signInFirst(searchId, query);
   const access = await requireMember(session.user.id, searchId);
   if (!access.ok) notFound();
-  const [searchName, listed, brief, memberRows, memberships, owned] = await Promise.all([
+  const [searchName, listed, brief, memberRows, switcher] = await Promise.all([
     getSearchName(searchId),
     listHomes(session.user.id, searchId),
     readBrief(searchId),
     listMembers(searchId),
-    listActiveMemberships(session.user.id),
-    findOwnedSearch(session.user.id),
+    listSearchSwitcher(session.user.id),
   ]);
   if (searchName == null || !listed.ok) notFound();
 
@@ -94,8 +93,7 @@ export default async function SearchPage({
       <HomesList
         searchId={searchId}
         searchName={searchName}
-        // "/" sends an owner with no other active membership straight back here (app/page.tsx).
-        switcher={!owned || memberships.some((row) => row.searchId !== owned.id)}
+        switcher={switcher}
         homes={listed.homes}
         savers={listed.savers}
         viewer={{ userId: session.user.id, name: viewerName, role: access.role }}

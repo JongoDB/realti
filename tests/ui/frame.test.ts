@@ -13,7 +13,7 @@ import { saveHome } from "../../lib/homes/commands";
 import { isSubPage, rebuiltSubPages, searchNavItems } from "../../lib/search-nav";
 import { createSearch } from "../../lib/searches/create-search";
 import { resetApp } from "../helpers/db";
-import { elements, links } from "../helpers/html";
+import { buttonNames, elements, links } from "../helpers/html";
 import { setTestRequestHeaders } from "../helpers/request-headers";
 import { signIn } from "../helpers/session";
 
@@ -229,7 +229,7 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(count(html, 'aria-label="Search sections"')).toBe(2);
       expect(html).toContain('aria-label="Realti, home"');
       // The buyer owns this search and is in no other, so "/" would send her straight back:
-      // the name is plain text, not a switcher.
+      // the switcher still offers New search.
       expect(elements(html, "header").some((header) => header.text.includes("Oak Street"))).toBe(true);
       expect(links(html).filter((link) => link.name.includes("Oak Street"))).toEqual([]);
       expect(html).toContain('aria-label="Your account, buyer"');
@@ -241,12 +241,12 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(links(html)).toContainEqual({ name: "Add home", href: `/s/${searchId}/homes/new` });
     });
 
-    it("links the search name to the search list for a member who has one", async () => {
+    it("offers the search-name menu to a member with one search", async () => {
       const { mailer, searchId } = await seedSearch();
       const partner = await signIn("partner@example.com", mailer);
       await getDb().insert(memberships).values({ searchId, userId: partner.userId, role: "partner" });
       const html = await renderLayout(searchId);
-      expect(links(html)).toContainEqual({ name: "Switch search, current: Oak Street", href: "/" });
+      expect(buttonNames(html)).toContain("Switch search, current: Oak Street");
     });
 
     it("gives family four tabs and no Offers", async () => {

@@ -7,6 +7,7 @@ import { AppHeader } from "@/components/realti/app-header";
 import { DesktopNav } from "@/components/realti/desktop-nav";
 import { FramedSearch, useFramedSearchId, useHiddenPhoneChrome } from "@/components/realti/search-frame";
 import { TabBar } from "@/components/realti/tab-bar";
+import type { SearchSwitcherData } from "@/lib/searches/switcher-types";
 import { isSubPage } from "@/lib/search-nav";
 
 // The frame around every page in a search. Sub-pages bring their own back control and bottom bar,
@@ -19,6 +20,7 @@ export function SearchChrome({
   offersBadge,
   user,
   allSearches,
+  switcher,
   children,
 }: {
   searchId: string;
@@ -27,6 +29,7 @@ export function SearchChrome({
   offersBadge?: number;
   user: AccountUser;
   allSearches: boolean;
+  switcher: SearchSwitcherData;
   children?: ReactNode;
 }) {
   const path = usePathname() ?? "";
@@ -40,6 +43,7 @@ export function SearchChrome({
         offersBadge={offersBadge}
         user={user}
         allSearches={allSearches}
+        switcher={switcher}
         className="hidden lg:block"
       />
       {phoneFrame ? (

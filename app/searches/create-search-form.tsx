@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,6 +13,8 @@ export function CreateSearchForm({ titled }: { titled: boolean }) {
   const copy = switcherCopy.create;
   const [name, setName] = useState("");
   const [result, action, pending] = useActionState<CreateSearchResult | null, FormData>(createSearchAction, null);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (result) input.current?.focus(); }, [result]);
   const error = result ? errorMessage(result.code) : null;
   return (
     <section
@@ -32,7 +34,9 @@ export function CreateSearchForm({ titled }: { titled: boolean }) {
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="search-name">{copy.label}</Label>
           <Input
+            ref={input}
             id="search-name"
+            maxLength={80}
             name="name"
             autoComplete="off"
             placeholder={copy.placeholder}
@@ -42,7 +46,7 @@ export function CreateSearchForm({ titled }: { titled: boolean }) {
             aria-describedby={error ? "search-name-error" : undefined}
           />
           {error ? (
-            <p id="search-name-error" className="text-sm text-no-text">
+            <p id="search-name-error" role="alert" className="text-sm text-no-text">
               {error}
             </p>
           ) : null}

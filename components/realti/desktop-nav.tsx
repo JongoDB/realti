@@ -1,9 +1,11 @@
 "use client";
 
-import { ChevronDown, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AccountMenu, type AccountUser } from "@/components/realti/account-menu";
+import { SearchSwitcher } from "./search-switcher";
+import type { SearchSwitcherData } from "@/lib/searches/switcher-types";
 import { Wordmark } from "@/components/realti/wordmark";
 import { Button } from "@/components/ui/button";
 import { frameCopy } from "@/lib/copy";
@@ -17,6 +19,7 @@ export function DesktopNav({
   offersBadge,
   user,
   allSearches = false,
+  switcher,
   className,
 }: {
   searchId: string;
@@ -25,6 +28,7 @@ export function DesktopNav({
   offersBadge?: number;
   user: AccountUser;
   allSearches?: boolean;
+  switcher: SearchSwitcherData;
   className?: string;
 }) {
   const path = usePathname() ?? "";
@@ -35,20 +39,7 @@ export function DesktopNav({
     <header className={cn("h-16 border-b border-line bg-surface", className)}>
       <div className="mx-auto flex h-full max-w-[1280px] items-center gap-6 pr-[max(2rem,env(safe-area-inset-right))] pl-[max(2rem,env(safe-area-inset-left))]">
         <Wordmark searchId={searchId} />
-        {/* The switcher goes to "/", which sends an owner with no other search straight back
-            here. For them the name is plain text (the layout's allSearches rule). */}
-        {searchName && allSearches ? (
-          <Link
-            href="/"
-            aria-label={frameCopy.switchSearch(searchName)}
-            className="inline-flex h-11 max-w-64 min-w-0 items-center gap-1.5 rounded-control border border-line-strong px-2.5 text-sm font-medium text-ink transition-colors duration-150 hover:bg-ground"
-          >
-            <span className="truncate">{searchName}</span>
-            <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted" />
-          </Link>
-        ) : searchName ? (
-          <span className="max-w-64 min-w-0 truncate text-sm font-medium text-ink">{searchName}</span>
-        ) : null}
+        {searchName && switcher ? <SearchSwitcher searchId={searchId} searchName={searchName} data={switcher} label={frameCopy.switchSearch(searchName)} /> : searchName ? <span className="max-w-64 min-w-0 truncate text-sm font-medium text-ink">{searchName}</span> : null}
         <nav aria-label={frameCopy.sectionsNav} className="flex-1">
           <ul className="flex items-center gap-1">
             {sections.map((item) => (
