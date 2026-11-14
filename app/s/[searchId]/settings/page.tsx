@@ -74,8 +74,8 @@ export default async function SettingsPage({ params }: { params: Promise<{ searc
           <section aria-labelledby="settings-leave" className="mt-6 lg:max-w-2xl">
             <h2 id="settings-leave" className={sectionTitle}>{leaveSearchCopy.section}</h2>
             <div className="mt-3 rounded-card border border-line bg-surface p-[18px]">
-              <p className="mb-4 text-sm leading-relaxed text-muted">{leaveSearchCopy.body(buyer ? personName(buyer) : "The buyer")}</p>
-              <LeaveSearch searchId={searchId} searchName={name} buyer={buyer ? personName(buyer) : "The buyer"} onDeal={onDeal} />
+              <p className="mb-4 text-sm leading-relaxed text-muted">{leaveSearchCopy.body(buyer ? personName(buyer) : leaveSearchCopy.buyerFallback)}</p>
+              <LeaveSearch searchId={searchId} searchName={name} buyer={buyer ? personName(buyer) : leaveSearchCopy.buyerFallback} onDeal={onDeal} />
             </div>
           </section>
         ) : null}

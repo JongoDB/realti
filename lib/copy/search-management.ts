@@ -10,6 +10,7 @@ export const searchManagementCopy = {
 // docs/specs/search-management.md — Leave search.
 export const leaveSearchCopy = {
   section: "Leave this search",
+  buyerFallback: "The buyer",
   title: (search: string) => `Leave ${search}?`,
   body: (buyer: string) => `You'll lose access to this search now. Your votes, comments and the homes you added stay. ${buyer} can invite you again.`,
   dealWarning: "You're on this home's deal. Leaving removes you from it and unassigns your open steps.",

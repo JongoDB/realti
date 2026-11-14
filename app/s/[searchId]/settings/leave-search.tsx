@@ -1,5 +1,6 @@
 "use client";
 
+import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { unstable_rethrow } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -25,7 +26,10 @@ export function LeaveSearch({ searchId, searchName, buyer, onDeal }: {
         let result;
         try { result = await leaveSearchAction(searchId); }
         catch (failure) {
-          // Preserve Next's redirect control flow before reporting genuine transport errors.
+          // Next has scheduled navigation. Keep Confirm locked until this dialog unmounts,
+          // rather than letting ConfirmDialog's rejection handler re-enable a second Leave.
+          if (isRedirectError(failure)) return new Promise<never>(() => {});
+          // Other framework interrupts still retain their ordinary control flow.
           unstable_rethrow(failure);
           setError(fallbackErrorMessage);
           toast.error(fallbackErrorMessage);
