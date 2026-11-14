@@ -141,6 +141,13 @@
       "when": 1794680412912,
       "tag": "0019_email_delivery_foundations",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1794688054454,
+      "tag": "0020_cool_expediter",
+      "breakpoints": true
     }
   ]
 }
