@@ -371,6 +371,32 @@ describe("docs/specs/listing-gallery.md", () => {
       ]);
     });
 
+    describe("docs/specs/ci-hardening.md · RLT-31 bounded card uploads", () => {
+      it("keeps the full upload count and position-zero cover when only two uploads fit", async () => {
+        const homeId = await saved(zillowUrl, { photoUrls: gallery(10) });
+        // Insert out of order so cover and slide order must come from position.
+        const uploaded = await getDb().insert(photos).values([4, 3, 2, 1, 0].map(position => ({
+          homeId,
+          storageKey: `homes/${homeId}/${position}`,
+          contentType: "image/webp",
+          byteSize: 10,
+          position,
+          uploadedByUserId: partnerId,
+        }))).returning({ id: photos.id, position: photos.position });
+        const byPosition = new Map(uploaded.map(photo => [photo.position, photo.id]));
+
+        const listed = await listHomes(buyerId, searchId);
+        if (!listed.ok) throw new Error(listed.code);
+        const item = listed.homes.find(home => home.id === homeId);
+        expect(item).toMatchObject({
+          listingPhotoCount: 10,
+          uploadedPhotoCount: 5,
+          coverPhotoUrl: `/api/photos/${byPosition.get(0)}`,
+        });
+        expect(item?.uploadedPhotos.map(photo => photo.id)).toEqual([byPosition.get(0), byPosition.get(1)]);
+      });
+    });
+
     it("replaces the gallery and cover only on a re-read", async () => {
       const homeId = await saved(zillowUrl, { photoUrls: gallery(3) });
 
