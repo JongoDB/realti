@@ -10,6 +10,7 @@ export type SearchCard = {
   name: string;
   role: string;
   homeCount: number;
+  buyer: { name: string | null; email: string } | null;
   // Offer requests waiting on the realtor (status sent), the same count for every role.
   sentIntentCount: number;
   // The newest home with a picture, else the newest home; null when the search has none. Its
@@ -24,7 +25,7 @@ export type SearchCard = {
 export async function loadSearchCards(rows: readonly { searchId: string; name: string; role: string }[]): Promise<SearchCard[]> {
   return Promise.all(
     rows.map(async (row) => {
-      const [homeCount, sentIntentCount, recent, realtors] = await Promise.all([
+      const [homeCount, sentIntentCount, recent, realtors, buyers] = await Promise.all([
         countHomes(row.searchId),
         countSentIntents(row.searchId),
         getDb()
@@ -47,6 +48,9 @@ export async function loadSearchCards(rows: readonly { searchId: string; name: s
             and(eq(memberships.searchId, row.searchId), eq(memberships.role, "realtor"), isNull(memberships.removedAt)),
           )
           .orderBy(asc(memberships.createdAt)),
+        row.role === "buyer" ? Promise.resolve([]) : getDb().select({ name: user.name, email: user.email })
+          .from(memberships).innerJoin(user, eq(user.id, memberships.userId))
+          .where(and(eq(memberships.searchId, row.searchId), eq(memberships.role, "buyer"), isNull(memberships.removedAt))),
       ]);
       const ids = recent.map((home) => home.id);
       const photoRows =
@@ -73,6 +77,7 @@ export async function loadSearchCards(rows: readonly { searchId: string; name: s
         name: row.name,
         role: row.role,
         homeCount,
+        buyer: buyers[0] ?? null,
         sentIntentCount,
         home: shown.find((home) => home.imageUrl || home.cover) ?? shown[0] ?? null,
         realtors,

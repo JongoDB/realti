@@ -26,6 +26,7 @@ describe("docs/specs/plan.md — imported rule Steps in the database", () => {
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
   it("A → B → A reuses pinned rule Steps and completion, and holds an explicit successor", async () => {
     const f = await commandFixture();
+    vi.stubEnv("RULES_PRIVATE_USE_SEARCH_ID", f.search.id);
     let current = pack();
     vi.spyOn(generationEvidence, "load").mockImplementation(async () => ({ packs: [current], checks: checkedRules(current) }));
     const [rawB] = await f.db.insert(homes).values({ searchId: f.search.id, source: "other", sourceUrl: "https://example.com/b", canonicalUrl: "https://example.com/b", savedByUserId: f.people.buyer, addressLine: "2 Main St" }).returning();
@@ -56,6 +57,7 @@ describe("docs/specs/plan.md — imported rule Steps in the database", () => {
   });
   it("private use enables checked guidance only for the configured admin-owned search", async () => {
     const f = await commandFixture();
+    vi.stubEnv("RULES_PRIVATE_USE_SEARCH_ID", f.search.id);
     const current = pack();
     vi.spyOn(generationEvidence, "load").mockResolvedValue({ packs: [current], checks: checkedRules(current) });
     const a = await resolved(f.db, f.home);

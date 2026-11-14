@@ -28,6 +28,7 @@ const props = {
   offers: true,
   user: { id: "user-1", name: "Bea", email: "buyer@example.com" },
   allSearches: true,
+  switcher: { rows: [{ searchId: "abc", name: "Oak Street", role: "partner", owned: false }], ownedCount: 0 },
 };
 
 function render(path: string, page: ReturnType<typeof createElement> = createElement("main", null, "page body")) {

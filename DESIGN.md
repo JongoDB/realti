@@ -53,3 +53,12 @@ using CORE-created Steps, at phone/desktop widths and 200% zoom.
 | --- | --- | --- | --- | --- |
 | Completion dialog | Shared Dialog, StepCompletion | PLAN completion and CORE transitions | Required professional-work note; optional other note | plan-completion.spec.ts |
 | Step history | StepHistory and readStepCompletion | PLAN events and current CORE Step access | Allowlisted attribution and notes | completion.test.ts, plan-completion.spec.ts |
+
+Search management follows `docs/specs/search-management.md`. Search cards retain the
+existing surface, cover, role/count phrase and family privacy. Owned cards precede
+shared cards, which name their buyer. `/searches/new` reuses CreateSearchForm;
+errors retain input and focus it. One `SearchSwitcher` uses the shared Radix
+DropdownMenu on desktop and in the phone homes header, with 44px links, grouped
+memberships, the current-page marker, and a disabled cap explanation. The account
+menu uses the same redirect predicate for All searches. Browser and axe evidence:
+`tests/ui/several-searches.spec.ts`, at 390/1280px in light and dark.

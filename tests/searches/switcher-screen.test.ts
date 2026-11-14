@@ -129,9 +129,10 @@ describe("docs/specs/ui-overhaul.md", () => {
     const [made] = await getDb().select().from(searches).where(eq(searches.ownerUserId, newcomer.userId));
     expect(made?.name).toBe("Asheville");
     expect(path).toBe(`/s/${made?.id}`);
+    for (const name of ["Two", "Three", "Four", "Five"]) expect(await createSearch(newcomer.userId, name)).toMatchObject({ ok: true });
     expect(await createSearchAction(null, form({ name: "Another" }))).toEqual({
       ok: false,
-      code: "owner_already_has_search",
+      code: "search_cap",
       name: "Another",
     });
   });
