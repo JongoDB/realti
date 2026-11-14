@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Vitest has no Next loader: inject the same local E2E fixture at its build seam.
@@ -13,6 +14,8 @@ const deployed = {
   SIGNUP_ALLOWLIST: "member@example.com",
   AUTH_RESEND_KEY: "fixture-key",
   EMAIL_FROM: "Realti <noreply@example.com>",
+  MAIL_HASH_KEY: JSON.stringify({ active: "fixture", keys: { fixture: randomBytes(32).toString("hex") } }),
+  MAIL_UNSUBSCRIBE_KEY: JSON.stringify({ active: "fixture", keys: { fixture: randomBytes(32).toString("hex") } }),
 };
 
 function configEnv(environment: string) {
@@ -135,9 +138,9 @@ describe("docs/specs/ci-hardening.md · RLT-28 runtime readiness and local servi
     vi.stubEnv("VERCEL_ENV", undefined);
     vi.stubEnv("AUTH_RESEND_KEY", "");
     vi.stubEnv("EMAIL_FROM", undefined);
-    const { getMailer } = await import("../../lib/email/mailer");
+    const { getMailTransport } = await import("../../lib/email/mailer");
     const { MemoryMailer } = await import("../../lib/email/memory-mailer");
-    const mailer = getMailer();
+    const mailer = getMailTransport();
     expect(mailer).toBeInstanceOf(MemoryMailer);
     const mail = { to: "fixture@example.com", subject: "fixture", text: "fixture" };
     await mailer.send(mail);
@@ -156,25 +159,25 @@ describe("docs/specs/ci-hardening.md · RLT-28 runtime readiness and local servi
     const { register } = await import("../../instrumentation");
     await register();
     const { getBlobStore, setBlobStoreForTests } = await import("../../lib/photos/blob-store");
-    const { getMailer, setMailerForTests } = await import("../../lib/email/mailer");
+    const { getMailTransport, setMailerForTests } = await import("../../lib/email/mailer");
     const { MemoryMailer } = await import("../../lib/email/memory-mailer");
     try {
       const store = getBlobStore();
       await store.put("fixture", new Uint8Array([1, 2]), "image/png");
       expect(await store.read("fixture")).toEqual({ body: new Uint8Array([1, 2]), byteSize: 2 });
-      expect(getMailer()).toBeInstanceOf(MemoryMailer);
+      expect(getMailTransport()).toBeInstanceOf(MemoryMailer);
     } finally { setBlobStoreForTests(null); setMailerForTests(null); }
   });
 
   it("deployed entry points reject injected memory services", async () => {
     configEnv("preview");
-    const { getMailer, setMailerForTests } = await import("../../lib/email/mailer");
+    const { getMailTransport, setMailerForTests } = await import("../../lib/email/mailer");
     const { MemoryMailer } = await import("../../lib/email/memory-mailer");
     const { getBlobStore, setBlobStoreForTests, createMemoryBlobStore } = await import("../../lib/photos/blob-store");
     setMailerForTests(new MemoryMailer());
     setBlobStoreForTests(createMemoryBlobStore());
     try {
-      expect(() => getMailer()).toThrow("VERCEL_ENV");
+      expect(() => getMailTransport()).toThrow("VERCEL_ENV");
       expect(() => getBlobStore()).toThrow("VERCEL_ENV");
     } finally { setMailerForTests(null); setBlobStoreForTests(null); }
   });
@@ -269,11 +272,11 @@ describe("docs/specs/ci-hardening.md · RLT-28 independent review fixes", () => 
     const { register } = await import("../../instrumentation");
     await register();
     const first = await import("../../lib/email/mailer");
-    const expected = first.getMailer();
+    const expected = first.getMailTransport();
     vi.resetModules();
     const second = await import("../../lib/email/mailer");
     const { setBlobStoreForTests } = await import("../../lib/photos/blob-store");
-    try { expect(second.getMailer()).toBe(expected); }
+    try { expect(second.getMailTransport()).toBe(expected); }
     finally { first.setMailerForTests(null); second.setMailerForTests(null); setBlobStoreForTests(null); }
   });
 });
@@ -288,11 +291,11 @@ describe("docs/specs/ci-hardening.md · RLT-28 explicit mail failure fixture", (
     vi.stubEnv("BETTER_AUTH_URL", "http://localhost:3338");
     const { register } = await import("../../instrumentation");
     await register();
-    const { getMailer, setMailerForTests } = await import("../../lib/email/mailer");
+    const { getMailTransport, setMailerForTests } = await import("../../lib/email/mailer");
     const { setBlobStoreForTests } = await import("../../lib/photos/blob-store");
     try {
-      await expect(getMailer().send({ to: "cousin@example.com", subject: "fixture", text: "fixture" })).rejects.toThrow("fixture_mail_failure");
-      await expect(getMailer().send({ to: "other@example.com", subject: "fixture", text: "fixture" })).resolves.toBeUndefined();
+      await expect(getMailTransport().send({ to: "cousin@example.com", subject: "fixture", text: "fixture" })).rejects.toThrow("fixture_mail_failure");
+      await expect(getMailTransport().send({ to: "other@example.com", subject: "fixture", text: "fixture" })).resolves.toMatchObject({ providerId: expect.any(String) });
     } finally { setMailerForTests(null); setBlobStoreForTests(null); }
   });
 });
