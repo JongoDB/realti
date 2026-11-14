@@ -13,7 +13,7 @@ import { insertUser, resetApp } from "../helpers/db";
 import { signIn } from "../helpers/session";
 import { fixtureFetch, publicAddress } from "./fixtures";
 
-describe("docs/specs/deal-model.md — post-response home resolution", () => {
+describe("docs/specs/deal-model.md and docs/specs/ci-hardening.md · RLT-28 — post-response home resolution", () => {
   let actor: string, search: string, callbacks: (() => Promise<void>)[];
   beforeEach(async () => {
     const { mailer } = await resetApp();
@@ -73,7 +73,8 @@ describe("docs/specs/deal-model.md — post-response home resolution", () => {
     const { censusFetch: selectTransport } = await vi.importActual<typeof import("../../app/s/[searchId]/homes/census-transport")>("../../app/s/[searchId]/homes/census-transport");
     vi.mocked(censusFetch).mockImplementationOnce(selectTransport);
 
-    await expect(saveHomeAction(null, form())).rejects.toThrow("local_e2e_only");
+    await expect(saveHomeAction(null, form())).rejects.toThrow("E2E");
+    vi.stubEnv("VERCEL_ENV", undefined);
 
     const saved = await getDb().select({ id: homes.id }).from(homes).where(eq(homes.searchId, search));
     expect(saved).toHaveLength(0);
