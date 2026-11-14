@@ -43,6 +43,7 @@ type LogEventName =
   | "home.created"
   | "home.updated"
   | "home.deleted"
+  | "home.remove_failed"
   | "vote.upserted"
   | "offer.sent"
   | "offer.acknowledged"

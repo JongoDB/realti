@@ -1,10 +1,12 @@
 import { logEvent } from "../log";
 import { getBlobStore } from "./blob-store";
 
+export const homeRemovalStartBudgetMs = 75_000;
+
 // after() shares the page's 90 seconds. Stop starting chunks at 75 seconds.
 export type RemovalAfter = (callback: (deadline?: number) => Promise<void>) => void;
 export function homeRemovalAfter(schedule: (callback: () => Promise<void>) => void): RemovalAfter {
-  const deadline = Date.now() + 75_000;
+  const deadline = Date.now() + homeRemovalStartBudgetMs;
   return (callback) => schedule(() => callback(deadline));
 }
 

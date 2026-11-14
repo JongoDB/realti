@@ -19,7 +19,7 @@ import { addressKey, clearedJurisdictions, currentJurisdictions, type Jurisdicti
 import { personName } from "../names";
 import { matchesHomeFilters } from "./filter-list";
 import { isHomeGroup } from "./group-list";
-import { removeHomeFiles, type RemovalAfter } from "../photos/remove-home-files";
+import { homeRemovalStartBudgetMs, removeHomeFiles, type RemovalAfter } from "../photos/remove-home-files";
 import {
   readCommentCounts,
   readHomeCollaboration,
@@ -286,10 +286,18 @@ export function homeInsertAttemptsForTests() {
   return homeInsertAttempts;
 }
 
+function postgresErrorCode(error: unknown): string | null {
+  if (typeof error !== "object" || !error) return null;
+  const record = error as { code?: unknown; cause?: unknown };
+  if (typeof record.code === "string" && /^[0-9A-Z]{5}$/.test(record.code)) return record.code;
+  return postgresErrorCode(record.cause);
+}
+
 function pgCode(error: unknown): string | null {
   if (typeof error !== "object" || !error) return null;
   const record = error as { code?: unknown; cause?: unknown; message?: unknown };
-  if (typeof record.code === "string" && /^[0-9]{5}$/.test(record.code)) return record.code;
+  const code = postgresErrorCode(error);
+  if (code) return code;
   if (record.cause) {
     const nested = pgCode(record.cause);
     if (nested) return nested;
@@ -733,7 +741,7 @@ export async function updateHome(
 
 // docs/specs/search-management.md: homes first, then intents, both in id order.
 export async function deleteHomes(actorUserId: string | null, searchId: string, homeIds: string[], after?: RemovalAfter) {
-  const deadline = Date.now() + 75_000;
+  const deadline = Date.now() + homeRemovalStartBudgetMs;
   const access = await member(actorUserId, searchId, ["buyer", "partner"]);
   if (!access.ok) return access;
   if (!Array.isArray(homeIds) || homeIds.some((id) => typeof id !== "string" || !uuidPattern.test(id))) {
@@ -772,7 +780,8 @@ export async function deleteHomes(actorUserId: string | null, searchId: string, 
       await tx.delete(homes).where(inArray(homes.id, removed));
       return { removed, kept, missing, keys: [...photoKeys, ...uploadKeys].map((row) => row.storageKey) };
     });
-  } catch {
+  } catch (error) {
+    logEvent({ level: "error", msg: "home removal failed", event: "home.remove_failed", code: postgresErrorCode(error) ?? "unknown" });
     return { ok: false as const, code: "remove_failed" as const };
   }
   for (const homeId of result.removed) {

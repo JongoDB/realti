@@ -77,12 +77,22 @@ describe("docs/specs/search-management.md", () => {
       expect(await deleteHomes(buyerId, searchId, [first, second], schedule)).toEqual({ ok: false, code: "remove_failed" });
       expect(await getDb().select().from(homes)).toHaveLength(2);
       expect(schedule).not.toHaveBeenCalled();
-      expect(log).not.toHaveBeenCalled();
+      expect(log.mock.calls.map(([line]) => JSON.parse(String(line))).filter((entry) => entry.event === "home.deleted")).toEqual([]);
+      expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ level: "error", msg: "home removal failed", event: "home.remove_failed", code: "P0001" }));
     } finally {
       await getDb().execute(sql`drop trigger refuse_home_delete on homes`);
       await getDb().execute(sql`drop function refuse_home_delete()`);
       log.mockRestore();
     }
+  });
+  it("logs only unknown for a non-Postgres transaction error", async () => {
+    const id = await home("unknown-error");
+    const transaction = vi.spyOn(getDb(), "transaction").mockRejectedValueOnce(Object.assign(new Error(`private home ${id} https://example.com/private`), { code: "private-code" }));
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      expect(await deleteHomes(buyerId, searchId, [id])).toEqual({ ok: false, code: "remove_failed" });
+      expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ level: "error", msg: "home removal failed", event: "home.remove_failed", code: "unknown" }));
+    } finally { transaction.mockRestore(); log.mockRestore(); }
   });
   it("wraps a single removal without changing its result, keeps all offer history, and removes drafts", async () => {
     const draft = await home("draft");
