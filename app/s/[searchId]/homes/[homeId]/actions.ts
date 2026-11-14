@@ -1,5 +1,8 @@
 "use server";
 
+import { after } from "next/server";
+import { homeRemovalAfter } from "@/lib/photos/remove-home-files";
+
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
@@ -253,10 +256,11 @@ export async function removeHouseholdNoteAction(searchId: string, homeId: string
 
 // Remove this home, behind the confirm dialog. The page then goes back to the list itself.
 export async function removeHomeAction(searchId: string, homeId: string): Promise<DetailResult> {
+  const cleanupAfter = homeRemovalAfter(after);
   if (!idsOf(searchId, homeId)) return { ok: false, code: "not_found" };
   const userId = await viewerId();
   if (!userId) return { ok: false, code: "unauthenticated" };
-  const result = await deleteHome(userId, searchId, homeId);
+  const result = await deleteHome(userId, searchId, homeId, cleanupAfter);
   if (!result.ok) return { ok: false, code: result.code };
   revalidatePath(`/s/${searchId}`);
   return { ok: true };

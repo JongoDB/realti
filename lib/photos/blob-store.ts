@@ -2,6 +2,7 @@ export type BlobStore = {
   put(key: string, body: Uint8Array, contentType: string): Promise<void>;
   read(key: string): Promise<{ body: Uint8Array; byteSize: number } | null>;
   delete(key: string): Promise<void>;
+  deleteMany(keys: string[]): Promise<void>;
 };
 
 export type MemoryBlobStore = BlobStore & {
@@ -28,6 +29,9 @@ export function createMemoryBlobStore(): MemoryBlobStore {
       const body = new Uint8Array(found.body);
       return { body, byteSize: body.byteLength };
     },
+    async deleteMany(keys) {
+      for (const key of keys) objects.delete(key);
+    },
     async delete(key) {
       objects.delete(key);
     },
@@ -50,6 +54,10 @@ const vercelStore: BlobStore = {
     if (!result || result.statusCode !== 200 || !result.stream) return null;
     const body = new Uint8Array(await new Response(result.stream).arrayBuffer());
     return { body, byteSize: body.byteLength };
+  },
+  async deleteMany(keys) {
+    const { del } = await import("@vercel/blob");
+    await del(keys);
   },
   async delete(key) {
     const { del } = await import("@vercel/blob");
