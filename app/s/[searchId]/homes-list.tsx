@@ -195,6 +195,7 @@ export function HomesList(props: HomesListProps) {
           key={home.id}
           home={home}
           searchId={searchId}
+          role={viewer.role}
           onVote={vote}
           priority={first.has(home.id)}
           // A re-sort or a filter shows each card from its cover again.
