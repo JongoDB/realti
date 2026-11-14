@@ -180,7 +180,7 @@ export async function createTestDatabase({ before } = {}) {
   if (!await exists(path)) {
     if (process.env.VITEST) {
       throw new Error(before
-        ? `Add "${boundary(before)}_" to tests/global-setup.ts before opening this migration boundary`
+        ? "Export migration from its scripts/apply-*-schema.ts, or add the boundary to the explicit list in tests/helpers/db-snapshot.mjs"
         : "Run tests/global-setup.ts before opening test databases");
     }
     await rebuild();
