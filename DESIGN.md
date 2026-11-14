@@ -6,6 +6,16 @@ white surfaces on `ground` (#f4f5f3), ink (#18212b), muted (#5b6470), and brand
 Reuse `components/ui` controls, `SiteHeader`, existing card/control radii, and
 visible brand focus rings. English, US content; evidence timestamps use UTC.
 
+Search cards, home cards and manageable People rows share `TileMenu`, backed by
+the existing Radix DropdownMenu. Its always-visible 44 px More button anchors
+the same menu for keyboard, right-click and a stationary 500 ms touch/pen hold.
+`docs/specs/search-management.md` owns the actions, permissions and cancellation
+rules. `lib/tile-actions.ts` owns ordered action IDs; `lib/tile-hold.ts` owns hold
+timing. Existing ConfirmDialog and toaster own confirmation and feedback.
+`tests/ui/tile-menus.spec.ts` checks both widths, system appearances, axe and
+focus; the tile-hold and tile-actions unit suites cover timing and role rules.
+The application retains its specified light palette under dark system appearance.
+
 The owner source desk at `/admin/state-rules` extends the Account layout. A
 single column becomes two on desktop: budget and registration beside sources,
 job receipts, and dated evidence. Evidence hashes use monospace; full permitted

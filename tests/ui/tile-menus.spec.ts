@@ -1,7 +1,9 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { seedMockupList, serveListImages, signInAs } from "./seed-list";
+import { seedInvites, seedSwitcher } from "./seed-rest";
 
-async function hold(page: Page, target: Locator) {
+async function hold(page: Page, target: Locator, move = 0) {
   await target.scrollIntoViewIfNeeded();
   const box = await target.boundingBox();
   if (!box) throw new Error("No hold target");
@@ -10,6 +12,10 @@ async function hold(page: Page, target: Locator) {
     await client.send("Input.dispatchTouchEvent", {
       type: "touchStart",
       touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    });
+    if (move) await client.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: box.x + box.width / 2 + move, y: box.y + box.height / 2 }],
     });
     await page.waitForTimeout(600);
     await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
@@ -20,6 +26,10 @@ async function hold(page: Page, target: Locator) {
 
 test.describe("docs/specs/search-management.md", () => {
   test.use({ hasTouch: true });
+
+  for (const width of [390, 1280]) {
+  test.describe(`${width}px`, () => {
+  test.use({ viewport: { width, height: 844 } });
 
   test("Press and hold, right-click and More open the same home-card menu, and family sees no Remove home.", async ({ page, context }) => {
     const seeded = await seedMockupList();
@@ -32,7 +42,8 @@ test.describe("docs/specs/search-management.md", () => {
       const expected = ["Open home", "Open in new tab", "Open on Zillow", "Copy address", ...(role === "buyer" ? ["Edit facts", "Remove home"] : [])];
 
       await hold(page, card.getByText("$439,900", { exact: true }));
-      await expect(page.getByRole("menu")).toBeVisible();
+      await page.getByRole("menu").evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+      await expect(page.getByRole("menu")).toHaveAttribute("data-state", "open");
       await expect(page.getByRole("menuitem")).toHaveText(expected);
       await expect(page).toHaveURL(new RegExp(`/s/${seeded.searchId}$`));
       await page.keyboard.press("Escape");
@@ -47,4 +58,177 @@ test.describe("docs/specs/search-management.md", () => {
       await page.keyboard.press("Escape");
     }
   });
+
+  test("home menus follow every role and offer history; keyboard and confirmation return focus", async ({ page, context }) => {
+    const seeded = await seedMockupList();
+    await serveListImages(page);
+    for (const role of ["buyer", "partner", "family", "realtor"] as const) {
+      await signInAs(context, seeded.cookies[role]);
+      await page.goto(`/s/${seeded.searchId}`);
+      const card = page.getByRole("article", { name: "2210 Brantley Rd", exact: true });
+      const more = card.getByRole("button", { name: "More actions for 2210 Brantley Rd" });
+      await expect(more).toBeVisible();
+      expect((await more.boundingBox())?.height).toBe(44);
+      expect((await more.boundingBox())?.width).toBe(44);
+      expect(await more.evaluate((element) => getComputedStyle(element).opacity)).toBe("1");
+      await more.focus();
+      await page.keyboard.press("Enter");
+      const household = role === "buyer" || role === "partner";
+      await expect(page.getByRole("menuitem")).toHaveText([
+        "Open home", "Open in new tab", "Open on Zillow", "Copy address",
+        ...(household ? ["Edit facts", "Remove home"] : []),
+      ]);
+      await expect(page.getByRole("menuitem", { name: "Open in new tab", exact: true })).toHaveAttribute("target", "_blank");
+      await expect(page.getByRole("menuitem", { name: "Open in new tab", exact: true })).toHaveAttribute("href", `/s/${seeded.searchId}/homes/${seeded.homes.brantley}`);
+      if (household) {
+        await expect(page.getByRole("menuitem", { name: "Edit facts", exact: true })).toHaveAttribute("href", `/s/${seeded.searchId}/homes/${seeded.homes.brantley}/edit`);
+        await page.keyboard.press("End");
+        await expect(page.getByRole("menuitem", { name: "Remove home", exact: true })).toBeFocused();
+        await page.keyboard.press("Enter");
+        const dialog = page.getByRole("alertdialog", { name: "Remove 2210 Brantley Rd?" });
+        await expect(dialog).toBeVisible();
+        await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(more).toBeFocused();
+      } else {
+        await page.keyboard.press("Escape");
+      }
+      await page.getByRole("article", { name: "118 Dogwood Hollow Rd", exact: true }).getByRole("button", { name: /^More actions/ }).click();
+      await expect(page.getByRole("menuitem", { name: "Remove home", exact: true })).toHaveCount(0);
+      await page.keyboard.press("Escape");
+    }
+  });
+
+  test("Shift+right-click falls through, moving cancels a real hold, and release cannot pick an item", async ({ page, context }) => {
+    const seeded = await seedMockupList();
+    await serveListImages(page);
+    await signInAs(context, seeded.cookies.buyer);
+    await page.goto(`/s/${seeded.searchId}`);
+    const card = page.getByRole("article", { name: "2210 Brantley Rd", exact: true });
+    const price = card.getByText("$439,900", { exact: true });
+    await card.evaluate((element) => {
+      const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, shiftKey: true });
+      element.dispatchEvent(event);
+      element.setAttribute("data-browser-context", String(!event.defaultPrevented));
+    });
+    await expect(card).toHaveAttribute("data-browser-context", "true");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await hold(page, price, 20);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await hold(page, price);
+    const remove = page.getByRole("menuitem", { name: "Remove home", exact: true });
+    // Radix normally selects a row on pointerup without a preceding pointerdown.
+    await remove.dispatchEvent("pointerup", { pointerType: "touch", pointerId: 1, bubbles: true });
+    await expect(page.getByRole("menu")).toBeVisible();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/s/${seeded.searchId}$`));
+    // A fresh press deliberately chooses the action.
+    await remove.click();
+    await expect(page.getByRole("alertdialog", { name: "Remove 2210 Brantley Rd?" })).toBeVisible();
+  });
+
+  test("search tiles use one stretched title link and the menu for each role", async ({ page, context }) => {
+    const seeded = await seedSwitcher();
+    await serveListImages(page);
+    for (const role of ["buyer", "partner", "family", "realtor"] as const) {
+      await signInAs(context, seeded.cookies[role]);
+      await page.goto("/");
+      const card = page.getByRole("article", { name: "Lake Norman search", exact: true });
+      await expect(card.getByRole("link")).toHaveCount(1);
+      await expect(card.getByRole("button", { name: "More actions for Lake Norman search" })).toBeVisible();
+      await hold(page, card.getByRole("heading", { name: "Lake Norman search" }));
+      await expect(page.getByRole("menuitem")).toHaveText([
+        "Open", "Open in new tab", ...(role === "buyer" ? ["Rename", "Invite people"] : []),
+      ]);
+      if (role === "buyer") {
+        await expect(page.getByRole("menuitem", { name: "Rename", exact: true })).toHaveAttribute("href", `/s/${seeded.searchId}/settings`);
+        await page.getByRole("menuitem", { name: "Invite people", exact: true }).click();
+        await expect(page.getByRole("dialog", { name: "Invite someone" })).toBeVisible();
+        await expect(page.getByRole("radio", { name: "Partner", exact: true })).toHaveAttribute("aria-checked", "true");
+      } else {
+        await page.keyboard.press("Escape");
+        await expect(card.getByRole("button", { name: "More actions for Lake Norman search" })).toBeFocused();
+        await card.click({ button: "right" });
+        await expect(page.getByRole("menuitem")).toHaveText(["Open", "Open in new tab"]);
+        await page.keyboard.press("Escape");
+      }
+    }
+  });
+
+  test("People rows share their existing actions and deny every non-owner", async ({ page, context }) => {
+    const seeded = await seedInvites();
+    await serveListImages(page);
+    for (const role of ["buyer", "partner", "family", "realtor"] as const) {
+      await signInAs(context, seeded.cookies[role]);
+      await page.goto(`/s/${seeded.searchId}/members`);
+      const member = page.getByRole("listitem").filter({ hasText: "partner@example.com" });
+      const invite = page.getByRole("listitem").filter({ hasText: "sam@example.com" });
+      await hold(page, member.locator("p").first());
+      if (role === "buyer") {
+        await expect(page.getByRole("menuitem")).toHaveText(["Remove from search"]);
+        await page.keyboard.press("Escape");
+        await member.click({ button: "right" });
+        await page.getByRole("menuitem", { name: "Remove from search" }).click();
+        const dialog = page.getByRole("alertdialog", { name: "Remove Pat?" });
+        await expect(dialog).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(member.getByRole("button", { name: "More for Pat" })).toBeFocused();
+        await hold(page, invite.getByText("sam@example.com", { exact: true }));
+        await expect(page.getByRole("menuitem")).toHaveText(["Resend invite", "Cancel invite"]);
+        await page.keyboard.press("Escape");
+        await invite.click({ button: "right" });
+        await expect(page.getByRole("menuitem")).toHaveText(["Resend invite", "Cancel invite"]);
+        await page.keyboard.press("Escape");
+        await invite.getByRole("button", { name: "More for sam@example.com" }).click();
+        await page.getByRole("menuitem", { name: "Cancel invite" }).click();
+        await page.keyboard.press("Escape");
+        await expect(invite.getByRole("button", { name: "More for sam@example.com" })).toBeFocused();
+      } else {
+        await expect(page.getByRole("menu")).toHaveCount(0);
+        await member.click({ button: "right" });
+        await expect(page.getByRole("menu")).toHaveCount(0);
+        await hold(page, invite.getByText("sam@example.com", { exact: true }));
+        await invite.click({ button: "right" });
+        await expect(page.getByRole("menu")).toHaveCount(0);
+        await expect(page.getByRole("button", { name: /^More for / })).toHaveCount(0);
+      }
+    }
+  });
+
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`menus pass axe and visual evidence in ${colorScheme} system appearance`, async ({ page, context }) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await serveListImages(page);
+      const screenshot = async (name: string) => {
+        await expect(page.getByRole("menu")).toBeVisible();
+        const results = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+          .analyze();
+        expect(results.violations).toEqual([]);
+        if (process.env.E2E_TILE_SCREENSHOTS) {
+          await page.screenshot({ path: `${process.env.E2E_TILE_SCREENSHOTS}/${name}-${width}-${colorScheme}.png` });
+        }
+      };
+      const seeded = await seedSwitcher();
+      await signInAs(context, seeded.cookies.buyer);
+      await page.goto("/");
+      await page.getByRole("button", { name: "More actions for Lake Norman search" }).click();
+      await screenshot("search-menu");
+      await page.keyboard.press("Escape");
+      await page.goto(`/s/${seeded.searchId}`);
+      await page.getByRole("button", { name: "More actions for 2210 Brantley Rd" }).click();
+      await screenshot("home-menu");
+      await page.keyboard.press("Escape");
+      const invited = await seedInvites();
+      await signInAs(context, invited.cookies.buyer);
+      await page.goto(`/s/${invited.searchId}/members`);
+      await page.getByRole("button", { name: "More for Pat" }).click();
+      await screenshot("member-menu");
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "More for sam@example.com" }).click();
+      await screenshot("invite-menu");
+    });
+  }
+  });
+  }
 });

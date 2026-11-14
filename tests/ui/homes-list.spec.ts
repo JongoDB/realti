@@ -145,9 +145,9 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       await expect(brantley.getByRole("button", { name: "Yes", exact: true })).toBeHidden();
       await expect(card(page, "907 Old Mill Ct").getByText("Ruled out: lot is under 1 acre")).toBeVisible();
 
-      // The ⋯ button shows on hover or focus, as the desktop artboard has none at rest.
+      // search-management.md supersedes the hover-only desktop More button.
       const more = card(page, "118 Dogwood Hollow Rd").getByRole("button", { name: "More actions for 118 Dogwood Hollow Rd" });
-      await expect(more).toHaveCSS("opacity", "0");
+      await expect(more).toHaveCSS("opacity", "1");
       await card(page, "118 Dogwood Hollow Rd").hover();
       await expect(more).toHaveCSS("opacity", "1");
     });
@@ -348,7 +348,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       await openList(page, rich);
       await card(page, "118 Dogwood Hollow Rd").getByRole("button", { name: "More actions for 118 Dogwood Hollow Rd" }).click();
       const menu = page.getByRole("menu");
-      await expect(menu.getByRole("menuitem")).toHaveText(["Open home", "Open on Zillow", "Copy address"]);
+      await expect(menu.getByRole("menuitem")).toHaveText(["Open home", "Open in new tab", "Open on Zillow", "Copy address", "Edit facts"]);
       await expect(menu.getByRole("menuitem", { name: "Open home" })).toHaveAttribute(
         "href",
         `/s/${rich.searchId}/homes/${rich.homes.dogwood}`,
@@ -366,8 +366,10 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       await card(page, "907 Old Mill Ct").getByRole("button", { name: "More actions for 907 Old Mill Ct" }).click();
       await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText([
         "Open home",
+        "Open in new tab",
         "Open on Realtor.com",
         "Copy address",
+        "Edit facts",
         "Remove home",
       ]);
       await page.keyboard.press("Escape");

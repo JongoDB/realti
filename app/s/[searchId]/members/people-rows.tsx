@@ -1,15 +1,11 @@
 "use client";
 
-import { AlertCircle, Mail, MoreHorizontal, Send, UserMinus, X } from "lucide-react";
-import { useRef, useState, useTransition, type ComponentProps, type RefObject } from "react";
+import { AlertCircle, Mail, Send, UserMinus, X } from "lucide-react";
+import { useRef, useState, useTransition, type ReactElement, type RefObject } from "react";
 import { ConfirmDialog } from "@/components/realti/confirm-dialog";
+import { TileMenu } from "@/components/realti/tile-menu";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/toaster";
 import { peopleCopy } from "@/lib/copy/rest";
 import { errorMessage } from "@/lib/errors";
@@ -18,15 +14,6 @@ import { usePeople } from "./people-state";
 
 const menuRow = "h-11";
 const dangerRow = "h-11 text-no-text data-[highlighted]:bg-no-tint";
-
-// The menu trigger passes its handlers and state through asChild, so they go on the button.
-function MoreButton({ label, ...props }: { label: string } & ComponentProps<typeof Button>) {
-  return (
-    <Button variant="ghost" size="icon" aria-label={label} className="-mr-2 shrink-0 text-muted" {...props}>
-      <MoreHorizontal aria-hidden="true" className="size-5" />
-    </Button>
-  );
-}
 
 // A confirm opened from a menu item has no trigger to hand focus back to, so it would fall to the
 // page. Send it back to the row's More button instead, once the dialog has let go of it.
@@ -46,26 +33,31 @@ export function MemberMenu({
   userId,
   name,
   searchName,
+  children,
 }: {
   searchId: string;
   userId: string;
   name: string;
   searchName: string;
+  children: ReactElement;
 }) {
   const [confirming, setConfirming, more] = useConfirmFromMenu();
   return (
     <>
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <MoreButton ref={more} label={peopleCopy.more(name)} />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" collisionPadding={8}>
+      <TileMenu
+        label={peopleCopy.more(name)}
+        moreRef={more}
+        restoreFocus={!confirming}
+        triggerClassName="-mr-2"
+        items={
           <DropdownMenuItem className={dangerRow} onSelect={() => setConfirming(true)}>
             <UserMinus aria-hidden="true" />
             {peopleCopy.remove}
           </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+        }
+      >
+        {children}
+      </TileMenu>
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
@@ -113,62 +105,65 @@ export function PendingInviteRow({
     });
 
   return (
-    <li className="flex items-start gap-3 px-4 py-3">
-      <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-chip text-muted">
-        <Mail className="size-[18px]" />
-      </span>
-      <div className="min-h-10 min-w-0 flex-1 self-center">
-        <p className="truncate text-[15px] leading-[1.3] font-semibold text-ink">{email}</p>
-        <p className="text-[13px] leading-[1.3] text-muted">{line}</p>
-        {failed ? (
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <p className="flex items-center gap-1.5 text-[13px] font-semibold text-no-text">
-              <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
-              {peopleCopy.notDelivered}
-            </p>
-            {canManage ? (
-              <Button variant="secondary" pending={resending} onClick={resend} className="px-3.5 text-sm">
-                {peopleCopy.resend}
-              </Button>
+    <>
+      <TileMenu
+        label={peopleCopy.more(email)}
+        moreRef={more}
+        restoreFocus={!confirming}
+        disabled={!canManage}
+        triggerClassName="-mr-2"
+        items={
+          <>
+            <DropdownMenuItem className={menuRow} onSelect={resend}>
+              <Send aria-hidden="true" />{peopleCopy.resendInvite}
+            </DropdownMenuItem>
+            <DropdownMenuItem className={dangerRow} onSelect={() => setConfirming(true)}>
+              <X aria-hidden="true" />{peopleCopy.cancelInvite}
+            </DropdownMenuItem>
+          </>
+        }
+      >
+        <li className="flex items-start gap-3 px-4 py-3">
+          <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-chip text-muted">
+            <Mail className="size-[18px]" />
+          </span>
+          <div className="min-h-10 min-w-0 flex-1 self-center">
+            <p className="truncate text-[15px] leading-[1.3] font-semibold text-ink">{email}</p>
+            <p className="text-[13px] leading-[1.3] text-muted">{line}</p>
+            {failed ? (
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <p className="flex items-center gap-1.5 text-[13px] font-semibold text-no-text">
+                  <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
+                  {peopleCopy.notDelivered}
+                </p>
+                {canManage ? (
+                  <Button variant="secondary" pending={resending} onClick={resend} className="px-3.5 text-sm">
+                    {peopleCopy.resend}
+                  </Button>
+                ) : null}
+              </div>
             ) : null}
           </div>
-        ) : null}
-      </div>
+        </li>
+      </TileMenu>
       {canManage ? (
-        <>
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <MoreButton ref={more} label={peopleCopy.more(email)} />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" collisionPadding={8}>
-              <DropdownMenuItem className={menuRow} onSelect={resend}>
-                <Send aria-hidden="true" />
-                {peopleCopy.resendInvite}
-              </DropdownMenuItem>
-              <DropdownMenuItem className={dangerRow} onSelect={() => setConfirming(true)}>
-                <X aria-hidden="true" />
-                {peopleCopy.cancelInvite}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <ConfirmDialog
-            open={confirming}
-            onOpenChange={setConfirming}
-            title={peopleCopy.cancelTitle(email)}
-            body={peopleCopy.cancelBody}
-            confirmLabel={peopleCopy.cancelInvite}
-            cancelLabel={peopleCopy.keep}
-            onConfirm={async () => {
-              const result = await revokeInviteAction(searchId, invitationId);
-              if (!result.ok) {
-                toast.error(errorMessage(result.code));
-                throw new Error(result.code);
-              }
-              toast(peopleCopy.canceled);
-            }}
-          />
-        </>
+        <ConfirmDialog
+          open={confirming}
+          onOpenChange={setConfirming}
+          title={peopleCopy.cancelTitle(email)}
+          body={peopleCopy.cancelBody}
+          confirmLabel={peopleCopy.cancelInvite}
+          cancelLabel={peopleCopy.keep}
+          onConfirm={async () => {
+            const result = await revokeInviteAction(searchId, invitationId);
+            if (!result.ok) {
+              toast.error(errorMessage(result.code));
+              throw new Error(result.code);
+            }
+            toast(peopleCopy.canceled);
+          }}
+        />
       ) : null}
-    </li>
+    </>
   );
 }

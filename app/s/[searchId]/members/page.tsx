@@ -120,7 +120,7 @@ export default async function MembersPage({
               <ul className={listCard}>
                 {people.map((member) => {
                   const named = member.shown !== member.email;
-                  return (
+                  const row = (
                     <li key={member.userId} className="flex min-h-16 items-center gap-3 px-4 py-3">
                       <Avatar name={member.shown} id={member.userId} size="lg" />
                       <div className="min-w-0 flex-1">
@@ -135,14 +135,17 @@ export default async function MembersPage({
                       <Badge variant={member.role === "buyer" ? "brand" : "neutral"} className="shrink-0">
                         {roleName(member.role)}
                       </Badge>
-                      {isBuyer && member.role !== "buyer" ? (
-                        <MemberMenu searchId={searchId} userId={member.userId} name={personName(member)} searchName={searchName} />
-                      ) : isBuyer ? (
+                      {isBuyer && member.role === "buyer" ? (
                         // Keeps the buyer's badge in line with the badges beside a More button.
                         <span aria-hidden="true" className="w-9 shrink-0" />
                       ) : null}
                     </li>
                   );
+                  return isBuyer && member.role !== "buyer" ? (
+                    <MemberMenu key={member.userId} searchId={searchId} userId={member.userId} name={personName(member)} searchName={searchName}>
+                      {row}
+                    </MemberMenu>
+                  ) : row;
                 })}
               </ul>
               {isBuyer ? null : <p className="mt-3 text-sm text-muted">{peopleCopy.adminOnly(buyerName)}</p>}
