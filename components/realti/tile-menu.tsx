@@ -8,6 +8,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { nativeHaptic } from "@/lib/native/client";
 import { createTileHold } from "@/lib/tile-hold";
 import { cn } from "@/lib/utils";
 
@@ -55,6 +56,10 @@ export function TileMenu({
   const outsidePressed = useRef(false);
 
   useEffect(() => {
+    if (open && !disabled) nativeHaptic("medium");
+  }, [open, disabled]);
+
+  useEffect(() => {
     if (!open || !menuElement) return;
     // Radix hides the background from assistive technology. Native inert also
     // removes its controls from keyboard and pointer interaction while hidden.
@@ -99,7 +104,6 @@ export function TileMenu({
     const element = tile.current;
     if (!element || disabled) return;
     const hold = createTileHold(() => {
-      // Native shells can add their haptic here. Web has no haptic.
       ignoreRelease.current = true;
       setOpen(true);
     });
