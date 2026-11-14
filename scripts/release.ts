@@ -88,14 +88,19 @@ export function prepareRelease(target: string, { cwd = process.cwd() }: Options 
   const firstSection = previous.search(/^## /m);
   if (firstSection < 0) throw new Error("CHANGELOG.md has no release section.");
   const releaseFiles = ["package.json", "package-lock.json", "CHANGELOG.md"];
+  const originals = releaseFiles.map((name) => ({ name, contents: readFileSync(join(cwd, name)) }));
   try {
     writeFileSync(file, previous.slice(0, firstSection) + section + previous.slice(firstSection));
     execFileSync("npm", ["version", version, "--no-git-tag-version", "--ignore-scripts"], { cwd, stdio: ["ignore", "pipe", "pipe"] });
-    git(cwd, "add", "--", ...releaseFiles);
-    git(cwd, "commit", "-m", `chore(release): v${version}`, "--", ...releaseFiles);
+    git(cwd, "commit", "--only", "-m", `chore(release): v${version}`, "--", ...releaseFiles);
   } catch (error) {
-    // The clean-tree guard means HEAD is the exact state to restore, including the index.
-    git(cwd, "restore", "--source=HEAD", "--staged", "--worktree", "--", ...releaseFiles);
+    // Restore bytes independently: the failure may be an index lock that blocks Git cleanup.
+    for (const { name, contents } of originals) writeFileSync(join(cwd, name), contents);
+    try {
+      git(cwd, "restore", "--source=HEAD", "--staged", "--", ...releaseFiles);
+    } catch {
+      // Keep the original error; a locked index may still block its own cleanup.
+    }
     throw error;
   }
   return version;
