@@ -15,6 +15,7 @@ describe("docs/specs/search-management.md", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.setSystemTime(0);
     fires = 0;
     hold = createTileHold(() => { fires += 1; });
   });
@@ -47,7 +48,7 @@ describe("docs/specs/search-management.md", () => {
     hold.pointerDown({ ...touch, ...pointer });
     vi.advanceTimersByTime(1_000);
     expect(fires).toBe(0);
-    expect(hold.consumeClick()).toBe(false);
+    expect(hold.consumeClick(1)).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -72,7 +73,7 @@ describe("docs/specs/search-management.md", () => {
       expect(vi.getTimerCount()).toBe(0);
       vi.advanceTimersByTime(1_000);
       expect(fires).toBe(0);
-      expect(hold.consumeClick()).toBe(false);
+      expect(hold.consumeClick(1)).toBe(false);
     },
   );
 
@@ -91,7 +92,7 @@ describe("docs/specs/search-management.md", () => {
     expect(vi.getTimerCount()).toBe(0);
     vi.advanceTimersByTime(1_000);
     expect(fires).toBe(0);
-    expect(hold.consumeClick()).toBe(false);
+    expect(hold.consumeClick(1)).toBe(false);
   });
 
   it.each(["pointercancel", "scroll"])("cancels on %s without a stale timer", () => {
@@ -102,7 +103,7 @@ describe("docs/specs/search-management.md", () => {
     expect(vi.getTimerCount()).toBe(0);
     vi.advanceTimersByTime(1_000);
     expect(fires).toBe(0);
-    expect(hold.consumeClick()).toBe(false);
+    expect(hold.consumeClick(1)).toBe(false);
   });
 
   it.each([
@@ -117,7 +118,7 @@ describe("docs/specs/search-management.md", () => {
     expect(vi.getTimerCount()).toBe(0);
     vi.advanceTimersByTime(1_000);
     expect(fires).toBe(0);
-    expect(hold.consumeClick()).toBe(false);
+    expect(hold.consumeClick(1)).toBe(false);
   });
 
   it("ignores moves and releases belonging to a different pointer", () => {
@@ -133,27 +134,74 @@ describe("docs/specs/search-management.md", () => {
     hold.pointerUp(1);
     vi.advanceTimersByTime(1_000);
     expect(fires).toBe(0);
-    expect(hold.consumeClick()).toBe(false);
+    expect(hold.consumeClick(1)).toBe(false);
   });
 
   it("does not consume clicks while waiting for a hold to fire", () => {
     hold.pointerDown(touch);
     vi.advanceTimersByTime(499);
-    expect(hold.consumeClick()).toBe(false);
+    expect(hold.consumeClick(1)).toBe(false);
     vi.advanceTimersByTime(1);
     hold.pointerUp(1);
-    expect(hold.consumeClick()).toBe(true);
-    expect(hold.consumeClick()).toBe(false);
+    expect(hold.consumeClick(1)).toBe(true);
+    expect(hold.consumeClick(1)).toBe(false);
   });
 
-  it("swallows exactly the next click following release after a fired hold", () => {
+  it("swallows exactly the next physical click within 700 ms of firing", () => {
     hold.pointerDown(touch);
     vi.advanceTimersByTime(500);
     hold.pointerUp(1);
-    vi.advanceTimersByTime(1_000);
-    expect(hold.consumeClick()).toBe(true);
-    expect(hold.consumeClick()).toBe(false);
+    vi.advanceTimersByTime(699);
+    expect(hold.consumeClick(1)).toBe(true);
+    expect(hold.consumeClick(1)).toBe(false);
     expect(fires).toBe(1);
+  });
+
+  it.each([0, -1])("leaves click detail %i alone without consuming a pending physical click", (detail) => {
+    hold.pointerDown(touch);
+    vi.advanceTimersByTime(500);
+    hold.pointerUp(1);
+    expect(hold.consumeClick(detail)).toBe(false);
+    expect(hold.consumeClick(detail)).toBe(false);
+    expect(hold.consumeClick(1)).toBe(true);
+    expect(hold.consumeClick(1)).toBe(false);
+  });
+
+  it("accepts any positive click detail within the suppression window", () => {
+    hold.pointerDown(touch);
+    vi.advanceTimersByTime(500);
+    hold.pointerUp(1);
+    expect(hold.consumeClick(2)).toBe(true);
+    expect(hold.consumeClick(2)).toBe(false);
+  });
+
+  it.each([700, 1_000])("expires suppression at %i ms after firing for physical and keyboard clicks", (elapsed) => {
+    hold.pointerDown(touch);
+    vi.advanceTimersByTime(500);
+    hold.pointerUp(1);
+    vi.advanceTimersByTime(elapsed);
+    expect(hold.consumeClick(0)).toBe(false);
+    expect(hold.consumeClick(1)).toBe(false);
+    expect(hold.consumeClick(0)).toBe(false);
+    expect(hold.consumeClick(1)).toBe(false);
+  });
+
+  it("does not swallow a late physical click even when no keyboard click clears it first", () => {
+    hold.pointerDown(touch);
+    vi.advanceTimersByTime(500);
+    hold.pointerUp(1);
+    vi.advanceTimersByTime(700);
+    expect(hold.consumeClick(1)).toBe(false);
+    expect(hold.consumeClick(1)).toBe(false);
+  });
+
+  it("measures suppression expiry from fire rather than release", () => {
+    hold.pointerDown(touch);
+    vi.advanceTimersByTime(500);
+    vi.advanceTimersByTime(699);
+    hold.pointerUp(1);
+    vi.advanceTimersByTime(1);
+    expect(hold.consumeClick(1)).toBe(false);
   });
 
   it.each([
@@ -167,7 +215,7 @@ describe("docs/specs/search-management.md", () => {
     vi.advanceTimersByTime(500);
     hold.pointerUp(1);
     hold.pointerDown({ ...touch, ...next });
-    expect(hold.consumeClick()).toBe(false);
+    expect(hold.consumeClick(1)).toBe(false);
     hold.pointerUp(1);
     vi.advanceTimersByTime(1_000);
     expect(fires).toBe(1);
@@ -178,8 +226,8 @@ describe("docs/specs/search-management.md", () => {
     vi.advanceTimersByTime(500);
     hold.cancel();
     hold.pointerUp(1);
-    expect(hold.consumeClick()).toBe(true);
-    expect(hold.consumeClick()).toBe(false);
+    expect(hold.consumeClick(1)).toBe(true);
+    expect(hold.consumeClick(1)).toBe(false);
   });
 
   it.each(["release", "movement", "cancel", "second pointer"])(
@@ -207,15 +255,15 @@ describe("docs/specs/search-management.md", () => {
     hold.pointerDown(touch);
     vi.advanceTimersByTime(500);
     hold.pointerUp(1);
-    expect(hold.consumeClick()).toBe(true);
+    expect(hold.consumeClick(1)).toBe(true);
     hold.pointerDown(touch);
     vi.advanceTimersByTime(499);
     expect(fires).toBe(1);
     vi.advanceTimersByTime(1);
     expect(fires).toBe(2);
     hold.pointerUp(1);
-    expect(hold.consumeClick()).toBe(true);
-    expect(hold.consumeClick()).toBe(false);
+    expect(hold.consumeClick(1)).toBe(true);
+    expect(hold.consumeClick(1)).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -231,13 +279,13 @@ describe("docs/specs/search-management.md", () => {
     hold.cancel();
     vi.advanceTimersByTime(1_000);
     expect(fires).toBe(0);
-    expect(hold.consumeClick()).toBe(false);
+    expect(hold.consumeClick(1)).toBe(false);
   });
 
   it("clears pending click suppression when disposed after firing", () => {
     hold.pointerDown(touch);
     vi.advanceTimersByTime(500);
     hold.dispose();
-    expect(hold.consumeClick()).toBe(false);
+    expect(hold.consumeClick(1)).toBe(false);
   });
 });
