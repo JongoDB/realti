@@ -41,13 +41,13 @@ export function repository({ fullHistory = false } = {}) {
   git("tag", "-a", "v0.2.0", "-m", "v0.2.0");
   const subjects = [
     "feat!: replace old contract", "fix: repair sign-in", "perf: batch reads", "docs: describe releases",
-    "test: cover a release", "refactor: simplify", "chore(release): v0.2.1", "feat(search): save a home", "fix: change contract",
+    "test: cover a release", "refactor: simplify", "chore(release): v0.2.1", "feat(search): save a home", "fix: change contract", "fix: another contract",
   ];
   const selectedSubjects = fullHistory ? subjects : ["feat: a release fixture"];
   const commits = selectedSubjects.map((subject, i) => {
     writeFileSync(join(cwd, "fixture.txt"), String(i));
     git("add", ".");
-    git("commit", "-m", subject, ...(fullHistory && i === selectedSubjects.length - 1 ? ["-m", "BREAKING CHANGE: a new contract"] : []));
+    git("commit", "-m", subject, ...(fullHistory && i === 8 ? ["-m", "BREAKING CHANGE: a new contract"] : fullHistory && i === 9 ? ["-m", "BREAKING-CHANGE: another contract"] : []));
     return { subject, sha: git("rev-parse", "HEAD") };
   });
   git("push", "origin", "main"); // Deliberately do not push the reachable release tag.

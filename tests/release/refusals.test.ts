@@ -1,6 +1,6 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { repository } from "./repository";
 
 async function commands() { return import("../../scripts/release"); }
@@ -10,19 +10,22 @@ function state(cwd: string, git: (...args: string[]) => string) {
     ...["package.json", "package-lock.json", "CHANGELOG.md"].map((file) => readFileSync(join(cwd, file), "utf8"))];
 }
 
-function finish(cwd: string, git: (...args: string[]) => string) {
+function finish(cwd: string, git: (...args: string[]) => string, { keepTitle = false, keepNotice = false } = {}) {
   const file = join(cwd, "CHANGELOG.md");
-  writeFileSync(file, readFileSync(file, "utf8").replace("TODO: Write what you'll notice.", "A clear release summary."));
+  let notes = readFileSync(file, "utf8");
+  if (!keepNotice) notes = notes.replace("TODO: Write what you'll notice.", "A clear release summary.");
+  if (!keepTitle) notes = notes.replace("## v0.3.0 — release", "## v0.3.0 — Better release checks");
+  writeFileSync(file, notes);
   git("add", "CHANGELOG.md");
   git("commit", "-m", "docs: finish release notes");
   git("push", "origin", "HEAD:main");
   return git("rev-parse", "HEAD");
 }
 
-const production = (sha: string): typeof fetch => async (url, options) => {
+const production = (sha: string, appVersion = "0.3.0"): typeof fetch => async (url, options) => {
   expect(url).toBe("https://realti.jondevs.com/api/version");
   expect(options?.cache).toBe("no-store");
-  return Response.json({ appVersion: "0.3.0", appCommit: sha.slice(0, 7), nativeApi: 0, minAppBuild: 0 });
+  return Response.json({ appVersion, appCommit: sha.slice(0, 7), nativeApi: 0, minAppBuild: 0 });
 };
 
 describe("docs/specs/native-apps.md", () => {
@@ -33,7 +36,7 @@ describe("docs/specs/native-apps.md", () => {
     ["commits ahead of main", (r: ReturnType<typeof repository>) => r.git("commit", "--allow-empty", "-m", "chore: extra"), /origin\/main/],
     ["local target tag", (r: ReturnType<typeof repository>) => r.git("tag", "v0.3.0"), /already exists/],
     ["remote-only target tag", (r: ReturnType<typeof repository>) => { r.git("tag", "v0.3.0"); r.git("push", "origin", "refs/tags/v0.3.0"); r.git("tag", "-d", "v0.3.0"); }, /already exists/],
-    ["missing reachable tag", (r: ReturnType<typeof repository>) => r.git("tag", "-d", "v0.2.0"), /reachable.*tag/i],
+    ["missing reachable tag", (r: ReturnType<typeof repository>) => r.git("tag", "-d", "v0.2.0"), /Tag v0.2.0 before preparing v0.3.0\./],
   ] as const) {
     it(`release:prepare refuses ${name} without changing release files or tags`, async () => {
       const r = repository(); alter(r);
@@ -52,6 +55,34 @@ describe("docs/specs/native-apps.md", () => {
       expect(state(r.cwd, r.git)).toEqual(before);
     });
   }
+
+  it("refuses an untagged current release before preparing the next release", async () => {
+    const r = repository();
+    r.git("tag", "-d", "v0.2.0");
+    r.git("tag", "-a", "v0.1.0", "-m", "v0.1.0", "HEAD~1");
+    const before = state(r.cwd, r.git);
+    const { prepareRelease } = await commands();
+    expect(() => prepareRelease("minor", { cwd: r.cwd })).toThrow("Tag v0.2.0 before preparing v0.3.0.");
+    expect(state(r.cwd, r.git)).toEqual(before);
+  });
+
+  it.each(["npm version", "git commit"])("restores a clean tree when %s fails during preparation", async (failure) => {
+    const r = repository();
+    const directory = join(r.cwd, "..", failure === "npm version" ? "bin" : "hooks");
+    mkdirSync(directory);
+    const executable = join(directory, failure === "npm version" ? "npm" : "pre-commit");
+    // npm can fail after partially writing both version files. No real npm or Git is replaced outside this fixture.
+    writeFileSync(executable, failure === "npm version"
+      ? "#!/bin/sh\nprintf 'partial package' > package.json\nprintf 'partial lock' > package-lock.json\nexit 1\n"
+      : "#!/bin/sh\nexit 1\n");
+    chmodSync(executable, 0o755);
+    if (failure === "npm version") vi.stubEnv("PATH", `${directory}:${process.env.PATH}`);
+    else r.git("config", "core.hooksPath", directory);
+    const before = state(r.cwd, r.git);
+    const { prepareRelease } = await commands();
+    expect(() => prepareRelease("minor", { cwd: r.cwd })).toThrow();
+    expect(state(r.cwd, r.git)).toEqual(before);
+  });
 
   it.each(["patch", "0.2.1"])("prepares %s without creating or pushing a tag", async (target) => {
     const r = repository(); r.git("checkout", "-b", "chore/release-v0.2.1");
@@ -72,12 +103,11 @@ describe("docs/specs/native-apps.md", () => {
     expect(notes).toContain("feat!: replace old contract"); expect(notes).not.toContain("feat: unrelated");
   });
 
-  for (const reason of ["not on main", "wrong production commit", "production unavailable", "bad production JSON", "invalid version", "missing section", "placeholder", "local tag", "remote tag"] as const) {
+  for (const reason of ["not on main", "wrong production commit", "wrong production version", "production unavailable", "bad production JSON", "invalid version", "missing section", "placeholder", "placeholder title", "local tag", "remote tag"] as const) {
     it(`release:tag refuses ${reason} without creating or pushing a tag`, async () => {
       const r = repository(); const { prepareRelease, tagRelease } = await commands();
       prepareRelease("minor", { cwd: r.cwd });
-      let sha = reason === "placeholder" ? r.git("rev-parse", "HEAD") : finish(r.cwd, r.git);
-      if (reason === "placeholder") r.git("push", "origin", "HEAD:main");
+      let sha = finish(r.cwd, r.git, { keepTitle: reason === "placeholder title", keepNotice: reason === "placeholder" });
       if (reason === "not on main") { r.git("commit", "--allow-empty", "-m", "chore: not released"); sha = r.git("rev-parse", "HEAD"); }
       if (reason === "invalid version" || reason === "missing section") {
         writeFileSync(join(r.cwd, reason === "invalid version" ? "package.json" : "CHANGELOG.md"), reason === "invalid version" ? '{"version":"nonsense"}' : "# Changelog\n");
@@ -85,12 +115,46 @@ describe("docs/specs/native-apps.md", () => {
       }
       if (reason === "local tag" || reason === "remote tag") r.git("tag", "v0.3.0");
       if (reason === "remote tag") { r.git("push", "origin", "refs/tags/v0.3.0"); r.git("tag", "-d", "v0.3.0"); }
-      const fetchImpl: typeof fetch = reason === "wrong production commit" ? production("0000000") : reason === "production unavailable" ? async () => new Response("offline", { status: 503 }) : reason === "bad production JSON" ? async () => new Response("no JSON") : production(sha);
+      const fetchImpl: typeof fetch = reason === "wrong production commit" ? production("0000000") : reason === "wrong production version" ? production(sha, "0.2.0") : reason === "production unavailable" ? async () => new Response("offline", { status: 503 }) : reason === "bad production JSON" ? async () => new Response("no JSON") : production(sha);
       const before = state(r.cwd, r.git);
       await expect(tagRelease(sha, { cwd: r.cwd, fetchImpl })).rejects.toThrow();
       expect(state(r.cwd, r.git)).toEqual(before);
     });
   }
+
+  it("refuses an existing annotated tag at another commit without suggesting it be pushed", async () => {
+    const r = repository();
+    const { prepareRelease, tagRelease } = await commands();
+    prepareRelease("minor", { cwd: r.cwd });
+    const sha = finish(r.cwd, r.git);
+    r.git("tag", "-a", "v0.3.0", "-m", "another commit", "HEAD~1");
+    const before = state(r.cwd, r.git);
+    await expect(tagRelease(sha, { cwd: r.cwd, fetchImpl: production(sha) })).rejects.toThrow("v0.3.0 already exists locally or on origin.");
+    expect(state(r.cwd, r.git)).toEqual(before);
+  });
+
+  it("keeps a failed-push tag and gives the same exact retry command on a rerun", async () => {
+    const r = repository();
+    const { prepareRelease, tagRelease } = await commands();
+    prepareRelease("minor", { cwd: r.cwd });
+    const sha = finish(r.cwd, r.git);
+    const remote = r.git("remote", "get-url", "origin");
+    const hook = join(remote, "hooks", "pre-receive");
+    writeFileSync(hook, "#!/bin/sh\nexit 1\n");
+    chmodSync(hook, 0o755);
+    const recovery = "v0.3.0 remains local. Run: git push origin refs/tags/v0.3.0";
+    await expect(tagRelease(sha, { cwd: r.cwd, fetchImpl: production(sha) })).rejects.toThrow(recovery);
+    expect(r.git("cat-file", "-t", "v0.3.0")).toBe("tag");
+    expect(r.git("rev-parse", "v0.3.0^{commit}")).toBe(sha);
+    expect(r.git("ls-remote", "--tags", "origin")).toBe("");
+    const localTag = r.git("rev-parse", "v0.3.0");
+    await expect(tagRelease(sha, { cwd: r.cwd, fetchImpl: production(sha) })).rejects.toThrow(recovery);
+    expect(r.git("rev-parse", "v0.3.0")).toBe(localTag);
+    expect(r.git("ls-remote", "--tags", "origin")).toBe("");
+    unlinkSync(hook);
+    r.git("push", "origin", "refs/tags/v0.3.0");
+    expect(r.git("ls-remote", "--tags", "--refs", "origin")).toBe(`${localTag}\trefs/tags/v0.3.0`);
+  });
 
   it("tags the deployed main commit with its committed notes and pushes only that annotated tag", async () => {
     const r = repository(); const { prepareRelease, tagRelease } = await commands(); prepareRelease("minor", { cwd: r.cwd });
