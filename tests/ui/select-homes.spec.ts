@@ -164,4 +164,17 @@ test.describe("docs/specs/search-management.md", () => {
     await expect(page.getByRole("checkbox", { name: `Select ${other}`, exact: true })).toBeChecked();
   });
 
+  test("entry focus happens once and Cancel after an empty filter has a focus destination", async ({ page }) => {
+    await page.goto(`/s/${rich.searchId}`);
+    await page.getByRole("button", { name: "Select", exact: true }).click();
+    const search = page.getByRole("searchbox");
+    await search.fill("Brantley");
+    await search.fill("");
+    await expect(search).toBeFocused();
+    await search.fill("no such home");
+    await expect(bar(page).getByRole("status")).toHaveText("0 selected");
+    await bar(page).getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(search).toBeFocused();
+  });
+
 });
