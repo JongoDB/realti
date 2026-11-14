@@ -348,7 +348,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       await openList(page, rich);
       await card(page, "118 Dogwood Hollow Rd").getByRole("button", { name: "More actions for 118 Dogwood Hollow Rd" }).click();
       const menu = page.getByRole("menu");
-      await expect(menu.getByRole("menuitem")).toHaveText(["Open home", "Open in new tab", "Open on Zillow", "Copy address", "Edit facts"]);
+      await expect(menu.getByRole("menuitem")).toHaveText(["Open home", "Open in new tab", "Open on Zillow", "Copy address", "Edit facts", "Select"]);
       await expect(menu.getByRole("menuitem", { name: "Open home" })).toHaveAttribute(
         "href",
         `/s/${rich.searchId}/homes/${rich.homes.dogwood}`,
@@ -369,7 +369,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
         "Open in new tab",
         "Open on Realtor.com",
         "Copy address",
-        "Edit facts",
+        "Edit facts", "Select",
         "Remove home",
       ]);
       await page.keyboard.press("Escape");

@@ -72,3 +72,8 @@
     }
   }
 }
+
+/* The homes list replaces the phone tab bar while selecting (search-management.md). */
+body:has([data-home-selecting="true"]) [data-slot="tab-bar"] { display: none; }
+html:has([data-home-selecting="true"]) { scroll-padding-bottom: 144px; }
+[data-home-selecting="true"] { padding-bottom: 144px; }
