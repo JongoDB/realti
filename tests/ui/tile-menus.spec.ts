@@ -115,8 +115,13 @@ test.describe("docs/specs/search-management.md", () => {
     await expect(page.getByRole("menu")).toHaveCount(0);
     await hold(page, price, 20);
     await expect(page.getByRole("menu")).toHaveCount(0);
-    await hold(page, price);
     const remove = page.getByRole("menuitem", { name: "Remove home", exact: true });
+    await card.getByRole("button", { name: /^More actions/ }).click();
+    await remove.dispatchEvent("pointerup", { pointerType: "touch", pointerId: 1, bubbles: true });
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await expect(page.getByRole("menu")).toHaveAttribute("data-state", "open");
+    await page.keyboard.press("Escape");
+    await hold(page, price);
     // Radix normally selects a row on pointerup without a preceding pointerdown.
     await remove.dispatchEvent("pointerup", { pointerType: "touch", pointerId: 1, bubbles: true });
     await expect(page.getByRole("menu")).toBeVisible();

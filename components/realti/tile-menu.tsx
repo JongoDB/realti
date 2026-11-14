@@ -94,7 +94,10 @@ export function TileMenu({
   }, [disabled]);
 
   return (
-    <DropdownMenu modal={false} open={!disabled && open} onOpenChange={setOpen}>
+    <DropdownMenu modal={false} open={!disabled && open} onOpenChange={(next) => {
+      if (next) ignoreRelease.current = true;
+      setOpen(next);
+    }}>
       <Slot.Root
         ref={tile}
         className={disabled ? undefined : "[@media(any-pointer:coarse)]:select-none [-webkit-touch-callout:none]"}
