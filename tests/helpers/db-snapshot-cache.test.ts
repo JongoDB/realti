@@ -49,7 +49,7 @@ describe("docs/specs/ci-hardening.md — RLT-112 snapshot cache lifecycle", () =
   });
   it("reports a missing Vitest boundary without booting a database in the worker", async () => {
     construction.forbidInit = true;
-    await expect(snapshots.createTestDatabase({ before: "9999_" })).rejects.toThrow('Add "9999_" to tests/global-setup.ts');
+    await expect(snapshots.createTestDatabase({ before: "9999_" })).rejects.toThrow("Export migration from its scripts/apply-*-schema.ts, or add the boundary to the explicit list in tests/helpers/db-snapshot.mjs");
   });
   it("registers a new schema script's exported migration automatically", async () => {
     await writeFile(join(folder, "apply-future-schema.ts"), 'export const migration = "0018_future.sql";');
