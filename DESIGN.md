@@ -9,9 +9,15 @@ visible brand focus rings. English, US content; evidence timestamps use UTC.
 Search cards, home cards and manageable People rows share `TileMenu`, backed by
 the existing Radix DropdownMenu. Its always-visible 44 px More button anchors
 the same menu for keyboard, right-click and a stationary 500 ms touch/pen hold.
+Screens place `TileMenuTrigger` in visual order: after the home photo strip,
+before the search image/title, and at the end of a People row. The modal menu
+consumes the outside press that dismisses it. Card focus outlines belong to the
+article so a truncated title cannot clip them.
 `docs/specs/search-management.md` owns the actions, permissions and cancellation
 rules. `lib/tile-actions.ts` owns ordered action IDs; `lib/tile-hold.ts` owns hold
-timing. Existing ConfirmDialog and toaster own confirmation and feedback.
+timing. Only physical clicks within 700 ms of firing are suppressed; keyboard
+activation stays available. Existing ConfirmDialog and toaster own confirmation
+and feedback.
 `tests/ui/tile-menus.spec.ts` checks both widths, system appearances, axe and
 focus; the tile-hold and tile-actions unit suites cover timing and role rules.
 The application retains its specified light palette under dark system appearance.

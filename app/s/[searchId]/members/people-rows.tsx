@@ -3,7 +3,7 @@
 import { AlertCircle, Mail, Send, UserMinus, X } from "lucide-react";
 import { useRef, useState, useTransition, type ReactElement, type RefObject } from "react";
 import { ConfirmDialog } from "@/components/realti/confirm-dialog";
-import { TileMenu } from "@/components/realti/tile-menu";
+import { TileMenu, TileMenuTrigger } from "@/components/realti/tile-menu";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/toaster";
@@ -144,6 +144,7 @@ export function PendingInviteRow({
               </div>
             ) : null}
           </div>
+          <TileMenuTrigger />
         </li>
       </TileMenu>
       {canManage ? (

@@ -290,9 +290,9 @@ Item order: open actions, then edit, then select. Destructive actions come last,
 ### Opening the menu
 
 - **More button.** Always visible, at the tile's top right, with a 44 px target. Accessible names: `More actions for {street}` on a home (today's copy), `More actions for {search name}` on a search, and People's existing `More for {name}`.
-- **Markup.** The search card takes the home card's structure: an `article` whose title link stretches over the card, with More and the other controls above it. The More button is never inside a link.
+- **Markup.** The search card takes the home card's structure: an `article` whose title link stretches over the card, with More and the other controls above it. The More button is never inside a link. The card places its `TileMenuTrigger` in visual and keyboard order: after the home photo strip, before the address and votes; on a search card, before the image and title. The article owns the title link's focus outline, so truncation cannot clip it.
 - **Right-click.** A `contextmenu` event on the tile prevents the browser's menu and opens this one, unless Shift is held, which leaves the browser's own menu. Android also fires `contextmenu` on a long press; opening an already open menu does nothing.
-- **Press and hold.** It starts on a `pointerdown` from a primary touch or pen pointer, anywhere on the tile except a button, an input or the More button. It fires after 500 ms if the pointer stays within 10 px of where it started. It cancels on a move of more than 10 px, a release before 500 ms (an ordinary tap), `pointercancel`, any scroll, a second pointer, or the tile unmounting. When it fires, it opens the menu and swallows the click that follows the release, so the tile's link doesn't open. The fire handler is the single place the native shell (APPS) later adds a haptic.
+- **Press and hold.** It starts on a `pointerdown` from a primary touch or pen pointer, anywhere on the tile except a button, an input or the More button. It fires after 500 ms if the pointer stays within 10 px of where it started. It cancels on a move of more than 10 px, a release before 500 ms (an ordinary tap), `pointercancel`, any scroll, a second pointer, or the tile unmounting. When it fires, it opens the menu and swallows only a physical click (`detail > 0`) arriving less than 700 ms after firing, so the release doesn't open the tile's link. Keyboard activation is never swallowed. The fire handler is the single place the native shell (APPS) later adds a haptic.
 - The release that ends a hold never picks an item. The menu ignores pointer-up until a new pointer-down inside it.
 - On touch screens, tiles set `-webkit-touch-callout: none` and `user-select: none`, so iOS shows no link preview and selects no text.
 - In select mode, home cards turn off hold, right-click and More.
@@ -301,10 +301,12 @@ Item order: open actions, then edit, then select. Destructive actions come last,
 
 ### Primitive and native
 
-- The menu is Radix `DropdownMenu`, through `components/ui/dropdown-menu.tsx` (`radix-ui` 1.8.1, MIT, already a dependency). It gives `role="menu"`, arrow keys, typeahead, Escape and focus return. All three ways of opening drive the same controlled menu, anchored to the More button, so each tile's items are written once.
+- The menu is Radix `DropdownMenu`, through `components/ui/dropdown-menu.tsx` (`radix-ui` 1.8.1, MIT, already a dependency). It gives `role="menu"`, arrow keys, typeahead, Escape and focus return. All three ways of opening drive the same controlled menu, anchored to the More button, so each tile's items are written once. Use its modal default: an outside press dismisses the menu without navigating or voting underneath. The hidden background is inert while open.
 - Not Radix `ContextMenu`: its hold is a fixed 700 ms that any movement cancels, it opens at the pointer, and it would need a second copy of the items.
 - A new `components/realti/tile-menu.tsx` holds the More button, the hold and the context-menu wiring. The hold logic is a pure state machine in its own module, so tests can drive it with fake timers.
 - `lib/tile-actions.ts` exports `searchTileActions` and `homeTileActions`. They are pure functions of the role and the tile's state that return the ordered action ids. The web renders them, and the native apps reuse them.
+
+The trigger order, article focus outline, modal dismissal and 700 ms physical-click limit were settled in RLT-136 review on 2026-11-14 under the owner's standing instruction; the owner can reverse them.
 
 ## Schema
 

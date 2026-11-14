@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { TileMenuTrigger } from "@/components/realti/tile-menu";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
@@ -135,7 +136,7 @@ export default async function MembersPage({
                       <Badge variant={member.role === "buyer" ? "brand" : "neutral"} className="shrink-0">
                         {roleName(member.role)}
                       </Badge>
-                      {isBuyer && member.role === "buyer" ? (
+                      {isBuyer && member.role !== "buyer" ? <TileMenuTrigger /> : isBuyer ? (
                         // Keeps the buyer's badge in line with the badges beside a More button.
                         <span aria-hidden="true" className="w-9 shrink-0" />
                       ) : null}
