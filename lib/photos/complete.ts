@@ -196,6 +196,10 @@ export async function completePhoto(
   await getBlobStore().put(webpKey, webp, "image/webp");
   try {
     const outcome = await getDb().transaction(async (tx) => {
+      // Take the FK's home lock before claiming the upload; batch removal takes the same order.
+      const [home] = await tx.select({ id: homes.id }).from(homes)
+        .where(and(eq(homes.id, homeId), eq(homes.searchId, searchId))).for("key share");
+      if (!home) return { ok: false as const, code: "not_found" as const };
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const taken = await tx.select({ position: photos.position }).from(photos).where(eq(photos.homeId, homeId));
         const position = smallestFree(new Set(taken.map((row) => row.position)));

@@ -20,10 +20,11 @@ import {
   roadValues,
   type TraitFacts,
 } from "@/lib/brief/model";
-import { deleteHome, saveHome, updateHome, type HomeFactsInput } from "@/lib/homes/commands";
+import { deleteHome, deleteHomes, saveHome, updateHome, type HomeFactsInput } from "@/lib/homes/commands";
 import { importHomes } from "@/lib/homes/import-list";
 import { homesMissingListingPhotos, listingPhotosPerRun, refreshListingPhotos } from "@/lib/homes/listing-photos";
 import { readListing } from "@/lib/listings/read-listing";
+import { homeRemovalAfter } from "@/lib/photos/remove-home-files";
 import { completePhoto, deletePhoto } from "@/lib/photos/complete";
 import type { HomeFormState, ImportFormState } from "./form-state";
 
@@ -342,13 +343,23 @@ export async function completePhotoAction(searchId: string, homeId: string, stor
   return completePhoto(session?.user.id ?? null, searchId, homeId, storageKey);
 }
 
+export async function removeHomesAction(searchId: string, homeIds: string[]) {
+  const cleanupAfter = homeRemovalAfter(after);
+  const session = await getSession();
+  const result = await deleteHomes(session?.user.id ?? null, searchId, homeIds, cleanupAfter);
+  if (!result.ok) return result;
+  revalidatePath(`/s/${searchId}`);
+  return { ok: true as const, removed: result.removed.length, kept: result.kept.length, missing: result.missing.length };
+}
+
 export async function deleteHomeAction(formData: FormData) {
+  const cleanupAfter = homeRemovalAfter(after);
   const searchId = String(formData.get("searchId") ?? "");
   const homeId = String(formData.get("homeId") ?? "");
   if (!searchIdPattern.test(searchId) || !searchIdPattern.test(homeId)) notFound();
   const session = await getSession();
   if (!session) redirect("/login");
-  const result = await deleteHome(session.user.id, searchId, homeId);
+  const result = await deleteHome(session.user.id, searchId, homeId, cleanupAfter);
   if (!result.ok && result.code === "unauthenticated") redirect("/login");
   if (!result.ok && result.code === "not_found") notFound();
   if (!result.ok) redirect(`/s/${searchId}/homes/${homeId}?error=${result.code}`);

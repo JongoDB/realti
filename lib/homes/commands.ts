@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { requireMember, requireRenderMember, type Role } from "../authz";
 import { readRenderBrief } from "../request-reads";
 import { readRenderPeople } from "../searches/people";
@@ -19,7 +19,7 @@ import { addressKey, clearedJurisdictions, currentJurisdictions, type Jurisdicti
 import { personName } from "../names";
 import { matchesHomeFilters } from "./filter-list";
 import { isHomeGroup } from "./group-list";
-import { getBlobStore } from "../photos/blob-store";
+import { removeHomeFiles, type RemovalAfter } from "../photos/remove-home-files";
 import {
   readCommentCounts,
   readHomeCollaboration,
@@ -731,55 +731,67 @@ export async function updateHome(
   return { ok: true as const, homeId: result.homeId };
 }
 
-export async function deleteHome(actorUserId: string | null, searchId: string, homeId: string) {
+// docs/specs/search-management.md: homes first, then intents, both in id order.
+export async function deleteHomes(actorUserId: string | null, searchId: string, homeIds: string[], after?: RemovalAfter) {
+  const deadline = Date.now() + 75_000;
   const access = await member(actorUserId, searchId, ["buyer", "partner"]);
   if (!access.ok) return access;
-  const removed = await getDb().transaction(async (tx) => {
-    if (!uuidPattern.test(homeId)) return { ok: false as const, code: "not_found" as const };
-    const [row] = await tx
-      .select({ id: homes.id })
-      .from(homes)
-      .where(and(eq(homes.id, homeId), eq(homes.searchId, searchId)));
-    if (!row) return { ok: false as const, code: "not_found" as const };
-    const present = await tx.execute(sql`select to_regclass('public.offer_intents') as reg`);
-    // Later migrations add offer intents. A missing relation is not history.
-    if (firstRow(present)?.reg != null) {
-      // Hold every intent until commit so a concurrent send cannot land between this check and the cascade.
-      const locked = await tx
-        .select({ status: offerIntents.status })
-        .from(offerIntents)
-        .where(eq(offerIntents.homeId, homeId))
-        .for("update");
-      if (
-        locked.some(
-          (item) => item.status === "sent" || item.status === "acknowledged" || item.status === "withdrawn",
-        )
-      ) {
-        return { ok: false as const, code: "offer_history_exists" as const };
-      }
-    }
-    const photoKeys = await tx.select({ storageKey: photos.storageKey }).from(photos).where(eq(photos.homeId, homeId));
-    const uploadKeys = await tx
-      .select({ storageKey: photoUploads.storageKey })
-      .from(photoUploads)
-      .where(eq(photoUploads.homeId, homeId));
-    await tx.delete(homes).where(eq(homes.id, homeId));
-    return {
-      ok: true as const,
-      homeId,
-      keys: [...photoKeys, ...uploadKeys].map((item) => item.storageKey),
-    };
-  });
-  if (!removed.ok) return removed;
-  for (const key of removed.keys) {
-    try {
-      await getBlobStore().delete(key);
-    } catch {
-      // The home is already gone. A blob failure must not put it back.
-      logEvent({ level: "error", msg: "blob delete failed", event: "blob.failed", searchId, homeId });
-    }
+  if (!Array.isArray(homeIds) || homeIds.some((id) => typeof id !== "string" || !uuidPattern.test(id))) {
+    return { ok: false as const, code: "validation" as const };
   }
-  logEvent({ msg: "home deleted", event: "home.deleted", userId: access.userId, searchId, homeId });
+  const ids = [...new Set(homeIds.map((id) => id.toLowerCase()))].sort();
+  if (ids.length === 0 || ids.length > 200) return { ok: false as const, code: "validation" as const };
+  let result;
+  try {
+    result = await getDb().transaction(async (tx) => {
+      const locked = await tx.select({ id: homes.id }).from(homes)
+        .where(and(eq(homes.searchId, searchId), inArray(homes.id, ids)))
+        .orderBy(asc(homes.id)).for("update");
+      const found = locked.map((row) => row.id);
+      const existing = new Set(found);
+      const missing = ids.filter((id) => !existing.has(id));
+      if (!found.length) return { removed: [], kept: [], missing, keys: [] };
+      const blocked = new Set<string>();
+      // Historical fixture schemas may predate offers.
+      const present = await tx.execute(sql`select to_regclass('public.offer_intents') as reg`);
+      if (firstRow(present)?.reg != null) {
+        const intents = await tx.select({ homeId: offerIntents.homeId, status: offerIntents.status })
+          .from(offerIntents).where(inArray(offerIntents.homeId, found))
+          .orderBy(asc(offerIntents.id)).for("update");
+        for (const intent of intents) {
+          if (["sent", "acknowledged", "withdrawn"].includes(intent.status)) blocked.add(intent.homeId);
+        }
+      }
+      const kept = found.filter((id) => blocked.has(id));
+      const removed = found.filter((id) => !blocked.has(id));
+      if (!removed.length) return { removed, kept, missing, keys: [] };
+      const photoKeys = await tx.select({ storageKey: photos.storageKey }).from(photos)
+        .where(inArray(photos.homeId, removed));
+      const uploadKeys = await tx.select({ storageKey: photoUploads.storageKey }).from(photoUploads)
+        .where(and(inArray(photoUploads.homeId, removed), isNull(photoUploads.completedAt)));
+      await tx.delete(homes).where(inArray(homes.id, removed));
+      return { removed, kept, missing, keys: [...photoKeys, ...uploadKeys].map((row) => row.storageKey) };
+    });
+  } catch {
+    return { ok: false as const, code: "remove_failed" as const };
+  }
+  for (const homeId of result.removed) {
+    logEvent({ msg: "home deleted", event: "home.deleted", userId: access.userId, searchId, homeId });
+  }
+  if (result.keys.length) {
+    const cleanup = (stopAt = deadline) => removeHomeFiles(result.keys, stopAt);
+    if (after) after(cleanup);
+    else await cleanup();
+  }
+  return { ok: true as const, removed: result.removed, kept: result.kept, missing: result.missing };
+}
+
+export async function deleteHome(actorUserId: string | null, searchId: string, homeId: string, after?: RemovalAfter) {
+  if (!uuidPattern.test(homeId)) return { ok: false as const, code: "not_found" as const };
+  const result = await deleteHomes(actorUserId, searchId, [homeId], after);
+  if (!result.ok) return result;
+  if (result.kept.length) return { ok: false as const, code: "offer_history_exists" as const };
+  if (result.missing.length) return { ok: false as const, code: "not_found" as const };
   return { ok: true as const, homeId };
 }
 
