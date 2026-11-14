@@ -84,6 +84,7 @@ describe("docs/specs/notifications.md", () => {
   it("GET renders unavailable copy when preference lookup fails", async () => {
     const token = signUnsubscribe({ preferenceId: crypto.randomUUID(), kinds: "both", issuedAt: new Date() });
     const lookup = vi.spyOn(preferences, "preferenceExists").mockRejectedValueOnce(new Error("PRIVATE_DATABASE_CANARY"));
+    const logs = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
       const result = await GET(new Request("http://localhost:3000/api/email/unsubscribe/synthetic"), { params: Promise.resolve({ token }) });
       expect(result.status).toBe(200);
@@ -92,7 +93,11 @@ describe("docs/specs/notifications.md", () => {
       expect(html).toContain('<a href="/notifications">Email preferences</a>');
       expect(html).not.toContain("PRIVATE_DATABASE_CANARY");
       expect(html).not.toContain("<form");
-    } finally { lookup.mockRestore(); }
+      const records = logs.mock.calls.map(([line]) => JSON.parse(String(line)));
+      expect(records).toEqual([{ level: "warn", event: "notification.failed", msg: "Notification failed", reason: "preference_read_failed" }]);
+      expect(JSON.stringify(records)).not.toContain(token);
+      expect(JSON.stringify(records)).not.toContain("PRIVATE_DATABASE_CANARY");
+    } finally { lookup.mockRestore(); logs.mockRestore(); }
   });
   it.each(["preference", "search"])("a deleted %s leaves its token unavailable and cannot stop a replacement subscription", async deletion => {
     const { owner, searchId } = await fixture();
