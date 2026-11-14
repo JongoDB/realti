@@ -66,6 +66,13 @@ test.describe("docs/specs/search-management.md", () => {
       await page.keyboard.press("Escape");
       await expect(switcher).toBeFocused();
       await switcher.click();
+      await menu.getByRole("menuitem", { name: "All searches", exact: true }).click();
+      // Exercise client navigation back to a previously visited list after a
+      // Server Action, rather than hiding a stale list behind a fresh page.goto.
+      await expect(page.getByRole("heading", { name: "City search", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Lake Norman search", exact: true })).toBeVisible();
+      await page.getByRole("link", { name: /City search/ }).click();
+      await switcher.click();
       await menu.getByRole("menuitem", { name: "Lake Norman search", exact: true }).click();
       await expect(page).toHaveURL(`${appOrigin}/s/${f.searchId}`);
       for (const name of ["Mountains", "Coast", "Near family"]) expect(await createSearch(f.users.buyer, name)).toMatchObject({ ok: true });
