@@ -6,15 +6,21 @@ import { emailDispatches, mailAttempts, notificationPreferences, notificationUse
 import { signUnsubscribe } from "../../lib/notifications/unsubscribe";
 import { seedBuyerSession } from "./session";
 
-test.describe("docs/specs/notifications.md", () => {
-  test("a missing provider key leaves the browser sign-in quiet and consumes no provider budget", async ({ page }) => {
+test.describe("docs/specs/notifications.md and docs/specs/ci-hardening.md · RLT-28", () => {
+  test("a blank local provider key selects MemoryMailer and records successful metered sign-in", async ({ page }) => {
     await seedBuyerSession();
     await page.goto("/login");
     await page.getByLabel("Email").fill("buyer@example.com");
     await page.getByRole("button", { name: "Email me a sign-in link" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Check your email" })).toBeVisible();
-    expect(await getDb().select().from(mailAttempts)).toHaveLength(0);
-    expect(await getDb().select().from(emailDispatches)).toHaveLength(0);
+    const attempts = await getDb().select().from(mailAttempts);
+    expect(attempts).toHaveLength(1);
+    expect(attempts[0]).toMatchObject({ kind: "magic_link", outcome: "accepted", providerId: expect.any(String) });
+    const dispatches = await getDb().select().from(emailDispatches);
+    expect(dispatches).toHaveLength(1);
+    expect(dispatches[0]).toMatchObject({ kind: "magic_link", email: "buyer@example.com" });
+    // Explicit local configuration failures still refund their unused reservation:
+    // tests/notifications/reservation-refunds.test.ts covers seven injected failures.
   });
   test("unsubscribe survives scanner GET/HEAD, is accessible at 320px and works by keyboard without JavaScript", async ({ browser }, testInfo) => {
     const seed = await seedBuyerSession(); const db = getDb();
