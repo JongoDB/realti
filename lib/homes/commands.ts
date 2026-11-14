@@ -787,7 +787,10 @@ export async function deleteHomes(actorUserId: string | null, searchId: string, 
 }
 
 export async function deleteHome(actorUserId: string | null, searchId: string, homeId: string, after?: RemovalAfter) {
-  if (!uuidPattern.test(homeId)) return { ok: false as const, code: "not_found" as const };
+  if (!uuidPattern.test(homeId)) {
+    const access = await member(actorUserId, searchId, ["buyer", "partner"]);
+    return access.ok ? { ok: false as const, code: "not_found" as const } : access;
+  }
   const result = await deleteHomes(actorUserId, searchId, [homeId], after);
   if (!result.ok) return result;
   if (result.kept.length) return { ok: false as const, code: "offer_history_exists" as const };
