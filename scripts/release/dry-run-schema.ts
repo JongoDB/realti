@@ -53,6 +53,20 @@ export function runSchemaDryRuns({
     log("An explicit DATABASE_URL is required; no .env files are loaded.");
     return 1;
   }
+  let target: URL;
+  try {
+    target = new URL(databaseUrl);
+    if (!["postgres:", "postgresql:"].includes(target.protocol)) throw new Error();
+  } catch {
+    log("DATABASE_URL must be an explicit PostgreSQL URL; no connection text is printed.");
+    return 1;
+  }
+  // Check both the URL hostname and pg's explicit host query override. Parsing
+  // is offline; diagnostics must never interpolate connection-string content.
+  if ([target.hostname, ...target.searchParams.getAll("host")].some((host) => host.toLowerCase().includes("-pooler"))) {
+    log("Neon pooled connections (-pooler) reject startup timeouts and cannot hold session advisory locks. Use a direct (unpooled) URL for the same database, branch and role.");
+    return 1;
+  }
   for (const [index, step] of steps.entries()) {
     const name = `${step.migration} ${step.args.at(-1)}`;
     log(`[${index + 1}/${steps.length}] DRY RUN ${name}`);
