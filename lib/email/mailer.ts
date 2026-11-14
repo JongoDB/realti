@@ -1,5 +1,3 @@
-import { MemoryMailer } from "./memory-mailer";
-
 export type OutboundMail = {
   to: string;
   subject: string;
@@ -21,7 +19,6 @@ export interface Mailer {
 
 let override: Mailer | null = null;
 let production: Mailer | null = null;
-let localMemory: MemoryMailer | null = null;
 
 export function setMailerForTests(mailer: Mailer | null) {
   override = mailer;
@@ -40,10 +37,6 @@ export function getMailer(): Mailer {
 // already committed reservation through dispatchReserved instead of charging twice.
 export function getMailTransport(): Mailer {
   if (override) return override;
-  if (!process.env.VERCEL_ENV && !process.env.AUTH_RESEND_KEY?.trim()) {
-    localMemory ??= new MemoryMailer();
-    return localMemory;
-  }
   production ??= createProductionMailer();
   return production;
 }
