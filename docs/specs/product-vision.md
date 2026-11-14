@@ -252,8 +252,9 @@ Web first, installable. Native iPhone and Android apps in P4 with Expo, sharing 
 | Public share links, guest access without an account | Stays out |
 | Comment email notifications | Covered by the weekly digest |
 | Notifications, activity feed (`ui-overhaul.md`) | P1 digest |
+| A user may own at most one search … Multi-search portfolios are out of scope | A person may own up to 5 searches, each with its own members, invites and Plan (`docs/specs/search-management.md`, P1 SEARCHES) |
 
-Still out: Multi-search portfolios, editing a comment, automated import of Zillow favorites, and international addresses keep their existing status.
+Still out: Editing a comment, automated import of Zillow favorites, and international addresses keep their existing status.
 
 ## Not decided here
 
