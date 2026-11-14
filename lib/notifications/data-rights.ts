@@ -34,8 +34,9 @@ export async function exportOwnNotifications(actor: string, searchId: string) {
 }
 
 // Internal erasure adapter: TRUST calls this inside its authorized transaction,
-// BEFORE taking a lock on the user root row: this hook acquires the shared
-// runtime lock first. Then TRUST may lock/delete the root. Retain shared quotas.
+// BEFORE locking or deleting any user, search or step row. Queue inserts take
+// KEY SHARE on those roots while holding the shared runtime lock, so this hook
+// must acquire runtime first. Retain shared quota history.
 export async function eraseNotificationData(tx: DomainTx, target: { searchId: string; userId?: never } | { userId: string; searchId?: never }) {
   await lockMailRuntime(tx);
   const deliveryWhere = target.searchId ? eq(notificationDeliveries.searchId, target.searchId) : eq(notificationDeliveries.userId, target.userId!);
