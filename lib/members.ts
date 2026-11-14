@@ -24,18 +24,6 @@ export async function getSearchName(searchId: string): Promise<string | null> {
   return row?.name ?? null;
 }
 
-export async function listActiveMemberships(userId: string) {
-  return getDb()
-    .select({
-      searchId: memberships.searchId,
-      role: memberships.role,
-      name: searches.name,
-    })
-    .from(memberships)
-    .innerJoin(searches, eq(searches.id, memberships.searchId))
-    .where(and(eq(memberships.userId, userId), isNull(memberships.removedAt)));
-}
-
 export async function listMembers(searchId: string) {
   return getDb()
     .select({
