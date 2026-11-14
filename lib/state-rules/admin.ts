@@ -1,4 +1,5 @@
 import "server-only";
+import { getEnv } from "../env";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
@@ -24,11 +25,12 @@ export async function requireRulesAdmin() {
 }
 export async function requireRulesOrigin() {
   const origin=(await headers()).get("origin");
-  if(!origin || !process.env.BETTER_AUTH_URL || origin!==new URL(process.env.BETTER_AUTH_URL).origin) throw new IngestionError("origin_denied");
+  const env=getEnv();
+  if(!origin || origin!==new URL(env.BETTER_AUTH_URL).origin) throw new IngestionError("origin_denied");
 }
 async function withDb<T>(work: (db:RulesConnection) => Promise<T>) {
-  if(!process.env.DATABASE_URL) throw new IngestionError("database_unavailable");
-  const db=new Client({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:5000,query_timeout:35000});
+  const env=getEnv();
+  const db=new Client({connectionString:env.DATABASE_URL,connectionTimeoutMillis:5000,query_timeout:35000});
   await db.connect();try{return await work(db);}finally{await db.end();}
 }
 const registration=z.strictObject({
