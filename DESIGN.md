@@ -90,3 +90,11 @@ a single status line confirms the result. The behavior and copy authority is
 | Capability | Canonical owner | Source of truth | Allowed variants | Verification |
 | --- | --- | --- | --- | --- |
 | Leave confirmation | ConfirmDialog, Button | Search management, Leave search | Optional Deal warning | leave-search.spec.ts |
+
+Search-card Leave uses the same `LeaveSearch` confirmation and Server Action as
+Search settings. Partner, family and realtor menus place it last, after a
+separator; buyers never get it. Cancelling or escaping returns to that card's
+More button. The server supplies the existing buyer-name copy and checks the
+realtor's effective Deal participation through `withRenderContext`, matching
+settings without provisioning or repairing data during render. Tile-menu proof
+also covers the Leave dialog and Deal warning at both widths and appearances.

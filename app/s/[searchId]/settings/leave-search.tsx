@@ -10,8 +10,9 @@ import { leaveSearchCopy as copy } from "@/lib/copy/search-management";
 import { errorMessage, fallbackErrorMessage } from "@/lib/errors";
 import { leaveSearchAction } from "./actions";
 
-export function LeaveSearch({ searchId, searchName, buyer, onDeal }: {
+export function LeaveSearch({ searchId, searchName, buyer, onDeal, open, onOpenChange }: {
   searchId: string; searchName: string; buyer: string; onDeal: boolean;
+  open?: boolean; onOpenChange?: (open: boolean) => void;
 }) {
   const [error, setError] = useState<string | null>(null);
   return (
@@ -19,8 +20,9 @@ export function LeaveSearch({ searchId, searchName, buyer, onDeal }: {
       title={copy.title(searchName)}
       body={<>{copy.body(buyer)}{onDeal ? <span className="mt-3 block font-medium text-ink">{copy.dealWarning}</span> : null}{error ? <span role="alert" className="mt-3 block text-no-text">{error}</span> : null}</>}
       confirmLabel={copy.confirm}
-      trigger={<Button variant="destructive" className="border border-line-strong">{copy.confirm}</Button>}
-      onOpenChange={() => setError(null)}
+      open={open}
+      trigger={open === undefined ? <Button variant="destructive" className="border border-line-strong">{copy.confirm}</Button> : undefined}
+      onOpenChange={(next) => { setError(null); onOpenChange?.(next); }}
       onConfirm={async () => {
         setError(null);
         let result;
