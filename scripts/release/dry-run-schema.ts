@@ -1,4 +1,4 @@
-// RLT-137 / docs/releases/v0.2.0.md. Offline previews only; never import apply scripts.
+// RLT-137 / docs/releases/v*.md. Offline previews only; never import apply scripts.
 // DATABASE_URL=<explicit URL> node --import tsx scripts/release/dry-run-schema.ts
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
@@ -13,6 +13,7 @@ const steps = [
   { migration: "0016", args: ["--import", "tsx", "scripts/apply-source-ingestion-schema.ts"] },
   { migration: "0017", args: ["--import", "tsx", "scripts/apply-plan-events-schema.ts"] },
   { migration: "0018", args: ["--import", "tsx", "scripts/apply-plan-origins-schema.ts"] },
+  { migration: "0019", args: ["scripts/apply-notification-schema.ts"] },
 ] as const;
 
 export type SchemaRunner = (
@@ -84,7 +85,7 @@ export function runSchemaDryRuns({
       return status;
     }
   }
-  log("All 7 offline schema previews completed. Installed schema was not inspected; nothing was applied.");
+  log(`All ${steps.length} offline schema previews completed. Installed schema was not inspected; nothing was applied.`);
   return 0;
 }
 

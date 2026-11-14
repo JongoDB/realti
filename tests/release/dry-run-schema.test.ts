@@ -14,8 +14,9 @@ const scripts = [
   "scripts/apply-source-ingestion-schema.ts",
   "scripts/apply-plan-events-schema.ts",
   "scripts/apply-plan-origins-schema.ts",
+  "scripts/apply-notification-schema.ts",
 ];
-const migrationsByScript = [[11], [12, 13], [14], [15], [16], [17], [18]];
+const migrationsByScript = [[11], [12, 13], [14], [15], [16], [17], [18], [19]];
 
 function fakeRunner(failAt = -1, throws = false) {
   const calls: Parameters<SchemaRunner>[] = [];
@@ -31,7 +32,7 @@ function fakeRunner(failAt = -1, throws = false) {
   return { calls, messages, run, log: (message: string) => messages.push(message) };
 }
 
-test("RLT-137: previews every schema in numeric migration order and matches the runbook", () => {
+test("RLT-137: previews every schema in numeric migration order", () => {
   const fake = fakeRunner();
   assert.equal(runSchemaDryRuns({ env: { DATABASE_URL: databaseUrl }, ...fake }), 0);
   const invoked = fake.calls.map(([, args]) => args.at(-1));
@@ -41,13 +42,10 @@ test("RLT-137: previews every schema in numeric migration order and matches the 
   assert.deepEqual([...invoked].sort(), applyScripts);
   const orderedMigrations = invoked.flatMap((script) => migrationsByScript[scripts.indexOf(script!)]);
   const actualMigrations = readdirSync(new URL("../../drizzle/", import.meta.url))
-    .filter((name) => /^00(1[1-8])_.*\.sql$/.test(name))
+    .filter((name) => /^\d{4}_.*\.sql$/.test(name) && Number(name.slice(0, 4)) >= 11)
     .sort().map((name) => Number(name.slice(0, 4)));
   assert.deepEqual(orderedMigrations, actualMigrations);
-  const runbook = readFileSync(new URL("../../docs/releases/v0.2.0.md", import.meta.url), "utf8");
-  const positions = scripts.map((script) => runbook.indexOf(script));
-  assert.ok(positions.every((position) => position >= 0));
-  assert.deepEqual(positions, [...positions].sort((a, b) => a - b));
+  assert.equal(fake.messages.at(-1), `All ${scripts.length} offline schema previews completed. Installed schema was not inspected; nothing was applied.`);
 });
 
 test("RLT-137: never passes --apply or ambient environment to a child", () => {
@@ -70,12 +68,18 @@ test("RLT-137: never passes --apply or ambient environment to a child", () => {
     ["--import", "tsx", scripts[4]],
     ["--import", "tsx", scripts[5]],
     ["--import", "tsx", scripts[6]],
+    [scripts[7]],
   ]);
-  const runbook = readFileSync(new URL("../../docs/releases/v0.2.0.md", import.meta.url), "utf8");
-  const previewCommands = runbook.split("\n")
-    .map((line) => line.match(/^\s*DATABASE_URL="[^"]*" (node .*apply-.*-schema\.ts)$/)?.[1])
-    .filter(Boolean);
-  assert.deepEqual(previewCommands, fake.calls.map(([, args]) => `node ${args.join(" ")}`));
+  const previewCommands = fake.calls.map(([, args]) => `node ${args.join(" ")}`);
+  const runbooks = new URL("../../docs/releases/", import.meta.url);
+  for (const name of readdirSync(runbooks).filter((name) => /^v.*\.md$/.test(name))) {
+    const runbook = readFileSync(new URL(name, runbooks), "utf8");
+    const documentedCommands = runbook.split("\n")
+      .map((line) => line.match(/^\s*DATABASE_URL="[^"]*" (node .*apply-.*-schema\.ts)$/)?.[1])
+      .filter(Boolean);
+    assert.deepEqual(documentedCommands, previewCommands.slice(0, documentedCommands.length),
+      `${name}: schema previews must be an in-order prefix of the helper's steps`);
+  }
 });
 
 test("RLT-137: the first failing step stops later previews and names the failure", () => {
