@@ -285,6 +285,7 @@ Each project gets a spec before code. Its first Linear issue is "Write `docs/spe
 | RULES | State rules engine | State pack schema, Firecrawl ingestion, AI drafting with a second checking pass, statuses, re-crawl diffs, Suggest a correction. TX and CA schema fixtures pass. |
 | PA | Pennsylvania guide | PA state pack confirmed. Local tables for the municipalities in use. |
 | PLAN | Pre-contract Plan | Every household has a Plan with owners, reasons, and sources. |
+| SEARCHES | Several searches and quick actions | A person owns up to 5 searches and can leave or delete one. Several homes leave a search at once. Tiles open their actions by press and hold, right-click or More (`docs/specs/search-management.md`). |
 | COST | Cash to close and assistance programs | Estimate by state, county, and municipality. PHFA programs shown. |
 | PROP | Property facts | The Property facts table, with sources and as-of dates. |
 | NOTIFY | Email reminders and digest | Per-step reminders to owners. Weekly digest. |
