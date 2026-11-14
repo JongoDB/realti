@@ -1,9 +1,10 @@
 import { z } from "zod";
+import { parseMailKeyring } from "./email/keys";
 
 // Deployed required names, also used by the owner's private pre-deploy inventory.
 // Local memory services still require the three core DB/auth variables.
 export const requiredEnvNames = [
-  "DATABASE_URL", "AUTH_SECRET", "BETTER_AUTH_URL", "SIGNUP_ALLOWLIST", "AUTH_RESEND_KEY", "EMAIL_FROM",
+  "DATABASE_URL", "AUTH_SECRET", "BETTER_AUTH_URL", "SIGNUP_ALLOWLIST", "AUTH_RESEND_KEY", "EMAIL_FROM", "MAIL_HASH_KEY", "MAIL_UNSUBSCRIBE_KEY",
 ] as const;
 
 type EnvInput = Readonly<Record<string, string | undefined>>;
@@ -65,6 +66,8 @@ export const envSchema = z.object({
   AUTH_RESEND_KEY: optionalBlank,
   EMAIL_FROM: optionalBlank,
   BLOB_READ_WRITE_TOKEN: optionalBlank,
+  MAIL_HASH_KEY: optionalBlank,
+  MAIL_UNSUBSCRIBE_KEY: optionalBlank,
   LISTING_PROVENANCE_ENABLED: z.string().optional(),
   VERCEL_ENV: z.string().optional(),
   VERCEL: z.string().optional(),
@@ -82,6 +85,16 @@ export const envSchema = z.object({
   const realMail = deployed || !!values.AUTH_RESEND_KEY;
   if (realMail && !values.AUTH_RESEND_KEY) issue("AUTH_RESEND_KEY", "is required for real mail");
   if ((realMail || values.EMAIL_FROM) && (!values.EMAIL_FROM || !sender(values.EMAIL_FROM))) issue("EMAIL_FROM", "must be an email address or Name <address> sender");
+  for (const name of ["MAIL_HASH_KEY", "MAIL_UNSUBSCRIBE_KEY"] as const) {
+    if (deployed || values[name] !== undefined) {
+      try { parseMailKeyring(name, values[name], values.MAIL_HASH_KEY); }
+      catch {
+        issue(name, name === "MAIL_HASH_KEY"
+          ? "must satisfy the versioned mail-keyring rules; placeholder secrets are forbidden"
+          : "must satisfy the versioned mail-keyring rules; placeholder secrets and reuse of hash-key secrets are forbidden");
+      }
+    }
+  }
   if (values.LISTING_PROVENANCE_ENABLED !== undefined && !["true", "false"].includes(values.LISTING_PROVENANCE_ENABLED)) issue("LISTING_PROVENANCE_ENABLED", "must be true or false");
   if (deployed && values.E2E !== undefined) issue("E2E", "is local only; VERCEL_ENV must be unset");
   if (values.E2E === "1" && !deployed) {
