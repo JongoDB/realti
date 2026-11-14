@@ -11,6 +11,15 @@ test.describe("docs/specs/native-apps.md", () => {
     expect(await response.json()).toEqual({ appVersion: version, appCommit: expect.stringMatching(/^(?:[a-f0-9]{7})?$/), nativeApi: 0, minAppBuild: 0 });
   });
 
+  test("Account shows the iPhone version below the server version in the app", async ({ page, context }) => {
+    const seeded = await seedAccount();
+    await context.addCookies([{ ...seeded.devices.current, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: false }]);
+    await context.setExtraHTTPHeaders({ "user-agent": "RealtiApp/0.3.0 (4)" });
+    await page.goto("/account");
+    await expect(page.getByText("iPhone app 0.3.0 (build 4)", { exact: true })).toBeVisible();
+    await expect(page.getByRole("main").locator("p").last()).toHaveText("iPhone app 0.3.0 (build 4)");
+  });
+
   for (const width of [390, 1280]) for (const colorScheme of ["light", "dark"] as const) {
     test(`Account ends with the build version at ${width}px with ${colorScheme} preference`, async ({ page, context, request }) => {
       await page.route("**/*", (route) => ["localhost", "127.0.0.1"].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());

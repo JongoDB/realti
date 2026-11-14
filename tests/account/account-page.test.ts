@@ -13,7 +13,7 @@ import { setDisplayName } from "../../lib/members";
 import { buttonNames, elements, links, textContent } from "../helpers/html";
 import { resetApp } from "../helpers/db";
 import { redirectPath } from "../helpers/redirect";
-import { setTestRequestHeaders } from "../helpers/request-headers";
+import { setTestRequestHeaders, testRequestHeaders } from "../helpers/request-headers";
 import { signIn } from "../helpers/session";
 
 const cache = vi.hoisted(() => ({ revalidatePath: vi.fn() }));
@@ -61,7 +61,20 @@ function section(html: string, title: string) {
 }
 
 describe("docs/specs/native-apps.md", () => {
+  it.each([
+    ["Mozilla/5.0 RealtiApp/0.3.0 (4)", "iPhone app 0.3.0 (build 4)"],
+    ["RealtiApp/0.3.0 (4; iPhone; iOS 27.0)", "iPhone app 0.3.0 (build 4)"],
+  ])("shows the native version after the server version for %s", async (agent, line) => {
+    const request = new Headers(testRequestHeaders.current);
+    request.set("user-agent", agent);
+    setTestRequestHeaders(request);
+    const paragraphs = elements(await renderAccount(), "p");
+    expect(paragraphs.at(-2)?.text).toBe("Realti 0.2.0");
+    expect(paragraphs.at(-1)?.text).toBe(line);
+  });
+
   beforeEach(async () => {
+    build.appCommit = "";
     const { mailer } = await resetApp();
     await signIn("buyer@example.com", mailer);
   });

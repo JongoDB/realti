@@ -198,6 +198,7 @@ function activity(lastActiveAt: Date, now: Date) {
 // The Account page (docs/specs/sign-in-and-account.md § Account page).
 export const accountCopy = {
   title: "Account",
+  appVersion: (version: string, build: string) => `iPhone app ${version} (build ${build})`,
   version: (version: string, commit: string) => `Realti ${version}${commit ? ` · ${commit}` : ""}`,
   profile: {
     title: "Profile",

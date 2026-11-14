@@ -34,7 +34,9 @@ export default async function AccountPage() {
     // This device is the one asking, so it's active now.
     activity: accountCopy.devices.activity(device.current ? now : device.lastActiveAt, now),
   }));
-  const passkeys: PasskeyRow[] = (await listPasskeys(await headers())).map((passkey) => ({
+  const requestHeaders = await headers();
+  const nativeApp = /\bRealtiApp\/(\d+\.\d+\.\d+) \((\d+)(?:;[^)]*)?\)/.exec(requestHeaders.get("user-agent") ?? "");
+  const passkeys: PasskeyRow[] = (await listPasskeys(requestHeaders)).map((passkey) => ({
     id: passkey.id,
     label: passkey.label,
     added: passkey.createdAt ? accountCopy.passkeys.added(shortDate(passkey.createdAt, now)) : null,
@@ -80,6 +82,7 @@ export default async function AccountPage() {
             <DeviceList devices={rows} />
           </div>
           <p className="mt-7 text-sm text-muted">{accountCopy.version(appVersion, appCommit)}</p>
+          {nativeApp && <p className="text-sm text-muted">{accountCopy.appVersion(nativeApp[1], nativeApp[2])}</p>}
         </div>
       </main>
     </div>
