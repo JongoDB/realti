@@ -9,7 +9,7 @@ test.describe("docs/specs/native-apps.md", () => {
     const response = await request.get("/api/version");
     expect(response.status()).toBe(200);
     expect(response.headers()["cache-control"]).toBe("no-store");
-    expect(await response.json()).toEqual({ appVersion: version, appCommit: expect.stringMatching(/^(?:[a-f0-9]{7})?$/), nativeApi: 0, minAppBuild: 0 });
+    expect(await response.json()).toEqual({ appVersion: version, appCommit: expect.stringMatching(/^(?:[a-f0-9]{7})?$/), nativeApi: 1, minAppBuild: 0 });
   });
 
   test("Account shows the iPhone version below the server version in the app", async ({ page, context }) => {
