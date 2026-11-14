@@ -45,6 +45,8 @@ describe("docs/specs/sign-in-and-account.md and docs/specs/ci-hardening.md · RL
       "email-otp",
       "passkey",
       "last-login-method",
+      "expo",
+      "one-time-token",
       "next-cookies",
     ]);
     expect(getAuth().options.session?.freshAge).toBe(60 * 60 * 24);

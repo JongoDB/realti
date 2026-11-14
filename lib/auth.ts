@@ -1,10 +1,12 @@
 import { getEnv } from "./env-runtime";
+import { expo } from "@better-auth/expo";
+import { setSessionCookie } from "better-auth/cookies";
 import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { isAPIError } from "better-auth/api";
+import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
-import { emailOTP, lastLoginMethod, magicLink } from "better-auth/plugins";
+import { emailOTP, lastLoginMethod, magicLink, oneTimeToken } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { z } from "zod";
@@ -13,6 +15,8 @@ import { acceptedCallbackUrl, isSafeCallbackUrl, loginErrorCallback } from "./ca
 import { getDb, type AppDatabase } from "./db/client";
 import { authSchema, session as sessionTable } from "./db/schema";
 import { allowlistBlocks, deliverMagicLink } from "./email/send-magic-link";
+import { authOrigin, isSafeErrorCallback } from "./native/auth-callbacks";
+import { signInCodeError, type SignInCodeError } from "./native/sign-in-errors";
 import { redactForLog } from "./log";
 import { sessionCookieName } from "./session-cookie";
 import { signInCodeLength, signInCodeSeconds } from "./sign-in-code";
@@ -68,7 +72,33 @@ function createAuth(database: AppDatabase) {
       updateAge: updateAgeSeconds,
       freshAge: freshAgeSeconds,
     },
-    disabledPaths: [...disabledEmailOtpPaths],
+    trustedOrigins: ["realti://"],
+    disabledPaths: [...disabledEmailOtpPaths, "/one-time-token/generate", "/one-time-token/verify", "/expo-authorization-proxy"],
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (!["/sign-in/magic-link", "/magic-link/verify", "/verify-email"].includes(ctx.path)) return;
+        const origin = authOrigin();
+        const query = ctx.request ? new URL(ctx.request.url).searchParams : null;
+        for (const field of ["callbackURL", "newUserCallbackURL", "errorCallbackURL"] as const) {
+          const values: unknown[] = [ctx.body?.[field], ctx.query?.[field], ...(query?.getAll(field) ?? [])];
+          for (const value of values) {
+            if (value === undefined) continue;
+            const safe = field === "errorCallbackURL"
+              ? isSafeErrorCallback(value, origin)
+              : typeof value === "string" && isSafeCallbackUrl(value, origin);
+            if (!safe) throw new APIError("BAD_REQUEST", { message: "invalid_callback", code: "invalid_callback" });
+          }
+        }
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        // Web use renews the row without renewing the app's Keychain copy. Issue a new
+        // cookie even when generateOneTimeToken's session read didn't need a refresh.
+        if (ctx.path !== "/one-time-token/generate" || !ctx.context.session) return;
+        const current = ctx.context.session;
+        const maxAge = Math.max(0, Math.floor((current.session.expiresAt.getTime() - Date.now()) / 1000));
+        await setSessionCookie(ctx, current, false, { maxAge });
+      }),
+    },
     advanced: {
       useSecureCookies: secure,
       defaultCookieAttributes: {
@@ -92,8 +122,12 @@ function createAuth(database: AppDatabase) {
         expiresIn: 60 * 15,
         storeToken: "hashed",
         rateLimit: { window: 60 * 60, max: 1000 },
-        sendMagicLink: async ({ email, url, token }) => {
-          await deliverMagicLink({ email, url, token });
+        sendMagicLink: async ({ email, token, metadata }, ctx) => {
+          await deliverMagicLink({ email, token, metadata,
+            callbackURL: ctx?.body?.callbackURL,
+            newUserCallbackURL: ctx?.body?.newUserCallbackURL,
+            errorCallbackURL: ctx?.body?.errorCallbackURL,
+          });
         },
       }),
       // Checks the code from the sign-in email. deliverMagicLink writes the codes, so this
@@ -121,6 +155,8 @@ function createAuth(database: AppDatabase) {
       }),
       // The last_used_login_method cookie, which PasskeyOffer reads after an email sign-in.
       lastLoginMethod(),
+      expo(),
+      oneTimeToken({ expiresIn: 1, storeToken: "hashed" }),
       // Last, so auth.api calls in server actions set their cookies on the response.
       nextCookies(),
     ],
@@ -166,6 +202,7 @@ export async function requestMagicLink(input: {
   // (docs/specs/ui-overhaul.md § Sign in). Without it the error lands on the callback, as the
   // invite page's links do, so the raw invite token never goes into a query string.
   errorToLogin?: boolean;
+  metadata?: { client: "app" };
 }): Promise<{ ok: true; code: "check_email" } | { ok: false; code: "validation" | "no_access" }> {
   const email = input.email.trim().toLowerCase();
   if (!z.email().safeParse(email).success) return { ok: false, code: "validation" };
@@ -177,14 +214,14 @@ export async function requestMagicLink(input: {
   }
   await getAuth().api.signInMagicLink({
     body: input.errorToLogin
-      ? { email, callbackURL, errorCallbackURL: loginErrorCallback(callbackURL) }
-      : { email, callbackURL },
+      ? { email, callbackURL, errorCallbackURL: loginErrorCallback(callbackURL), metadata: input.metadata }
+      : { email, callbackURL, metadata: input.metadata },
     headers: requestHeaders,
   });
   return { ok: true, code: "check_email" };
 }
 
-export type SignInCodeError = "code_invalid" | "code_expired";
+export type { SignInCodeError } from "./native/sign-in-errors";
 
 // Signs in with the 6-digit code from the sign-in email, on the device where it's typed
 // (docs/specs/sign-in-and-account.md § Entering the code). Anything but digits is dropped first;
@@ -202,9 +239,8 @@ export async function signInWithCode(input: {
     await getAuth().api.signInEmailOTP({ body: { email, otp }, headers: input.headers ?? (await headers()) });
   } catch (error) {
     const code = isAPIError(error) ? error.body?.code : undefined;
-    if (code === "INVALID_OTP") return { ok: false, code: "code_invalid" };
-    // Better Auth may report an expired code as INVALID_OTP once its lookup has purged the row.
-    if (code === "OTP_EXPIRED" || code === "TOO_MANY_ATTEMPTS") return { ok: false, code: "code_expired" };
+    const mapped = signInCodeError(code);
+    if (mapped) return { ok: false, code: mapped };
     throw error;
   }
   return { ok: true };

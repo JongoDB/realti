@@ -35,6 +35,7 @@ const platforms: readonly [string, string][] = [
 
 export function deviceLabel(userAgent: string | null | undefined): string {
   const agent = userAgent ?? "";
+  if (agent.includes("RealtiApp/")) return "Realti app on iPhone";
   const browser = browsers.find(([, matches]) => matches(agent))?.[0];
   const platform = platforms.find(([, marker]) => agent.includes(marker))?.[0];
   if (!browser && !platform) return unknownDevice;

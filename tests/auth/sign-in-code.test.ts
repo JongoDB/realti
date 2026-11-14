@@ -202,6 +202,8 @@ describe("docs/specs/sign-in-and-account.md", () => {
         "email-otp",
         "passkey",
         "last-login-method",
+        "expo",
+        "one-time-token",
         "next-cookies",
       ]);
       expect(options.session?.freshAge).toBe(60 * 60 * 24);
