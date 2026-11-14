@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { setTestDb } from "../../lib/db/client";
 import * as schema from "../../lib/db/schema";
 import { createSearch } from "../../lib/searches/create-search";
@@ -13,6 +13,7 @@ import { createHardeningPool } from "./postgres";
 let pool: Pool;
 let blocker: PoolClient;
 let admin: PoolClient;
+let memory: MemoryMailer;
 const actor = "rlt134b-buyer";
 async function twoWaiters() {
   const deadline = Date.now() + 5000;
@@ -32,16 +33,19 @@ describe("docs/specs/search-management.md", () => {
     blocker = await pool.connect();
     await migrate(drizzle(pool, { schema }), { migrationsFolder: "./drizzle" });
     setTestDb(drizzle(pool, { schema }));
-    setMailerForTests(new MemoryMailer());
+
   }, 60000);
   afterAll(async () => {
-    setTestDb(null); setMailerForTests(null);
+    setTestDb(null); setMailerForTests(null); vi.unstubAllEnvs();
     await blocker?.query("rollback");
     blocker?.release(); admin?.release();
     await pool?.end();
   });
   beforeEach(async () => {
-    await admin.query("truncate searches cascade");
+    vi.stubEnv("MAIL_HASH_KEY", JSON.stringify({ active: "test1", keys: { test1: "synthetic-rlt134b-mail-hash-key-local-tests-only" } }));
+    vi.stubEnv("MAIL_UNSUBSCRIBE_KEY", JSON.stringify({ active: "test1", keys: { test1: "synthetic-rlt134b-unsubscribe-key-local-tests-only" } }));
+    memory = new MemoryMailer(); setMailerForTests(memory);
+    await admin.query("truncate mail_attempts, mail_suppressions, mail_webhook_receipts, notification_runtime, searches cascade");
     await admin.query('delete from "user"');
     await admin.query('insert into "user" (id,email,email_verified,created_at,updated_at) values ($1,$2,true,now(),now())', [actor, "buyer@example.com"]);
   });
@@ -75,5 +79,7 @@ describe("docs/specs/search-management.md", () => {
     const outcomes = await Promise.all([first, second]);
     expect(outcomes.filter(r => r.ok)).toHaveLength(1);
     expect(outcomes.filter(r => !r.ok)).toEqual([{ ok: false, code: "invite_rate" }]);
+    expect(outcomes.find(r => r.ok)).toMatchObject({ ok: true, emailDelivered: true });
+    expect(memory.sent).toHaveLength(1);
   });
 });

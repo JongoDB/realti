@@ -4,7 +4,7 @@ import type { RulesConnection } from "../lib/state-rules/persistence";
 import { isMain, printTarget, targetClient } from "./state-pack-script";
 import { SchemaScriptError, schemaScriptFailed } from "./schema-script-errors";
 
-export const migration = "0019_natural_zaran.sql";
+export const migration = "0020_cool_expediter.sql";
 export const schemaStatements = () => readFileSync(new URL(`../drizzle/${migration}`, import.meta.url), "utf8")
   .split("--> statement-breakpoint").map(s => s.trim()).filter(Boolean);
 
