@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
-import { requireMember, type Role } from "../authz";
-import { readBrief } from "../brief/commands";
+import { requireMember, requireRenderMember, type Role } from "../authz";
+import { readRenderBrief } from "../request-reads";
+import { readRenderPeople } from "../searches/people";
 import { effectiveBrief, type TraitFacts } from "../brief/model";
 import { normalizeTraits, storedTraits } from "../brief/parse";
 import { missSentence } from "../brief/miss";
@@ -8,7 +9,7 @@ import { briefFit, scoreBrief, type BriefScore, type Fit, type Pile } from "../b
 import { readCriteria, scoreHome } from "../criteria/commands";
 import type { OverallMatch } from "../criteria/evaluate";
 import { getDb } from "../db/client";
-import { homes, memberships, offerIntents, photoUploads, photos, user } from "../db/schema";
+import { homes, offerIntents, photoUploads, photos, user } from "../db/schema";
 import { postalIdentity, samePostalHome } from "../listings/address-match";
 import { acceptListingImageUrl, acceptListingPhotoUrls } from "../listings/image-url";
 import { displayHostFor, parseListingUrl, type Source } from "../listings/parse-url";
@@ -783,49 +784,43 @@ export async function deleteHome(actorUserId: string | null, searchId: string, h
 }
 
 async function loadAdded(searchId: string, userId: string, createdAt: Date): Promise<HomeDetail["added"]> {
-  const [person] = await getDb()
-    .select({ name: user.name, email: user.email })
-    .from(user)
-    .where(eq(user.id, userId));
-  const [membership] = await getDb()
-    .select({ removedAt: memberships.removedAt })
-    .from(memberships)
-    .where(and(eq(memberships.searchId, searchId), eq(memberships.userId, userId)));
-  return {
-    userId,
-    name: person ? personName(person) : "Former member",
-    formerMember: !membership || membership.removedAt != null,
-    createdAt: createdAt.toISOString(),
-  };
+  const { people, members } = await readRenderPeople(searchId, [userId]);
+  const person = people.get(userId);
+  const membership = members.get(userId);
+  return { userId, name: person ? personName(person) : "Former member", formerMember: !membership || membership.removedAt != null, createdAt: createdAt.toISOString() };
 }
 
 export async function getHome(actorUserId: string | null, searchId: string, homeId: string) {
-  const access = await member(actorUserId, searchId);
+  const access = await requireRenderMember(actorUserId, searchId);
   if (!access.ok) return access;
   const row = await loadHome(searchId, homeId);
   if (!row) return { ok: false as const, code: "not_found" as const };
-  const photoRows = await getDb()
-    .select({
-      id: photos.id,
-      position: photos.position,
-      uploadedByUserId: photos.uploadedByUserId,
-      uploaderName: user.name,
-      uploaderEmail: user.email,
-    })
-    .from(photos)
-    .innerJoin(user, eq(user.id, photos.uploadedByUserId))
-    .where(eq(photos.homeId, row.id))
-    .orderBy(asc(photos.position));
-  const collaboration = await readHomeCollaboration({
-    searchId,
-    homeId: row.id,
-    actorUserId: access.userId,
-    role: access.role,
-  });
-  const offers = await readHomeOffers(row.id, searchId, access.role);
+  const [photoRows, collaboration, offers, savedBrief, added, rules] = await Promise.all([
+    getDb()
+      .select({
+        id: photos.id,
+        position: photos.position,
+        uploadedByUserId: photos.uploadedByUserId,
+        uploaderName: user.name,
+        uploaderEmail: user.email,
+      })
+      .from(photos)
+      .innerJoin(user, eq(user.id, photos.uploadedByUserId))
+      .where(eq(photos.homeId, row.id))
+      .orderBy(asc(photos.position)),
+    readHomeCollaboration({
+      searchId,
+      homeId: row.id,
+      actorUserId: access.userId,
+      role: access.role,
+    }),
+    readHomeOffers(row.id, searchId, access.role),
+    readRenderBrief(searchId),
+    loadAdded(searchId, row.savedByUserId, row.createdAt),
+    readCriteria(searchId),
+  ]);
   const facts = mapHomeFacts(row);
   const traits = storedTraits(row.traitFacts);
-  const savedBrief = await readBrief(searchId);
   const home: HomeDetail = {
     id: row.id,
     searchId: row.searchId,
@@ -841,7 +836,7 @@ export async function getHome(actorUserId: string | null, searchId: string, home
     traits,
     provenance: userProvenance(row.fieldProvenance),
     attribution: null,
-    added: await loadAdded(searchId, row.savedByUserId, row.createdAt),
+    added,
     photos: photoRows.map((photo) => ({
       id: photo.id,
       url: photoUrl(photo.id),
@@ -850,7 +845,7 @@ export async function getHome(actorUserId: string | null, searchId: string, home
       addedBy: personName({ name: photo.uploaderName, email: photo.uploaderEmail }),
       mine: photo.uploadedByUserId === access.userId,
     })),
-    match: scoreHome(await readCriteria(searchId), facts),
+    match: scoreHome(rules, facts),
     brief: scoreBrief(effectiveBrief(savedBrief), { ...facts, traits }),
     ...collaboration,
     offerIntent: offers.offerIntent,
@@ -861,7 +856,7 @@ export async function getHome(actorUserId: string | null, searchId: string, home
 }
 
 export async function listHomes(actorUserId: string | null, searchId: string, filters?: HomeListFilters) {
-  const access = await member(actorUserId, searchId);
+  const access = await requireRenderMember(actorUserId, searchId);
   if (!access.ok) return access;
   const normalized = normalizeFilters(filters);
   if (!normalized.ok) return normalized;
@@ -871,64 +866,39 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
     .where(eq(homes.searchId, searchId))
     .orderBy(desc(homes.createdAt));
   const ids = rows.map((row) => row.id);
-  const photoRows =
-    ids.length === 0
-      ? []
-      : await getDb()
-          .select()
-          .from(photos)
-          .where(inArray(photos.homeId, ids))
-          .orderBy(asc(photos.position));
+  // Window aggregates retain totals and the cover while limiting payloads to visible card slots.
+  const ranked = getDb().select({
+    id: photos.id, homeId: photos.homeId, position: photos.position, uploadedByUserId: photos.uploadedByUserId,
+    total: sql<number>`count(*) over (partition by ${photos.homeId})`.mapWith(Number).as("total"),
+    rank: sql<number>`row_number() over (partition by ${photos.homeId} order by ${photos.position})`.as("rank"),
+  }).from(photos).where(inArray(photos.homeId, ids)).as("ranked_photos");
+  const slots = sql`case ${ranked.homeId} ${sql.join(rows.map(row => {
+    const room = Math.max(1, cardPhotoCap - listingPhotos({ imageUrl: listingImageUrl(row), listingPhotoUrls: listingPhotoUrls(row) }).length);
+    return sql`when ${row.id}::uuid then ${room}`;
+  }), sql` `)} else 1 end`;
+  const canRemoveHomes = access.role === "buyer" || access.role === "partner";
+  const showWaiting = access.role !== "family";
+  const [photoRows, offerRows, rules, savedBrief, votesByHome, commentCounts] = await Promise.all([
+    ids.length ? getDb().select().from(ranked).where(sql`${ranked.rank} <= ${slots}`).orderBy(asc(ranked.position)) : [],
+    showWaiting && ids.length ? getDb().select({
+      homeId: offerIntents.homeId,
+      waiting: sql<boolean>`bool_or(${offerIntents.status} = 'sent')`,
+      blocked: sql<boolean>`bool_or(${offerIntents.status} in ('sent', 'acknowledged', 'withdrawn'))`,
+    }).from(offerIntents).where(inArray(offerIntents.homeId, ids)).groupBy(offerIntents.homeId) : [],
+    readCriteria(searchId), readRenderBrief(searchId), readListVotes(searchId, ids, access.userId), readCommentCounts(ids),
+  ]);
   const uploadsByHome = new Map<string, (typeof photoRows)[number][]>();
   for (const photo of photoRows) {
-    const list = uploadsByHome.get(photo.homeId);
-    if (list) list.push(photo);
-    else uploadsByHome.set(photo.homeId, [photo]);
+    const list = uploadsByHome.get(photo.homeId) ?? [];
+    list.push(photo);
+    uploadsByHome.set(photo.homeId, list);
   }
-  const waiting = new Set<string>();
-  const blocked = new Set<string>();
-  const showWaiting = access.role !== "family";
-  if (showWaiting && ids.length > 0) {
-    const sent = await getDb()
-      .select({ homeId: offerIntents.homeId })
-      .from(offerIntents)
-      .where(and(inArray(offerIntents.homeId, ids), eq(offerIntents.status, "sent")));
-    for (const item of sent) waiting.add(item.homeId);
-  }
-  const canRemoveHomes = access.role === "buyer" || access.role === "partner";
-  if (canRemoveHomes && ids.length > 0) {
-    const history = await getDb()
-      .select({ homeId: offerIntents.homeId })
-      .from(offerIntents)
-      .where(
-        and(
-          inArray(offerIntents.homeId, ids),
-          inArray(offerIntents.status, ["sent", "acknowledged", "withdrawn"]),
-        ),
-      );
-    for (const item of history) blocked.add(item.homeId);
-  }
-  const rules = await readCriteria(searchId);
-  const brief = effectiveBrief(await readBrief(searchId));
+  const waiting = new Set(offerRows.filter(row => row.waiting).map(row => row.homeId));
+  const blocked = new Set(offerRows.filter(row => row.blocked).map(row => row.homeId));
+  const brief = effectiveBrief(savedBrief);
   const chosen = normalized.filters;
-  const saverIds = [...new Set(rows.map((row) => row.savedByUserId))];
-  const personIds = [...new Set([...saverIds, ...photoRows.map((photo) => photo.uploadedByUserId)])];
-  const peopleRows =
-    personIds.length === 0
-      ? []
-      : await getDb()
-          .select({ id: user.id, name: user.name, email: user.email })
-          .from(user)
-          .where(inArray(user.id, personIds));
-  const memberRows =
-    saverIds.length === 0
-      ? []
-      : await getDb()
-          .select({ userId: memberships.userId, removedAt: memberships.removedAt })
-          .from(memberships)
-          .where(and(eq(memberships.searchId, searchId), inArray(memberships.userId, saverIds)));
-  const people = new Map(peopleRows.map((person) => [person.id, person]));
-  const memberByUser = new Map(memberRows.map((memberRow) => [memberRow.userId, memberRow]));
+  const personIds = [...rows.map(row => row.savedByUserId), ...photoRows.map(photo => photo.uploadedByUserId)];
+  const { people, members: memberByUser } = await readRenderPeople(searchId, personIds);
   const savers: HomeSaver[] = [];
   const seenSavers = new Set<string>();
   for (const row of rows) {
@@ -942,8 +912,6 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
       formerMember: !membership || membership.removedAt != null,
     });
   }
-  const votesByHome = await readListVotes(searchId, ids, access.userId);
-  const commentCounts = await readCommentCounts(ids);
   const list: HomeListItem[] = [];
   for (const row of rows) {
     const facts = mapHomeFacts(row);
@@ -993,7 +961,7 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
       listingPhotoCount: gallery.length,
       missingListingPhotos: row.listingPhotoUrls == null && readSources.includes(row.source),
       uploadedPhotos,
-      uploadedPhotoCount: uploads.length,
+      uploadedPhotoCount: uploads[0]?.total ?? 0,
       coverPhotoUrl: uploads[0] ? photoUrl(uploads[0].id) : null,
       matchOverall: scored.overall,
       firstFailLabel: scored.firstFailLabel,

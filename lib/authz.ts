@@ -1,4 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
+import { cache } from "react";
 import { getDb } from "./db/client";
 import { memberships, plans } from "./db/schema";
 import { logEvent } from "./log";
@@ -24,7 +25,27 @@ export type MemberContext = {
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function requireMember(
+async function readMembership(actorUserId: string, searchId: string) {
+  const [row] = await getDb().select().from(memberships).where(and(
+    eq(memberships.searchId, searchId), eq(memberships.userId, actorUserId), isNull(memberships.removedAt),
+  ));
+  return row;
+}
+
+const renderMembership = cache(readMembership);
+
+// Mutations and API routes always use the uncached lookup.
+export function requireMember(actorUserId: string | null, searchId: string, allowed?: readonly Role[]) {
+  return checkMember(readMembership, actorUserId, searchId, allowed);
+}
+
+// Cache only the row, keyed by primitives. Each caller still evaluates its own role policy.
+export function requireRenderMember(actorUserId: string | null, searchId: string, allowed?: readonly Role[]) {
+  return checkMember(renderMembership, actorUserId, searchId, allowed);
+}
+
+async function checkMember(
+  lookup: typeof readMembership,
   actorUserId: string | null,
   searchId: string,
   allowed?: readonly Role[],
@@ -39,16 +60,7 @@ export async function requireMember(
     });
     return { ok: false, code: "not_found" };
   }
-  const [row] = await getDb()
-    .select()
-    .from(memberships)
-    .where(
-      and(
-        eq(memberships.searchId, searchId),
-        eq(memberships.userId, actorUserId),
-        isNull(memberships.removedAt),
-      ),
-    );
+  const row = await lookup(actorUserId, searchId);
   if (!row || !isRole(row.role)) {
     logEvent({
       msg: "membership denied",

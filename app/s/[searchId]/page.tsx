@@ -1,17 +1,21 @@
+import {
+  getRenderSession,
+  readRenderBrief,
+  getRenderSearchName,
+  listRenderSearchSwitcher,
+  listRenderMembers,
+} from "@/lib/request-reads";
 export const maxDuration = 90;
 
 import { notFound, redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
-import { requireMember, type Role } from "@/lib/authz";
-import { readBrief } from "@/lib/brief/commands";
+import { requireRenderMember, type Role } from "@/lib/authz";
 import { describeBrief } from "@/lib/brief/format";
 import { effectiveBrief } from "@/lib/brief/model";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
 import { briefChips } from "@/lib/copy/list";
 import { listHomes } from "@/lib/homes/commands";
-import { getSearchName, listMembers, listPendingInvites } from "@/lib/members";
+import { listPendingInvites } from "@/lib/members";
 import { personName } from "@/lib/names";
-import { listSearchSwitcher } from "@/lib/searches/switcher";
 import { HomesList } from "./homes-list";
 import type { RailMember } from "./household-rail";
 import { parseListState } from "./list-view";
@@ -53,16 +57,16 @@ export default async function SearchPage({
 }) {
   const { searchId } = await params;
   const query = await searchParams;
-  const session = await getSession();
+  const session = await getRenderSession();
   if (!session) signInFirst(searchId, query);
-  const access = await requireMember(session.user.id, searchId);
+  const access = await requireRenderMember(session.user.id, searchId);
   if (!access.ok) notFound();
   const [searchName, listed, brief, memberRows, switcher] = await Promise.all([
-    getSearchName(searchId),
+    getRenderSearchName(searchId),
     listHomes(session.user.id, searchId),
-    readBrief(searchId),
-    listMembers(searchId),
-    listSearchSwitcher(session.user.id),
+    readRenderBrief(searchId),
+    listRenderMembers(searchId),
+    listRenderSearchSwitcher(session.user.id),
   ]);
   if (searchName == null || !listed.ok) notFound();
 

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, sql, type SQL } from "drizzle-orm";
-import { requireMember } from "../authz";
+import { requireMember, requireRenderMember } from "../authz";
 import { getDb, type AppDatabase } from "../db/client";
 import { homes } from "../db/schema";
 import { lookupAddress, LookupInterrupted, LookupCoolingDown, type CensusOptions, type CensusResult } from "./census";
@@ -59,12 +59,18 @@ export async function resolveStoredHome(db: AppDatabase, row: StoredHome, option
   console.info(JSON.stringify({ homeId: row.id, status, elapsedMs: Math.max(0, now() - start), errorCode: result.lookup.errorCode }));
   return { status, errorCode: result.lookup.errorCode, retryAfter: result.lookup.retryAfter };
 }
-export async function resolveHome(actor: string | null, searchId: string, homeId: string, options: CensusOptions = {}): Promise<Resolution> {
-  const access = await requireMember(actor, searchId);
+export async function resolveHome(actor: string | null, searchId: string, homeId: string, options: CensusOptions & { mode?: "render" } = {}): Promise<Resolution> {
+  const access = await (options.mode === "render" ? requireRenderMember : requireMember)(actor, searchId);
   if (!access.ok || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(homeId)) return { status: "denied" };
   const db = getDb();
   const [row] = await db.select().from(homes).where(and(eq(homes.id, homeId), eq(homes.searchId, searchId)));
   if (!row) return { status: "denied" };
+  // Render memoization covers the read path only. A repair still checks current authority
+  // before writing, in addition to the membership fences on claim and completion.
+  if (options.mode === "render" && lookupEligible(row, (options.now ?? Date.now)())) {
+    const fresh = await requireMember(actor, searchId);
+    if (!fresh.ok) return { status: "denied" };
+  }
   return resolveStoredHome(db, row, options, access.userId);
 }
 export function scheduleHomeResolution(

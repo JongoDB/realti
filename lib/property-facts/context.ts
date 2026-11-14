@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { and, eq, sql, type SQL } from "drizzle-orm";
-import { requireMember } from "../authz";
+import { requireMember, requireRenderMember } from "../authz";
 import { getDb } from "../db/client";
 import { homes } from "../db/schema";
 import { addressKey } from "../jurisdictions/model";
@@ -11,8 +11,8 @@ import { MAX_FACT_BYTES } from "./sources";
 
 export type StoredHome = typeof homes.$inferSelect;
 export const uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-export async function authorizedHome(actor: string | null, searchId: string, homeId: string) {
-  const access = await requireMember(actor, searchId);
+export async function authorizedHome(actor: string | null, searchId: string, homeId: string, mode?: "render") {
+  const access = await (mode === "render" ? requireRenderMember : requireMember)(actor, searchId);
   if (!access.ok) return access;
   if (!uuidPattern.test(homeId)) return { ok: false as const, code: "not_found" };
   const [home] = await getDb().select().from(homes).where(and(eq(homes.id, homeId), eq(homes.searchId, searchId)));

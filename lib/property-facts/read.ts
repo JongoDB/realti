@@ -138,7 +138,7 @@ function schoolRows(home: StoredHome, context: PropertyFactsContext, now: number
   result.push({ key: "school.reportCard", label: copy.schoolLabels.reportCard, value: card ? copy.reportCard(card.label) : null, source: card ? { label: card.label, url: card.url } : schoolSource, asOf: null, checkedAt: card?.verifiedAt ?? null, followUp: copy.followUps.reportCard, state: card ? overdue ? "stale" : "ready" : "missing", ...(card ? { area: context.state!, note: [copy.linkVerified(card.verifiedAt), overdue ? copy.notes.sourceOverdue : null].filter(Boolean).join(" ") } : {}) });
   return result;
 }
-type ReadOptions = { scheduled?: boolean; now?: number };
+type ReadOptions = { scheduled?: boolean; now?: number; mode?: "render" };
 type ReadResult = { ok: true; value: PropertyFactsDTO } | { ok: false; code: string };
 
 function projectHome(home: StoredHome, stored: StoredSource[], options: ReadOptions, now: number): ReadResult {
@@ -160,7 +160,7 @@ export async function readHomeFacts(actor: string | null, searchId: string, home
 }
 
 async function readSnapshot(actor: string | null, searchId: string, homeId: string, options: ReadOptions, retries: number): Promise<ReadResult> {
-  const access = await authorizedHome(actor, searchId, homeId);
+  const access = await authorizedHome(actor, searchId, homeId, options.mode);
   if (!access.ok) return access;
   const now = options.now ?? Date.now();
   const stored = await getDb().select().from(propertyFactSources).where(eq(propertyFactSources.homeId, homeId));
