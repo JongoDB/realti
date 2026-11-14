@@ -47,7 +47,7 @@ function sender(value: string) {
 export function assertLocalE2E(values: EnvInput) {
   const database = postgres(values.DATABASE_URL);
   const origin = url(values.BETTER_AUTH_URL);
-  if (values.VERCEL_ENV !== undefined || values.E2E !== "1" || !database || !loopback(database.hostname) ||
+  if (values.VERCEL_ENV !== undefined || values.VERCEL !== undefined || values.E2E !== "1" || !database || !loopback(database.hostname) ||
       !origin || !authOrigin(values.BETTER_AUTH_URL!, false) || !loopback(origin.hostname) ||
       // pg connection query parameters must not redirect a loopback fixture elsewhere.
       [...database.searchParams.keys()].some((name) => !["sslmode"].includes(name))) {
@@ -67,11 +67,13 @@ export const envSchema = z.object({
   BLOB_READ_WRITE_TOKEN: optionalBlank,
   LISTING_PROVENANCE_ENABLED: z.string().optional(),
   VERCEL_ENV: z.string().optional(),
+  VERCEL: z.string().optional(),
   E2E: z.string().optional(),
   E2E_AUTH_LIMITS: z.string().optional(),
 }).superRefine((values, context) => {
-  const deployed = values.VERCEL_ENV !== undefined;
+  const deployed = values.VERCEL_ENV !== undefined || values.VERCEL !== undefined;
   const issue = (name: keyof typeof values, reason: string) => context.addIssue({ code: "custom", path: [name], message: reason });
+  if (values.VERCEL !== undefined && values.VERCEL_ENV === undefined) issue("VERCEL_ENV", "is required on Vercel; expose system environment variables");
   if (!postgres(values.DATABASE_URL)) issue("DATABASE_URL", "must be a PostgreSQL URL with a host and database");
   if (!values.AUTH_SECRET) issue("AUTH_SECRET", "must be nonempty");
   if (!values.BETTER_AUTH_URL || !authOrigin(values.BETTER_AUTH_URL, deployed)) issue("BETTER_AUTH_URL", "must be an HTTPS origin without credentials, path, query or fragment; loopback HTTP with a port is local only");

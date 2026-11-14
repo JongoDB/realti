@@ -88,7 +88,7 @@ describe("docs/specs/ci-hardening.md · RLT-28 pure env contract", () => {
   });
 
   it.each([{ E2E: "1" }, { E2E_AUTH_LIMITS: "off" }, { LISTING_PROVENANCE_ENABLED: "yes" }])("rejects unguarded overrides (%#)", async (override) => {
-    await expect(parse({ ...deployed, ...override })).rejects.toThrow();
+    await expect(parse({ ...deployed, ...override })).rejects.toThrow(Object.keys(override)[0]);
   });
 
   it("returns only names and static reasons, with no input/cause dumps", async () => {
@@ -150,14 +150,14 @@ describe("docs/specs/ci-hardening.md · RLT-28 runtime readiness and local servi
     const { register } = await import("../../instrumentation");
     await register();
     const { getBlobStore, setBlobStoreForTests } = await import("../../lib/photos/blob-store");
-    const { getMailer } = await import("../../lib/email/mailer");
+    const { getMailer, setMailerForTests } = await import("../../lib/email/mailer");
     const { MemoryMailer } = await import("../../lib/email/memory-mailer");
     try {
       const store = getBlobStore();
       await store.put("fixture", new Uint8Array([1, 2]), "image/png");
       expect(await store.read("fixture")).toEqual({ body: new Uint8Array([1, 2]), byteSize: 2 });
       expect(getMailer()).toBeInstanceOf(MemoryMailer);
-    } finally { setBlobStoreForTests(null); }
+    } finally { setBlobStoreForTests(null); setMailerForTests(null); }
   });
 
   it("deployed entry points reject injected memory services", async () => {
@@ -207,5 +207,86 @@ describe("docs/specs/ci-hardening.md · RLT-28 review regressions", () => {
     const second = await import("../../lib/photos/blob-store");
     try { expect(second.getBlobStore()).toBe(store); }
     finally { first.setBlobStoreForTests(null); second.setBlobStoreForTests(null); }
+  });
+});
+
+describe("docs/specs/ci-hardening.md · RLT-28 independent review fixes", () => {
+  it("Vercel config fails closed without its environment marker", async () => {
+    configEnv("preview");
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_ENV", undefined);
+    await expect(import("../../next.config")).rejects.toThrow("VERCEL_ENV");
+    const { parseEnv } = await import("../../lib/env-schema");
+    expect(() => parseEnv({ ...deployed, VERCEL: "1" })).toThrow("VERCEL_ENV");
+  });
+
+  it("a validated config prints a fixed environment label without values", async () => {
+    configEnv("preview");
+    const output = vi.spyOn(console, "info").mockImplementation(() => {});
+    try {
+      await import("../../next.config");
+      expect(output.mock.calls).toEqual([["configuration validated (preview)"]]);
+    } finally { output.mockRestore(); }
+  });
+
+  it("local builds can import config with no runtime configuration", async () => {
+    configEnv("preview");
+    vi.stubEnv("VERCEL", undefined);
+    vi.stubEnv("VERCEL_ENV", undefined);
+    for (const name of Object.keys(deployed)) vi.stubEnv(name, undefined);
+    await expect(import("../../next.config")).resolves.toBeDefined();
+  });
+
+  it("every deployed required name is enforced by the parser", async () => {
+    const { parseEnv, requiredEnvNames } = await import("../../lib/env-schema");
+    for (const name of requiredEnvNames) {
+      expect(() => parseEnv({ ...deployed, VERCEL_ENV: "preview", [name]: undefined }), name).toThrow(name);
+    }
+  });
+
+  it("deployed getDb refuses an injected database without opening a connection", async () => {
+    configEnv("preview");
+    const { getDb, setTestDb } = await import("../../lib/db/client");
+    // No database operation may be reached, so a sentinel is sufficient here.
+    setTestDb({} as ReturnType<typeof getDb>);
+    try { expect(() => getDb()).toThrow("VERCEL_ENV"); }
+    finally { setTestDb(null); }
+  });
+
+  it("registered memory mail overrides a configured real key across module graphs", async () => {
+    configEnv("preview");
+    vi.stubEnv("VERCEL_ENV", undefined);
+    vi.stubEnv("E2E", "1");
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+    vi.stubEnv("DATABASE_URL", "postgresql://fixture:fixture@127.0.0.1:1/fixture");
+    vi.stubEnv("BETTER_AUTH_URL", "http://localhost:3338");
+    const { register } = await import("../../instrumentation");
+    await register();
+    const first = await import("../../lib/email/mailer");
+    const expected = first.getMailer();
+    vi.resetModules();
+    const second = await import("../../lib/email/mailer");
+    const { setBlobStoreForTests } = await import("../../lib/photos/blob-store");
+    try { expect(second.getMailer()).toBe(expected); }
+    finally { first.setMailerForTests(null); second.setMailerForTests(null); setBlobStoreForTests(null); }
+  });
+});
+
+describe("docs/specs/ci-hardening.md · RLT-28 explicit mail failure fixture", () => {
+  it("guarded E2E keeps invite failure coverage independent of absent credentials", async () => {
+    configEnv("preview");
+    vi.stubEnv("VERCEL_ENV", undefined);
+    vi.stubEnv("E2E", "1");
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+    vi.stubEnv("DATABASE_URL", "postgresql://fixture:fixture@127.0.0.1:1/fixture");
+    vi.stubEnv("BETTER_AUTH_URL", "http://localhost:3338");
+    const { register } = await import("../../instrumentation");
+    await register();
+    const { getMailer, setMailerForTests } = await import("../../lib/email/mailer");
+    const { setBlobStoreForTests } = await import("../../lib/photos/blob-store");
+    try {
+      await expect(getMailer().send({ to: "cousin@example.com", subject: "fixture", text: "fixture" })).rejects.toThrow("fixture_mail_failure");
+      await expect(getMailer().send({ to: "other@example.com", subject: "fixture", text: "fixture" })).resolves.toBeUndefined();
+    } finally { setMailerForTests(null); setBlobStoreForTests(null); }
   });
 });

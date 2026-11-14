@@ -46,7 +46,7 @@ function region(page: Page, name: string) {
   return page.getByRole("region", { name, exact: true });
 }
 
-test.describe("docs/specs/ui-overhaul.md", () => {
+test.describe("docs/specs/ui-overhaul.md and docs/specs/ci-hardening.md · RLT-28", () => {
   let seeded: Seeded;
 
   test.beforeEach(async ({ page }) => {
@@ -122,7 +122,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await sheet.getByRole("button", { name: "Send invite" }).click();
     await expect(sheet.getByText("They're already in this search.")).toBeVisible();
 
-    // The dev server has no mail key, so the invite is saved and its email doesn't go out.
+    // The guarded E2E mailer explicitly fails this fixture recipient; no provider key is involved.
     await email.fill("cousin@example.com");
     await sheet.getByRole("button", { name: "Send invite" }).click();
     await expect(sheet).toBeHidden();

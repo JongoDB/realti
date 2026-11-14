@@ -3,10 +3,10 @@ export async function register() {
   if (process.env.E2E === "1") {
     const { assertLocalE2E } = await import("./lib/env-schema");
     assertLocalE2E(process.env);
-    const [{ setMailerForTests }, { MemoryMailer }, { setBlobStoreForTests, createMemoryBlobStore }] = await Promise.all([
-      import("./lib/email/mailer"), import("./lib/email/memory-mailer"), import("./lib/photos/blob-store"),
+    const [{ setMailerForTests }, { E2EMailer }, { setBlobStoreForTests, createMemoryBlobStore }] = await Promise.all([
+      import("./lib/email/mailer"), import("./tests/ui/mailer"), import("./lib/photos/blob-store"),
     ]);
-    setMailerForTests(new MemoryMailer());
+    setMailerForTests(new E2EMailer());
     setBlobStoreForTests(createMemoryBlobStore());
   }
   const { getEnv } = await import("./lib/env");

@@ -2,7 +2,11 @@ import type { NextConfig } from "next";
 import { buildVersion } from "./scripts/build-version";
 import { parseEnv } from "./lib/env-schema";
 
-if (process.env.VERCEL_ENV !== undefined) parseEnv(process.env);
+if (process.env.VERCEL_ENV !== undefined || process.env.VERCEL !== undefined) {
+  const env = parseEnv(process.env);
+  const label = env.VERCEL_ENV === "production" ? "production" : env.VERCEL_ENV === "preview" ? "preview" : env.VERCEL_ENV === "development" ? "development" : "deployed";
+  console.info(`configuration validated (${label})`);
+}
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },

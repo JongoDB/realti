@@ -20,12 +20,14 @@ export interface Mailer {
   send(mail: OutboundMail): Promise<void | MailReceipt>;
 }
 
-let override: Mailer | null = null;
+// Instrumentation and application routes share process state, not module caches.
+const mailerKey = Symbol.for("realti.localMailer");
+const localAdapters = globalThis as typeof globalThis & { [mailerKey]?: Mailer | null };
 let production: Mailer | null = null;
 let memory: MemoryMailer | null = null;
 
 export function setMailerForTests(mailer: Mailer | null) {
-  override = mailer;
+  localAdapters[mailerKey] = mailer;
 }
 
 export function getMailer(): Mailer {
@@ -42,6 +44,7 @@ export function getMailer(): Mailer {
 // already committed reservation through dispatchReserved instead of charging twice.
 export function getMailTransport(): Mailer {
   const env = getEnv();
+  const override = localAdapters[mailerKey];
   if (override) {
     if (env.VERCEL_ENV !== undefined) throw new Error("VERCEL_ENV: memory mail is local only");
     return override;
