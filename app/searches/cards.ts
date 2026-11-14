@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
-import { homes, memberships, photos, user } from "@/lib/db/schema";
+import { deals, homes, memberships, participants, photos, plans, user } from "@/lib/db/schema";
 import { listingImageUrl } from "@/lib/homes/dto";
 import type { Source } from "@/lib/listings/parse-url";
 import { countHomes, countSentIntents } from "@/lib/searches/counts";
@@ -11,6 +11,7 @@ export type SearchCard = {
   role: string;
   homeCount: number;
   buyer: { name: string | null; email: string } | null;
+  onDeal: boolean;
   // Offer requests waiting on the realtor (status sent), the same count for every role.
   sentIntentCount: number;
   // The newest home with a picture, else the newest home; null when the search has none. Its
@@ -22,7 +23,16 @@ export type SearchCard = {
 
 // What each card on "/" shows (docs/specs/ui-overhaul.md § Switcher). The caller has already
 // limited the rows to the viewer's active memberships.
-export async function loadSearchCards(rows: readonly { searchId: string; name: string; role: string }[]): Promise<SearchCard[]> {
+export async function loadSearchCards(rows: readonly { searchId: string; name: string; role: string }[], userId: string): Promise<SearchCard[]> {
+  const realtorSearchIds = rows.filter(row => row.role === "realtor").map(row => row.searchId);
+  // The Leave warning is advisory. Read all card participation in one SELECT;
+  // the Leave command remains responsible for authorization and retirement.
+  const participation = realtorSearchIds.length === 0 ? [] : await getDb()
+    .selectDistinct({ searchId: plans.searchId }).from(participants)
+    .innerJoin(deals, eq(deals.id, participants.dealId))
+    .innerJoin(plans, eq(plans.id, deals.planId))
+    .where(and(eq(participants.userId, userId), isNull(participants.removedAt), inArray(plans.searchId, realtorSearchIds)));
+  const onDeal = new Set(participation.map(row => row.searchId));
   return Promise.all(
     rows.map(async (row) => {
       const [homeCount, sentIntentCount, recent, realtors, buyers] = await Promise.all([
@@ -78,6 +88,7 @@ export async function loadSearchCards(rows: readonly { searchId: string; name: s
         role: row.role,
         homeCount,
         buyer: buyers[0] ?? null,
+        onDeal: onDeal.has(row.searchId),
         sentIntentCount,
         home: shown.find((home) => home.imageUrl || home.cover) ?? shown[0] ?? null,
         realtors,
