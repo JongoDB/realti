@@ -45,7 +45,7 @@ test.describe("docs/specs/search-management.md", () => {
       await page.getByLabel("Search name").fill("   ");
       await page.getByRole("button", { name: "Create search", exact: true }).click();
       await expect(page.getByLabel("Search name")).toBeFocused();
-      await expect(page.getByRole("alert")).toBeVisible();
+      await expect(page.getByRole("alert").filter({ hasText: "Check the highlighted fields and try again." })).toBeVisible();
       await page.getByLabel("Search name").fill("City search");
       await page.getByRole("button", { name: "Create search", exact: true }).click();
       await expect(page).toHaveURL(/\/s\/[0-9a-f-]+$/);
