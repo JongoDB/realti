@@ -9,12 +9,12 @@ import type { PropertyFactsContext, SourceDependencies } from "../../lib/propert
 import { prepareWildfire } from "../../scripts/property-facts/prepare-wildfire";
 import input from "./fixtures/wildfire-input.json";
 
-const context: PropertyFactsContext = { addressKey: "private", censusAddressKey: "private", state: "DC", stateFips: "11", point: null, countyFips: "11001", countyName: "District of Columbia", tractGeoid: null, placeGeoid: null, subdivisionGeoid: null, resolvedAt: null, benchmark: null, vintage: null, censusPending: false };
+const context: PropertyFactsContext = { situs: null, addressKey: "private", censusAddressKey: "private", state: "DC", stateFips: "11", point: null, countyFips: "11001", countyName: "District of Columbia", tractGeoid: null, placeGeoid: null, subdivisionGeoid: null, resolvedAt: null, benchmark: null, vintage: null, censusPending: false };
 
 describe("docs/specs/property-facts.md — USFS wildfire", () => {
   it("USFS burn probability distinguishes DC blank from true zero (synthetic zero row)", async () => {
     const source = nationalSources.find(source => source.id === "usfs.wildfire")!;
-    const deps: SourceDependencies = { now: () => Date.parse("2026-11-12T12:00:00Z"), deadline: Infinity,
+    const deps: SourceDependencies = { cachedFacts: async () => null, now: () => Date.parse("2026-11-12T12:00:00Z"), deadline: Infinity,
       fetchImpl: async () => { throw new Error("offline_source_must_not_fetch"); },
       datasets: async () => prepareWildfire(Buffer.from(input.csv, "latin1"), Buffer.from(input.fieldsCsv), "2026-11-12T12:00:00.000Z"),
     };
@@ -28,7 +28,7 @@ describe("docs/specs/property-facts.md — USFS wildfire", () => {
 
 const now = Date.parse("2026-11-12T12:00:00Z");
 function deps(dataset: unknown): SourceDependencies {
-  return { now: () => now, deadline: now + 3000, datasets: async id => {
+  return { cachedFacts: async () => null, now: () => now, deadline: now + 3000, datasets: async id => {
     if (id !== "usfs.wildfire") throw new Error("unknown_fixture_dataset");
     return dataset;
   }, fetchImpl: async () => { throw new Error("offline_source_must_not_fetch"); } };
