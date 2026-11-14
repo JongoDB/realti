@@ -185,7 +185,7 @@ export function HomeCard({
   // The list's sort and filters (docs/specs/listing-gallery.md § Homes list cards, State).
   resetKey?: string;
   onSelect?: () => void;
-  selection?: { checked: boolean; focus: boolean; toggle: () => void };
+  selection?: { checked: boolean; focus: boolean; focused: () => void; toggle: () => void };
 }) {
   const street = streetOf(home);
   const address = formatPostalAddress(home) || home.displayHost;
@@ -217,6 +217,7 @@ export function HomeCard({
             checked={selection.checked}
             onChange={selection.toggle}
             autoFocus={selection.focus}
+            onFocus={() => { if (selection.focus) selection.focused(); }}
             className="peer absolute inset-0 z-20 m-0 size-full cursor-pointer opacity-0"
           />
           <span aria-hidden="true" className={cn(

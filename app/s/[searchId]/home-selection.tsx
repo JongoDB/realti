@@ -9,6 +9,13 @@ import { errorMessage } from "@/lib/errors";
 import type { HomeListItem } from "@/lib/homes/commands";
 import { removeHomesAction } from "./homes/actions";
 
+function restoreSelectionFocus(selectButton: RefObject<HTMLButtonElement | null>) {
+  requestAnimationFrame(() => {
+    const target = selectButton.current ?? document.querySelector<HTMLInputElement>('main input[type="search"]');
+    target?.focus();
+  });
+}
+
 export function useHomeSelection(shown: HomeListItem[], selectButton: RefObject<HTMLButtonElement | null>) {
   const [active, setActive] = useState(false);
   const [ids, setIds] = useState<string[]>([]);
@@ -22,7 +29,7 @@ export function useHomeSelection(shown: HomeListItem[], selectButton: RefObject<
   function cancel() {
     setActive(false);
     setIds([]);
-    requestAnimationFrame(() => selectButton.current?.focus());
+    restoreSelectionFocus(selectButton);
   }
   useEffect(() => {
     if (!active) return;
@@ -31,7 +38,7 @@ export function useHomeSelection(shown: HomeListItem[], selectButton: RefObject<
       event.preventDefault();
       setActive(false);
       setIds([]);
-      requestAnimationFrame(() => selectButton.current?.focus());
+      restoreSelectionFocus(selectButton);
     }
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
@@ -39,6 +46,7 @@ export function useHomeSelection(shown: HomeListItem[], selectButton: RefObject<
 
   return {
     active, selected, focusId, confirming, setConfirming, cancel,
+    focused() { setFocusId(null); },
     enter(id?: string) {
       setIds(id ? [id] : []);
       setFocusId(id ?? shown[0]?.id ?? null);

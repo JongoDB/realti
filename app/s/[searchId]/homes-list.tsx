@@ -206,6 +206,7 @@ export function HomesList(props: HomesListProps) {
           selection={selection.active ? {
             checked: selection.selected.includes(home.id),
             focus: selection.focusId === home.id,
+            focused: selection.focused,
             toggle: () => selection.toggle(home.id),
           } : undefined}
           priority={first.has(home.id)}
