@@ -85,12 +85,6 @@ describe("docs/specs/search-management.md", () => {
     expect((await f.db.select().from(steps).where(eq(steps.id, work.stepId)))[0].assignedUserId).toBeNull();
   });
 
-});
-
-// These exercise CORE's real trigger as well as the membership command.
-
-describe("docs/specs/search-management.md", () => {
-  beforeEach(resetApp);
 
   it("?left=1 keeps an owner on / and announces leaving once", async () => {
     const { mailer } = await resetApp();
@@ -103,10 +97,6 @@ describe("docs/specs/search-management.md", () => {
     expect(textContent(html)).toContain("You left the search.");
     expect(elements(html, "p").filter(p => p.attrs.role === "status").map(p => p.text)).toEqual(["You left the search."]);
   });
-});
-
-describe("docs/specs/search-management.md", () => {
-  beforeEach(resetApp);
   it("Search settings offers Leave to non-owners and hides it from the buyer", async () => {
     const { mailer } = await resetApp();
     const f = await commandFixture();
@@ -116,10 +106,6 @@ describe("docs/specs/search-management.md", () => {
       expect(textContent(html).includes("Leave this search")).toBe(role !== "buyer");
     }
   });
-});
-
-describe("docs/specs/search-management.md", () => {
-  beforeEach(resetApp);
   it("the Leave action takes its actor from the session, refuses owners, and redirects a leaver to /?left=1", async () => {
     const { leaveSearchAction } = await import("../../app/s/[searchId]/settings/actions");
     const { mailer } = await resetApp();
