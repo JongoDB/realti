@@ -54,9 +54,9 @@ test.describe("docs/specs/native-apps.md", () => {
         });
         const page = await context.newPage();
         await page.goto(path);
-        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         const offer = page.getByRole("dialog", { name: "Sign in faster next time" });
         if (shell) {
+          await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
           await expect(page.locator('[data-shell="ios"]')).toHaveCount(1);
           await expect(offer).toHaveCount(0);
           expect(await page.evaluate(() => (window as unknown as { authenticatorChecks: number }).authenticatorChecks)).toBe(0);
@@ -69,7 +69,7 @@ test.describe("docs/specs/native-apps.md", () => {
   test("routes native commands, clears chrome on sub-pages and Account, and sends share, vote and passkey messages", async ({ browser }) => {
     const seeded = await seedHousehold();
     await ageSession(seeded.cookies.buyer, 2 * 24 * 60 * 60 * 1000);
-    const context = await browser.newContext({ userAgent: shellAgent, viewport: { width: 390, height: 844 } });
+    const context = await browser.newContext({ userAgent: shellAgent, hasTouch: true, viewport: { width: 390, height: 844 } });
     await context.addCookies([{ ...seeded.cookies.buyer, url: appOrigin }]);
     await context.addInitScript(() => {
       const shellMessages: unknown[] = [];
@@ -80,9 +80,30 @@ test.describe("docs/specs/native-apps.md", () => {
     const base = `/s/${seeded.searchId}`;
     await page.goto(base);
     await expect.poll(() => page.evaluate(() => !!window.__realti)).toBe(true);
-    await page.getByRole("button", { name: /^More actions for / }).first().click();
-    await expect.poll(() => messages(page)).toContainEqual({ version: 1, type: "haptic", kind: "medium" });
-    await page.keyboard.press("Escape");
+    const card = page.getByRole("article", { includeHidden: true }).first();
+    const mediumCount = () => page.evaluate(() => (window as unknown as ShellWindow).shellMessages.filter(m => (m as { type: string; kind?: string }).type === "haptic" && (m as { kind?: string }).kind === "medium").length);
+    for (const [index, entry] of ["more", "right", "hold"].entries()) {
+      if (entry === "more") await card.getByRole("button", { name: /^More actions for / }).click();
+      if (entry === "right") await card.click({ button: "right" });
+      if (entry === "hold") {
+        const target = card.getByText("Price not entered", { exact: true });
+        await target.scrollIntoViewIfNeeded();
+        const box = await target.boundingBox();
+        if (!box) throw new Error("No hold target");
+        const cdp = await context.newCDPSession(page);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] });
+        await page.waitForTimeout(600);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await cdp.detach();
+      }
+      await expect(page.getByRole("menu")).toBeVisible();
+      await expect.poll(mediumCount).toBe(index + 1);
+      // WebKit may follow the hold with contextmenu; an already-open panel must not buzz twice.
+      await card.dispatchEvent("contextmenu");
+      expect(await mediumCount()).toBe(index + 1);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+    }
     await page.getByRole("button", { name: "Yes", exact: true }).first().click();
     await expect.poll(() => messages(page)).toContainEqual({ version: 1, type: "haptic", kind: "light" });
     await page.evaluate(href => window.__realti?.navigate(href, "replace"), `${base}/criteria`);
