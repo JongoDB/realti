@@ -4,10 +4,10 @@
 
 ### What you'll notice
 
-- Saved homes gain Census jurisdictions and school districts, with official report-card links and clear missing-data explanations.
+- Saved homes gain Census jurisdictions and school districts, with official report-card links in PA, MD and NC. Elsewhere, the follow-up says “Ask the school district”. Missing data stays explicit.
 - Property facts add sourced flood-map, modeled building-loss, county wildfire and radon information, plus PA mining and Philadelphia assessment, permit and violation records where available.
 - Buyers and partners can open **Search settings → About your purchase** to save purchase answers, including what is still unknown.
-- Agent labels and access checks are more consistent. Existing homes, photos, votes, comments and offers remain available.
+- “Realtor” now shows as “Agent” or “buyer's agent”. Access checks are more consistent; existing homes, photos, votes, comments and offers remain available.
 
 This release also lays the storage and command foundations for Plans, household
 Step completion and reviewed state rules. The full Plan screen, independently
@@ -275,6 +275,8 @@ separately in the final group. No changelog dependency is used.
 Release preparation:
 
 - chore: release v0.2.0 runbook and changelog (RLT-137) — this PR: version, owner runbook, offline schema-preview helper with fake-runner tests, and changelog.
+- fix: reject pooled release URLs and discover helper tests (RLT-137) — fixed diagnostics, exact command checks and ordinary Vitest discovery.
+- docs: make owner release commands explicit (RLT-137) — direct connection entry, archive deployments, inspection/rollback commands, merge order and PostgreSQL rehearsal evidence.
 
 </details>
 
