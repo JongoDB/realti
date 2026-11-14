@@ -1,0 +1,32 @@
+import { expect, test } from "@playwright/test";
+import { version } from "../../package.json";
+import { appOrigin } from "./env.mjs";
+import { seedAccount } from "./seed-account";
+
+test.describe("docs/specs/native-apps.md", () => {
+  test("version is available before sign-in without caching", async ({ request }) => {
+    const response = await request.get("/api/version");
+    expect(response.status()).toBe(200);
+    expect(response.headers()["cache-control"]).toBe("no-store");
+    expect(await response.json()).toEqual({ appVersion: version, appCommit: expect.stringMatching(/^(?:[a-f0-9]{7})?$/), nativeApi: 0, minAppBuild: 0 });
+  });
+
+  for (const width of [390, 1280]) for (const colorScheme of ["light", "dark"] as const) {
+    test(`Account ends with the build version at ${width}px with ${colorScheme} preference`, async ({ page, context, request }) => {
+      await page.route("**/*", (route) => ["localhost", "127.0.0.1"].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
+      const seeded = await seedAccount();
+      await context.addCookies([{ ...seeded.devices.current, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: false }]);
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme });
+      const { appCommit } = await (await request.get("/api/version")).json();
+      await page.goto("/account");
+      const line = page.getByText(`Realti ${version}${appCommit ? ` · ${appCommit}` : ""}`, { exact: true });
+      await expect(line).toBeVisible();
+      await expect(page.getByRole("main").locator("p").last()).toHaveText(await line.innerText());
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      if (process.env.RLT141_SCREENSHOTS === "1") {
+        await page.screenshot({ path: `/private/tmp/realti-rlt141-account-${width}-${colorScheme}.png`, fullPage: true });
+      }
+    });
+  }
+});
