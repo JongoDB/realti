@@ -81,12 +81,12 @@ export function HomeSelectionBar({ searchId, shown, selection }: { searchId: str
     }
     toast(copy.result(result));
     succeeded.current = true;
-    // Keep the dialog mounted through its close autofocus; it returns focus to the heading.
+    // Successful close unmounts this bar and dialog; close autofocus returns to the Homes heading.
   }
 
   return (
     <>
-      <div data-slot="home-select-bar" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] lg:inset-x-auto lg:bottom-6 lg:left-[max(32px,calc((100vw-1280px)/2+32px))] lg:w-[calc(min(100vw,1280px)-392px)] lg:flex lg:items-center lg:gap-4 lg:rounded-card lg:border lg:shadow-float">
+      <div data-slot="home-select-bar" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] lg:sticky lg:inset-x-auto lg:bottom-6 lg:mt-6 lg:w-full lg:flex lg:items-center lg:gap-4 lg:rounded-card lg:border lg:shadow-float">
         <div className="flex items-center justify-between gap-2 lg:flex-1">
           <p role="status" aria-live="polite" className="text-sm font-semibold text-ink tabular-nums">{copy.selected(selected.length)}</p>
           <Button variant="ghost" className="px-2 text-sm" onClick={selection.toggleAll} disabled={!shown.length}>

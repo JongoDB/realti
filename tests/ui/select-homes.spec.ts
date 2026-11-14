@@ -11,6 +11,7 @@ const street = "118 Dogwood Hollow Rd";
 const other = "2210 Brantley Rd";
 function bar(page: Page) { return page.locator('[data-slot="home-select-bar"]'); }
 async function axe(page: Page) {
+  await settled(page);
   const result = await new AxeBuilder({ page }).analyze();
   expect(result.violations.map((v) => ({ id: v.id, impact: v.impact, targets: v.nodes.map((n) => n.target) }))).toEqual([]);
 }
@@ -86,7 +87,7 @@ test.describe("docs/specs/search-management.md", () => {
     const dialog = page.getByRole("alertdialog");
     await expect(dialog.getByRole("heading", { name: "Nothing to remove" })).toBeVisible();
     await expect(dialog.getByText("The selected home has an offer request, so it stays.")).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "Remove 0 homes" })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "Remove", exact: true })).toBeDisabled();
     await axe(page);
     await page.keyboard.press("Escape");
     await expect(bar(page)).toBeVisible();
@@ -176,5 +177,43 @@ test.describe("docs/specs/search-management.md", () => {
     await bar(page).getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(search).toBeFocused();
   });
+
+  test("Escape in search clears its text and keeps select mode", async ({ page }) => {
+    await page.goto(`/s/${rich.searchId}`);
+    await page.getByRole("button", { name: "Select", exact: true }).click();
+    const search = page.getByRole("searchbox");
+    await search.fill("Dogwood");
+    await search.press("Escape");
+    await expect(search).toHaveValue("");
+    await expect(search).toBeFocused();
+    await expect(bar(page)).toBeVisible();
+  });
+  for (const width of [1280, 1440]) {
+    test(`the desktop select bar follows its list column with a classic scrollbar at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto(`/s/${rich.searchId}`);
+      await page.addStyleTag({ content: "html { overflow-y: scroll; scrollbar-gutter: stable; } ::-webkit-scrollbar { width: 18px; }" });
+      // Mac Chromium may overlay scrollbars. Reserve the same layout gutter in that case.
+      if (await page.evaluate(() => window.innerWidth === document.documentElement.clientWidth)) {
+        await page.addStyleTag({ content: "html { width: calc(100% - 18px); }" });
+      }
+      await page.getByRole("button", { name: "Select", exact: true }).click();
+      const column = page.getByRole("main").getByRole("article").first().locator("..").locator("..");
+      const columnBox = await column.boundingBox();
+      const barBox = await bar(page).boundingBox();
+      expect(columnBox).not.toBeNull();
+      expect(barBox).not.toBeNull();
+      expect(Math.abs(barBox!.x - columnBox!.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(barBox!.width - columnBox!.width)).toBeLessThanOrEqual(1);
+      expect(barBox!.y + barBox!.height).toBeLessThanOrEqual(900);
+      await axe(page);
+      const scratch = process.env.RLT135_SCREENSHOT_DIR;
+      if (scratch) {
+        await mkdir(scratch, { recursive: true });
+        await page.screenshot({ path: path.join(scratch, `selection-bar-${width}-review.png`) });
+      }
+    });
+  }
 
 });
