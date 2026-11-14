@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { version } from "../../package.json";
+import { sessionCookieSecure } from "../../lib/session-cookie";
 import { appOrigin } from "./env.mjs";
 import { seedAccount } from "./seed-account";
 
@@ -13,7 +14,7 @@ test.describe("docs/specs/native-apps.md", () => {
 
   test("Account shows the iPhone version below the server version in the app", async ({ page, context }) => {
     const seeded = await seedAccount();
-    await context.addCookies([{ ...seeded.devices.current, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: false }]);
+    await context.addCookies([{ ...seeded.devices.current, domain: new URL(appOrigin).hostname, path: "/", httpOnly: true, sameSite: "Lax", secure: sessionCookieSecure }]);
     await context.setExtraHTTPHeaders({ "user-agent": "RealtiApp/0.3.0 (4)" });
     await page.goto("/account");
     await expect(page.getByText("iPhone app 0.3.0 (build 4)", { exact: true })).toBeVisible();
@@ -24,7 +25,7 @@ test.describe("docs/specs/native-apps.md", () => {
     test(`Account ends with the build version at ${width}px with ${colorScheme} preference`, async ({ page, context, request }) => {
       await page.route("**/*", (route) => ["localhost", "127.0.0.1"].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
       const seeded = await seedAccount();
-      await context.addCookies([{ ...seeded.devices.current, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: false }]);
+      await context.addCookies([{ ...seeded.devices.current, domain: new URL(appOrigin).hostname, path: "/", httpOnly: true, sameSite: "Lax", secure: sessionCookieSecure }]);
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme });
       const { appCommit } = await (await request.get("/api/version")).json();
