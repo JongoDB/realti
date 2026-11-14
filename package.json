@@ -13,6 +13,8 @@
     "test:concurrency": "vitest run --config vitest.concurrency.config.mts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
+    "release:prepare": "tsx scripts/release.ts prepare",
+    "release:tag": "tsx scripts/release.ts tag",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:check": "drizzle-kit check"
