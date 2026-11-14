@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const placeholder = "TODO: Write what you'll notice.";
+const placeholderTitle = "release";
 const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const groups = ["Breaking changes", "Features", "Fixes", "Docs", "Tests and chores", "Release preparation"] as const;
 type Options = { cwd?: string };
@@ -29,17 +30,25 @@ function fetchMain(cwd: string) {
   git(cwd, "fetch", "--no-tags", "origin", "+refs/heads/main:refs/remotes/origin/main");
 }
 
+function tagPresence(cwd: string, tag: string) {
+  return {
+    local: Boolean(git(cwd, "tag", "--list", tag)),
+    remote: Boolean(git(cwd, "ls-remote", "--tags", "--refs", "origin", `refs/tags/${tag}`)),
+  };
+}
+
 function assertNewTag(cwd: string, tag: string) {
-  if (git(cwd, "tag", "--list", tag) || git(cwd, "ls-remote", "--tags", "--refs", "origin", `refs/tags/${tag}`)) {
+  const { local, remote } = tagPresence(cwd, tag);
+  if (local || remote) {
     throw new Error(`${tag} already exists locally or on origin.`);
   }
 }
 
-function changelogSection(cwd: string, version: string) {
+function changelogSection(cwd: string, current: string, version: string) {
   const tags = git(cwd, "tag", "--merged", "HEAD", "--list", "v*").split("\n")
     .filter((tag) => versionPattern.test(tag.slice(1))).sort((a, b) => compareVersions(a.slice(1), b.slice(1)));
   const lastTag = tags.at(-1);
-  if (!lastTag) throw new Error("No reachable version tag; release preparation needs a previous release.");
+  if (lastTag !== `v${current}`) throw new Error(`Tag v${current} before preparing v${version}.`);
   // NUL delimiters preserve full subjects and bodies, including breaking-change footers.
   const log = git(cwd, "log", `${lastTag}..HEAD`, "--no-merges", "--reverse", "--format=%H%x00%s%x00%b%x00");
   const entries = log ? log.split("\0") : [];
@@ -48,7 +57,7 @@ function changelogSection(cwd: string, version: string) {
     const sha = entries[i].trim(), subject = entries[i + 1], body = entries[i + 2];
     const conventional = /^([a-z]+)(?:\(([^)]+)\))?(!)?:/.exec(subject);
     const type = conventional?.[1];
-    const group = conventional?.[3] || /^BREAKING CHANGE:/m.test(body) ? "Breaking changes"
+    const group = conventional?.[3] || /^BREAKING[ -]CHANGE:/m.test(body) ? "Breaking changes"
       : type === "chore" && conventional?.[2] === "release" ? "Release preparation"
       : type === "feat" ? "Features"
       : type === "fix" || type === "perf" ? "Fixes"
@@ -59,7 +68,7 @@ function changelogSection(cwd: string, version: string) {
     const commits = grouped.get(group)!;
     return commits.length ? [`<details>\n<summary>${group} (${commits.length} ${commits.length === 1 ? "commit" : "commits"})</summary>\n\n${commits.join("\n")}\n\n</details>`] : [];
   });
-  return `## v${version} — release\n\n### What you'll notice\n\n${placeholder}\n\n${details.join("\n\n")}\n\n`;
+  return `## v${version} — ${placeholderTitle}\n\n### What you'll notice\n\n${placeholder}\n\n${details.join("\n\n")}\n\n`;
 }
 
 export function prepareRelease(target: string, { cwd = process.cwd() }: Options = {}) {
@@ -75,13 +84,20 @@ export function prepareRelease(target: string, { cwd = process.cwd() }: Options 
   assertNewTag(cwd, `v${version}`);
   const file = join(cwd, "CHANGELOG.md");
   const previous = readFileSync(file, "utf8");
-  const section = changelogSection(cwd, version);
+  const section = changelogSection(cwd, current, version);
   const firstSection = previous.search(/^## /m);
   if (firstSection < 0) throw new Error("CHANGELOG.md has no release section.");
-  writeFileSync(file, previous.slice(0, firstSection) + section + previous.slice(firstSection));
-  execFileSync("npm", ["version", version, "--no-git-tag-version", "--ignore-scripts"], { cwd, stdio: ["ignore", "pipe", "pipe"] });
-  git(cwd, "add", "--", "package.json", "package-lock.json", "CHANGELOG.md");
-  git(cwd, "commit", "-m", `chore(release): v${version}`, "--", "package.json", "package-lock.json", "CHANGELOG.md");
+  const releaseFiles = ["package.json", "package-lock.json", "CHANGELOG.md"];
+  try {
+    writeFileSync(file, previous.slice(0, firstSection) + section + previous.slice(firstSection));
+    execFileSync("npm", ["version", version, "--no-git-tag-version", "--ignore-scripts"], { cwd, stdio: ["ignore", "pipe", "pipe"] });
+    git(cwd, "add", "--", ...releaseFiles);
+    git(cwd, "commit", "-m", `chore(release): v${version}`, "--", ...releaseFiles);
+  } catch (error) {
+    // The clean-tree guard means HEAD is the exact state to restore, including the index.
+    git(cwd, "restore", "--source=HEAD", "--staged", "--worktree", "--", ...releaseFiles);
+    throw error;
+  }
   return version;
 }
 
@@ -93,21 +109,33 @@ export async function tagRelease(commit: string, { cwd = process.cwd(), fetchImp
   const version = JSON.parse(git(cwd, "show", `${sha}:package.json`)).version;
   versionParts(version);
   const tag = `v${version}`;
-  assertNewTag(cwd, tag);
+  const { local, remote } = tagPresence(cwd, tag);
+  if (remote || (local && (git(cwd, "cat-file", "-t", `refs/tags/${tag}`) !== "tag"
+    || git(cwd, "rev-parse", `refs/tags/${tag}^{commit}`) !== sha))) {
+    throw new Error(`${tag} already exists locally or on origin.`);
+  }
   const changelog = git(cwd, "show", `${sha}:CHANGELOG.md`);
   const lines = changelog.split("\n");
   const start = lines.findIndex((line) => line.startsWith(`## ${tag} — `));
   if (start < 0) throw new Error(`CHANGELOG.md needs the ${tag} section.`);
   const end = lines.findIndex((line, i) => i > start && line.startsWith("## "));
   const section = lines.slice(start, end < 0 ? undefined : end).join("\n").trim();
+  if (lines[start].trim() === `## ${tag} — ${placeholderTitle}`) throw new Error("Replace the release title placeholder before tagging.");
   if (section.includes(placeholder)) throw new Error("Replace the What you'll notice placeholder before tagging.");
   const response = await fetchImpl("https://realti.jondevs.com/api/version", { cache: "no-store", signal: AbortSignal.timeout(15_000) });
   if (!response.ok) throw new Error("Production /api/version is unavailable.");
   const deployed = await response.json();
   if (deployed?.appCommit !== sha.slice(0, 7)) throw new Error("Production /api/version does not match the release commit.");
+  if (deployed?.appVersion !== version) throw new Error("Production /api/version does not match the release version.");
+  const recovery = `${tag} remains local. Run: git push origin refs/tags/${tag}`;
+  if (local) throw new Error(recovery);
   // All checks precede the only writes. Push exactly this ref, never other local tags.
   git(cwd, "tag", "--cleanup=verbatim", "-a", tag, "-m", `${tag}\n\n${section}`, sha);
-  git(cwd, "push", "origin", `refs/tags/${tag}:refs/tags/${tag}`);
+  try {
+    git(cwd, "-c", "push.followTags=false", "push", "origin", `refs/tags/${tag}`);
+  } catch {
+    throw new Error(recovery);
+  }
   return tag;
 }
 
