@@ -1,4 +1,4 @@
-import { getEnv } from "../env";
+import { getEnv } from "../env-runtime";
 import { MemoryMailer } from "./memory-mailer";
 
 export type OutboundMail = {

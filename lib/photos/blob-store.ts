@@ -1,4 +1,4 @@
-import { getEnv } from "../env";
+import { getEnv } from "../env-runtime";
 
 export type BlobStore = {
   put(key: string, body: Uint8Array, contentType: string): Promise<void>;
