@@ -82,6 +82,10 @@ describe("docs/specs/deal-model.md", () => {
       const [row] = await f.db.select().from(steps).where(eq(steps.id, id));
       expect(row.assignedUserId).toBeNull();
     }
+    if (role === "agent") {
+      const [participant] = await f.db.select().from(participants).where(eq(participants.userId, f.people.agent));
+      expect(participant.removedAt).not.toBeNull();
+    }
     const [historical] = await f.db.select().from(steps).where(eq(steps.id, done.stepId));
     expect(historical.assignedUserId).toBe(f.people[role]);
     expect(historical.completedByUserId).toBe(f.people[role]);

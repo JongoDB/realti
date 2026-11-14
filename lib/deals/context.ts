@@ -58,6 +58,16 @@ export async function retireParticipant(tx: DomainTx, planId: string, participan
   await tx.update(steps).set({ assignedUserId: null, updatedAt: new Date() })
     .where(and(eq(steps.planId, planId), scope === "deal" ? eq(steps.dealId, participant.dealId) : undefined, eq(steps.assignedUserId, participant.userId), ne(steps.status, "done")));
 }
+// Caller holds the owning Plan lock, after ending the legacy membership.
+// Share Participant retirement with normal Deal removal and stale-access repair.
+export async function retireMemberParticipants(tx: DomainTx, planId: string, userId: string) {
+  const rows = await tx.select({ participant: participants }).from(participants)
+    .innerJoin(deals, eq(deals.id, participants.dealId))
+    .where(and(eq(deals.planId, planId), eq(participants.userId, userId), isNull(participants.removedAt)))
+    .orderBy(asc(participants.id)).for("update", { of: participants });
+  for (const { participant } of rows) await retireParticipant(tx, planId, participant, "search");
+}
+
 async function retireStale(tx: DomainTx, planId: string, rows: Awaited<ReturnType<typeof loadParticipants>>) {
   const stale = rows.filter(r => !r.participant.removedAt && !effectiveParticipant(r));
   if (!stale.length) return;

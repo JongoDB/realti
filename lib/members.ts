@@ -1,5 +1,6 @@
 import { and, eq, gt, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
+import { retireMemberParticipants } from "./deals/context";
 import { requireMember } from "./authz";
 import { getDb } from "./db/client";
 import { invitations, memberships, plans, searches, steps, user } from "./db/schema";
@@ -104,22 +105,25 @@ export async function leaveSearch(actorUserId: string | null, searchId: string) 
 // Both owner removal and self-leave use the same atomic cleanup. No household mail.
 async function endMembership(actorUserId: string, searchId: string, userId: string, event: "member.removed" | "member.left") {
   const removed = await getDb().transaction(async (tx) => {
+    // RLT-140 adds its user-then-search fence locks here, before legacy and Plan locks.
+    // No deletion grace period exists yet.
     const [target] = await tx
       .select()
       .from(memberships)
       .where(and(eq(memberships.searchId, searchId), eq(memberships.userId, userId))).for("update");
     if (!target || target.removedAt) return { ok: false as const, code: "not_found" as const };
     if (target.role === "buyer") return { ok: false as const, code: "forbidden" as const };
-    // RLT-140 adds its common deletion fence here, inside this transaction,
-    // before membership removal. No deletion grace period exists yet.
     const [person] = await tx.select({ email: user.email }).from(user).where(eq(user.id, userId));
     if (!person?.email) return { ok: false as const, code: "not_found" as const };
     await tx.update(memberships).set({ removedAt: new Date() }).where(eq(memberships.id, target.id));
     // Membership lock precedes Plan. Repair even if the compatibility trigger contained a failure.
     // Access has already ended on self-leave: load by search, never through actor access.
     const [plan] = await tx.select({ id: plans.id }).from(plans).where(eq(plans.searchId, searchId)).for("update");
-    if (plan) await tx.update(steps).set({ assignedUserId: null, updatedAt: new Date() })
-      .where(and(eq(steps.planId, plan.id), eq(steps.assignedUserId, userId), ne(steps.status, "done")));
+    if (plan) {
+      await retireMemberParticipants(tx, plan.id, userId);
+      await tx.update(steps).set({ assignedUserId: null, updatedAt: new Date() })
+        .where(and(eq(steps.planId, plan.id), eq(steps.assignedUserId, userId), ne(steps.status, "done")));
+    }
     const revoked = await tx
       .update(invitations)
       .set({ revokedAt: new Date() })
