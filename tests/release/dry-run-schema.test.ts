@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { test } from "node:test";
-import { runSchemaDryRuns, type SchemaRunner } from "./dry-run-schema.ts";
+import { test } from "vitest";
+import { runSchemaDryRuns, type SchemaRunner } from "../../scripts/release/dry-run-schema.ts";
 
 // RLT-137 / docs/releases/v0.2.0.md. Only the process boundary is fake:
 // importing an apply script would risk executing its entry point.
@@ -36,7 +36,7 @@ test("RLT-137: previews every schema in numeric migration order and matches the 
   assert.equal(runSchemaDryRuns({ env: { DATABASE_URL: databaseUrl }, ...fake }), 0);
   const invoked = fake.calls.map(([, args]) => args.at(-1));
   assert.deepEqual(invoked, scripts);
-  const applyScripts = readdirSync(new URL("../", import.meta.url))
+  const applyScripts = readdirSync(new URL("../../scripts/", import.meta.url))
     .filter((name) => /^apply-.*-schema\.ts$/.test(name)).map((name) => `scripts/${name}`).sort();
   assert.deepEqual([...invoked].sort(), applyScripts);
   const orderedMigrations = invoked.flatMap((script) => migrationsByScript[scripts.indexOf(script!)]);
@@ -71,6 +71,11 @@ test("RLT-137: never passes --apply or ambient environment to a child", () => {
     ["--import", "tsx", scripts[5]],
     ["--import", "tsx", scripts[6]],
   ]);
+  const runbook = readFileSync(new URL("../../docs/releases/v0.2.0.md", import.meta.url), "utf8");
+  const previewCommands = runbook.split("\n")
+    .map((line) => line.match(/^\s*DATABASE_URL="[^"]*" (node .*apply-.*-schema\.ts)$/)?.[1])
+    .filter(Boolean);
+  assert.deepEqual(previewCommands, fake.calls.map(([, args]) => `node ${args.join(" ")}`));
 });
 
 test("RLT-137: the first failing step stops later previews and names the failure", () => {
@@ -104,4 +109,26 @@ test("RLT-137: rejects all CLI arguments, including --apply, before any step", (
     assert.equal(fake.calls.length, 0);
     assert.match(fake.messages.at(-1)!, /accepts no arguments/);
   }
+});
+
+test("RLT-137: pooled Neon hosts fail before any preview with a fixed credential-free cause", () => {
+  for (const value of [
+    "postgresql://private-user:private-password@ep-private-pooler.us-east-1.aws.neon.tech/private-db",
+    "postgres://private-user:private-password@EP-PRIVATE-POOLER.neon.tech/private-db",
+    "postgresql://private-user:private-password@direct.neon.tech/private-db?host=ep-private-pooler.neon.tech",
+  ]) {
+    const fake = fakeRunner();
+    assert.equal(runSchemaDryRuns({ env: { DATABASE_URL: value }, ...fake }), 1);
+    assert.equal(fake.calls.length, 0);
+    assert.deepEqual(fake.messages, [
+      "Neon pooled connections (-pooler) reject startup timeouts and cannot hold session advisory locks. Use a direct (unpooled) URL for the same database, branch and role.",
+    ]);
+  }
+});
+
+test("RLT-137: malformed URLs fail without exposing private connection text", () => {
+  const fake = fakeRunner();
+  assert.equal(runSchemaDryRuns({ env: { DATABASE_URL: "private-connection-text" }, ...fake }), 1);
+  assert.equal(fake.calls.length, 0);
+  assert.deepEqual(fake.messages, ["DATABASE_URL must be an explicit PostgreSQL URL; no connection text is printed."]);
 });
