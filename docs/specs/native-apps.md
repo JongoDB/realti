@@ -6,7 +6,7 @@
 | **Spec path** | `docs/specs/native-apps.md` |
 | **Product** | realti |
 | **Tracking** | [RLT-25](https://linear.app/jongodb/issue/RLT-25) (this spec), [RLT-99](https://linear.app/jongodb/issue/RLT-99) (typed API layer), [RLT-100](https://linear.app/jongodb/issue/RLT-100) (iPhone app). Linear project "RT · P1 · APPS — iPhone app on TestFlight". |
-| **Depends on** | [Product vision](product-vision.md), [sign-in and account](sign-in-and-account.md), [UI overhaul](ui-overhaul.md), [UI facelift](ui-facelift.md), [notifications](notifications.md), [data rights](data-rights.md), [CI hardening](ci-hardening.md) (RLT-28), and `search-management.md` (RLT-133, written in parallel, named only). |
+| **Depends on** | [Product vision](product-vision.md), [sign-in and account](sign-in-and-account.md), [UI overhaul](ui-overhaul.md), [UI facelift](ui-facelift.md), [notifications](notifications.md), [data rights](data-rights.md), [CI hardening](ci-hardening.md) (RLT-28), and [search management](search-management.md) (RLT-133). |
 | **Amends** | Product vision: APPS moves to P1 for iPhone; Android stays later. Sign-in and account: `deviceLabel` knows the app, app-requested emails link to `/app/sign-in`, `lib/auth.ts` gains two plugins and a callback hook, and the app's passkey add and offer are native. |
 
 ## Problem
