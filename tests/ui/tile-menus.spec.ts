@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { seedMockupList, serveListImages, signInAs } from "./seed-list";
 import { seedInvites, seedSwitcher } from "./seed-rest";
+import { seedLeaveDeal, seedLeaveSearch } from "./seed-leave";
 
 async function hold(page: Page, target: Locator, move = 0) {
   await target.scrollIntoViewIfNeeded();
@@ -257,6 +258,43 @@ test.describe("docs/specs/search-management.md", () => {
         await expect(page.getByRole("menuitem")).toHaveText(["Open", "Open in new tab"]);
         await page.keyboard.press("Escape");
       }
+    }
+  });
+
+  test("search-card Leave shares the settings confirmation and leaves only non-buyers", async ({ page, context }) => {
+    const seeded = await seedLeaveSearch();
+    seedLeaveDeal(seeded);
+    await serveListImages(page);
+    const body = "You'll lose access to this search now. Your votes, comments and the homes you added stay. Bea can invite you again.";
+    const warning = "You're on this home's deal. Leaving removes you from it and unassigns your open steps.";
+    for (const role of ["partner", "family", "realtor"] as const) {
+      await signInAs(context, seeded.cookies[role]);
+      await page.goto("/");
+      const card = page.getByRole("article", { name: "Lake Norman search", exact: true });
+      const more = card.getByRole("button", { name: "More actions for Lake Norman search" });
+      const dialog = page.getByRole("alertdialog", { name: "Leave Lake Norman search?", exact: true });
+      for (const dismissal of ["Cancel", "Escape"] as const) {
+        await more.click();
+        await page.getByRole("menuitem", { name: "Leave search", exact: true }).click();
+        await expect(dialog).toBeVisible();
+        await expect(dialog).toHaveAccessibleDescription(body + (role === "realtor" ? ` ${warning}` : ""));
+        await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+        const axe = await new AxeBuilder({ page }).include('[role="alertdialog"]').analyze();
+        expect(axe.violations).toEqual([]);
+        if (dismissal === "Cancel") await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+        else await page.keyboard.press("Escape");
+        await expect(dialog).toHaveCount(0);
+        await expect(more).toBeFocused();
+        await expectTileInteractive(page, card.getByRole("link"));
+      }
+      await more.click();
+      await page.getByRole("menuitem", { name: "Leave search", exact: true }).click();
+      await dialog.getByRole("button", { name: "Leave search", exact: true }).click();
+      await expect(page).toHaveURL(/\/\?left=1$/);
+      await expect(page.getByText("You left the search.", { exact: true })).toBeVisible();
+      await expect(page.getByRole("article", { name: "Lake Norman search", exact: true })).toHaveCount(0);
+      await page.goto(`/s/${seeded.searchId}/settings`);
+      await expect(page.getByRole("heading", { name: "Page not found", exact: true })).toBeVisible();
     }
   });
 

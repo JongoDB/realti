@@ -5,9 +5,9 @@ describe("docs/specs/search-management.md", () => {
   describe("search tile actions", () => {
     it.each([
       { role: "buyer", expected: ["open", "open-new-tab", "rename", "invite"] },
-      { role: "partner", expected: ["open", "open-new-tab"] },
-      { role: "family", expected: ["open", "open-new-tab"] },
-      { role: "realtor", expected: ["open", "open-new-tab"] },
+      { role: "partner", expected: ["open", "open-new-tab", "leave"] },
+      { role: "family", expected: ["open", "open-new-tab", "leave"] },
+      { role: "realtor", expected: ["open", "open-new-tab", "leave"] },
     ])("orders the available actions for $role", ({ role, expected }) => {
       expect(searchTileActions(role)).toEqual(expected);
       expect(searchTileActions(role, {})).toEqual(expected);
