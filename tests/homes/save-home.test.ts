@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { renderToStaticMarkup } from "react-dom/server";
 import sharp from "sharp";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import HomePage from "../../app/page";
 import { deleteHomeAction, saveHomeAction } from "../../app/s/[searchId]/homes/actions";
 import EditHomePage from "../../app/s/[searchId]/homes/[homeId]/edit/page";
@@ -490,13 +490,16 @@ describe("docs/specs/shared-search.md", () => {
     await store.put(prepared.storageKey, png, "image/png");
     const completed = await completePhoto(buyerId, searchId, homeId, prepared.storageKey);
     expect(completed.ok).toBe(true);
-    store.delete = async () => {
-      throw new Error("blob down");
-    };
+    const cleanup = vi.spyOn(store, "deleteMany").mockRejectedValue(new Error("blob down"));
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
     expect(await deleteHome(buyerId, searchId, homeId)).toEqual({ ok: true, homeId });
     expect(await getHome(buyerId, searchId, homeId)).toEqual({ ok: false, code: "not_found" });
     const photoRows = await getDb().select().from(photos).where(eq(photos.homeId, homeId));
     expect(photoRows).toHaveLength(0);
+    expect(cleanup).toHaveBeenCalledOnce();
+    const failures = log.mock.calls.map(([line]) => JSON.parse(String(line))).filter((entry) => entry.event === "blob.failed");
+    expect(failures).toEqual([{ level: "error", msg: "blob delete failed", event: "blob.failed", count: 1 }]);
+    log.mockRestore();
   });
 
   it("keeps only WebP bytes and assigns the next free position without replacing the cover", async () => {

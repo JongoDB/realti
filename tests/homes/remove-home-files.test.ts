@@ -3,7 +3,7 @@ import { createMemoryBlobStore, setBlobStoreForTests } from "../../lib/photos/bl
 import { homeRemovalAfter, removeHomeFiles } from "../../lib/photos/remove-home-files";
 
 describe("docs/specs/search-management.md", () => {
-  afterEach(() => { vi.restoreAllMocks(); setBlobStoreForTests(null); });
+  afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); setBlobStoreForTests(null); });
   it("chunks unique keys by 100 with at most four calls in flight", async () => {
     const store = createMemoryBlobStore();
     let active = 0;
@@ -49,4 +49,22 @@ describe("docs/specs/search-management.md", () => {
     expect(store.deleteMany).not.toHaveBeenCalled();
     expect(log).toHaveBeenCalledOnce();
   });
+  it("aborts stalled chunks and logs unfinished keys before the route can time out", async () => {
+    vi.useFakeTimers();
+    const store = createMemoryBlobStore();
+    const signals: (AbortSignal | undefined)[] = [];
+    store.deleteMany = vi.fn((_keys, signal?: AbortSignal) => {
+      signals.push(signal);
+      return new Promise<void>(() => {});
+    });
+    setBlobStoreForTests(store);
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const removing = removeHomeFiles(Array.from({ length: 501 }, (_, n) => `private/${n}`), Date.now() + 75_000);
+    expect(store.deleteMany).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(85_000);
+    await removing;
+    expect(signals.every((signal) => signal?.aborted)).toBe(true);
+    expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ level: "error", msg: "blob delete failed", event: "blob.failed", count: 501 }));
+  });
+
 });

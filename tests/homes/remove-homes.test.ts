@@ -39,12 +39,14 @@ describe("docs/specs/search-management.md", () => {
   it("refuses family and realtor, conceals strangers, and authenticates first", async () => {
     const id = await home("auth");
     expect(await deleteHomes(null, searchId, [id])).toEqual({ ok: false, code: "unauthenticated" });
+    expect(await deleteHome(null, searchId, "bad")).toEqual({ ok: false, code: "unauthenticated" });
     const stranger = await insertUser("stranger@example.com");
     expect(await deleteHomes(stranger.id, searchId, [id])).toEqual({ ok: false, code: "not_found" });
     for (const role of ["family", "realtor"]) {
       const person = await insertUser(`${role}@example.com`);
       await getDb().insert(memberships).values({ searchId, userId: person.id, role });
       expect(await deleteHomes(person.id, searchId, [id])).toEqual({ ok: false, code: "forbidden" });
+      expect(await deleteHome(person.id, searchId, "bad")).toEqual({ ok: false, code: "forbidden" });
     }
     const partner = await insertUser("partner@example.com");
     await getDb().insert(memberships).values({ searchId, userId: partner.id, role: "partner" });
@@ -116,7 +118,7 @@ describe("docs/specs/search-management.md", () => {
       expect(del).not.toHaveBeenCalled();
       expect(callbacks).toHaveLength(1);
       await callbacks[0]();
-      expect(del).toHaveBeenCalledExactlyOnceWith([photoKey, pendingKey]);
+      expect(del).toHaveBeenCalledExactlyOnceWith([photoKey, pendingKey], expect.any(AbortSignal));
     } finally { setBlobStoreForTests(null); }
   });
 
