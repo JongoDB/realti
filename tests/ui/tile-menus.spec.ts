@@ -42,7 +42,7 @@ test.describe("docs/specs/search-management.md", () => {
       const expected = ["Open home", "Open in new tab", "Open on Zillow", "Copy address", ...(role === "buyer" ? ["Edit facts", "Remove home"] : [])];
 
       await hold(page, card.getByText("$439,900", { exact: true }));
-      await page.getByRole("menu").evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+      await page.getByRole("menu").evaluate((element) => Promise.allSettled(element.getAnimations().map((animation) => animation.finished)));
       await expect(page.getByRole("menu")).toHaveAttribute("data-state", "open");
       await expect(page.getByRole("menuitem")).toHaveText(expected);
       await expect(page).toHaveURL(new RegExp(`/s/${seeded.searchId}$`));
@@ -99,7 +99,7 @@ test.describe("docs/specs/search-management.md", () => {
     }
   });
 
-  test("hold release keeps keyboard focus and a closing tile menu cannot dismiss the next one", async ({ page, context }) => {
+  test("hold release keeps keyboard focus and Escape returns to More before switching tiles", async ({ page, context }) => {
     const seeded = await seedMockupList();
     await serveListImages(page);
     await signInAs(context, seeded.cookies.buyer);
@@ -107,20 +107,54 @@ test.describe("docs/specs/search-management.md", () => {
     const first = page.getByRole("article", { name: "2210 Brantley Rd", exact: true });
     const firstMore = first.getByRole("button", { name: /^More actions/ });
     await hold(page, first.getByText("$439,900", { exact: true }));
-    await page.getByRole("menu").evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
-    await page.keyboard.press("ArrowDown");
+    await page.getByRole("menu").evaluate((element) => Promise.allSettled(element.getAnimations().map((animation) => animation.finished)));
+    await page.keyboard.press("Home");
     await expect(page.getByRole("menuitem", { name: "Open home", exact: true })).toBeFocused();
-    const closingId = await firstMore.getAttribute("aria-controls");
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("menuitem", { name: "Open in new tab", exact: true })).toBeFocused();
+    const closingId = await page.getByRole("menu").getAttribute("id");
 
     const nextMore = page.getByRole("article", { name: "118 Dogwood Hollow Rd", exact: true }).getByRole("button", { name: /^More actions/ });
-    await nextMore.click();
+    await page.keyboard.press("Escape");
     await expect(page.locator(`[id="${closingId}"]`)).toHaveCount(0);
-    // Flush the closing menu's deferred auto-focus after it unmounts.
-    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
-    await expect(nextMore).toHaveAttribute("aria-expanded", "true");
+    await expect(firstMore).toBeFocused();
+    const nextTriggerId = await nextMore.getAttribute("id");
+    await nextMore.click();
+    await expect(page.getByRole("menu")).toHaveAttribute("aria-labelledby", nextTriggerId!);
     await expect(page.getByRole("menu")).toHaveAttribute("data-state", "open");
     await page.keyboard.press("Escape");
     await expect(nextMore).toBeFocused();
+  });
+
+  test("Tapping outside an open menu closes it and doesn't navigate or vote", async ({ page, context }) => {
+    const seeded = await seedMockupList();
+    await serveListImages(page);
+    await signInAs(context, seeded.cookies.buyer);
+    await page.goto(`/s/${seeded.searchId}`);
+    const card = page.getByRole("article", { name: "2210 Brantley Rd", exact: true });
+    const more = card.getByRole("button", { name: /^More actions/ });
+    const link = card.locator('[data-slot="card-link"]');
+    const outside = async (target: Locator) => {
+      await target.scrollIntoViewIfNeeded();
+      const box = await target.boundingBox();
+      if (!box) throw new Error("No outside target");
+      await more.click();
+      await expect(page.getByRole("menu")).toBeVisible();
+      // The menu is anchored at the right. This point hits the tile at its left.
+      const point = { x: box.x + 8, y: box.y + box.height / 2 };
+      if (width === 390) await page.touchscreen.tap(point.x, point.y);
+      else await page.mouse.click(point.x, point.y);
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await expect(page).toHaveURL(new RegExp(`/s/${seeded.searchId}$`));
+    };
+    await outside(link);
+    if (width === 390) {
+      const yes = card.getByRole("button", { name: "Yes", exact: true });
+      await outside(yes);
+      await expect(yes).toHaveAttribute("aria-pressed", "false");
+    } else {
+      await expect(card.getByText("Your turn", { exact: true })).toBeVisible();
+    }
   });
 
   test("Shift+right-click falls through, moving cancels a real hold, and release cannot pick an item", async ({ page, context }) => {
@@ -165,6 +199,9 @@ test.describe("docs/specs/search-management.md", () => {
       const card = page.getByRole("article", { name: "Lake Norman search", exact: true });
       await expect(card.getByRole("link")).toHaveCount(1);
       await expect(card.getByRole("button", { name: "More actions for Lake Norman search" })).toBeVisible();
+      await card.getByRole("button", { name: "More actions for Lake Norman search" }).focus();
+      await page.keyboard.press("Tab");
+      await expect(card.getByRole("link")).toBeFocused();
       await hold(page, card.getByRole("heading", { name: "Lake Norman search" }));
       await expect(page.getByRole("menuitem")).toHaveText([
         "Open", "Open in new tab", ...(role === "buyer" ? ["Rename", "Invite people"] : []),
@@ -228,8 +265,9 @@ test.describe("docs/specs/search-management.md", () => {
     test(`menus pass axe and visual evidence in ${colorScheme} system appearance`, async ({ page, context }) => {
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       await serveListImages(page);
-      const screenshot = async (name: string) => {
-        await expect(page.getByRole("menu")).toBeVisible();
+      const screenshot = async (name: string, menuOpen = true) => {
+        if (menuOpen) await expect(page.getByRole("menu")).toBeVisible();
+        else await expect(page.getByRole("menu")).toHaveCount(0);
         const results = await new AxeBuilder({ page })
           .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
           .analyze();
@@ -241,10 +279,26 @@ test.describe("docs/specs/search-management.md", () => {
       const seeded = await seedSwitcher();
       await signInAs(context, seeded.cookies.buyer);
       await page.goto("/");
+      const searchCard = page.getByRole("article", { name: "Lake Norman search", exact: true });
+      const searchLink = searchCard.getByRole("link");
+      await searchLink.focus();
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Shift+Tab");
+      await expect(searchLink).toBeFocused();
+      await expect(searchCard).toHaveCSS("outline-width", "2px");
+      await screenshot("search-focus", false);
       await page.getByRole("button", { name: "More actions for Lake Norman search" }).click();
       await screenshot("search-menu");
       await page.keyboard.press("Escape");
       await page.goto(`/s/${seeded.searchId}`);
+      const homeCard = page.getByRole("article", { name: "2210 Brantley Rd", exact: true });
+      const homeLink = homeCard.locator('[data-slot="card-link"]');
+      await homeLink.focus();
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Shift+Tab");
+      await expect(homeLink).toBeFocused();
+      await expect(homeCard).toHaveCSS("outline-width", "2px");
+      await screenshot("home-focus", false);
       await page.getByRole("button", { name: "More actions for 2210 Brantley Rd" }).click();
       await screenshot("home-menu");
       await page.keyboard.press("Escape");
