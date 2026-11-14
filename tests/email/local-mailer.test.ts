@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-describe("docs/specs/notifications.md", () => {
+describe("docs/specs/notifications.md and docs/specs/ci-hardening.md · RLT-28", () => {
   afterEach(() => vi.unstubAllEnvs());
-  it("preserves missing-provider-key failures instead of silently reporting local delivery", async () => {
+  it("refuses deployed missing-provider configuration before transport selection", async () => {
     vi.resetModules(); vi.stubEnv("AUTH_RESEND_KEY", ""); vi.stubEnv("VERCEL_ENV", "");
     const { getMailTransport } = await import("../../lib/email/mailer");
-    await expect(getMailTransport().send({ to: "local@example.com", subject: "synthetic", text: "synthetic" })).rejects.toMatchObject({ code: "configuration", source: "local" });
+    expect(() => getMailTransport()).toThrow("AUTH_RESEND_KEY");
     expect(fetch).not.toHaveBeenCalled();
   });
   it("uses explicitly injected memory mail and preserves envelope headers and HTML", async () => {
-    vi.resetModules(); vi.stubEnv("AUTH_RESEND_KEY", ""); vi.stubEnv("VERCEL_ENV", "");
+    vi.resetModules(); vi.stubEnv("AUTH_RESEND_KEY", ""); vi.stubEnv("VERCEL_ENV", undefined);
     const { getMailTransport, setMailerForTests } = await import("../../lib/email/mailer");
     const { MemoryMailer } = await import("../../lib/email/memory-mailer");
     const memory = new MemoryMailer(); setMailerForTests(memory);

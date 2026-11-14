@@ -1,3 +1,4 @@
+vi.mock("../../lib/env-runtime", () => import("../helpers/local-env"));
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emailDispatches, mailAttempts, notificationDeliveries, notificationRuntime } from "../../lib/db/schema";

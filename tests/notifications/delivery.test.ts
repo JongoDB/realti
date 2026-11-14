@@ -1,3 +1,4 @@
+vi.mock("../../lib/env-runtime", () => import("../helpers/local-env"));
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

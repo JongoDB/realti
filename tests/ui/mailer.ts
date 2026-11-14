@@ -6,6 +6,6 @@ import type { OutboundMail } from "../../lib/email/mailer";
 export class E2EMailer extends MemoryMailer {
   override async send(mail: OutboundMail) {
     if (mail.to === "cousin@example.com") throw new Error("fixture_mail_failure");
-    await super.send(mail);
+    return super.send(mail);
   }
 }
