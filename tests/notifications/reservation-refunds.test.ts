@@ -1,3 +1,4 @@
+vi.mock("../../lib/env-runtime", () => import("../helpers/local-env"));
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { emailDispatches, mailAttempts, notificationDeliveries, notificationRuntime } from "../../lib/db/schema";
@@ -11,9 +12,9 @@ import { envelopeFixture, fakeEligibility, selectedRuntime } from "./fixtures";
 
 describe("docs/specs/notifications.md — provider-attempt admission", () => {
   afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
-  it("seven missing-key magic links leave no provider reservations or success dispatches", async () => {
-    const { db } = await resetApp(); setMailerForTests(null);
-    vi.stubEnv("AUTH_RESEND_KEY", "");
+  it("seven explicitly injected local configuration failures leave no provider reservations or success dispatches", async () => {
+    const { db, mailer } = await resetApp();
+    mailer.outcomes.push(...Array.from({ length: 7 }, () => new MailFailure("configuration")));
     for (let n = 0; n < 7; n++) await deliverMagicLink({ email: "missing@example.com", url: "https://realti.example/sign-in", token: "synthetic" });
     expect(await db.select().from(mailAttempts)).toHaveLength(0);
     expect(await db.select().from(emailDispatches)).toHaveLength(0);
