@@ -1,6 +1,7 @@
 import { and, count, eq, gt, isNull, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { emailDispatches, invitations, memberships, user, verification } from "../db/schema";
+import { safeMagicLink } from "../native/auth-callbacks";
 import { logEvent } from "../log";
 import { newSignInCode, storeSignInCode } from "../sign-in-code";
 import { getMailTransport } from "./mailer";
@@ -79,7 +80,11 @@ function signInText(url: string, code: string) {
 // One email carries the link and a 6-digit code (docs/specs/sign-in-and-account.md § Email code).
 // A blocked, capped, or undelivered address gets no code row, so a request that sends nothing
 // never replaces the code from the last email that did go out.
-export async function deliverMagicLink(input: { email: string; url: string; token: string }) {
+export async function deliverMagicLink(input: {
+  email: string; token: string; url?: string;
+  callbackURL?: unknown; newUserCallbackURL?: unknown; errorCallbackURL?: unknown;
+  metadata?: Record<string, unknown>;
+}) {
   const email = input.email.trim().toLowerCase();
   if (await allowlistBlocks(email)) return;
   // Fast preflight precedes reservations and key validation. The existing
@@ -110,7 +115,7 @@ export async function deliverMagicLink(input: { email: string; url: string; toke
       await send({
         to: email,
         subject: "Sign in to Realti",
-        text: signInText(input.url, code),
+        text: signInText(safeMagicLink({ ...input, appLink: input.metadata?.client === "app" }), code),
       });
     } catch {
       logEvent({

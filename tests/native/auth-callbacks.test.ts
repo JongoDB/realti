@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { GET, POST } from "../../app/api/auth/[...all]/route";
-import { requestMagicLink } from "../../lib/auth";
+import { getAuth, requestMagicLink } from "../../lib/auth";
 import type { MemoryMailer } from "../../lib/email/memory-mailer";
 import { resetApp } from "../helpers/db";
 
@@ -21,18 +21,58 @@ describe("docs/specs/native-apps.md", () => {
           if (source === "query") url.searchParams.set(field, "realti://sign-in");
           else body[field] = "realti://sign-in";
           // Verification routes accept GET, but a body on POST must be refused too.
-          const response = await (source === "body" ? POST : GET)(new Request(url, {
-            method: source === "body" ? "POST" : "GET",
+          const post = source === "body" || path === "/sign-in/magic-link";
+          const response = await (post ? POST : GET)(new Request(url, {
+            method: post ? "POST" : "GET",
             headers: { origin, "content-type": "application/json" },
-            ...(source === "body" ? { body: JSON.stringify(body) } : {}),
+            ...(post ? { body: JSON.stringify(body) } : {}),
           }));
           expect(response.headers.get("location") ?? "").not.toContain("cookie=");
           // Unsupported methods may be rejected before hooks run.
           if (source === "body" && path !== "/sign-in/magic-link") continue;
-          if (source === "query" && path === "/sign-in/magic-link") continue;
           expect({ path, source, field, status: response.status }).toMatchObject({ status: 400 });
           expect(await response.json()).toMatchObject({ message: "invalid_callback" });
         }
+      }
+    }
+  });
+  it("refuses absolute, encoded, malformed and unapproved error callbacks before sending mail", async () => {
+    for (const value of ["https://localhost:3000/account", "//evil.example", "/%252fevil.example", "/\\evil.example", "/bad%", ""]) {
+      for (const field of ["callbackURL", "newUserCallbackURL", "errorCallbackURL"]) {
+        const response = await POST(new Request(`${origin}/api/auth/sign-in/magic-link`, {
+          method: "POST", headers: { origin, "content-type": "application/json" },
+          body: JSON.stringify({ email: "bea@example.com", [field]: value }),
+        }));
+        expect(response.status, `${field}=${value}`).toBe(400);
+      }
+    }
+    const refused = await POST(new Request(`${origin}/api/auth/sign-in/magic-link`, {
+      method: "POST", headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ email: "bea@example.com", errorCallbackURL: "/account" }),
+    }));
+    expect(refused.status).toBe(400);
+    expect(mailer.sent).toHaveLength(0);
+  });
+
+  it("keeps successful and failed auth redirects on the configured HTTP origin without cookies in Location", async () => {
+    await requestMagicLink({ email: "bea@example.com", origin, callbackUrl: "/account", errorToLogin: true });
+    const link = new URL(mailer.sent[0]!.text.match(/https?:\/\/\S+/)![0]);
+    for (let i = 0; i < 2; i++) {
+      const response = await GET(new Request(link, { headers: { "expo-origin": "realti://" } }));
+      const location = response.headers.get("location")!;
+      expect(new URL(location).origin).toBe(origin);
+      expect(location).not.toContain("cookie=");
+      expect(response.status).toBe(302);
+      if (i === 0) expect(response.headers.getSetCookie().join()).toContain("session_token=");
+      else expect(new URL(location).pathname).toBe("/login");
+    }
+  });
+
+  it("disables public one-time-token and Expo proxy endpoints while allowing server API use", async () => {
+    for (const [path, method] of [["/one-time-token/generate", "GET"], ["/one-time-token/verify", "POST"], ["/expo-authorization-proxy", "GET"]]) {
+      for (const suffix of ["", "/"]) {
+        const response = await getAuth().handler(new Request(`${origin}/api/auth${path}${suffix}`, { method }));
+        expect(response.status).toBe(404);
       }
     }
   });

@@ -21,6 +21,7 @@
     "db:check": "drizzle-kit check"
   },
   "dependencies": {
+    "@better-auth/expo": "1.7.7",
     "@better-auth/passkey": "1.7.7",
     "@electric-sql/pglite": "^0.5.8",
     "@simplewebauthn/browser": "13.3.0",
