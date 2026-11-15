@@ -45,6 +45,24 @@ describe("docs/specs/ci-hardening.md · RLT-28 pure env contract", () => {
     return parseEnv(values);
   }
 
+  describe("docs/specs/native-apps.md", () => {
+    it.each(["production", "preview", undefined])("APPLE_TEAM_ID is optional in %s and preserves a valid configured prefix", async (environment) => {
+      expect((await parse({ ...deployed, VERCEL_ENV: environment })).APPLE_TEAM_ID).toBeUndefined();
+      expect((await parse({ ...deployed, VERCEL_ENV: environment, APPLE_TEAM_ID: "TESTTEAM01" })).APPLE_TEAM_ID).toBe("TESTTEAM01");
+    });
+
+    it.each(["", "bad-team", "testteam01", "TESTTEAM0", "TESTTEAM012", "TESTTEAM01\n", "private-apple-canary"])("rejects malformed APPLE_TEAM_ID by name without printing its value (%#)", async (team) => {
+      let caught: unknown;
+      try { await parse({ ...deployed, VERCEL_ENV: "preview", APPLE_TEAM_ID: team }); } catch (error) { caught = error; }
+      expect(caught).toBeInstanceOf(Error);
+      expect(String(caught)).toContain("APPLE_TEAM_ID");
+      if (team) expect(String(caught)).not.toContain(team);
+      expect(caught).not.toHaveProperty("cause");
+      expect(caught).not.toHaveProperty("input");
+      expect(caught).not.toHaveProperty("issues");
+    });
+  });
+
   it("preserves an existing short secret and needs no monitoring or blob service", async () => {
     expect(await parse({ ...deployed, VERCEL_ENV: "production" })).toMatchObject({ AUTH_SECRET: "short", mailTransport: "resend" });
   });

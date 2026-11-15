@@ -62,6 +62,7 @@ export const envSchema = z.object({
   DATABASE_URL: z.string().optional(),
   AUTH_SECRET: z.string().optional(),
   BETTER_AUTH_URL: z.string().optional(),
+  APPLE_TEAM_ID: z.string().optional(),
   SIGNUP_ALLOWLIST: optionalBlank,
   AUTH_RESEND_KEY: optionalBlank,
   EMAIL_FROM: optionalBlank,
@@ -81,6 +82,7 @@ export const envSchema = z.object({
   if (!postgres(values.DATABASE_URL)) issue("DATABASE_URL", "must be a PostgreSQL URL with a host and database");
   if (!values.AUTH_SECRET) issue("AUTH_SECRET", "must be nonempty");
   if (!values.BETTER_AUTH_URL || !authOrigin(values.BETTER_AUTH_URL, deployed)) issue("BETTER_AUTH_URL", "must be an HTTPS origin without credentials, path, query or fragment; loopback HTTP with a port is local only");
+  if (values.APPLE_TEAM_ID !== undefined && !/^[A-Z0-9]{10}$/.test(values.APPLE_TEAM_ID)) issue("APPLE_TEAM_ID", "must be 10 uppercase letters or digits when provided");
   if (deployed && !values.SIGNUP_ALLOWLIST) issue("SIGNUP_ALLOWLIST", "is required for deployed environments");
   if (values.SIGNUP_ALLOWLIST && !values.SIGNUP_ALLOWLIST.split(",").every((member) => z.email().safeParse(member.trim().toLowerCase()).success)) issue("SIGNUP_ALLOWLIST", "must be a comma-separated list of valid emails");
   const realMail = deployed || !!values.AUTH_RESEND_KEY;
