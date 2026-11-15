@@ -38,6 +38,13 @@ test.describe("docs/specs/native-apps.md", () => {
     const invalid = await request.get("/api/auth/magic-link/verify?token=bad&callbackURL=realti%3A%2F%2Fsign-in", { maxRedirects: 0 });
     expect(invalid.status()).toBe(400);
     expect(invalid.headers().location).toBeUndefined();
+    for (const callbackURL of ["realti://evil/path", "realti:evil", "REALTI://evil"]) {
+      const reset = await request.get(`/api/auth/reset-password/x?${new URLSearchParams({ callbackURL })}`, { maxRedirects: 0 });
+      expect(reset.status()).toBe(400);
+      expect(reset.headers().location).toBeUndefined();
+    }
+    const unknown = await request.get("/api/native/sign-in/link-error?error=attacker-chosen-text");
+    expect(await unknown.json()).toEqual({ ok: false, code: "unknown" });
     await page.goto("/app/sign-in?token=example-token");
     await expect(page.getByRole("heading", { name: "Finish signing in in the app" })).toBeVisible();
     await page.getByRole("link", { name: "Sign in on this browser instead" }).click();

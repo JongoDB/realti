@@ -76,10 +76,14 @@ function createAuth(database: AppDatabase) {
     disabledPaths: [...disabledEmailOtpPaths, "/one-time-token/generate", "/one-time-token/verify", "/expo-authorization-proxy"],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
-        if (!["/sign-in/magic-link", "/magic-link/verify", "/verify-email"].includes(ctx.path)) return;
         const origin = authOrigin();
         const query = ctx.request ? new URL(ctx.request.url).searchParams : null;
-        for (const field of ["callbackURL", "newUserCallbackURL", "errorCallbackURL"] as const) {
+        // Core routes such as /reset-password/:token remain registered even with
+        // password sign-in off. Every auth endpoint needs the same callback policy.
+        for (const field of ["callbackURL", "newUserCallbackURL", "errorCallbackURL", "redirectTo", "callbackUrl"] as const) {
+          if ((query?.getAll(field).length ?? 0) > 1) {
+            throw new APIError("BAD_REQUEST", { message: "invalid_callback", code: "invalid_callback" });
+          }
           const values: unknown[] = [ctx.body?.[field], ctx.query?.[field], ...(query?.getAll(field) ?? [])];
           for (const value of values) {
             if (value === undefined) continue;
@@ -91,11 +95,16 @@ function createAuth(database: AppDatabase) {
         }
       }),
       after: createAuthMiddleware(async (ctx) => {
-        // Web use renews the row without renewing the app's Keychain copy. Issue a new
-        // cookie even when generateOneTimeToken's session read didn't need a refresh.
-        if (ctx.path !== "/one-time-token/generate" || !ctx.context.session) return;
-        const current = ctx.context.session;
-        const maxAge = Math.max(0, Math.floor((current.session.expiresAt.getTime() - Date.now()) / 1000));
+        const verifying = ctx.path === "/one-time-token/verify";
+        if (!verifying && ctx.path !== "/one-time-token/generate") return;
+        // The plugin sets a 30-day cookie even before checking session expiry.
+        // Remove it before nextCookies() can flush it, including on API errors.
+        if (verifying) ctx.context.responseHeaders?.delete("set-cookie");
+        if (isAPIError(ctx.context.returned)) return;
+        const current = verifying ? ctx.context.newSession : ctx.context.session;
+        if (!current || current.session.expiresAt.getTime() <= Date.now()) return;
+        // Renew the Keychain and web-view copies only for the row's remaining life.
+        const maxAge = Math.floor((current.session.expiresAt.getTime() - Date.now()) / 1000);
         await setSessionCookie(ctx, current, false, { maxAge });
       }),
     },
