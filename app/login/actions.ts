@@ -38,8 +38,8 @@ export async function verifySignInCodeAction(email: string, code: string, callba
   let result: Awaited<ReturnType<typeof signInWithCode>>;
   try {
     result = await signInWithCode({ email: String(email), code: String(code), headers: await headers() });
-  } catch {
-    logEvent({ level: "error", msg: "sign-in code failed", event: "auth.code_failed" });
+  } catch (error) {
+    logEvent({ error, level: "error", msg: "sign-in code failed", event: "auth.code_failed" });
     return { ok: false, code: null };
   }
   if (!result.ok) return result;

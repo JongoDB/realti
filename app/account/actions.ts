@@ -85,8 +85,8 @@ export async function confirmWithCodeAction(code: string): Promise<{ ok: false; 
   let result: Awaited<ReturnType<typeof confirmWithCode>>;
   try {
     result = await confirmWithCode(await headers(), typeof code === "string" ? code : "");
-  } catch {
-    logEvent({ level: "error", msg: "confirm code failed", event: "auth.code_failed" });
+  } catch (error) {
+    logEvent({ error, level: "error", msg: "confirm code failed", event: "auth.code_failed" });
     return { ok: false, code: null };
   }
   if (!result.ok) return result;

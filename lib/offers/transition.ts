@@ -227,11 +227,12 @@ async function deliver(
   for (const to of recipients) {
     try {
       await getMailer().send({ kind: "offer", to, subject: mail.subject, text: mail.text });
-    } catch {
+    } catch (error) {
       emailDelivered = false;
       logEvent({
         level: "error",
         msg: "offer email failed",
+        error,
         event: "email.failed",
         userId: actorUserId,
         searchId,

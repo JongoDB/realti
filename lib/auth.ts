@@ -17,7 +17,7 @@ import { authSchema, session as sessionTable } from "./db/schema";
 import { allowlistBlocks, deliverMagicLink } from "./email/send-magic-link";
 import { authOrigin, isSafeErrorCallback } from "./native/auth-callbacks";
 import { signInCodeError, type SignInCodeError } from "./native/sign-in-errors";
-import { redactForLog } from "./log";
+import { authLogger } from "./observability/console";
 import { sessionCookieName } from "./session-cookie";
 import { signInCodeLength, signInCodeSeconds } from "./sign-in-code";
 
@@ -116,16 +116,7 @@ function createAuth(database: AppDatabase) {
         secure,
       },
     },
-    logger: {
-      level: "warn",
-      log(level, message, ...args) {
-        const text = redactForLog(
-          [message, ...args.map((arg) => (typeof arg === "string" ? arg : ""))].join(" "),
-        );
-        if (level === "error") console.error(text);
-        else if (level === "warn") console.warn(text);
-      },
-    },
+    logger: authLogger,
     plugins: [
       magicLink({
         expiresIn: 60 * 15,

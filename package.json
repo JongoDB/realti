@@ -24,6 +24,7 @@
     "@better-auth/expo": "1.7.7",
     "@better-auth/passkey": "1.7.7",
     "@electric-sql/pglite": "^0.5.8",
+    "@sentry/nextjs": "10.76.1",
     "@simplewebauthn/browser": "13.3.0",
     "@vercel/blob": "^2.8.1",
     "better-auth": "^1.7.7",
@@ -69,6 +70,12 @@
     },
     "@vercel/cli-config": {
       "zod": "$zod"
-    }
+    },
+    "@sentry/webpack-plugin": "5.3.0",
+    "@sentry/bundler-plugin-core": {
+      ".": "5.3.0",
+      "glob": "10.5.0"
+    },
+    "@sentry/cli": "2.57.0"
   }
 }

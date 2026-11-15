@@ -1,13 +1,13 @@
 export type MailFailureCode = "transport" | "timeout" | "server" | "concurrent" | "rate_limit" | "daily_quota" | "monthly_quota" | "configuration" | "payload_mismatch" | "recipient" | "schema" | "suppressed" | "budget";
 export class MailFailure extends Error {
-  constructor(readonly code: MailFailureCode, readonly retryAfterMs: number | null = null, readonly source: "local" | "provider" | "transport" = "local") {
-    super(code); this.name = "MailFailure";
+  constructor(readonly code: MailFailureCode, readonly retryAfterMs: number | null = null, readonly source: "local" | "provider" | "transport" = "local", options?: ErrorOptions) {
+    super(code, options); this.name = "MailFailure";
   }
   get retryable() { return ["transport", "timeout", "server", "concurrent", "rate_limit"].includes(this.code); }
   get uncertain() { return ["transport", "timeout", "server", "concurrent"].includes(this.code); }
 }
 export function safeMailFailure(error: unknown) {
-  return error instanceof MailFailure ? error : new MailFailure("transport", null, "transport");
+  return error instanceof MailFailure ? error : new MailFailure("transport", null, "transport", { cause: error });
 }
 export function providerFailure(name: string, status: number | null, retryAfter: string | null): MailFailure {
   const codes: Record<string, MailFailureCode> = {

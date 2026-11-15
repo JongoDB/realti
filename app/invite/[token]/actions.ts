@@ -49,8 +49,8 @@ export async function verifyInviteCodeAction(
   let result: Awaited<ReturnType<typeof signInWithCode>>;
   try {
     result = await signInWithCode({ email: invite.email, code: String(code), headers: await headers() });
-  } catch {
-    logEvent({ level: "error", msg: "invite sign-in code failed", event: "auth.code_failed" });
+  } catch (error) {
+    logEvent({ error, level: "error", msg: "invite sign-in code failed", event: "auth.code_failed" });
     return { ok: false, code: null };
   }
   if (!result.ok) return result;

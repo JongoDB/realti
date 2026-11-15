@@ -1,5 +1,6 @@
 "use client";
 
+import { useErrorCapture } from "@/lib/observability/use-error-capture";
 import { CloudOff } from "lucide-react";
 import Link from "next/link";
 import { EmptyState } from "@/components/realti/empty-state";
@@ -14,7 +15,8 @@ export type ErrorPageProps = {
   reset: () => void;
 };
 
-export default function ErrorPage({ retry }: ErrorPageProps) {
+export default function ErrorPage({ error, retry }: ErrorPageProps) {
+  useErrorCapture(error);
   return (
     <main className="mx-auto w-full max-w-[40rem]">
       <EmptyState

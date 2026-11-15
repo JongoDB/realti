@@ -58,7 +58,6 @@ export async function allowlistBlocks(email: string) {
     level: "info",
     msg: "signup blocked by allowlist",
     event: "auth.signup_blocked",
-    email,
   });
   return true;
 }
@@ -117,8 +116,9 @@ export async function deliverMagicLink(input: {
         subject: "Sign in to Realti",
         text: signInText(safeMagicLink({ ...input, appLink: input.metadata?.client === "app" }), code),
       });
-    } catch {
+    } catch (error) {
       logEvent({
+        error,
         level: "error",
         msg: "magic link email failed",
         event: "email.failed",
@@ -133,6 +133,6 @@ export async function deliverMagicLink(input: {
   }));
   } catch (error) {
     if (!(error instanceof MailFailure)) throw error;
-    logEvent({ level: "error", msg: "magic link email failed", event: "email.failed" });
+    logEvent({ error, level: "error", msg: "magic link email failed", event: "email.failed" });
   }
 }
