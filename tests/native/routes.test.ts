@@ -23,4 +23,16 @@ describe("docs/specs/native-apps.md", () => {
     expect(await response.json()).toEqual({ ok: false, code: "INVALID_TOKEN" });
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
+  it("link-error returns only known codes and never attacker-chosen text", async () => {
+    for (const code of ["code_invalid", "code_expired", "INVALID_TOKEN", "EXPIRED_TOKEN"]) {
+      const response = await linkError(new Request(`http://localhost:3000/api/native/sign-in/link-error?${new URLSearchParams({ error: code })}`));
+      expect(await response.json()).toEqual({ ok: false, code });
+    }
+    for (const code of ["", "An attacker chose this text", "<script>alert(1)</script>"]) {
+      const response = await linkError(new Request(`http://localhost:3000/api/native/sign-in/link-error?${new URLSearchParams({ error: code })}`));
+      expect(await response.json()).toEqual({ ok: false, code: "unknown" });
+    }
+    expect(await (await linkError(new Request("http://localhost:3000/api/native/sign-in/link-error"))).json()).toEqual({ ok: false, code: "unknown" });
+  });
+
 });

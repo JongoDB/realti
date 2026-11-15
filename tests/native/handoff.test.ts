@@ -52,6 +52,40 @@ describe("docs/specs/native-apps.md", () => {
     expect(again.headers.get("location")).toBe("/login?callbackUrl=%2Faccount");
     expect(await getDb().select().from(session)).toHaveLength(1);
   });
+  it("caps the web view cookie at the session row's remaining lifetime", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const cookie = await signIn();
+    const { token } = await (await POST(request("POST", cookie))).json();
+    vi.setSystemTime(Date.now() + 10_000);
+    const [row] = await getDb().select().from(session);
+    const response = await GET(request("GET", "", "/account", token));
+    expect(response.status).toBe(303);
+    const cookies = response.headers.getSetCookie().filter(c => c.startsWith("better-auth.session_token="));
+    expect(cookies.length).toBeGreaterThan(0);
+    for (const value of cookies) expect(value).toContain(`Max-Age=${Math.floor((row!.expiresAt.getTime() - Date.now()) / 1000)}`);
+  });
+
+  it("sets no session cookie when a session expires before the handoff token", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const cookie = await signIn();
+    const { token } = await (await POST(request("POST", cookie))).json();
+    const [row] = await getDb().select().from(session);
+    await getDb().update(session).set({ expiresAt: new Date(Date.now() + 10_000) }).where(eq(session.id, row!.id));
+    vi.setSystemTime(Date.now() + 11_000);
+    const response = await GET(request("GET", "", "/account", token));
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("/login?callbackUrl=%2Faccount");
+    expect(response.headers.getSetCookie().join()).not.toContain("session_token=");
+    // Exercise the auth response too: nextCookies reads these headers even when
+    // auth.api throws, so discarding them only in the route is insufficient.
+    const another = await signIn();
+    const { token: expired } = await (await POST(request("POST", another))).json();
+    await getDb().update(session).set({ expiresAt: new Date(Date.now() - 1) });
+    const refused = await getAuth().api.verifyOneTimeToken({ body: { token: expired }, headers: new Headers(), asResponse: true });
+    expect(refused.status).toBe(400);
+    expect(refused.headers.getSetCookie().join()).not.toContain("session_token=");
+  });
+
   it("refuses missing sessions and safely redirects missing, expired and revoked handoffs", async () => {
     expect((await POST(request("POST"))).status).toBe(401);
     for (const to of ["realti://bad", "//evil.example", "/%2f%2fevil.example", "/account"]) {
