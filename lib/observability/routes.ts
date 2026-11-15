@@ -1,0 +1,13 @@
+// Known application routes only. Never fall back to a raw path or URL.
+const templates = ["/", "/login", "/account", "/notifications", "/searches/new", "/admin/state-rules", "/invite/[token]", "/s/[searchId]", "/s/[searchId]/criteria", "/s/[searchId]/settings", "/s/[searchId]/members", "/s/[searchId]/offers", "/s/[searchId]/plan/intake", "/s/[searchId]/homes/new", "/s/[searchId]/homes/[homeId]", "/s/[searchId]/homes/[homeId]/edit", "/api/auth/[...all]", "/api/photos/token", "/api/photos/[photoId]", "/api/email/preferences", "/api/email/resend-webhook", "/api/email/unsubscribe/[token]", "/api/version"];
+export function normalizeRoute(route: unknown): string | undefined {
+  if (typeof route !== "string") return undefined;
+  let path: string;
+  try { path = route.startsWith("/") ? route.split(/[?#]/, 1)[0] : new URL(route).pathname; } catch { return undefined; }
+  if (templates.includes(path)) return path;
+  for (const template of templates) {
+    const pattern = template.split("/").map(part => part.startsWith("[...") ? ".+" : part.startsWith("[") ? "[^/]+" : part).join("/");
+    if (new RegExp(`^${pattern}$`).test(path)) return template;
+  }
+  return undefined;
+}

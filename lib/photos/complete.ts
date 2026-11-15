@@ -49,8 +49,8 @@ function pgCode(error: unknown): string | null {
 export async function bestEffortDelete(key: string) {
   try {
     await getBlobStore().delete(key);
-  } catch {
-    logEvent({ level: "error", msg: "blob delete failed", event: "blob.failed" });
+  } catch (error) {
+    logEvent({ error, level: "error", msg: "blob delete failed", event: "blob.failed" });
   }
 }
 

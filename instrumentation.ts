@@ -1,3 +1,5 @@
+import type { Instrumentation } from "next";
+
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   if (process.env.E2E === "1") {
@@ -10,5 +12,19 @@ export async function register() {
     setBlobStoreForTests(createMemoryBlobStore());
   }
   const { getEnv } = await import("./lib/env");
-  getEnv();
+  const env = getEnv();
+  // Next also registers instrumentation in build workers; leave those consoles
+  // and all build diagnostics alone.
+  if (process.env.NEXT_PHASE === "phase-production-build") return;
+  const { installProductionConsole } = await import("./lib/observability/console");
+  installProductionConsole();
+  if (env.NEXT_PUBLIC_SENTRY_DSN) {
+    const { initializeServerMonitoring } = await import("./lib/observability/server");
+    await initializeServerMonitoring(env.NEXT_PUBLIC_SENTRY_DSN);
+  }
 }
+
+export const onRequestError: Instrumentation.onRequestError = async (error, _request, context) => {
+  const { captureError } = await import("./lib/observability/capture");
+  captureError(error, { route: context.routePath });
+};

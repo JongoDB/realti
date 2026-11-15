@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { validSentryDsn } from "./observability/dsn.ts";
 import { parseMailKeyring } from "./email/keys.ts";
 
 // Deployed required names, also used by the owner's private pre-deploy inventory.
@@ -67,6 +68,7 @@ export const envSchema = z.object({
   AUTH_RESEND_KEY: optionalBlank,
   EMAIL_FROM: optionalBlank,
   BLOB_READ_WRITE_TOKEN: optionalBlank,
+  NEXT_PUBLIC_SENTRY_DSN: optionalBlank,
   MAIL_HASH_KEY: optionalBlank,
   MAIL_UNSUBSCRIBE_KEY: optionalBlank,
   LISTING_PROVENANCE_ENABLED: z.string().optional(),
@@ -79,6 +81,7 @@ export const envSchema = z.object({
   const deployed = values.VERCEL_ENV !== undefined || values.VERCEL !== undefined;
   const issue = (name: keyof typeof values, reason: string) => context.addIssue({ code: "custom", path: [name], message: reason });
   if (values.VERCEL !== undefined && values.VERCEL_ENV === undefined) issue("VERCEL_ENV", "is required on Vercel; expose system environment variables");
+  if (values.NEXT_PUBLIC_SENTRY_DSN && !validSentryDsn(values.NEXT_PUBLIC_SENTRY_DSN)) issue("NEXT_PUBLIC_SENTRY_DSN", "must be an HTTPS official Sentry ingest DSN without credentials beyond the public key, query or fragment");
   if (!postgres(values.DATABASE_URL)) issue("DATABASE_URL", "must be a PostgreSQL URL with a host and database");
   if (!values.AUTH_SECRET) issue("AUTH_SECRET", "must be nonempty");
   if (!values.BETTER_AUTH_URL || !authOrigin(values.BETTER_AUTH_URL, deployed)) issue("BETTER_AUTH_URL", "must be an HTTPS origin without credentials, path, query or fragment; loopback HTTP with a port is local only");

@@ -1,5 +1,6 @@
 "use client";
 
+import { useErrorCapture } from "@/lib/observability/use-error-capture";
 import { CloudOff } from "lucide-react";
 import Link from "next/link";
 import type { ErrorPageProps } from "@/app/error";
@@ -11,7 +12,8 @@ import { frameCopy } from "@/lib/copy";
 
 // Renders inside the search layout, so members keep the header and tabs while a page fails, also
 // under a home, whose own page would have hidden them (SearchPhoneFrame).
-export default function SearchError({ retry }: ErrorPageProps) {
+export default function SearchError({ error, retry }: ErrorPageProps) {
+  useErrorCapture(error);
   const searchId = useFramedSearchId();
   return (
     <SearchPhoneFrame>
