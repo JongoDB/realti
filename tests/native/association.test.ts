@@ -10,11 +10,13 @@ describe("docs/specs/native-apps.md", () => {
     expect(response.headers.get("cache-control")).toBe("public, max-age=3600");
     expect(response.headers.has("location")).toBe(false);
     expect(await response.json()).toEqual({ applinks: { details: [{ appIDs: ["TESTTEAM01.com.jongodb.realti"], components: [{ "/": "/app/*" }, { "/": "/s/*" }, { "/": "/invite/*" }] }] }, webcredentials: { apps: ["TESTTEAM01.com.jongodb.realti"] } });
-    for (const value of [undefined, "", "bad-team"]) {
-      vi.stubEnv("APPLE_TEAM_ID", value);
-      const missing = await GET();
-      expect(missing.status).toBe(404);
-      expect(JSON.stringify(await missing.json())).not.toContain("com.jongodb.realti");
-    }
+    vi.stubEnv("APPLE_TEAM_ID", undefined);
+    const missing = await GET();
+    expect(missing.status).toBe(404);
+    expect(JSON.stringify(await missing.json())).not.toContain("com.jongodb.realti");
+  });
+  it.each(["", "bad-team"])("a malformed configured team fails by name (%#)", (team) => {
+    vi.stubEnv("APPLE_TEAM_ID", team);
+    expect(() => GET()).toThrow("APPLE_TEAM_ID");
   });
 });

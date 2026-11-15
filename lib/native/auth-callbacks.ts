@@ -1,7 +1,8 @@
+import { getEnv } from "../env-runtime";
 import { acceptedCallbackUrl, isSafeCallbackUrl, loginErrorCallback } from "../callback-url";
 
 export function authOrigin() {
-  return new URL(process.env.BETTER_AUTH_URL || "http://localhost:3000").origin;
+  return new URL(getEnv().BETTER_AUTH_URL).origin;
 }
 
 // Error redirects have a narrower allowlist than successful callbacks.
