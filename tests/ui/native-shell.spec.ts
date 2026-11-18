@@ -68,7 +68,7 @@ test.describe("docs/specs/native-apps.md", () => {
 
   test("falls back to browser passkey registration when an app User-Agent has no bridge", async ({ browser }) => {
     const seeded = await seedHousehold();
-    const context = await browser.newContext({ userAgent: shellAgent });
+    const context = await browser.newContext({ userAgent: "Mozilla/5.0 RealtiApp/0.3.0-rc.1 (12)" });
     await context.addCookies([{ ...seeded.cookies.buyer, url: appOrigin }]);
     const page = await context.newPage();
     let registrations = 0;
@@ -77,6 +77,7 @@ test.describe("docs/specs/native-apps.md", () => {
       return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ code: "TEST_CANCELLED", message: "Test registration stopped" }) });
     });
     await page.goto("/account");
+    await expect(page.getByText(/iPhone app 0\.3\.0-rc\.1/)).toBeVisible();
     await page.getByRole("button", { name: "Add a passkey", exact: true }).click();
     await expect.poll(() => registrations).toBe(1);
     await context.close();
