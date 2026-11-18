@@ -1,4 +1,4 @@
-import { isNativeShell } from "@/lib/native/shell";
+import { nativeShellInfo } from "@/lib/native/shell";
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { headers } from "next/headers";
@@ -36,8 +36,8 @@ export default async function AccountPage() {
     activity: accountCopy.devices.activity(device.current ? now : device.lastActiveAt, now),
   }));
   const requestHeaders = await headers();
-  const shell = isNativeShell(requestHeaders.get("user-agent"));
-  const nativeApp = /\bRealtiApp\/(\d+\.\d+\.\d+) \((\d+)(?:;[^)]*)?\)/.exec(requestHeaders.get("user-agent") ?? "");
+  const nativeApp = nativeShellInfo(requestHeaders.get("user-agent"));
+  const shell = nativeApp !== null;
   const passkeys: PasskeyRow[] = (await listPasskeys(requestHeaders)).map((passkey) => ({
     id: passkey.id,
     label: passkey.label,
@@ -85,7 +85,7 @@ export default async function AccountPage() {
             <DeviceList devices={rows} />
           </div>
           <p className="mt-7 text-sm text-muted">{accountCopy.version(appVersion, appCommit)}</p>
-          {nativeApp && <p className="text-sm text-muted">{accountCopy.appVersion(nativeApp[1], nativeApp[2])}</p>}
+          {nativeApp && <p className="text-sm text-muted">{accountCopy.appVersion(nativeApp.version, nativeApp.build)}</p>}
         </div>
       </main>
     </div>

@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { navItemSchema, pageMessageSchema, navigationSchema } from "../../lib/native/bridge";
-import { isNativeShell } from "../../lib/native/shell";
+import { isNativeShell, nativeShellInfo } from "../../lib/native/shell";
 
 const href = "/s/123e4567-e89b-42d3-a456-426614174000";
 const item = { key: "homes", label: "Homes", href, current: true };
 
 describe("docs/specs/native-apps.md", () => {
   it("detects the app token without treating normal browsers as the shell", () => {
-    for (const ua of ["RealtiApp/0.2.0 (4)", "Mozilla/5.0 RealtiApp/1.2.3 (10; iPhone; iOS 27)"]) expect(isNativeShell(ua)).toBe(true);
+    for (const ua of ["RealtiApp/0.3.0-rc.1 (12)", "RealtiApp/0.2.0 (4)", "Mozilla/5.0 RealtiApp/1.2.3 (10; iPhone; iOS 27)"]) expect(isNativeShell(ua)).toBe(true);
     for (const ua of [null, "", "Safari/1.2.3", "NotRealtiApp/0.2.0 (4)", "RealtiApp/nope", "RealtiApp/0.2.0 (x)"]) expect(isNativeShell(ua)).toBe(false);
+  });
+  it("uses one parser for shell detection and prerelease version display", () => {
+    expect(nativeShellInfo("Mozilla/5.0 RealtiApp/0.3.0-rc.1 (12)")).toEqual({ version: "0.3.0-rc.1", build: "12" });
+    expect(nativeShellInfo("Safari")).toBeNull();
   });
   it("parses version 1 chrome, haptic, share and add-passkey messages", () => {
     for (const message of [
