@@ -28,9 +28,12 @@ export function NativeShellBridge() {
   useEffect(() => {
     if (!isNativeShell(navigator.userAgent)) return;
     let previous = "";
+    let previousRaw: string | null | undefined;
     const publish = () => {
       const frame = document.querySelector("[data-native-nav]");
       const raw = !document.querySelector('[data-home-selecting="true"]') && frame?.getAttribute("data-native-path") === pathname ? frame.getAttribute("data-native-nav") : "null";
+      if (raw === previousRaw) return;
+      previousRaw = raw;
       let nav: unknown = null;
       try { nav = JSON.parse(raw ?? "null"); } catch { /* Invalid frame data clears native chrome. */ }
       const parsed = pageMessageSchema.safeParse({ version: 1, type: "chrome", nav });
