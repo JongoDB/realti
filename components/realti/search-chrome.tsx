@@ -37,7 +37,7 @@ export function SearchChrome({
   const path = usePathname() ?? "";
   const phoneFrame = !isSubPage(searchId, path);
   const items = searchNavItems(searchId, path, { offers, offersBadge });
-  const nav = items.some(item => item.key !== "add" && item.href === path) ? items : null;
+  const nav = phoneFrame ? items : null;
   return (
     <div className="min-h-dvh" data-shell={shell ? "ios" : undefined} data-native-path={path} data-native-nav={JSON.stringify(nav)}>
       <DesktopNav
