@@ -3,7 +3,7 @@
 import { postNativeMessage } from "@/lib/native/client";
 import { KeyRound, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type RefObject } from "react";
 import { CodeForm } from "@/components/realti/code-form";
 import { rememberPasskeyAdded } from "@/components/realti/passkey-offer";
 import { ConfirmDialog } from "@/components/realti/confirm-dialog";
@@ -233,7 +233,6 @@ function ConfirmItsYou({ email }: { email: string }) {
 // names the passkey for this browser. WebAuthn starts only from this click.
 function AddPasskey({ fresh, email, shell }: { fresh: boolean; email: string; shell: boolean }) {
   const router = useRouter();
-  const supported = useWebAuthnSupport();
   const [adding, setAdding] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const wasFresh = useRef(fresh);
@@ -268,6 +267,18 @@ function AddPasskey({ fresh, email, shell }: { fresh: boolean; email: string; sh
 
   if (shell) return <Button variant="secondary" onClick={() => { if (!postNativeMessage({ version: 1, type: "add-passkey" })) void add(); }} className="mt-3"><Plus aria-hidden="true" className="size-[18px]" />{copy.add}</Button>;
 
+  return <BrowserPasskeyControl fresh={fresh} email={email} button={button} adding={adding} add={add} />;
+}
+
+// Kept separate so a shell never mounts the browser capability probe.
+function BrowserPasskeyControl({ fresh, email, button, adding, add }: {
+  fresh: boolean;
+  email: string;
+  button: RefObject<HTMLButtonElement | null>;
+  adding: boolean;
+  add: () => Promise<void>;
+}) {
+  const supported = useWebAuthnSupport();
   if (supported === false) return <p className="mt-3 text-[15px] text-muted">{copy.unsupported}</p>;
   return (
     <div data-slot="add-passkey" hidden={supported !== true}>
