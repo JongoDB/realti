@@ -32,6 +32,6 @@ export const pageMessageSchema = z.discriminatedUnion("type", [
 export type PageMessage = z.infer<typeof pageMessageSchema>;
 
 export const navigationSchema = z.tuple([
-  z.string().max(200).refine((href) => /^\/(?!\/)[A-Za-z0-9_/?=&%-]*$/.test(href) && !href.includes("%"), "Expected a local path"),
+  z.string().max(200).refine((href) => /^\/(?!\/)[A-Za-z0-9_/?=&-]*$/.test(href) && !/^\/(?:api|_next)(?:\/|\?|$)/i.test(href), "Expected a local page path"),
   z.enum(["replace", "push"]),
 ]);

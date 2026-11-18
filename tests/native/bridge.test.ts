@@ -27,7 +27,7 @@ describe("docs/specs/native-apps.md", () => {
   it("validates injected navigation arguments before passing them to the router", () => {
     expect(navigationSchema.parse([`${href}/homes/new`, "push"])).toEqual([`${href}/homes/new`, "push"]);
     expect(navigationSchema.parse(["/account", "replace"])).toEqual(["/account", "replace"]);
-    for (const args of [["javascript:alert(1)", "push"], ["//other.example", "replace"], ["/a/../account", "replace"], [href, "reload"]]) expect(navigationSchema.safeParse(args).success).toBe(false);
+    for (const args of [["/api/native/handoff", "push"], ["/api?x=1", "replace"], ["/_next/static/file", "push"], ["javascript:alert(1)", "push"], ["//other.example", "replace"], ["/a/../account", "replace"], [href, "reload"]]) expect(navigationSchema.safeParse(args).success).toBe(false);
   });
   it("bounds every payload string and navigation collection", () => {
     const chrome = (nav: unknown[]) => ({ version: 1, type: "chrome", nav });
