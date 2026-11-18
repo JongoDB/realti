@@ -30,7 +30,7 @@ export function NativeShellBridge() {
     let previous = "";
     const publish = () => {
       const frame = document.querySelector("[data-native-nav]");
-      const raw = frame?.getAttribute("data-native-path") === pathname ? frame.getAttribute("data-native-nav") : "null";
+      const raw = !document.querySelector('[data-home-selecting="true"]') && frame?.getAttribute("data-native-path") === pathname ? frame.getAttribute("data-native-nav") : "null";
       const message = pageMessageSchema.safeParse({ version: 1, type: "chrome", nav: JSON.parse(raw ?? "null") });
       if (!message.success) return;
       const serialized = JSON.stringify(message.data);
@@ -40,7 +40,7 @@ export function NativeShellBridge() {
     };
     publish();
     const observer = new MutationObserver(publish);
-    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-native-nav", "data-native-path"] });
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-native-nav", "data-native-path", "data-home-selecting"] });
     return () => observer.disconnect();
   }, [pathname]);
   return null;

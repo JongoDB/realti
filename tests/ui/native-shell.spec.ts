@@ -120,6 +120,15 @@ test.describe("docs/specs/native-apps.md", () => {
       await page.keyboard.press("Escape");
       await expect(page.getByRole("menu")).toHaveCount(0);
     }
+    await page.getByRole("button", { name: "Select", exact: true }).click();
+    const selection = page.locator('[data-slot="home-select-bar"]');
+    await expect(selection).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (window as unknown as ShellWindow).shellMessages.filter(m => (m as { type: string }).type === "chrome").at(-1))).toEqual({ version: 1, type: "chrome", nav: null });
+    await card.dispatchEvent("contextmenu");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    expect(await mediumCount()).toBe(3);
+    await selection.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as ShellWindow).shellMessages.filter(m => (m as { type: string }).type === "chrome").at(-1))).toMatchObject({ nav: expect.arrayContaining([expect.objectContaining({ key: "homes" })]) });
     await page.getByRole("button", { name: "Yes", exact: true }).first().click();
     await expect.poll(() => messages(page)).toContainEqual({ version: 1, type: "haptic", kind: "light" });
     await page.evaluate(href => window.__realti?.navigate(href, "replace"), `${base}/settings`);
