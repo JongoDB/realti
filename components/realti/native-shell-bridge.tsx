@@ -31,12 +31,14 @@ export function NativeShellBridge() {
     const publish = () => {
       const frame = document.querySelector("[data-native-nav]");
       const raw = !document.querySelector('[data-home-selecting="true"]') && frame?.getAttribute("data-native-path") === pathname ? frame.getAttribute("data-native-nav") : "null";
-      const message = pageMessageSchema.safeParse({ version: 1, type: "chrome", nav: JSON.parse(raw ?? "null") });
-      if (!message.success) return;
-      const serialized = JSON.stringify(message.data);
+      let nav: unknown = null;
+      try { nav = JSON.parse(raw ?? "null"); } catch { /* Invalid frame data clears native chrome. */ }
+      const parsed = pageMessageSchema.safeParse({ version: 1, type: "chrome", nav });
+      const message = parsed.success ? parsed.data : { version: 1, type: "chrome", nav: null } as const;
+      const serialized = JSON.stringify(message);
       if (serialized === previous) return;
       previous = serialized;
-      postNativeMessage(message.data);
+      postNativeMessage(message);
     };
     publish();
     const observer = new MutationObserver(publish);

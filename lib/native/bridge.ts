@@ -5,7 +5,7 @@ export const bridgeVersion = 1;
 // Navigation items are paths, never URLs. Only literal, non-traversing path segments are allowed.
 export const navHrefSchema = z.string().max(200).refine((href) => {
   const match = /^\/s\/([^/]+)(?:\/[A-Za-z0-9_-]+)*\/?$/.exec(href);
-  return match !== null && z.uuid().safeParse(match[1]).success;
+  return match !== null && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(match[1]);
 }, "Expected a UUID search path");
 
 export const navItemSchema = z.strictObject({
