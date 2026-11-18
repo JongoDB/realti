@@ -129,6 +129,14 @@ test.describe("docs/specs/native-apps.md", () => {
     expect(await mediumCount()).toBe(3);
     await selection.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as ShellWindow).shellMessages.filter(m => (m as { type: string }).type === "chrome").at(-1))).toMatchObject({ nav: expect.arrayContaining([expect.objectContaining({ key: "homes" })]) });
+    const frame = page.locator("[data-native-nav]");
+    const originalNav = await frame.getAttribute("data-native-nav");
+    for (const invalid of ["{broken", JSON.stringify([{ href: "/api/private" }])]) {
+      await frame.evaluate((el, value) => el.setAttribute("data-native-nav", value), invalid);
+      await expect.poll(() => page.evaluate(() => (window as unknown as ShellWindow).shellMessages.filter(m => (m as { type: string }).type === "chrome").at(-1))).toEqual({ version: 1, type: "chrome", nav: null });
+      await frame.evaluate((el, value) => el.setAttribute("data-native-nav", value!), originalNav);
+      await expect.poll(() => page.evaluate(() => (window as unknown as ShellWindow).shellMessages.filter(m => (m as { type: string }).type === "chrome").at(-1))).toMatchObject({ nav: expect.arrayContaining([expect.objectContaining({ key: "homes" })]) });
+    }
     await page.getByRole("button", { name: "Yes", exact: true }).first().click();
     await expect.poll(() => messages(page)).toContainEqual({ version: 1, type: "haptic", kind: "light" });
     await page.evaluate(href => window.__realti?.navigate(href, "replace"), `${base}/settings`);

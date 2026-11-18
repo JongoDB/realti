@@ -21,7 +21,7 @@ describe("docs/specs/native-apps.md", () => {
     for (const message of [{ version: 2, type: "chrome", nav: null }, { version: 1, type: "haptic", kind: "heavy" }, { version: 1, type: "share", url: "javascript:alert(1)", title: "" }, { version: 1, type: "unknown" }]) expect(pageMessageSchema.safeParse(message).success).toBe(false);
   });
   it("constrains NavItem.href to a UUID search path without traversal or another host", () => {
-    for (const valid of [href, `${href}/offers`, `${href}/homes/new`]) expect(navItemSchema.parse({ ...item, href: valid }).href).toBe(valid);
+    for (const valid of ["/s/00000000-0000-0000-0000-000000000001", href, `${href}/offers`, `${href}/homes/new`]) expect(navItemSchema.parse({ ...item, href: valid }).href).toBe(valid);
     for (const invalid of ["https://other.example" + href, "//other.example" + href, "javascript:alert(1)", `${href}/../account`, `${href}/%2e%2e/account`, `${href}/.%2e`, `${href}/homes/..`, `${href}\\..\\account`, "/s/not-a-uuid/offers", "/account", `${href}/offers?to=https://other.example`, `${href}/offers#x`]) expect(navItemSchema.safeParse({ ...item, href: invalid }).success, invalid).toBe(false);
   });
   it("validates injected navigation arguments before passing them to the router", () => {
