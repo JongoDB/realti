@@ -29,4 +29,26 @@ describe("docs/specs/native-apps.md", () => {
     expect(navigationSchema.parse(["/account", "replace"])).toEqual(["/account", "replace"]);
     for (const args of [["javascript:alert(1)", "push"], ["//other.example", "replace"], ["/a/../account", "replace"], [href, "reload"]]) expect(navigationSchema.safeParse(args).success).toBe(false);
   });
+  it("bounds every payload string and navigation collection", () => {
+    const chrome = (nav: unknown[]) => ({ version: 1, type: "chrome", nav });
+    const share = (url: string, title = "Home") => ({ version: 1, type: "share", url, title });
+    expect(navItemSchema.safeParse({ ...item, label: "a".repeat(40) }).success).toBe(true);
+    expect(navItemSchema.safeParse({ ...item, label: "a".repeat(41) }).success).toBe(false);
+    const longHref = href + "/" + "a".repeat(200 - href.length - 1);
+    expect(navItemSchema.safeParse({ ...item, href: longHref }).success).toBe(true);
+    expect(navItemSchema.safeParse({ ...item, href: longHref + "a" }).success).toBe(false);
+    expect(navigationSchema.safeParse([longHref + "a", "push"]).success).toBe(false);
+    const five = ["homes", "offers", "add", "brief", "people"].map(key => ({ ...item, key }));
+    expect(pageMessageSchema.safeParse(chrome(five)).success).toBe(true);
+    expect(pageMessageSchema.safeParse(chrome([...five, item])).success).toBe(false);
+    expect(pageMessageSchema.safeParse(chrome([item, item])).success).toBe(false);
+    const url = "https://realti.example/" + "a".repeat(2048 - "https://realti.example/".length);
+    expect(pageMessageSchema.safeParse(share(url, "a".repeat(200))).success).toBe(true);
+    expect(pageMessageSchema.safeParse(share(url + "a")).success).toBe(false);
+    expect(pageMessageSchema.safeParse(share(url, "a".repeat(201))).success).toBe(false);
+    for (const invalid of ["https://realti.example\\@evil.example/", "https://user:pw@realti.example/"]) {
+      expect(pageMessageSchema.safeParse(share(invalid)).success).toBe(false);
+    }
+  });
+
 });
