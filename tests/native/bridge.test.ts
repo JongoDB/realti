@@ -50,7 +50,7 @@ describe("docs/specs/native-apps.md", () => {
     expect(pageMessageSchema.safeParse(share(url, "a".repeat(200))).success).toBe(true);
     expect(pageMessageSchema.safeParse(share(url + "a")).success).toBe(false);
     expect(pageMessageSchema.safeParse(share(url, "a".repeat(201))).success).toBe(false);
-    for (const invalid of ["https://realti.example\\@evil.example/", "https://user:pw@realti.example/"]) {
+    for (const invalid of ["not a URL", "https://realti.example\\@evil.example/", "https://user:pw@realti.example/"]) {
       expect(pageMessageSchema.safeParse(share(invalid)).success).toBe(false);
     }
   });
