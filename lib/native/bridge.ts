@@ -24,8 +24,10 @@ export const pageMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ version: z.literal(bridgeVersion), type: z.literal("haptic"), kind: hapticKindSchema }),
   // Origin depends on the selected server, and is checked by the sender and the native receiver.
   z.strictObject({ version: z.literal(bridgeVersion), type: z.literal("share"), url: z.url({ protocol: /^https?$/ }).max(2048).refine(value => {
-    const url = new URL(value);
-    return url.href === value && !url.username && !url.password;
+    try {
+      const url = new URL(value);
+      return url.href === value && !url.username && !url.password;
+    } catch { return false; }
   }, "Expected a canonical URL without credentials"), title: z.string().max(200) }),
   z.strictObject({ version: z.literal(bridgeVersion), type: z.literal("add-passkey") }),
 ]);
