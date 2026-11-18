@@ -266,7 +266,7 @@ function AddPasskey({ fresh, email, shell }: { fresh: boolean; email: string; sh
     toast.error(fallbackErrorMessage);
   }
 
-  if (shell) return <Button variant="secondary" onClick={() => postNativeMessage({ version: 1, type: "add-passkey" })} className="mt-3"><Plus aria-hidden="true" className="size-[18px]" />{copy.add}</Button>;
+  if (shell) return <Button variant="secondary" onClick={() => { if (!postNativeMessage({ version: 1, type: "add-passkey" })) void add(); }} className="mt-3"><Plus aria-hidden="true" className="size-[18px]" />{copy.add}</Button>;
 
   if (supported === false) return <p className="mt-3 text-[15px] text-muted">{copy.unsupported}</p>;
   return (

@@ -66,6 +66,22 @@ test.describe("docs/specs/native-apps.md", () => {
     }
   });
 
+  test("falls back to browser passkey registration when an app User-Agent has no bridge", async ({ browser }) => {
+    const seeded = await seedHousehold();
+    const context = await browser.newContext({ userAgent: shellAgent });
+    await context.addCookies([{ ...seeded.cookies.buyer, url: appOrigin }]);
+    const page = await context.newPage();
+    let registrations = 0;
+    await page.route("**/api/auth/passkey/**", route => {
+      registrations++;
+      return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ code: "TEST_CANCELLED", message: "Test registration stopped" }) });
+    });
+    await page.goto("/account");
+    await page.getByRole("button", { name: "Add a passkey", exact: true }).click();
+    await expect.poll(() => registrations).toBe(1);
+    await context.close();
+  });
+
   test("routes native commands, clears chrome on sub-pages and Account, and sends share, vote and passkey messages", async ({ browser }) => {
     const seeded = await seedHousehold();
     await ageSession(seeded.cookies.buyer, 2 * 24 * 60 * 60 * 1000);
