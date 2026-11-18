@@ -12,7 +12,11 @@ export function postNativeMessage(message: PageMessage): boolean {
   if (typeof window === "undefined" || !isNativeShell(navigator.userAgent) || !window.ReactNativeWebView) return false;
   const parsed = pageMessageSchema.safeParse(message);
   if (!parsed.success) return false;
-  if (parsed.data.type === "share" && new URL(parsed.data.url).origin !== window.location.origin) return false;
+  if (parsed.data.type === "share") {
+    const url = new URL(parsed.data.url);
+    if (url.origin !== window.location.origin) return false;
+    parsed.data.url = url.href;
+  }
   window.ReactNativeWebView.postMessage(JSON.stringify(parsed.data));
   return true;
 }
