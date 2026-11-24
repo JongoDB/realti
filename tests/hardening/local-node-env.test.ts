@@ -10,7 +10,7 @@ describe("docs/specs/ci-hardening.md · RLT-31 / RLT-152 child environment", () 
       const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", `
         import "node:tls";
         console.log(JSON.stringify({ hasSystemCA: Object.hasOwn(process.env, "NODE_USE_SYSTEM_CA"), fixture: process.env.LOCAL_NODE_FIXTURE }));
-      `], { env: { ...process.env, ...localNodeEnv({ ...process.env, LOCAL_NODE_FIXTURE: "retained" }) }, timeout: 5000 });
+      `], { env: { ...process.env, LOCAL_NODE_FIXTURE: "retained", ...localNodeEnv({}) }, timeout: 5000 });
       expect(JSON.parse(stdout)).toEqual({ hasSystemCA: false, fixture: "retained" });
       expect(process.env.NODE_USE_SYSTEM_CA).toBe("1");
     } finally { vi.unstubAllEnvs(); }
