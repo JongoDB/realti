@@ -36,13 +36,15 @@ export function buildErrorEvent(error: unknown, details: { route?: string; handl
       }
     }
     const route = normalizeRoute(details.route);
+    const correlationId = details.correlationId;
+    const environment = process.env.REALTI_ENVIRONMENT ?? process.env.VERCEL_ENV;
     const event: ErrorEvent = {
-      event_id: details.correlationId && /^[a-f0-9]{32}$/.test(details.correlationId) ? details.correlationId : crypto.randomUUID().replaceAll("-", ""),
+      event_id: correlationId && /^[a-f0-9]{32}$/.test(correlationId) ? correlationId : crypto.randomUUID().replaceAll("-", ""),
       timestamp: Date.now() / 1000,
       platform: "javascript",
       level: "error",
       release: releaseName(),
-      environment: ["production", "preview", "development"].includes(process.env.VERCEL_ENV ?? "") ? process.env.VERCEL_ENV! : "local",
+      environment: ["production", "preview", "development"].includes(environment ?? "") ? environment! : "local",
       ...(route ? { transaction: route } : {}),
       exception: { values: graph.nodes.toReversed().map(node => ({
         type: node.type,

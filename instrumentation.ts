@@ -24,7 +24,7 @@ export async function register() {
   }
 }
 
-export const onRequestError: Instrumentation.onRequestError = async (error, _request, context) => {
+export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {
   const { captureError } = await import("./lib/observability/capture");
-  await captureError(error, { route: context.routePath });
+  await captureError(error, { route: context.routePath, occurrence: request });
 };

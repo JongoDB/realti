@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { logEvent } from "../../lib/log";
 
-beforeEach(() => {
-  const state = (globalThis as unknown as Record<symbol, { sink?: unknown; seen: WeakSet<object>; digests: Set<string>; queue?: unknown[] }>)[Symbol.for("realti.private-error-capture")];
-  if (state) { state.sink = undefined; state.seen = new WeakSet(); state.digests.clear(); state.queue = undefined; }
-});
+function resetCapture() {
+  const state = (globalThis as unknown as Record<symbol, { sink?: unknown; seen: WeakSet<object>; requests: WeakMap<object, unknown> }>)[Symbol.for("realti.private-error-capture")];
+  if (state) { state.sink = undefined; state.seen = new WeakSet(); state.requests = new WeakMap();  }
+}
+beforeEach(resetCapture);
+afterEach(resetCapture);
 
 const canaries = ["household-secret@example.com", "PRIVATE_NOTE_CANARY", "PRIVATE_DOCUMENT_CANARY", "INVITE_TOKEN_CANARY", "URL_QUERY_CANARY", "STACK_FILENAME_CANARY"];
 function privateError() {
@@ -267,5 +269,83 @@ describe("docs/specs/ci-hardening.md", () => {
     const error = new Error();
     error.stack = "Error: private\n    at f (/app/.next/server/chunks/ssr/[root-of-the-server]__13xyiyfliprn5._.js:8:2)\n    at f (http://localhost:3338/_next/static/chunks/03-x4d3qh0qfc.js:10:3)";
     expect(serializeError(error)?.nodes[0].stack).toHaveLength(2);
+  });
+});
+
+describe("docs/specs/ci-hardening.md", () => {
+  it("RLT-106: error-name and event-id getters cannot change validated fields before final envelope serialization", async () => {
+    const { createErrorTransport, buildErrorEvent } = await import("../../lib/observability/sentry");
+    const error = privateError();
+    let reads = 0;
+    Object.defineProperty(error, "name", { get: () => ++reads < 3 ? "AggregateError" : "PRIVATE_NAME_CANARY" });
+    let idReads = 0;
+    const details = { get correlationId() { return ++idReads < 3 ? "b".repeat(32) : "PRIVATE_ID_CANARY"; } };
+    const bytes: string[] = [];
+    const transport = createErrorTransport(`https://${"a".repeat(32)}@o0.ingest.sentry.io/1`, async (_url, init) => { bytes.push(String(init?.body)); return new Response(); });
+    await transport.send({ type: "event", event: buildErrorEvent(error, details) });
+    expect(bytes).toHaveLength(1);
+    expect(bytes[0]).not.toContain("PRIVATE_NAME_CANARY");
+    expect(bytes[0]).not.toContain("PRIVATE_ID_CANARY");
+  });
+
+  it("RLT-106: independent server requests retain repeated digests, while one request and its client boundary deduplicate", async () => {
+    const { initializeMonitoring } = await import("../../lib/observability/sentry");
+    const { onRequestError } = await import("../../instrumentation");
+    const { captureError } = await import("../../lib/observability/capture");
+    const bytes: string[] = [];
+    const transport = initializeMonitoring(`https://${"a".repeat(32)}@o0.ingest.sentry.io/1`, async (_url, init) => { bytes.push(String(init?.body)); return new Response(); });
+    const context = { routerKind: "App Router" as const, routePath: "/login", routeType: "render" as const, renderSource: "react-server-components" as const, revalidateReason: undefined };
+    const request = { path: "/login", method: "GET", headers: {} };
+    const sameError = Object.assign(privateError(), { digest: "stable-next-digest" });
+    await onRequestError(sameError, request, context);
+    await onRequestError(Object.assign(privateError(), { digest: sameError.digest }), request, context);
+    await onRequestError(Object.assign(privateError(), { digest: sameError.digest }), { ...request }, context);
+    await onRequestError(sameError, { ...request }, context);
+    await captureError(Object.assign(new Error("redacted"), { digest: sameError.digest }), { boundary: true });
+    await transport!.flush();
+    expect(bytes).toHaveLength(3);
+  });
+
+  it.each(["production", "preview"])("RLT-106: browser reports use the public %s environment without private VERCEL_ENV", async environment => {
+    const { buildErrorEvent } = await import("../../lib/observability/sentry");
+    vi.stubEnv("VERCEL_ENV", undefined); vi.stubEnv("REALTI_ENVIRONMENT", environment);
+    try { expect(buildErrorEvent(privateError())?.environment).toBe(environment); }
+    finally { vi.unstubAllEnvs(); }
+  });
+
+  it("RLT-106: Better Auth errors in its first argument preserve nested causes", async () => {
+    const { createLogger } = await import("@better-auth/core/env");
+    const { authLogger } = await import("../../lib/observability/console");
+    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      const logger = createLogger(authLogger);
+      // Better Auth itself passes Error here despite its public string typing.
+      Reflect.apply(logger.error, logger, [privateError()]);
+      const logged = JSON.parse(output.mock.calls[0][0]);
+      expect(logged.error.nodes).toHaveLength(3);
+      for (const canary of canaries) expect(output.mock.calls[0][0]).not.toContain(canary);
+    } finally { output.mockRestore(); }
+  });
+});
+
+describe("docs/specs/ci-hardening.md", () => {
+  it("RLT-106: app-log getters cannot replace validated event, level or reason fields", () => {
+    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    let events = 0, levels = 0, reasons = 0;
+    try {
+      logEvent({ msg: "", get event() { return (++events < 3 ? "email.failed" : "PRIVATE_EVENT_CANARY") as "email.failed"; }, get level() { return (++levels < 3 ? "error" : "PRIVATE_LEVEL_CANARY") as "error"; }, get reason() { return ++reasons < 3 ? "transport" : "PRIVATE_REASON_CANARY"; } });
+      expect(output.mock.calls).toHaveLength(1);
+      expect(output.mock.calls[0][0]).not.toMatch(/PRIVATE_(EVENT|LEVEL|REASON)_CANARY/);
+      expect(events).toBe(1); expect(levels).toBe(1); expect(reasons).toBe(1);
+    } finally { output.mockRestore(); }
+  });
+});
+
+describe("docs/specs/ci-hardening.md", () => {
+  it.each(["/app/sign-in", "/api/native/handoff", "/api/native/sign-in/email", "/api/native/sign-in/link-error"])("RLT-106: rebased native route %s drops all query contents", async route => {
+    const { buildErrorEvent } = await import("../../lib/observability/sentry");
+    const event = buildErrorEvent(privateError(), { route: `${route}?token=${canaries[3]}&email=${canaries[0]}` });
+    expect(event?.transaction).toBe(route);
+    for (const canary of canaries) expect(JSON.stringify(event)).not.toContain(canary);
   });
 });

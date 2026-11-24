@@ -100,7 +100,7 @@ const messages: Record<LogEventName, string> = {
   "auth.signup_blocked": "auth signup blocked",
   "auth.code_failed": "auth code failed",
   "email.failed": "email failed",
-  "blob.failed": "blob failed",
+  "blob.failed": "blob delete failed",
   "auth.failed": "auth failed",
   "console.warn": "console warn",
   "console.error": "console error",
@@ -156,14 +156,17 @@ export function logEvent(entry: {
   reason?: string;
 }) {
   try {
-    if (!Object.hasOwn(messages, entry.event)) return;
+    const event = entry.event;
+    const level = entry.level;
+    const reason = entry.reason;
+    if (!Object.hasOwn(messages, event)) return;
     const payload: Record<string, unknown> = {
-      level: ["info", "warn", "error"].includes(entry.level ?? "") ? entry.level : "info",
-      event: entry.event,
-      msg: messages[entry.event],
+      level: ["info", "warn", "error"].includes(level ?? "") ? level : "info",
+      msg: messages[event],
+      event: event,
     };
-    const notification = entry.event.startsWith("notification.");
-    if (notification) payload.level = ["notification.failed", "notification.unknown"].includes(entry.event) ? "warn" : "info";
+    const notification = event.startsWith("notification.");
+    if (notification) payload.level = ["notification.failed", "notification.unknown"].includes(event) ? "warn" : "info";
     for (const key of notification ? ["runId", "deliveryId"] as const : ["userId", "searchId", "homeId", "offerIntentId", "planId", "stepId", "dealId", "mutationId"] as const) {
       const value = entry[key];
       if (typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) payload[key] = value;
@@ -178,7 +181,7 @@ export function logEvent(entry: {
       const value = entry[key];
       if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) payload[key] = value;
     }
-    if (entry.reason && ["preference_read_failed", "mail_key_unavailable", "mail_key_mismatch", "sent", "delivered", "delayed", "failed", "bounced", "complained", "suppressed", "ineligible", "expired", "transport", "timeout", "server", "concurrent", "rate_limit", "daily_quota", "monthly_quota", "configuration", "payload_mismatch", "recipient", "schema", "retry_window", "attempt_limit"].includes(entry.reason)) payload.reason = entry.reason;
+    if (reason && ["preference_read_failed", "mail_key_unavailable", "mail_key_mismatch", "sent", "delivered", "delayed", "failed", "bounced", "complained", "suppressed", "ineligible", "expired", "transport", "timeout", "server", "concurrent", "rate_limit", "daily_quota", "monthly_quota", "configuration", "payload_mismatch", "recipient", "schema", "retry_window", "attempt_limit"].includes(reason)) payload.reason = reason;
     if (entry.code) payload.code = safeCode(entry.code);
     const route = normalizeRoute(entry.route);
     if (route) payload.route = route;
@@ -189,7 +192,7 @@ export function logEvent(entry: {
       const correlationId = crypto.randomUUID().replaceAll("-", "");
       payload.correlationId = correlationId;
       payload.release = releaseName();
-      if (entry.event !== "console.warn" && entry.event !== "console.error") report = captureError(entry.error, { route, handled: true, correlationId });
+      if (event !== "console.warn" && event !== "console.error") report = captureError(entry.error, { route, handled: true, correlationId });
     }
     console.log(JSON.stringify(payload));
     return report;

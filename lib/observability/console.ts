@@ -18,9 +18,9 @@ export function installProductionConsole() {
 
 export const authLogger = {
   level: "warn" as const,
-  log(level: string, _message: string, ...args: unknown[]) {
+  log(level: string, message: unknown, ...args: unknown[]) {
     if (level !== "error" && level !== "warn") return;
-    const errors = args.filter(arg => arg instanceof Error);
+    const errors = [message, ...args].filter(arg => arg instanceof Error);
     logEvent({ level, event: "auth.failed", msg: "", error: errors.length > 1 ? new AggregateError(errors) : errors[0] });
   },
 };
