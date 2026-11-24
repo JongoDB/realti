@@ -28,6 +28,7 @@ export class SessionController {
   private state: Snapshot = { status: 'loading', source: null, error: null };
   private listeners = new Set<() => void>();
   private initialization?: Promise<void>;
+  private authentication?: Promise<void>;
   private generation = 0;
   private target = '/';
   private lastHandoff: number | null = null;
@@ -58,7 +59,8 @@ export class SessionController {
     this.started = true;
     return this.enter(url ? incomingPath(url, this.origin) : '/');
   };
-  incoming = (url: string) => {
+  incoming = (url: string): Promise<void> => {
+    if (this.authentication) return this.authentication.then(() => this.incoming(url));
     this.started = true;
     const path = incomingPath(url, this.origin);
     if (this.state.status === 'signed-in') {
@@ -70,8 +72,8 @@ export class SessionController {
     }
     return this.enter(path);
   };
-  login = (to: string) => this.enter(safeCallbackPath(to, this.origin), true);
-  retry = () => this.enter(this.target);
+  login = (to: string) => this.authentication ?? this.enter(safeCallbackPath(to, this.origin), true);
+  retry = () => this.authentication ?? this.enter(this.target);
   signInAgain = async () => {
     ++this.generation;
     try { await this.auth.clear(); }
@@ -115,10 +117,17 @@ export class SessionController {
       await this.finish(generation);
     } catch (error) { this.failed(error, generation); }
   }
-  authenticated = async () => {
+  authenticated = (): Promise<void> => {
+    if (this.authentication) return this.authentication;
     const generation = ++this.generation;
     if (this.state.status !== 'signed-in') this.update({ status: 'loading', source: null, error: null });
-    try { await this.finish(generation); } catch (error) { this.failed(error, generation); }
+    // Reconnects and old-web-view auth callbacks reuse this handoff rather than
+    // superseding the credential change in a passkey confirmation.
+    const pending: Promise<void> = this.finish(generation).catch(error => this.failed(error, generation)).finally(() => {
+      if (this.authentication === pending) this.authentication = undefined;
+    });
+    this.authentication = pending;
+    return pending;
   };
   private async finish(generation: number) {
     await this.ready();
@@ -135,6 +144,7 @@ export class SessionController {
   }
   recordPage(path: string) { this.target = safeCallbackPath(path, this.origin); }
   unauthorized = async () => {
+    if (this.authentication) return this.authentication;
     const generation = ++this.generation;
     try {
       if (await this.auth.hasSession()) {

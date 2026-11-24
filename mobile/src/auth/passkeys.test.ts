@@ -1,4 +1,5 @@
 import { beginRegistration, ConfirmationRequired, confirmRegistration } from './passkeys';
+import { SessionController, type HandoffSource } from './session';
 
 describe('docs/specs/native-apps.md', () => {
   const identity = { email: 'buyer@example.test', token: 'old-session' };
@@ -44,5 +45,27 @@ describe('docs/specs/native-apps.md', () => {
     expect(auth.revokePreviousSession).not.toHaveBeenCalled();
     expect(session.authenticated).not.toHaveBeenCalled();
     expect(auth.registerPasskey).not.toHaveBeenCalled();
+  });
+  it('coalesces reconnect with the confirmation handoff instead of clearing the new credentials', async () => {
+    const { auth } = setup();
+    const source = { uri: 'https://realti-beta.jondevs.com/account', headers: {} };
+    const gateway = { initialize: jest.fn(async () => {}), hasSession: jest.fn(async () => true), handoff: jest.fn(async () => source), clear: jest.fn(async () => {}), verifyLink: jest.fn(async () => {}) };
+    const session = new SessionController(gateway, 'https://realti-beta.jondevs.com');
+    await session.start();
+    const finishes: ((value: HandoffSource) => void)[] = [];
+    gateway.handoff.mockImplementation(() => new Promise(resolve => { finishes.push(resolve); }));
+    const confirming = confirmRegistration(auth, session, identity, '123456').then(added => ({ added }), error => ({ error }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const reconnect = session.retry();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    finishes[0](source);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    finishes[1]?.(source);
+    const [result] = await Promise.all([confirming, reconnect]);
+    expect(result).toEqual({ added: true });
+    expect(session.snapshot().status).toBe('signed-in');
+    expect(gateway.clear).not.toHaveBeenCalled();
+    expect(auth.registerPasskey).toHaveBeenCalledTimes(1);
+    expect(gateway.handoff).toHaveBeenCalledTimes(2);
   });
 });

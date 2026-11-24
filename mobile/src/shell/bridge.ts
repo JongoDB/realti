@@ -26,3 +26,6 @@ export function navigateScript(href: string, mode: 'replace' | 'push') {
 export function pageScript(method: 'refresh' | 'scrollTop') {
   return `window.__realti?.[${JSON.stringify(method)}](); true;`;
 }
+export function assignScript(url: string) {
+  return `location.assign(${JSON.stringify(url)}); true;`;
+}
