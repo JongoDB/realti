@@ -2,6 +2,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { memberships, searches, user } from "../db/schema";
 import { getEnv } from "../env-runtime";
+import { cancelQueuedSearchNotifications } from "../notifications/envelopes";
 import type { DomainTx } from "../plans/commands";
 import { pgUuidPattern as uuid } from "./uuid";
 
@@ -71,6 +72,7 @@ export async function scheduleSearchDeletion(actor: DeletionActor | null, search
        mutation_id, requested_at, purge_after, copy_version, state)
       values (${id}::uuid, 'search', ${searchId}::uuid, ${searchId}::uuid, ${actor.userId}, ${actor.userId},
         ${mutationId}::uuid, now(), now() + interval '168 hours', ${deletionCopyVersion}, 'pending') returning *`);
+    await cancelQueuedSearchNotifications(tx, searchId);
     await tx.update(searches).set({ deletionRequestId: id }).where(eq(searches.id, searchId));
     return scheduled(inserted.rows[0] as Request);
   });

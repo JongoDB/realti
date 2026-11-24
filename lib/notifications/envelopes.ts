@@ -27,6 +27,8 @@ export type EnvelopeDependencies = {
 };
 export type NotificationRun = { token: string; generation: number };
 type Draft = Omit<typeof opportunities.$inferInsert, "id" | "searchId" | "userId" | "state" | "attemptedAt" | "envelopeId">;
+// Existing fixed reason marks suspension cancellation without changing consent.
+const searchCancellationReason = "ineligible";
 const fingerprint = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const time = (tx: DomainTx, deps: EnvelopeDependencies) => deps.now ? Promise.resolve(deps.now()) : databaseNow(tx);
 const countSchema = z.strictObject({ homes: z.int().min(0), votes: z.int().min(0), comments: z.int().min(0), steps: z.int().min(0), dates: z.int().min(0), warnings: z.int().min(0) });
@@ -90,7 +92,7 @@ export async function queueDailyEnvelope(input: { searchId: string; userId: stri
     const group = await evaluateGroup(tx, merged, deps, now, auth.pref);
     if (!group.rows.length) return null;
     const expiresAt = new Date(Math.min(...group.rows.map(o => Math.min(o.expiresAt.getTime(), o.cutoff?.getTime() ?? Infinity))));
-    const values = { counts: group.counts, fingerprint: group.fingerprint, reminders: group.rows.some(o => o.kind === "reminder"), digest: group.rows.some(o => o.kind === "digest"), expiresAt, state: "pending", evaluatedAt: now };
+    const values = { counts: group.counts, fingerprint: group.fingerprint, reminders: group.rows.some(o => o.kind === "reminder"), digest: group.rows.some(o => o.kind === "digest"), expiresAt, state: "pending", evaluatedAt: now, reason: null };
     const [envelope] = existing ? await tx.update(deliveries).set(values).where(eq(deliveries.id, existing.id)).returning() : await tx.insert(deliveries).values({ searchId: input.searchId, userId: input.userId, batchOn: input.batchOn, ...values }).returning();
     await tx.update(opportunities).set({ envelopeId: envelope.id, state: "selected" }).where(inArray(opportunities.id, group.rows.map(o => o.id)));
     return envelope;
@@ -120,20 +122,55 @@ export async function claimNotificationRun(deps: EnvelopeDependencies): Promise<
     return { token, generation: runtime.generation };
   });
 }
-async function skip(tx: DomainTx, envelope: Delivery, reason: string, now: Date) {
+async function skip(tx: DomainTx, envelope: Delivery, reason: string, now: Date, cancellation: { permanent?: boolean; noProviderAttempt?: boolean } = {}) {
   let state = "skipped";
+  let resetUnusedFreeze = false;
   if (envelope.firstAttemptAt) {
     const attempts = await tx.select({ outcome: mailAttempts.outcome }).from(mailAttempts).where(eq(mailAttempts.envelopeId, envelope.id));
-    state = envelope.state === "claimed" || !attempts.length || attempts.some(a => ["reserved", "unknown", "accepted", "delivered"].includes(a.outcome)) ? "unknown" : "failed";
+    resetUnusedFreeze = cancellation.noProviderAttempt === true && !attempts.length;
+    state = resetUnusedFreeze ? "skipped"
+      : envelope.state === "claimed" || !attempts.length || attempts.some(a => ["reserved", "unknown", "accepted", "delivered"].includes(a.outcome)) ? "unknown" : "failed";
   }
-  await tx.update(deliveries).set({ state, reason, leaseToken: null, leaseExpiresAt: null }).where(eq(deliveries.id, envelope.id));
-  const rows = await tx.select().from(opportunities).where(eq(opportunities.envelopeId, envelope.id));
+  await tx.update(deliveries).set({ state, reason, leaseToken: null, leaseExpiresAt: null,
+    ...(cancellation.permanent ? { retryAt: null } : {}),
+    // No provider attempt remains: a genuinely new key may reuse this day's
+    // envelope. Cancelled keys stay tombstoned and detached below.
+    ...(resetUnusedFreeze ? { firstAttemptAt: null, attemptCount: 0, retryAt: null,
+      signingIssuedAt: null, signingKeyVersion: null, senderFingerprint: null,
+      recipientHash: null, hashKeyVersion: null, preferenceRevision: null, userRevision: null,
+      runtimeGeneration: null, providerId: null } : {}),
+  }).where(eq(deliveries.id, envelope.id));
+  const rows = await tx.select().from(opportunities).where(eq(opportunities.envelopeId, envelope.id)).orderBy(opportunities.id);
   for (const row of rows) {
     const expired = row.expiresAt <= now || (row.cutoff && row.cutoff <= now);
-    await tx.update(opportunities).set(row.attemptedAt ? { state } : expired ? { state: "skipped" } : { state: "pending", envelopeId: null }).where(eq(opportunities.id, row.id));
+    const cancelled = cancellation.permanent && (!row.attemptedAt || (cancellation.noProviderAttempt && state === "skipped"));
+    await tx.update(opportunities).set(cancelled ? { state: "skipped", envelopeId: null } : row.attemptedAt ? { state } : expired ? { state: "skipped" } : { state: "pending", envelopeId: null }).where(eq(opportunities.id, row.id));
   }
   logEvent({ event: state === "unknown" ? "notification.unknown" : state === "failed" ? "notification.failed" : "notification.skipped", msg: "", deliveryId: envelope.id, reason });
   return { state };
+}
+// Scheduling already holds actor/search locks that conflict with queue/claim
+// admission. Keep root -> mail runtime -> delivery lock order; perform no HTTP.
+export async function cancelQueuedSearchNotifications(tx: DomainTx, searchId: string): Promise<void> {
+  await lockMailRuntime(tx);
+  const now = await databaseNow(tx);
+  const queued = await tx.select().from(deliveries)
+    .where(and(eq(deliveries.searchId, searchId), inArray(deliveries.state, ["pending", "claimed"])))
+    .orderBy(deliveries.id).for("update");
+  for (const envelope of queued) {
+    if (envelope.state === "claimed") {
+      // This may already be in the provider. Retain its lease and reservation;
+      // final admission/finalization decide whether HTTP happened and its outcome.
+      await tx.update(deliveries).set({ reason: searchCancellationReason }).where(eq(deliveries.id, envelope.id));
+    } else {
+      await skip(tx, envelope, searchCancellationReason, now, { permanent: true });
+    }
+  }
+  // Keep uniqueness tombstones, including opportunities without an envelope.
+  // Detach cancelled keys so previouslySelected cannot merge them back on Undo.
+  await tx.update(opportunities).set({ state: "skipped", envelopeId: null }).where(and(
+    eq(opportunities.searchId, searchId), isNull(opportunities.attemptedAt), inArray(opportunities.state, ["pending", "selected"]),
+  ));
 }
 type Claimed = { state: "claimed"; envelope: Delivery; attemptId: string; claimToken: string; mail: OutboundMail };
 async function claimEnvelope(id: string, run: NotificationRun, deps: EnvelopeDependencies): Promise<Claimed | { state: string }> {
@@ -150,7 +187,8 @@ async function claimEnvelope(id: string, run: NotificationRun, deps: EnvelopeDep
     if (!envelope) return { state: "skipped" };
     if (["accepted", "delivered", "failed", "unknown"].includes(envelope.state) || (envelope.state === "skipped" && envelope.firstAttemptAt)) return { state: envelope.state };
     if (envelope.leaseExpiresAt && envelope.leaseExpiresAt > now) return { state: "pending" };
-    if (!auth) return skip(tx, envelope, "ineligible", now);
+    if (envelope.reason === searchCancellationReason) return skip(tx, envelope, searchCancellationReason, now, { permanent: true });
+    if (!auth) return skip(tx, envelope, "ineligible", now, { permanent: !available });
     if (await isSuppressed(tx, auth.email)) return skip(tx, envelope, "suppressed", now);
     if (envelope.expiresAt <= now) return skip(tx, envelope, "expired", now);
     if (envelope.firstAttemptAt && now.getTime() >= envelope.firstAttemptAt.getTime() + 23 * 3_600_000) {
@@ -194,7 +232,15 @@ export async function dispatchEnvelope(id: string, run: NotificationRun, deps: E
   try {
     const transport = deps.transport ?? getMailTransport();
     // The final admission commit is the provider handoff boundary. Network stays outside SQL locks.
-    const admitted = await getDb().transaction(tx => lockSearchFence(tx, claim.envelope.userId, claim.envelope.searchId));
+    const admitted = await getDb().transaction(async tx => {
+      if (!await lockSearchFence(tx, claim.envelope.userId, claim.envelope.searchId)) return false;
+      const runtime = await lockMailRuntime(tx); const now = await time(tx, deps);
+      const [envelope] = await tx.select().from(deliveries).where(eq(deliveries.id, id)).for("update");
+      return !!envelope && runOwns(runtime, run, now) && runtime.mailLeaseToken === claim.claimToken
+        && envelope.state === "claimed" && envelope.reason !== searchCancellationReason
+        && envelope.leaseToken === claim.claimToken && envelope.runtimeGeneration === run.generation
+        && !!envelope.leaseExpiresAt && envelope.leaseExpiresAt > now;
+    });
     if (!admitted) {
       return getDb().transaction(async tx => {
         const runtime = await lockMailRuntime(tx);
@@ -202,7 +248,7 @@ export async function dispatchEnvelope(id: string, run: NotificationRun, deps: E
         const [envelope] = await tx.select().from(deliveries).where(eq(deliveries.id, id)).for("update");
         if (envelope?.leaseToken !== claim.claimToken) return "stale";
         if (runtime.mailLeaseToken === claim.claimToken) await tx.update(runtimeTable).set({ mailLeaseToken: null, mailLeaseExpiresAt: null }).where(eq(runtimeTable.id, 1));
-        return (await skip(tx, envelope, "ineligible", await time(tx, deps))).state;
+        return (await skip(tx, envelope, searchCancellationReason, await time(tx, deps), { permanent: true, noProviderAttempt: true })).state;
       });
     }
     receipt = await dispatchTransport(transport, claim.mail);
@@ -216,6 +262,7 @@ export async function dispatchEnvelope(id: string, run: NotificationRun, deps: E
     if (!envelope || !runOwns(runtime, run, now) || envelope.leaseToken !== claim.claimToken || envelope.runtimeGeneration !== run.generation || !envelope.leaseExpiresAt || envelope.leaseExpiresAt <= now) return "stale";
     const [attempt] = await tx.select().from(mailAttempts).where(eq(mailAttempts.id, claim.attemptId));
     const outcome = attempt?.outcome;
+    const cancelled = envelope.reason === searchCancellationReason;
     let state = outcome === "delivered" ? "delivered" : outcome && ["failed", "bounced", "complained", "suppressed"].includes(outcome) && !failure ? "failed" : "accepted";
     let retryAt: Date | null = null;
     if (failure) {
@@ -223,9 +270,10 @@ export async function dispatchEnvelope(id: string, run: NotificationRun, deps: E
       const deferred = new Date(now.getTime() + delay);
       const retryable = failure.retryable || ["daily_quota", "monthly_quota"].includes(failure.code) || (failure.code === "configuration" && failure.source === "provider");
       state = retryable && envelope.attemptCount < 3 && deferred < envelope.expiresAt && deferred.getTime() < envelope.firstAttemptAt!.getTime() + 23 * 3_600_000 ? "pending" : failure.uncertain ? "unknown" : "failed";
+      if (cancelled) state = failure.uncertain ? "unknown" : "failed";
       retryAt = state === "pending" ? deferred : null;
     }
-    await tx.update(deliveries).set({ state, providerId: receipt?.providerId ?? envelope.providerId, reason: failure?.code ?? (state === "failed" ? "failed" : null), retryAt,
+    await tx.update(deliveries).set({ state, providerId: receipt?.providerId ?? envelope.providerId, reason: cancelled && failure ? searchCancellationReason : failure?.code ?? (state === "failed" ? "failed" : null), retryAt,
       leaseToken: null, leaseExpiresAt: null }).where(eq(deliveries.id, id));
     if (state !== "pending") await tx.update(opportunities).set({ state }).where(eq(opportunities.envelopeId, id));
     if (runtime.mailLeaseToken === claim.claimToken) await tx.update(runtimeTable).set({ mailLeaseToken: null, mailLeaseExpiresAt: null, nextAttemptAt: new Date(Math.max(runtime.nextAttemptAt?.getTime() ?? 0, now.getTime() + Math.max(1000, failure?.retryAfterMs ?? receipt?.retryAfterMs ?? 0))) }).where(eq(runtimeTable.id, 1));
