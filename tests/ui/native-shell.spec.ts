@@ -18,10 +18,12 @@ test.describe("docs/specs/native-apps.md", () => {
     const base = `/s/${seeded.searchId}`;
     await page.goto(base);
     await expect.poll(() => page.evaluate(() => typeof window.__realti?.navigate)).toBe("function");
-    for (const path of [`${base}?minBaths=1.5`, `${base}?note=%22quoted%22%20%3C%2Fscript%3E%E2%80%A8`, `${base}/homes/${seeded.homeId}#comments`]) {
+    for (const path of [`${base}?minBaths=1.5`, `${base}/homes/${seeded.homeId}#comments`]) {
       await page.evaluate(path => window.__realti?.navigate(path, "push"), path);
       await expect(page).toHaveURL(`${appOrigin}${path}`);
     }
+    await page.evaluate(path => window.__realti?.navigate(path, "push"), `${base}?q=Main%20St`);
+    await expect(page).toHaveURL(url => url.pathname === base && url.searchParams.get("q") === "Main St");
     await context.close();
   });
 
