@@ -93,6 +93,7 @@ export async function deliverMagicLink(input: {
     gt(emailDispatches.createdAt, new Date(Date.now() - hourMs)),
   ));
   if (Number(recent?.n ?? 0) >= 5) return;
+  let report: Promise<void> | undefined;
   try {
   await withMailReservation(email, "magic_link", getMailTransport(), send => getDb().transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('magic-link'), hashtext(${email}))`);
@@ -117,7 +118,7 @@ export async function deliverMagicLink(input: {
         text: signInText(safeMagicLink({ ...input, appLink: input.metadata?.client === "app" }), code),
       });
     } catch (error) {
-      await logEvent({
+      report = logEvent({
         error,
         level: "error",
         msg: "magic link email failed",
@@ -134,5 +135,8 @@ export async function deliverMagicLink(input: {
   } catch (error) {
     if (!(error instanceof MailFailure)) throw error;
     await logEvent({ error, level: "error", msg: "magic link email failed", event: "email.failed" });
+  } finally {
+    // Verification cleanup and mail commits never wait for monitoring HTTP.
+    await report;
   }
 }
