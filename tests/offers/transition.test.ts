@@ -273,8 +273,9 @@ describe("docs/specs/shared-search.md", () => {
     const id = created.offerIntentId ?? "";
     mailer.failNext = true;
     const lines: string[] = [];
-    const spy = vi.spyOn(console, "log").mockImplementation((message?: unknown) => {
-      lines.push(String(message));
+    const spy = vi.spyOn(process.stderr, "write").mockImplementation((line) => {
+      lines.push(String(line));
+      return true;
     });
     let sent: OfferActionResult;
     try {
