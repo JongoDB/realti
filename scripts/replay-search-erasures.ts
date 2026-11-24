@@ -28,7 +28,7 @@ export async function replayErasuresCli(args: string[], env: Readonly<Record<str
     const outcome = await replayDeletionLedger({ db: drizzle(client, { schema }), ledger, authority: { origin: selected.rows[0].worker_origin, projectId: selected.rows[0].project_id } });
     const quarantined = await countQuarantinedRequests(client);
     console.log(`Replay summary: ${outcome.erased} database targets erased; quarantined: ${quarantined}.`);
-    if (outcome.code !== "ok") throw new SchemaScriptError("Replay unfinished; keep traffic disabled and resume the same bounded replay after owner review");
+    if (outcome.code !== "ok" || quarantined>0) throw new SchemaScriptError("Replay unfinished; keep traffic disabled and resume the same bounded replay after owner review");
     console.log(`Replay verified: ${outcome.erased} database targets erased; pending deadlines remain fenced. External cleanup and backup reconciliation remain required.`);
   } finally { await client.end(); }
 }
