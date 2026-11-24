@@ -11,8 +11,8 @@ export function TabBar({ nav, bottomInset, navigate, scrollTop }: {
   navigate(href: string, mode: 'replace' | 'push'): void; scrollTop(): void;
 }) {
   if (!nav?.length) return null;
-  return <View testID="native-tab-bar" style={[styles.bar, { paddingBottom: bottomInset }]}>
-    {nav.map(item => <Pressable key={item.key} accessibilityRole="button" accessibilityState={{ selected: item.current }}
+  const addIndex = nav.findIndex(item => item.key === 'add');
+  const renderItem = (item: NavItem) => <Pressable key={item.key} accessibilityRole="button" accessibilityState={{ selected: item.current }}
       accessibilityLabel={item.badge ? frameCopy.waiting(item.label, item.badge) : item.label}
       style={styles.item} onPress={() => {
         void playHaptic('selection');
@@ -25,11 +25,18 @@ export function TabBar({ nav, bottomInset, navigate, scrollTop }: {
         {item.badge ? <View style={styles.badge}><Text style={styles.badgeLabel}>{item.badge}</Text></View> : null}
       </View>
       <Text style={[styles.label, { color: item.current ? theme.colors.brand : theme.colors.muted }]}>{item.label}</Text>
-    </Pressable>)}
+    </Pressable>;
+  return <View testID="native-tab-bar" style={[styles.bar, { paddingBottom: bottomInset }]}>
+    {addIndex < 0 ? nav.map(renderItem) : <>
+      <View style={styles.side}>{nav.slice(0, addIndex).map(renderItem)}</View>
+      {renderItem(nav[addIndex])}
+      <View style={styles.side}>{nav.slice(addIndex + 1).map(renderItem)}</View>
+    </>}
   </View>;
 }
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', backgroundColor: theme.colors.surface, borderTopColor: theme.colors.line, borderTopWidth: StyleSheet.hairlineWidth },
+  side: { flex: 2, flexDirection: 'row' },
   item: { flex: 1, height: 60, alignItems: 'center', justifyContent: 'center', gap: 2 },
   icon: { width: 52, height: 30, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   current: { backgroundColor: theme.colors['brand-tint'] },
