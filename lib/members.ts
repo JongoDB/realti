@@ -1,5 +1,5 @@
-import { lockSearchFence, searchAvailable } from "./data-rights/guards";
-import { and, eq, gt, isNull, ne } from "drizzle-orm";
+import { lockSearchFence } from "./data-rights/guards";
+import { and, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { retireMemberParticipants } from "./deals/context";
 import { requireMember } from "./authz";
@@ -18,16 +18,14 @@ export function shownName(name: string | null | undefined, email: string) {
 
 // Callers check membership first; requireMember rejects an id that is not a UUID.
 export async function getSearchName(searchId: string): Promise<string | null> {
-  if (!await searchAvailable(getDb(), searchId)) return null;
   const [row] = await getDb()
     .select({ name: searches.name })
     .from(searches)
-    .where(eq(searches.id, searchId));
+    .where(and(eq(searches.id, searchId), isNull(searches.deletionRequestId)));
   return row?.name ?? null;
 }
 
 export async function listMembers(searchId: string) {
-  if (!await searchAvailable(getDb(), searchId)) return [];
   return getDb()
     .select({
       userId: memberships.userId,
@@ -37,11 +35,10 @@ export async function listMembers(searchId: string) {
     })
     .from(memberships)
     .innerJoin(user, eq(user.id, memberships.userId))
-    .where(and(eq(memberships.searchId, searchId), isNull(memberships.removedAt)));
+    .where(and(eq(memberships.searchId, searchId), isNull(memberships.removedAt), sql`exists (select 1 from searches where id = ${searchId}::uuid and deletion_request_id is null)`));
 }
 
 export async function listPendingInvites(searchId: string) {
-  if (!await searchAvailable(getDb(), searchId)) return [];
   return getDb()
     .select({
       id: invitations.id,
@@ -53,6 +50,7 @@ export async function listPendingInvites(searchId: string) {
     .where(
       and(
         eq(invitations.searchId, searchId),
+        sql`exists (select 1 from searches where id = ${searchId}::uuid and deletion_request_id is null)`,
         isNull(invitations.acceptedAt),
         isNull(invitations.revokedAt),
         gt(invitations.expiresAt, new Date()),
@@ -68,7 +66,7 @@ export async function renameSearch(actorUserId: string | null, searchId: string,
   return getDb().transaction(async tx => {
     // Root edits serialize on the actor before taking SHARE admission, avoiding
     // two root writers both upgrading their search SHARE lock to UPDATE.
-    await tx.select({ id: user.id }).from(user).where(eq(user.id, access.userId)).for("update");
+    await tx.select({ id: user.id }).from(user).where(eq(user.id, access.userId)).for("no key update");
     if (!await lockSearchFence(tx, access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
     await tx.update(searches).set({ name: parsed.data }).where(eq(searches.id, searchId));
     return { ok: true as const, searchId };

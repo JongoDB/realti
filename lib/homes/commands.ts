@@ -494,7 +494,7 @@ async function loadHome(searchId: string, homeId: string) {
   const [row] = await getDb()
     .select()
     .from(homes)
-    .where(and(eq(homes.id, homeId), eq(homes.searchId, searchId)));
+    .where(and(eq(homes.id, homeId), eq(homes.searchId, searchId), sql`exists (select 1 from searches where id = ${searchId}::uuid and deletion_request_id is null)`));
   return row ?? null;
 }
 
@@ -835,7 +835,7 @@ export async function getHome(actorUserId: string | null, searchId: string, home
       })
       .from(photos)
       .innerJoin(user, eq(user.id, photos.uploadedByUserId))
-      .where(eq(photos.homeId, row.id))
+      .where(and(eq(photos.homeId, row.id), sql`exists (select 1 from searches where id = ${searchId}::uuid and deletion_request_id is null)`))
       .orderBy(asc(photos.position)),
     readHomeCollaboration({
       searchId,
@@ -892,7 +892,7 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
   const rows = await getDb()
     .select()
     .from(homes)
-    .where(eq(homes.searchId, searchId))
+    .where(and(eq(homes.searchId, searchId), sql`exists (select 1 from searches where id = ${searchId}::uuid and deletion_request_id is null)`))
     .orderBy(desc(homes.createdAt));
   const ids = rows.map((row) => row.id);
   // Window aggregates retain totals and the cover while limiting payloads to visible card slots.
@@ -900,7 +900,7 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
     id: photos.id, homeId: photos.homeId, position: photos.position, uploadedByUserId: photos.uploadedByUserId,
     total: sql<number>`count(*) over (partition by ${photos.homeId})`.mapWith(Number).as("total"),
     rank: sql<number>`row_number() over (partition by ${photos.homeId} order by ${photos.position})`.as("rank"),
-  }).from(photos).where(inArray(photos.homeId, ids)).as("ranked_photos");
+  }).from(photos).where(and(inArray(photos.homeId, ids), sql`exists (select 1 from searches where id = ${searchId}::uuid and deletion_request_id is null)`)).as("ranked_photos");
   const slots = sql`case ${ranked.homeId} ${sql.join(rows.map(row => {
     const room = Math.max(1, cardPhotoCap - listingPhotos({ imageUrl: listingImageUrl(row), listingPhotoUrls: listingPhotoUrls(row) }).length);
     return sql`when ${row.id}::uuid then ${room}`;
@@ -913,7 +913,7 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
       homeId: offerIntents.homeId,
       waiting: sql<boolean>`bool_or(${offerIntents.status} = 'sent')`,
       blocked: sql<boolean>`bool_or(${offerIntents.status} in ('sent', 'acknowledged', 'withdrawn'))`,
-    }).from(offerIntents).where(inArray(offerIntents.homeId, ids)).groupBy(offerIntents.homeId) : [],
+    }).from(offerIntents).where(and(inArray(offerIntents.homeId, ids), sql`exists (select 1 from searches where id = ${searchId}::uuid and deletion_request_id is null)`)).groupBy(offerIntents.homeId) : [],
     readCriteria(searchId), readRenderBrief(searchId), readListVotes(searchId, ids, access.userId), readCommentCounts(ids),
   ]);
   const uploadsByHome = new Map<string, (typeof photoRows)[number][]>();

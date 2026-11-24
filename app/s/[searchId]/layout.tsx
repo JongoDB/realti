@@ -10,7 +10,7 @@ import { isNativeShell } from "@/lib/native/shell";
 import { PasskeyOffer } from "@/components/realti/passkey-offer";
 import { SearchChrome } from "@/components/realti/search-chrome";
 import { isFreshSession } from "@/lib/auth";
-import { requireRenderMember } from "@/lib/authz";
+import { readRenderMemberState, requireRenderMember } from "@/lib/authz";
 import { countSentIntents } from "@/lib/searches/counts";
 import { redirectsHome } from "@/lib/searches/switcher";
 
@@ -23,7 +23,11 @@ export default async function SearchLayout({
 }) {
   const { searchId } = await params;
   const session = await getRenderSession();
-  const status = session ? await getSearchDeletionStatus(session.user.id, searchId) : null;
+  const member = session ? await readRenderMemberState(session.user.id, searchId) : undefined;
+  // Share the request's membership/fence snapshot with ordinary authorization.
+  // An absent root still needs the requester's post-erasure recovery lookup.
+  const status = session && (!member || member.deletionRequestId !== null)
+    ? await getSearchDeletionStatus(session.user.id, searchId) : null;
   if (session && status) return <SearchDeletionNotice searchId={searchId} status={status} user={session.user} fresh={isFreshSession(session.session.createdAt)} />;
   const access = session ? await requireRenderMember(session.user.id, searchId) : null;
   // Without a session or a membership the page itself redirects or 404s; render it bare.

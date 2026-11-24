@@ -1,5 +1,4 @@
-import { searchAvailable } from "./data-rights/guards";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import { cache } from "react";
 import { getDb } from "./db/client";
 import { memberships, plans } from "./db/schema";
@@ -26,14 +25,27 @@ export type MemberContext = {
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function readMembership(actorUserId: string, searchId: string) {
-  const [row] = await getDb().select().from(memberships).where(and(
+export type SearchMembershipState = typeof memberships.$inferSelect & { deletionRequestId: string | null };
+
+async function readMembership(actorUserId: string, searchId: string): Promise<SearchMembershipState | undefined> {
+  // Keep the membership projection first: the request query counter recognizes
+  // this raw row. A scalar snapshot preserves one query without widening joins.
+  const [row] = await getDb().select({ ...getTableColumns(memberships),
+    deletionRequestId: sql<string | null>`(select deletion_request_id from searches where id = ${memberships.searchId})`,
+  }).from(memberships).where(and(
     eq(memberships.searchId, searchId), eq(memberships.userId, actorUserId), isNull(memberships.removedAt),
   ));
   return row;
 }
 
 const renderMembership = cache(readMembership);
+
+// Recovery/layout may inspect this request-local snapshot even when fenced.
+// It is not content admission; requireRenderMember evaluates fence and role.
+export function readRenderMemberState(actorUserId: string | null, searchId: string): Promise<SearchMembershipState | undefined> {
+  if (!actorUserId || !uuidPattern.test(searchId)) return Promise.resolve(undefined);
+  return renderMembership(actorUserId, searchId);
+}
 
 // Writes and route handlers can use this fresh lookup directly. Read commands
 // may use requireRenderMember: React cache is a no-op outside a render, and
@@ -63,9 +75,8 @@ async function checkMember(
     });
     return { ok: false, code: "not_found" };
   }
-  if (!await searchAvailable(getDb(), searchId)) return { ok: false, code: "not_found" };
   const row = await lookup(actorUserId, searchId);
-  if (!row || !isRole(row.role)) {
+  if (!row || row.deletionRequestId !== null || !isRole(row.role)) {
     logEvent({
       msg: "membership denied",
       event: "authz.denied",
@@ -101,7 +112,7 @@ export type { StoredSearchRole, WorkspaceRole } from "./roles";
 
 export type ReadOptions = { mode?: "render" };
 async function legacyRenderAccess(actor: string | null, searchId: string) {
-  const access = await requireMember(actor, searchId);
+  const access = await requireRenderMember(actor, searchId);
   if (!access.ok) return access;
   if (access.role === "family") return denied("not_found");
   const [plan] = await getDb().select({ id: plans.id }).from(plans).where(eq(plans.searchId, searchId));

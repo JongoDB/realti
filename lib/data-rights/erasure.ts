@@ -10,12 +10,13 @@ const stepScope = (id: string) => sql`step_id in (select id from steps where ${p
 const participantScope = (id: string) => sql`deal_id in (select id from deals where ${planScope(id)})`;
 export type ErasureStage = {
   name: string; table: string; key: string; scope: (id: string) => SQL;
-  mode?: "manifest_photo" | "manifest_upload" | "manifest_document" | "retire" | "unassign" | "mail";
+  mode?: "adopt" | "manifest_photo" | "manifest_upload" | "manifest_document" | "retire" | "unassign" | "mail" | "clear_event_parents";
 };
 const stage = (table: string, scope: (id: string) => SQL, key = "id"): ErasureStage => ({ name: `erase_${table}`, table, scope, key });
 export const erasureStages: readonly ErasureStage[] = [
+  { name: "adopt_output_manifests", table: "data_rights_cleanup_objects", key: "id", scope: id => sql`search_id_snapshot = ${id}::uuid and request_id is null and state = 'cleanup_pending'`, mode: "adopt" },
   { name: "manifest_photos", table: "photos", key: "id", scope: homeScope, mode: "manifest_photo" },
-  { name: "manifest_uploads", table: "photo_uploads", key: "id", scope: id => sql`${homeScope(id)} and completed_at is null`, mode: "manifest_upload" },
+  { name: "manifest_uploads", table: "photo_uploads", key: "id", scope: homeScope, mode: "manifest_upload" },
   { name: "manifest_documents", table: "documents", key: "id", scope: planScope, mode: "manifest_document" },
   { name: "retire_participants", table: "participants", key: "id", scope: participantScope, mode: "retire" },
   { name: "clear_assignments", table: "steps", key: "id", scope: id => sql`${planScope(id)} and status <> 'done'`, mode: "unassign" },
@@ -26,6 +27,9 @@ export const erasureStages: readonly ErasureStage[] = [
   stage("document_grants", documentScope, "document_id::text || ':' || participant_id::text"),
   stage("step_documents", id => sql`(${documentScope(id)} or ${stepScope(id)})`, "step_id::text || ':' || document_id::text"),
   stage("plan_step_origins", planScope, "step_id"),
+  // Break the self-FK first so deleting a parent cannot update an unbounded
+  // number of surviving events through ON DELETE SET NULL.
+  { name: "clear_event_parents", table: "plan_events", key: "id", scope: id => sql`${planScope(id)} and parent_event_id is not null`, mode: "clear_event_parents" },
   stage("plan_events", planScope),
   stage("steps", planScope),
   stage("documents", planScope),
@@ -46,5 +50,5 @@ export const erasureStages: readonly ErasureStage[] = [
   stage("invitations", searchScope),
   stage("memberships", searchScope),
 ];
-export const erasedScopeTables = [...new Set(erasureStages.map(stage => stage.table))];
+export const erasedScopeTables = [...new Set(erasureStages.filter(stage => stage.mode !== "adopt").map(stage => stage.table))];
 export function stageKey(stage: ErasureStage) { return sql.raw(`(${stage.key})::text COLLATE "C"`); }

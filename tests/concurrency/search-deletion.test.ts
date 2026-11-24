@@ -11,6 +11,8 @@ import { createSearch } from "../../lib/searches/create-search";
 import { commandFixture } from "../deals/command-fixtures";
 import { createHardeningPool } from "./postgres";
 import { runSearchErasureWorker } from "../../lib/data-rights/worker";
+import { createStep } from "../../lib/steps/commands";
+import { renameSearch } from "../../lib/members";
 
 let pool: Pool;
 let observer: PoolClient;
@@ -140,7 +142,7 @@ describe("docs/specs/data-rights.md — search deletion races on disposable Post
         expect((await observer.query("select clock_timestamp() >= purge_after as due from data_deletion_requests where id=$1", [scheduled.requestId])).rows[0].due).toBe(true);
       }, { timeout: 6000, interval: 10 });
       workers.push(runSearchErasureWorker({ db: getDb(), authority, requestId: scheduled.requestId }));
-      await waitingFor('for update of u');
+      await waitingFor('for (no key )?update of u');
     } finally {
       await blocker.query("rollback");
       await Promise.allSettled([undoing, ...workers]);
@@ -169,7 +171,7 @@ describe("docs/specs/data-rights.md — search deletion races on disposable Post
     try {
       await waitingFor('update data_deletion_requests');
       undos.push(undoSearchDeletion(actor(f.people.buyer), f.search.id));
-      await waitingFor('"user".*for update');
+      await waitingFor('"user".*for (no key )?update');
     } finally {
       await blocker.query("rollback");
       await Promise.allSettled([worker, ...undos]);
@@ -179,5 +181,36 @@ describe("docs/specs/data-rights.md — search deletion races on disposable Post
     expect(await worker).toMatchObject({ code: "ok", erased: 0 });
     expect(await undos[0]).toEqual({ ok: false, code: "deletion_too_late" });
     expect((await observer.query("select state from data_deletion_requests where id=$1", [scheduled.requestId])).rows[0].state).toBe("erasing");
+  });
+
+  it.each(["schedule", "rename"] as const)("a partner's Step assigned to the buyer commits without an FK deadlock against %s", async operation => {
+    const f = await commandFixture();
+    await observer.query(`create function rlt140_step_barrier() returns trigger language plpgsql as $$
+      begin perform pg_advisory_xact_lock(140,3); return new; end $$`);
+    await observer.query("create trigger rlt140_step_barrier before insert on steps for each row execute function rlt140_step_barrier()");
+    await blocker.query("begin");
+    await blocker.query("select pg_advisory_xact_lock(140,3)");
+    const step = createStep(f.people.partner, f.search.id, {
+      title: "Confirm closing", reason: "Household task", domain: "general", ownerRole: "buyer", assignedUserId: f.people.buyer,
+    });
+    const edits: Promise<unknown>[] = [];
+    let outcomes: PromiseSettledResult<unknown>[] = [];
+    try {
+      await waitingFor('insert into "steps"');
+      edits.push(operation === "schedule"
+        ? scheduleSearchDeletion(actor(f.people.buyer), f.search.id, "Home", crypto.randomUUID())
+        : renameSearch(f.people.buyer, f.search.id, "Renamed"));
+      await waitingFor('searches');
+    } finally {
+      await blocker.query("rollback");
+      outcomes = await Promise.allSettled([step, ...edits]);
+      await observer.query("drop trigger rlt140_step_barrier on steps");
+      await observer.query("drop function rlt140_step_barrier()");
+    }
+    expect(outcomes).toEqual([
+      expect.objectContaining({ status: "fulfilled", value: expect.objectContaining({ ok: true }) }),
+      expect.objectContaining({ status: "fulfilled", value: expect.objectContaining({ ok: true }) }),
+    ]);
+    expect((await observer.query("select assigned_user_id from steps where plan_id in (select id from plans where search_id=$1)", [f.search.id])).rows).toEqual([{ assigned_user_id: f.people.buyer }]);
   });
 });

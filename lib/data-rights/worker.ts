@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
+import { isPgUuid } from "./uuid";
 import { getDb, type AppDatabase } from "../db/client";
 import { erasureStages, stageKey, type ErasureStage } from "./erasure";
 
@@ -9,7 +10,6 @@ type Claim = { id: string; search_id_snapshot: string; stage: string; cursor: st
 export type WorkerResult = { code: "ok" | "disabled" | "configuration" | "busy" | "database" | "lease_lost" | "inventory"; pages: number; rows: number; erased: number };
 const result = (code: WorkerResult["code"]): WorkerResult => ({ code, pages: 0, rows: 0, erased: 0 });
 class WorkerError extends Error { constructor(readonly code: WorkerResult["code"]) { super(code); } }
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function setup(tx: Tx, remaining: number) {
   await tx.execute(sql`set local search_path = public, pg_catalog`);
@@ -20,7 +20,7 @@ async function lockTarget(tx: Tx, searchId: string) {
   // Match scheduling/undo/admission: owner, search, then request. Legacy rows
   // are locked below before Plan/children. No external work in transactions.
   await tx.execute(sql`select u.id from "user" u join searches s on s.owner_user_id = u.id
-    where s.id = ${searchId}::uuid for update of u`);
+    where s.id = ${searchId}::uuid for no key update of u`);
   const root = await tx.execute(sql`select id, deletion_request_id from searches where id = ${searchId}::uuid for update`);
   return root.rows[0];
 }
@@ -79,20 +79,27 @@ async function page(tx: Tx, claim: Claim, stage: ErasureStage): Promise<{ count:
   if (legacy.has(stage.table)) await lock();
   await tx.execute(sql`select id from plans where search_id = ${claim.search_id_snapshot}::uuid order by id for update`);
   if (!legacy.has(stage.table)) await lock();
-  if (stage.mode?.startsWith("manifest_")) {
+  if (stage.mode === "adopt") {
+    await tx.execute(sql`update data_rights_cleanup_objects set request_id = ${claim.id}::uuid
+      where ${chosen} and request_id is null and search_id_snapshot = ${claim.search_id_snapshot}::uuid`);
+  } else if (stage.mode?.startsWith("manifest_")) {
     const kind = stage.mode === "manifest_photo" ? "photo" : stage.mode === "manifest_upload" ? "photo_upload" : "document";
     const locator = sql.identifier(kind === "document" ? "storage_ref" : "storage_key");
     // Preserve a conservative lower bound for outstanding photo puts. Disposal is
     // deferred to RLT-122 regardless; preserve that lower bound for late puts.
     const safe = kind === "photo_upload" ? sql`greatest(clock_timestamp(), created_at + interval '1 hour')` : sql`clock_timestamp()`;
-    await tx.execute(sql`insert into data_rights_cleanup_objects (request_id, provider_kind, object_id, locator, earliest_safe_delete)
-      select ${claim.id}::uuid, ${kind}, id, ${locator}, ${safe} from ${table} where ${chosen} and ${locator} is not null
-      on conflict (request_id, provider_kind, object_id) do nothing`);
+    await tx.execute(sql`insert into data_rights_cleanup_objects (request_id, search_id_snapshot, provider_kind, object_id, locator, earliest_safe_delete)
+      select ${claim.id}::uuid, ${claim.search_id_snapshot}::uuid, ${kind}, id, ${locator}, ${safe} from ${table} where ${chosen} and ${locator} is not null
+      on conflict (search_id_snapshot, provider_kind, object_id) do update set request_id = excluded.request_id,
+        locator = excluded.locator, earliest_safe_delete = greatest(data_rights_cleanup_objects.earliest_safe_delete,excluded.earliest_safe_delete),
+        state = 'cleanup_pending', completed_at = null`);
     if (kind === "document") await tx.execute(sql`update documents set deleted_at = coalesce(deleted_at, clock_timestamp()) where ${chosen}`);
   } else if (stage.mode === "retire") {
     await tx.execute(sql`update participants set removed_at = coalesce(removed_at, clock_timestamp()), updated_at = clock_timestamp() where ${chosen}`);
   } else if (stage.mode === "unassign") {
     await tx.execute(sql`update steps set assigned_user_id = null, updated_at = clock_timestamp() where ${chosen}`);
+  } else if (stage.mode === "clear_event_parents") {
+    await tx.execute(sql`update plan_events set parent_event_id = null where ${chosen}`);
   } else if (stage.mode === "mail") {
     await tx.execute(sql`update mail_attempts set envelope_id = null, user_id = null, provider_id = null where ${chosen}`);
   } else {
@@ -136,7 +143,7 @@ export async function runSearchErasureWorker({ db, authority, requestId, maxPage
   db: AppDatabase; authority: Authority; requestId?: string; maxPages?: number; budgetMs?: number;
 }): Promise<WorkerResult> {
   const output = result("ok");
-  if (!authority.origin || !authority.projectId || (requestId && !uuid.test(requestId))) return result("configuration");
+  if (!authority.origin || !authority.projectId || (requestId && !isPgUuid(requestId))) return result("configuration");
   const pageLimit = Number.isFinite(maxPages) ? Math.max(1, Math.min(1000, Math.floor(maxPages))) : 1000;
   const budget = Number.isFinite(budgetMs) ? Math.max(1, Math.min(240000, budgetMs)) : 240000;
   const deadline = performance.now() + budget;

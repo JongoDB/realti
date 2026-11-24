@@ -15,7 +15,7 @@ export async function authorizedHome(actor: string | null, searchId: string, hom
   const access = await (mode === "render" ? requireRenderMember : requireMember)(actor, searchId);
   if (!access.ok) return access;
   if (!uuidPattern.test(homeId)) return { ok: false as const, code: "not_found" };
-  const [home] = await getDb().select().from(homes).where(and(eq(homes.id, homeId), eq(homes.searchId, searchId)));
+  const [home] = await getDb().select().from(homes).where(and(eq(homes.id, homeId), eq(homes.searchId, searchId), sql`exists (select 1 from searches where id = ${searchId}::uuid and deletion_request_id is null)`));
   return home ? { ok: true as const, actor: access.userId, home } : { ok: false as const, code: "not_found" };
 }
 export function factsContext(home: StoredHome, now: number): PropertyFactsContext {

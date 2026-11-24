@@ -1,4 +1,4 @@
-import { lockSearchFence, searchAvailable } from "../data-rights/guards";
+import { lockSearchFence } from "../data-rights/guards";
 import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { requireMember } from "../authz";
 import { getDb } from "../db/client";
@@ -40,11 +40,10 @@ function toCriterion(row: typeof criteria.$inferSelect): Criterion {
 }
 
 export async function readCriteria(searchId: string) {
-  if (!await searchAvailable(getDb(), searchId)) return [];
   const rows = await getDb()
     .select()
     .from(criteria)
-    .where(eq(criteria.searchId, searchId))
+    .where(and(eq(criteria.searchId, searchId), sql`exists (select 1 from searches where id = ${searchId}::uuid and deletion_request_id is null)`))
     .orderBy(asc(criteria.position), asc(criteria.id));
   return rows.map(toCriterion);
 }

@@ -3,10 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { requireMember } from "../../lib/authz";
 import { homes, memberships, searches } from "../../lib/db/schema";
 import { commandFixture } from "../deals/command-fixtures";
-import { resetApp } from "../helpers/db";
+import { insertUser, resetApp } from "../helpers/db";
 import { getDb } from "../../lib/db/client";
 import { scheduleSearchDeletion, undoSearchDeletion, getSearchDeletionStatus } from "../../lib/data-rights/deletion";
 import { runSearchErasureWorker } from "../../lib/data-rights/worker";
+import { dataRightsCopy } from "../../lib/copy/data-rights";
 
 const freshBuyer = (id: string) => ({ userId: id, sessionCreatedAt: new Date() });
 
@@ -65,6 +66,19 @@ describe("docs/specs/data-rights.md", () => {
     expect(rows.rows[0].copy_version).toBeTruthy();
     expect(JSON.stringify(rows.rows[0])).not.toContain('"Home"');
     expect((await f.db.select().from(searches).where(eq(searches.id, f.search.id)))[0].deletionRequestId).toBe(first.requestId);
+  });
+
+  it("preserves the original deadline when a valid search UUID is written in uppercase", async () => {
+    vi.stubEnv("TRUST_DELETION_ENABLED", "true");
+    const buyer = await insertUser("buyer@example.com");
+    const searchId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const db = getDb();
+    await db.insert(searches).values({ id: searchId, ownerUserId: buyer.id, name: "Home" });
+    await db.insert(memberships).values({ searchId, userId: buyer.id, role: "buyer" });
+    const actor = freshBuyer(buyer.id), mutation = crypto.randomUUID();
+    const scheduled = await scheduleSearchDeletion(actor, searchId.toUpperCase(), "Home", mutation);
+    expect(scheduled.ok).toBe(true);
+    expect(await scheduleSearchDeletion(actor, searchId.toUpperCase(), "Home", mutation)).toEqual(scheduled);
   });
 
   it("requires the current buyer, a fresh session, the exact case-sensitive name and a mutation UUID", async () => {
@@ -134,6 +148,12 @@ describe("docs/specs/data-rights.md", () => {
       (target_kind, search_id_snapshot, mutation_id, purge_after, copy_version)
       values ('account', ${crypto.randomUUID()}::uuid, ${crypto.randomUUID()}::uuid, now() + interval '7 days', 'v1')`)).rejects.toThrow();
     expect((await getDb().execute(sql`select id from data_deletion_requests where target_kind = 'account'`)).rows).toEqual([]);
+  });
+
+  it("uses the specified pending and delayed copy with separate backup retention and no export sentence", () => {
+    expect(dataRightsCopy.deadline("date")).toBe("Erasure starts after date. Status stays here until database and file cleanup finish. Backup copies expire separately.");
+    expect(dataRightsCopy.delayed).toBe("Deletion delayed · Your data stays unavailable while Realti retries.");
+    expect(dataRightsCopy.body).not.toContain("Download an export");
   });
 
   it("the requester retains cleanup status after root erasure without retaining the search name", async () => {

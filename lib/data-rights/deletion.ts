@@ -3,9 +3,9 @@ import { getDb } from "../db/client";
 import { memberships, searches, user } from "../db/schema";
 import { getEnv } from "../env-runtime";
 import type { DomainTx } from "../plans/commands";
+import { pgUuidPattern as uuid } from "./uuid";
 
 export type DeletionActor = { userId: string; sessionCreatedAt: Date };
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const denied = <C extends string>(code: C) => ({ ok: false as const, code });
 export const deletionCopyVersion = "search-deletion-v1";
 
@@ -26,7 +26,9 @@ async function fresh(tx: DomainTx, actor: DeletionActor) {
 }
 
 async function lockTarget(tx: DomainTx, actor: DeletionActor, searchId: string) {
-  const [person] = await tx.select({ id: user.id }).from(user).where(eq(user.id, actor.userId)).for("update");
+  // Conflicts with admission SHARE, while allowing another member's FK to this
+  // buyer (for example a Step assignment) to finish before the search fence.
+  const [person] = await tx.select({ id: user.id }).from(user).where(eq(user.id, actor.userId)).for("no key update");
   if (!person) return denied("not_found");
   const [search] = await tx.select().from(searches).where(eq(searches.id, searchId)).for("update");
   if (!search) return denied("not_found");
@@ -56,7 +58,7 @@ export async function scheduleSearchDeletion(actor: DeletionActor | null, search
       from data_deletion_requests where mutation_id = ${mutationId}::uuid for update`);
     if (previous.rows.length) {
       const request = previous.rows[0] as Request;
-      return request.search_id_snapshot === searchId ? scheduled(request) : denied("validation");
+      return request.search_id_snapshot === searchId.toLowerCase() ? scheduled(request) : denied("validation");
     }
     if (target.search.deletionRequestId) {
       const active = await tx.execute(sql`select *, clock_timestamp() < purge_after as before_deadline

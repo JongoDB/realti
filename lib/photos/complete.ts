@@ -1,3 +1,4 @@
+import { handoffPhotoOutput, registerPhotoOutput, registerRawPhotoUpload, withPhotoObjectIntent } from "../data-rights/upload-objects";
 import { lockSearchFence } from "../data-rights/guards";
 import { and, count, eq, isNull, lt, sql, type SQL } from "drizzle-orm";
 import sharp from "sharp";
@@ -73,8 +74,9 @@ function looksLikeSvg(body: Uint8Array) {
 }
 
 async function dropUpload(actorId: string, searchId: string, uploadId: string, storageKey: string) {
-  const removed = await getDb().transaction(async tx => {
+  const removed = await withPhotoObjectIntent("photo_upload", async tx => {
     if (!await lockSearchFence(tx, actorId, searchId)) return false;
+    await registerRawPhotoUpload(tx, { uploadId, searchId, locator: storageKey });
     await tx.delete(photoUploads).where(eq(photoUploads.id, uploadId));
     return true;
   });
@@ -101,7 +103,7 @@ export async function preparePhoto(
     return { ok: false as const, code: "photo_too_large" as const };
   }
   const cutoff = new Date(Date.now() - 60 * 60 * 1000);
-  const prepared = await getDb().transaction(async (tx) => {
+  const prepared = await withPhotoObjectIntent("photo_upload", async (tx) => {
     if (!await lockSearchFence(tx, loaded.access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('photo-cap'), hashtext(${homeId}))`);
     const stale = await tx
@@ -111,6 +113,7 @@ export async function preparePhoto(
         and(eq(photoUploads.homeId, homeId), isNull(photoUploads.completedAt), lt(photoUploads.createdAt, cutoff)),
       );
     if (stale.length > 0) {
+      for (const upload of stale) await registerRawPhotoUpload(tx, { uploadId: upload.id, searchId, locator: upload.storageKey });
       await tx.delete(photoUploads).where(
         and(eq(photoUploads.homeId, homeId), isNull(photoUploads.completedAt), lt(photoUploads.createdAt, cutoff)),
       );
@@ -199,6 +202,12 @@ export async function completePhoto(
   }
   const photoId = crypto.randomUUID();
   const webpKey = `homes/${homeId}/${photoId}`;
+  const registered = await withPhotoObjectIntent("photo", async tx => {
+    if (!await lockSearchFence(tx, loaded.access.userId, searchId)) return false;
+    await registerPhotoOutput(tx, { photoId, searchId, locator: webpKey });
+    return true;
+  });
+  if (!registered) return { ok: false as const, code: "not_found" as const };
   await getBlobStore().put(webpKey, webp, "image/webp");
   try {
     const outcome = await getDb().transaction(async (tx) => {
@@ -230,6 +239,7 @@ export async function completePhoto(
               position,
               uploadedByUserId: upload.uploadedByUserId,
             });
+            await handoffPhotoOutput(inner, photoId, searchId);
             return { ok: true as const, photoId, position };
           });
         } catch (error) {

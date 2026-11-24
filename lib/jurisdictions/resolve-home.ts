@@ -20,7 +20,6 @@ function memberCondition(actor: string, search: string): SQL {
 // request callers use resolveHome's authorization guard plus the atomic membership fence.
 export async function resolveStoredHome(db: AppDatabase, row: StoredHome, options: CensusOptions = {}, actor?: string): Promise<Resolution> {
   const now = options.now ?? Date.now;
-  if (!await searchAvailable(db, row.searchId)) return { status: "denied" };
   if (!lookupEligible(row, now())) return { status: "skipped" };
   const key = addressKey(row);
   const pending = { ...newLookup(now()), attemptId: randomUUID(), leaseUntil: new Date(now() + 10_000).toISOString() };
@@ -75,7 +74,7 @@ export async function resolveHome(actor: string | null, searchId: string, homeId
   const access = await (options.mode === "render" ? requireRenderMember : requireMember)(actor, searchId);
   if (!access.ok || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(homeId)) return { status: "denied" };
   const db = getDb();
-  const [row] = await db.select().from(homes).where(and(eq(homes.id, homeId), eq(homes.searchId, searchId)));
+  const [row] = await db.select().from(homes).where(and(eq(homes.id, homeId), eq(homes.searchId, searchId), sql`exists (select 1 from searches where id = ${searchId}::uuid and deletion_request_id is null)`));
   if (!row) return { status: "denied" };
   // Render memoization covers the read path only. A repair still checks current authority
   // before writing, in addition to the membership fences on claim and completion.

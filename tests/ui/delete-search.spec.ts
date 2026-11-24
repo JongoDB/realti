@@ -10,6 +10,8 @@ async function signIn(context: BrowserContext, cookie: SessionCookie) {
   await context.addCookies([{ ...cookie, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: false }]);
 }
 async function axe(page: Page) {
+  // Server Action refreshes can stream visible content before root metadata.
+  await expect(page).toHaveTitle(/\S/);
   const modal = await page.getByRole("alertdialog").count();
   if (!modal) await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   const builder = new AxeBuilder({ page });
@@ -109,6 +111,7 @@ test.describe("docs/specs/data-rights.md + search-management.md · RLT-140 Delet
     await expect(page.getByRole("button", { name: "Delete search", exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: copy.sendCode, exact: true }).click();
     await expect(page.getByLabel("Code", { exact: true })).toBeVisible();
+    await axe(page);
     await seedSignInCode("buyer@example.com", "482913");
     await page.getByLabel("Code", { exact: true }).fill("482913");
     await expect(page.getByRole("button", { name: "Delete search", exact: true })).toBeVisible();

@@ -1,4 +1,3 @@
-import { searchAvailable } from "../data-rights/guards";
 import "server-only";
 import { philadelphiaRows } from "./adapters/pa/project";
 import { and, eq, sql } from "drizzle-orm";
@@ -168,22 +167,22 @@ async function readSnapshot(actor: string | null, searchId: string, homeId: stri
   // A read never claims or schedules. Recheck access/raw context after its DB read as well.
   const home = access.home;
   const [current] = await getDb().select({ id: homes.id }).from(homes).where(and(
-    eq(homes.id, homeId), eq(homes.searchId, searchId), rawAddressCondition(home),
+    eq(homes.id, homeId), eq(homes.searchId, searchId),
+    sql`exists (select 1 from searches where id = ${searchId}::uuid and deletion_request_id is null)`, rawAddressCondition(home),
     sql`${homes.jurisdictionAddressKey} is not distinct from ${home.jurisdictionAddressKey}`,
     home.jurisdictionLookup === null ? sql`${homes.jurisdictionLookup} is null` : sql`${homes.jurisdictionLookup} = ${JSON.stringify(home.jurisdictionLookup)}::jsonb`,
     ...(["jurisdictionState", "stateFips", "countyFips", "countyName", "countySubdivisionGeoid", "placeGeoid", "censusTractGeoid", "geocodeLatitude", "geocodeLongitude", "unifiedSchoolDistrictGeoid", "unifiedSchoolDistrictName", "elementarySchoolDistrictGeoid", "elementarySchoolDistrictName", "secondarySchoolDistrictGeoid", "secondarySchoolDistrictName"] as const).map(key => sql`${homes[key]} is not distinct from ${home[key]}`),
     sql`exists (select 1 from memberships where user_id = ${access.actor} and search_id = ${searchId} and removed_at is null and role in ('buyer','partner','family','realtor'))`,
   ));
-  if (!await searchAvailable(getDb(), searchId)) return { ok: false, code: "not_found" };
   if (current) return projectHome(home, stored, options, now);
   // Census may finish, or an older writer may edit the address, between reads.
   // Reload once; a context change is not an authorization failure.
   if (retries > 0) return readSnapshot(actor, searchId, homeId, options, retries - 1);
   const [latest] = await getDb().select().from(homes).where(and(
     eq(homes.id, homeId), eq(homes.searchId, searchId),
+    sql`exists (select 1 from searches where id = ${searchId}::uuid and deletion_request_id is null)`,
     sql`exists (select 1 from memberships where user_id = ${access.actor} and search_id = ${searchId} and removed_at is null and role in ('buyer','partner','family','realtor'))`,
   ));
   // Repeated edits still get national gaps, without any previous context's facts.
-  if (!await searchAvailable(getDb(), searchId)) return { ok: false, code: "not_found" };
   return latest ? projectHome({ ...latest, ...clearedJurisdictions }, [], options, now) : { ok: false, code: "not_found" };
 }
