@@ -1512,7 +1512,7 @@ export const dataDeletionRequests = pgTable("data_deletion_requests", {
   copyVersion: text("copy_version").notNull(),
   parentRequestId: uuid("parent_request_id"),
   state: text("state").$type<"pending" | "erasing" | "cleanup_pending" | "cancelled" | "completed">().notNull().default("pending"),
-  stage: text("stage").notNull().default("manifest_photos"),
+  stage: text("stage").notNull().default("adopt_output_manifests"),
   cursor: text("cursor"),
   leaseToken: uuid("lease_token"),
   leaseExpiresAt: rightsTime("lease_expires_at"),
@@ -1550,7 +1550,11 @@ export const dataRightsRuntime = pgTable("data_rights_runtime", {
   verifiedPlan: text("verified_plan"),
   restoreWindowHours: integer("restore_window_hours"),
   retentionCheckedAt: rightsTime("retention_checked_at"),
+  replayLedgerHash: text("replay_ledger_hash"),
+  replayCursor: uuid("replay_cursor"),
+  replayGeneration: integer("replay_generation"),
 }, t => [
+  check("data_rights_runtime_replay_chk", sql`(${t.replayLedgerHash} is null and ${t.replayCursor} is null and ${t.replayGeneration} is null) or (${t.replayLedgerHash} is not null and ${t.replayLedgerHash} ~ '^[a-f0-9]{64}$' and ${t.replayGeneration} is not null and ${t.replayGeneration} >= 0)`),
   check("data_rights_runtime_singleton_chk", sql`${t.id} = 1`),
   check("data_rights_runtime_generation_chk", sql`${t.generation} >= 0`),
   check("data_rights_runtime_window_chk", sql`${t.restoreWindowHours} is null or ${t.restoreWindowHours} between 0 and 840`),
@@ -1559,7 +1563,8 @@ export const dataRightsRuntime = pgTable("data_rights_runtime", {
 
 export const dataRightsCleanupObjects = pgTable("data_rights_cleanup_objects", {
   id: uuid("id").primaryKey().defaultRandom(),
-  requestId: uuid("request_id").notNull().references(() => dataDeletionRequests.id),
+  requestId: uuid("request_id").references(() => dataDeletionRequests.id),
+  searchIdSnapshot: uuid("search_id_snapshot").notNull(),
   providerKind: text("provider_kind").$type<"photo" | "photo_upload" | "document">().notNull(),
   objectId: uuid("object_id").notNull(),
   locator: text("locator"),
@@ -1571,6 +1576,8 @@ export const dataRightsCleanupObjects = pgTable("data_rights_cleanup_objects", {
   completedAt: rightsTime("completed_at"),
 }, t => [
   uniqueIndex("data_rights_cleanup_objects_object_uidx").on(t.requestId, t.providerKind, t.objectId),
+  uniqueIndex("data_rights_cleanup_objects_scope_object_uidx").on(t.searchIdSnapshot, t.providerKind, t.objectId),
+  index("data_rights_cleanup_objects_unscoped_idx").on(t.searchIdSnapshot,t.id).where(sql`${t.requestId} is null and ${t.state} = 'cleanup_pending'`),
   index("data_rights_cleanup_objects_due_idx").on(t.state, t.retryAt),
   check("data_rights_cleanup_objects_kind_chk", sql`${t.providerKind} in ('photo','photo_upload','document')`),
   check("data_rights_cleanup_objects_state_chk", sql`${t.state} in ('cleanup_pending','completed')`),

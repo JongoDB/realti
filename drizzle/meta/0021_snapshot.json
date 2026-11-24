@@ -1,5 +1,5 @@
 {
-  "id": "93f31e79-f435-44b0-a1ed-af47ca8d1d98",
+  "id": "bbff12ed-abf6-41b2-abff-497310eb416d",
   "prevId": "4398fcb9-6f1f-459a-8cdb-827e397f4823",
   "version": "7",
   "dialect": "postgresql",
@@ -511,7 +511,7 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'manifest_photos'"
+          "default": "'adopt_output_manifests'"
         },
         "cursor": {
           "name": "cursor",
@@ -759,6 +759,12 @@
           "name": "request_id",
           "type": "uuid",
           "primaryKey": false,
+          "notNull": false
+        },
+        "search_id_snapshot": {
+          "name": "search_id_snapshot",
+          "type": "uuid",
+          "primaryKey": false,
           "notNull": true
         },
         "provider_kind": {
@@ -843,6 +849,55 @@
             }
           ],
           "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "data_rights_cleanup_objects_scope_object_uidx": {
+          "name": "data_rights_cleanup_objects_scope_object_uidx",
+          "columns": [
+            {
+              "expression": "search_id_snapshot",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "provider_kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "object_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "data_rights_cleanup_objects_unscoped_idx": {
+          "name": "data_rights_cleanup_objects_unscoped_idx",
+          "columns": [
+            {
+              "expression": "search_id_snapshot",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"data_rights_cleanup_objects\".\"request_id\" is null and \"data_rights_cleanup_objects\".\"state\" = 'cleanup_pending'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -978,6 +1033,24 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "replay_ledger_hash": {
+          "name": "replay_ledger_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "replay_cursor": {
+          "name": "replay_cursor",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "replay_generation": {
+          "name": "replay_generation",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -986,6 +1059,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "data_rights_runtime_replay_chk": {
+          "name": "data_rights_runtime_replay_chk",
+          "value": "(\"data_rights_runtime\".\"replay_ledger_hash\" is null and \"data_rights_runtime\".\"replay_cursor\" is null and \"data_rights_runtime\".\"replay_generation\" is null) or (\"data_rights_runtime\".\"replay_ledger_hash\" is not null and \"data_rights_runtime\".\"replay_ledger_hash\" ~ '^[a-f0-9]{64}$' and \"data_rights_runtime\".\"replay_generation\" is not null and \"data_rights_runtime\".\"replay_generation\" >= 0)"
+        },
         "data_rights_runtime_singleton_chk": {
           "name": "data_rights_runtime_singleton_chk",
           "value": "\"data_rights_runtime\".\"id\" = 1"

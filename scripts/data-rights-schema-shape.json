@@ -89,7 +89,7 @@
       "column_name": "stage",
       "type": "text",
       "required": true,
-      "default_value": "'manifest_photos'::text"
+      "default_value": "'adopt_output_manifests'::text"
     },
     {
       "table_name": "data_deletion_requests",
@@ -164,6 +164,13 @@
     {
       "table_name": "data_rights_cleanup_objects",
       "column_name": "request_id",
+      "type": "uuid",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "column_name": "search_id_snapshot",
       "type": "uuid",
       "required": true,
       "default_value": null
@@ -305,6 +312,27 @@
       "table_name": "data_rights_runtime",
       "column_name": "retention_checked_at",
       "type": "timestamp with time zone",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "column_name": "replay_ledger_hash",
+      "type": "text",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "column_name": "replay_cursor",
+      "type": "uuid",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "column_name": "replay_generation",
+      "type": "integer",
       "required": false,
       "default_value": null
     },
@@ -529,13 +557,6 @@
     },
     {
       "table_name": "data_rights_cleanup_objects",
-      "name": "data_rights_cleanup_objects_request_id_not_null",
-      "kind": "n",
-      "definition": "NOT NULL request_id",
-      "validated": true
-    },
-    {
-      "table_name": "data_rights_cleanup_objects",
       "name": "data_rights_cleanup_objects_reservation_chk",
       "kind": "c",
       "definition": "CHECK ((reservation = '{}'::jsonb))",
@@ -546,6 +567,13 @@
       "name": "data_rights_cleanup_objects_reservation_not_null",
       "kind": "n",
       "definition": "NOT NULL reservation",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "name": "data_rights_cleanup_objects_search_id_snapshot_not_null",
+      "kind": "n",
+      "definition": "NOT NULL search_id_snapshot",
       "validated": true
     },
     {
@@ -595,6 +623,13 @@
       "name": "data_rights_runtime_pkey",
       "kind": "p",
       "definition": "PRIMARY KEY (id)",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "name": "data_rights_runtime_replay_chk",
+      "kind": "c",
+      "definition": "CHECK ((((replay_ledger_hash IS NULL) AND (replay_cursor IS NULL) AND (replay_generation IS NULL)) OR ((replay_ledger_hash IS NOT NULL) AND (replay_ledger_hash ~ '^[a-f0-9]{64}$'::text) AND (replay_generation IS NOT NULL) AND (replay_generation >= 0))))",
       "validated": true
     },
     {
@@ -680,6 +715,20 @@
       "table_name": "data_rights_cleanup_objects",
       "name": "data_rights_cleanup_objects_pkey",
       "definition": "CREATE UNIQUE INDEX data_rights_cleanup_objects_pkey ON public.data_rights_cleanup_objects USING btree (id)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "name": "data_rights_cleanup_objects_scope_object_uidx",
+      "definition": "CREATE UNIQUE INDEX data_rights_cleanup_objects_scope_object_uidx ON public.data_rights_cleanup_objects USING btree (search_id_snapshot, provider_kind, object_id)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "name": "data_rights_cleanup_objects_unscoped_idx",
+      "definition": "CREATE INDEX data_rights_cleanup_objects_unscoped_idx ON public.data_rights_cleanup_objects USING btree (search_id_snapshot, id) WHERE ((request_id IS NULL) AND (state = 'cleanup_pending'::text))",
       "valid": true,
       "ready": true
     },

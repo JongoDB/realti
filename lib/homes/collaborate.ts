@@ -1,6 +1,6 @@
-import { lockSearchFence, searchAvailable } from "../data-rights/guards";
+import { lockSearchFence } from "../data-rights/guards";
 import { and, asc, count, eq, gt, inArray, isNull, sql } from "drizzle-orm";
-import { isRole, requireMember, type Role } from "../authz";
+import { isRole, requireMember, requireRenderMember, type Role } from "../authz";
 import { getDb } from "../db/client";
 import { comments, homes, householdNotes, searches, user, votes } from "../db/schema";
 import { logEvent } from "../log";
@@ -144,7 +144,7 @@ function byRoleThenName(a: ListVoter, b: ListVoter) {
 }
 
 export async function readListVotes(searchId: string, homeIds: string[], actorUserId: string) {
-  if (!await searchAvailable(getDb(), searchId)) return new Map<string, { tally: Tally; myVote: VoteValue | null; voters: ListVoter[] }>();
+  if (!(await requireRenderMember(actorUserId, searchId)).ok) return new Map<string, { tally: Tally; myVote: VoteValue | null; voters: ListVoter[] }>();
   const memberRows = await readRenderSearchPeople(searchId);
   const active = new Set<string>();
   const people = new Map<string, { name: string; role: Role }>();
@@ -160,7 +160,7 @@ export async function readListVotes(searchId: string, homeIds: string[], actorUs
           .select({ homeId: votes.homeId, userId: votes.userId, vote: votes.vote })
           .from(votes)
           .innerJoin(homes, eq(homes.id, votes.homeId))
-          .where(and(inArray(votes.homeId, homeIds), eq(homes.searchId, searchId)));
+          .where(and(inArray(votes.homeId, homeIds), eq(homes.searchId, searchId), sql`exists (select 1 from searches where id = ${searchId}::uuid and deletion_request_id is null)`));
   const grouped = new Map<string, { userId: string; vote: string }[]>();
   for (const row of rows) {
     const list = grouped.get(row.homeId) ?? [];
@@ -206,7 +206,8 @@ export async function readHomeCollaboration(input: {
   actorUserId: string;
   role: Role;
 }) {
-  if (!await searchAvailable(getDb(), input.searchId) || !await loadHome(input.searchId, input.homeId)) return { tally: { yes: 0, maybe: 0, no: 0, unvoted: 0 }, votes: [] as VoteView[], myVote: null, comments: [] as CommentView[] };
+  if (!(await requireRenderMember(input.actorUserId, input.searchId)).ok) return { tally: { yes: 0, maybe: 0, no: 0, unvoted: 0 }, votes: [] as VoteView[], myVote: null, comments: [] as CommentView[] };
+  const scope = sql`exists (select 1 from homes h join searches s on s.id = h.search_id where h.id = ${input.homeId}::uuid and s.id = ${input.searchId}::uuid and s.deletion_request_id is null)`;
   const { active, removed } = await membershipSets(input.searchId);
   const voteRows = await getDb()
     .select({
@@ -220,7 +221,7 @@ export async function readHomeCollaboration(input: {
     })
     .from(votes)
     .innerJoin(user, eq(user.id, votes.userId))
-    .where(eq(votes.homeId, input.homeId))
+    .where(and(eq(votes.homeId, input.homeId), scope))
     .orderBy(asc(votes.updatedAt), asc(votes.userId));
   const commentRows = await getDb()
     .select({
@@ -234,7 +235,7 @@ export async function readHomeCollaboration(input: {
     })
     .from(comments)
     .innerJoin(user, eq(user.id, comments.authorUserId))
-    .where(and(eq(comments.homeId, input.homeId), isNull(comments.deletedAt)))
+    .where(and(eq(comments.homeId, input.homeId), isNull(comments.deletedAt), scope))
     .orderBy(asc(comments.createdAt), asc(comments.id));
   const mine = voteRows.find((row) => row.userId === input.actorUserId);
   const myVoteValue = mine ? voteValue(mine.vote) : null;
@@ -293,7 +294,7 @@ export async function readHomeCollaboration(input: {
     })
     .from(householdNotes)
     .innerJoin(user, eq(user.id, householdNotes.authorUserId))
-    .where(eq(householdNotes.homeId, input.homeId))
+    .where(and(eq(householdNotes.homeId, input.homeId), scope))
     .orderBy(asc(householdNotes.createdAt), asc(householdNotes.id));
   collaboration.householdNotes = noteRows.flatMap((row) => {
     const authorRole =

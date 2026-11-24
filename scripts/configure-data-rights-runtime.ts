@@ -26,7 +26,8 @@ export async function configureDataRightsRuntime(db: RulesConnection, selection:
     await db.query(`insert into data_rights_runtime (id,worker_origin,project_id,generation,verified_plan,restore_window_hours,retention_checked_at)
       values (1,$1,$2,$3,$4,$5,$6) on conflict (id) do update set worker_origin=excluded.worker_origin,project_id=excluded.project_id,
       generation=excluded.generation,verified_plan=excluded.verified_plan,restore_window_hours=excluded.restore_window_hours,
-      retention_checked_at=excluded.retention_checked_at,lease_token=null,lease_expires_at=null`,
+      retention_checked_at=excluded.retention_checked_at,lease_token=null,lease_expires_at=null,
+      replay_ledger_hash=null,replay_cursor=null,replay_generation=null`,
     [selection.origin,selection.projectId,selection.generation,selection.verifiedPlan,selection.restoreWindowHours,selection.checkedAt]);
     await db.query("COMMIT");
   } catch (error) { await db.query("ROLLBACK"); throw error; }
@@ -41,7 +42,7 @@ export async function configureRuntimeCli(args: string[], env: Readonly<Record<s
     values[match[1]] = match[2];
   }
   if (!args.includes("--apply")) {
-    console.log("DRY RUN: no connection or writes. Owner order: apply 0020; apply 0021; set CRON_SECRET; deploy both apps and retire old URLs; rehearse worker/export/replay locally; verify private storage, retention and every backup copy; select production origin/project and increasing generation here; then enable TRUST flags. Runtime is never elected by preview/local/cron. No settings are changed by this preview.");
+    console.log("DRY RUN: no connection or writes. Owner order: apply 0020; apply 0021; set CRON_SECRET; deploy both apps and retire old URLs; rehearse worker/export/replay locally; verify private storage, retention and every backup copy; select production origin/project and increasing generation here; then enable TRUST flags. Runtime is never elected by preview/local/cron. Before EVERY actual restore, increase generation here to reset replay progress, then replay the preserved exact ledger. No settings are changed by this preview.");
     return;
   }
   if (!env.DATABASE_URL?.trim()) throw new SchemaScriptError("--apply requires an explicit DATABASE_URL; no .env is loaded");

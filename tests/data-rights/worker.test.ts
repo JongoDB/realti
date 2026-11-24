@@ -52,9 +52,10 @@ describe("docs/specs/data-rights.md", () => {
       await f.client.query(`insert into documents (plan_id,type,title,storage_ref) select id,'inspection_report','private-title-canary','documents/private-original' from plans`);
       const out = await runSearchErasureWorker({ db: f.db, authority });
       expect(out).toMatchObject({ code: "ok", erased: 1 });
-      expect((await f.client.query("select provider_kind,locator,state from data_rights_cleanup_objects order by provider_kind")).rows).toEqual([
+      expect((await f.client.query("select provider_kind,locator,state from data_rights_cleanup_objects order by provider_kind,locator")).rows).toEqual([
         { provider_kind: "document", locator: "documents/private-original", state: "cleanup_pending" },
         { provider_kind: "photo", locator: "homes/private-photo", state: "cleanup_pending" },
+        { provider_kind: "photo_upload", locator: "homes/completed", state: "cleanup_pending" },
         { provider_kind: "photo_upload", locator: "homes/incomplete", state: "cleanup_pending" },
       ]);
       expect(JSON.stringify(out)).not.toMatch(/private|documents\/|homes\//);
@@ -110,6 +111,55 @@ describe("docs/specs/data-rights.md", () => {
         values ($1,gen_random_uuid(),gen_random_uuid(),'v1','cleanup_pending','database_erased',now()-interval '50 days',now()-interval '40 days')`, [unfinished]);
       expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "ok",erased: 0 });
       expect((await f.client.query("select id from data_deletion_requests")).rows).toEqual([{ id: unfinished }]);
+    } finally { await f.client.close(); }
+  });
+
+  it("adopts pre-PUT output manifests in stable 100-row pages before cascading any target rows", async () => {
+    const f = await fixture();
+    try {
+      const column = (await f.client.query("select column_name from information_schema.columns where table_name='data_rights_cleanup_objects' and column_name='search_id_snapshot'")).rows;
+      expect(column,"pre-PUT manifests survive without a request FK").toHaveLength(1);
+      await f.client.query(`insert into data_rights_cleanup_objects (search_id_snapshot,provider_kind,object_id,locator,earliest_safe_delete)
+        select $1,'photo',gen_random_uuid(),'homes/converted-output',now() from generate_series(1,205)`, [f.searchId]);
+      const other = crypto.randomUUID();
+      await f.client.query(`insert into data_rights_cleanup_objects (search_id_snapshot,provider_kind,object_id,locator,earliest_safe_delete)
+        values ($1,'photo',gen_random_uuid(),'homes/other-household',now())`, [other]);
+      expect((await f.client.query<{ stage: string }>("select stage from data_deletion_requests")).rows[0].stage).toBe("adopt_output_manifests");
+      for (let n=1;n<=2;n++) {
+        expect(await runSearchErasureWorker({ db: f.db,authority,requestId: f.requestId,maxPages: 1 })).toMatchObject({ code: "ok",rows: 100,erased: 0 });
+        expect((await f.client.query<{ count: number }>("select count(*)::int as count from data_rights_cleanup_objects where request_id=$1",[f.requestId])).rows[0].count).toBe(n*100);
+        expect((await f.client.query("select id from searches")).rows).toHaveLength(1);
+      }
+      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "ok",erased: 1 });
+      expect((await f.client.query<{ count: number }>("select count(*)::int as count from data_rights_cleanup_objects where request_id=$1",[f.requestId])).rows[0].count).toBe(205);
+      expect((await f.client.query("select request_id from data_rights_cleanup_objects where search_id_snapshot=$1",[other])).rows).toEqual([{ request_id: null }]);
+    } finally { await f.client.close(); }
+  });
+
+  it("bounds every transaction to 100 Plan event mutations including implicit self-FK updates", async () => {
+    const f = await fixture();
+    const parent = "00000000-0000-0000-0000-000000000001";
+    try {
+      const plan = (await f.client.query<{ id: string }>("insert into plans (search_id) values ($1) returning id",[f.searchId])).rows[0];
+      await f.client.query(`insert into plan_events (id,plan_id,actor_role,event,payload)
+        values ($1,$2,'buyer','plan.facts_saved','{}')`,[parent,plan.id]);
+      await f.client.query(`insert into plan_events (id,plan_id,actor_role,event,payload,parent_event_id)
+        select ('10000000-0000-0000-0000-' || lpad(n::text,12,'0'))::uuid,$1,'buyer','plan.facts_saved','{}',$2
+        from generate_series(1,500) n`,[plan.id,parent]);
+      // Install only after seeding: include actual FK-trigger mutations from
+      // the production worker, grouped by the database transaction that did them.
+      await f.client.exec(`create table plan_event_mutation_audit (transaction_id bigint not null,operation text not null);
+        create function audit_plan_event_mutation() returns trigger language plpgsql as $$
+        begin insert into plan_event_mutation_audit values (txid_current(),TG_OP); return null; end $$;
+        create trigger audit_plan_event_mutation after insert or update or delete on plan_events
+          for each row execute function audit_plan_event_mutation()`);
+      expect(await runSearchErasureWorker({ db: f.db,authority,requestId: f.requestId })).toMatchObject({ code: "ok",erased: 1 });
+      const audit = await f.client.query<{ max_mutations: number }>(`select coalesce(max(changes),0)::int as max_mutations
+        from (select transaction_id,count(*)::int as changes from plan_event_mutation_audit group by transaction_id) transactions`);
+      expect(audit.rows[0].max_mutations,"includes implicit ON DELETE SET NULL updates").toBeLessThanOrEqual(100);
+      expect((await f.client.query("select operation,count(*)::int as changes from plan_event_mutation_audit group by operation order by operation")).rows)
+        .toEqual([{ operation: "DELETE",changes: 501 },{ operation: "UPDATE",changes: 500 }]);
+      expect((await f.client.query("select id from plan_events")).rows).toHaveLength(0);
     } finally { await f.client.close(); }
   });
 

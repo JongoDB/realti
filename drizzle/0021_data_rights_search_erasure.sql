@@ -11,7 +11,7 @@ CREATE TABLE "data_deletion_requests" (
 	"copy_version" text NOT NULL,
 	"parent_request_id" uuid,
 	"state" text DEFAULT 'pending' NOT NULL,
-	"stage" text DEFAULT 'manifest_photos' NOT NULL,
+	"stage" text DEFAULT 'adopt_output_manifests' NOT NULL,
 	"cursor" text,
 	"lease_token" uuid,
 	"lease_expires_at" timestamp with time zone,
@@ -32,7 +32,8 @@ CREATE TABLE "data_deletion_requests" (
 --> statement-breakpoint
 CREATE TABLE "data_rights_cleanup_objects" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"request_id" uuid NOT NULL,
+	"request_id" uuid,
+	"search_id_snapshot" uuid NOT NULL,
 	"provider_kind" text NOT NULL,
 	"object_id" uuid NOT NULL,
 	"locator" text,
@@ -60,6 +61,10 @@ CREATE TABLE "data_rights_runtime" (
 	"verified_plan" text,
 	"restore_window_hours" integer,
 	"retention_checked_at" timestamp with time zone,
+	"replay_ledger_hash" text,
+	"replay_cursor" uuid,
+	"replay_generation" integer,
+	CONSTRAINT "data_rights_runtime_replay_chk" CHECK (("data_rights_runtime"."replay_ledger_hash" is null and "data_rights_runtime"."replay_cursor" is null and "data_rights_runtime"."replay_generation" is null) or ("data_rights_runtime"."replay_ledger_hash" is not null and "data_rights_runtime"."replay_ledger_hash" ~ '^[a-f0-9]{64}$' and "data_rights_runtime"."replay_generation" is not null and "data_rights_runtime"."replay_generation" >= 0)),
 	CONSTRAINT "data_rights_runtime_singleton_chk" CHECK ("data_rights_runtime"."id" = 1),
 	CONSTRAINT "data_rights_runtime_generation_chk" CHECK ("data_rights_runtime"."generation" >= 0),
 	CONSTRAINT "data_rights_runtime_window_chk" CHECK ("data_rights_runtime"."restore_window_hours" is null or "data_rights_runtime"."restore_window_hours" between 0 and 840),
@@ -77,4 +82,6 @@ CREATE INDEX "data_deletion_requests_due_idx" ON "data_deletion_requests" USING 
 CREATE UNIQUE INDEX "data_deletion_requests_mutation_uidx" ON "data_deletion_requests" USING btree ("search_id_snapshot","mutation_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "data_deletion_requests_active_uidx" ON "data_deletion_requests" USING btree ("search_id_snapshot") WHERE "data_deletion_requests"."state" in ('pending','erasing','cleanup_pending');--> statement-breakpoint
 CREATE UNIQUE INDEX "data_rights_cleanup_objects_object_uidx" ON "data_rights_cleanup_objects" USING btree ("request_id","provider_kind","object_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "data_rights_cleanup_objects_scope_object_uidx" ON "data_rights_cleanup_objects" USING btree ("search_id_snapshot","provider_kind","object_id");--> statement-breakpoint
+CREATE INDEX "data_rights_cleanup_objects_unscoped_idx" ON "data_rights_cleanup_objects" USING btree ("search_id_snapshot","id") WHERE "data_rights_cleanup_objects"."request_id" is null and "data_rights_cleanup_objects"."state" = 'cleanup_pending';--> statement-breakpoint
 CREATE INDEX "data_rights_cleanup_objects_due_idx" ON "data_rights_cleanup_objects" USING btree ("state","retry_at");

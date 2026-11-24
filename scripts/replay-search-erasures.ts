@@ -17,7 +17,8 @@ export async function replayErasuresCli(args: string[], env: Readonly<Record<str
   if (!env.DATABASE_URL?.trim()) throw new SchemaScriptError("--apply requires an explicit DATABASE_URL; no .env is loaded");
   if (!input) throw new SchemaScriptError("--apply requires --input=<preserved ledger>");
   if ((await stat(input)).size > 4 * 1024 * 1024) throw new SchemaScriptError("Deletion ledger rejected; stop for owner review");
-  const ledger = parseDeletionLedger(JSON.parse(await readFile(input, "utf8")));
+  const ledger = await readFile(input, "utf8");
+  parseDeletionLedger(ledger);
   const client = targetClient(env.DATABASE_URL, "realti-rlt140-restore-replay")!;
   await client.connect();
   try {

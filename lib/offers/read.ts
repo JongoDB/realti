@@ -1,5 +1,4 @@
-import { searchAvailable } from "../data-rights/guards";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { requireMember, type Role } from "../authz";
 import { getDb } from "../db/client";
 import { homes, offerIntents, photos, user } from "../db/schema";
@@ -156,12 +155,11 @@ const offerColumns = {
 };
 
 export async function readHomeOffers(homeId: string, searchId: string, role: Role) {
-  if (!await searchAvailable(getDb(), searchId)) return { offerIntent: null, offerHistory: [], openStatus: null };
   const rows = await getDb()
     .select(offerColumns)
     .from(offerIntents)
     .leftJoin(user, eq(user.id, offerIntents.acknowledgedByUserId))
-    .where(and(eq(offerIntents.homeId, homeId), eq(offerIntents.searchId, searchId)));
+    .where(and(eq(offerIntents.homeId, homeId), eq(offerIntents.searchId, searchId), sql`exists (select 1 from searches where id = ${searchId}::uuid and deletion_request_id is null)`));
   const mapped = rows.flatMap((row) => {
     const offer = mapOffer(row);
     return offer ? [{ row, offer }] : [];

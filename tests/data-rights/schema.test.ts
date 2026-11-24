@@ -40,9 +40,10 @@ describe("docs/specs/data-rights.md", () => {
     try {
       expect((await db.query("select id from data_rights_runtime")).rows).toHaveLength(0);
       await configureDataRightsRuntime(db,selection);
+      await db.query("update data_rights_runtime set replay_ledger_hash=$1,replay_cursor=gen_random_uuid(),replay_generation=1",["a".repeat(64)]);
       await expect(configureDataRightsRuntime(db,selection)).rejects.toThrow("generation must increase");
       await configureDataRightsRuntime(db,{ ...selection,generation: 2 });
-      expect((await db.query("select generation from data_rights_runtime")).rows).toEqual([{ generation: 2 }]);
+      expect((await db.query("select generation,replay_ledger_hash,replay_cursor,replay_generation from data_rights_runtime")).rows).toEqual([{ generation: 2,replay_ledger_hash: null,replay_cursor: null,replay_generation: null }]);
       await expect(configureDataRightsRuntime(db,{ ...selection,origin: "http://localhost" })).rejects.toThrow("Invalid worker selection");
       const connect = vi.spyOn(Client.prototype,"connect").mockImplementation(() => { throw new Error("must not connect"); });
       vi.spyOn(console,"log").mockImplementation(() => {});

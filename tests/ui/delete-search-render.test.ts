@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const f = vi.hoisted(() => ({ role: "buyer", enabled: false, getStatus: vi.fn(), loadCards: vi.fn(), access: vi.fn(), getName: vi.fn(), listMembers: vi.fn(), switcher: vi.fn() }));
+const f = vi.hoisted(() => ({ role: "buyer", enabled: false, getStatus: vi.fn(), loadCards: vi.fn(), access: vi.fn(), member: vi.fn(), getName: vi.fn(), listMembers: vi.fn(), switcher: vi.fn() }));
 vi.mock("../../lib/auth", () => ({ getSession: async () => ({ user: { id: "buyer", name: "Bea", email: "buyer@example.com" }, session: { createdAt: new Date() } }), isFreshSession: () => true }));
-vi.mock("../../lib/authz", () => ({ requireMember: f.access, requireRenderMember: f.access }));
+vi.mock("../../lib/authz", () => ({ requireMember: f.access, requireRenderMember: f.access, readRenderMemberState: f.member }));
 vi.mock("../../lib/members", () => ({ getSearchName: f.getName, listMembers: f.listMembers }));
 vi.mock("../../lib/deals/context", () => ({ withRenderContext: async () => false }));
 vi.mock("../../lib/data-rights/deletion", () => ({ canDeleteSearch: (role: string) => role === "buyer" && f.enabled, getSearchDeletionStatus: f.getStatus }));
@@ -18,6 +18,7 @@ const params = Promise.resolve({ searchId });
 describe("docs/specs/data-rights.md · search deletion rendered access", () => {
   beforeEach(() => {
     vi.clearAllMocks(); f.enabled = false; f.role = "buyer";
+    f.member.mockResolvedValue({ deletionRequestId: request.requestId });
     f.access.mockImplementation(async () => ({ ok: true, role: f.role }));
     f.getName.mockResolvedValue("Lake Norman search"); f.listMembers.mockResolvedValue([]);
     f.getStatus.mockResolvedValue(null); f.loadCards.mockResolvedValue([]);
@@ -51,6 +52,7 @@ describe("docs/specs/data-rights.md · search deletion rendered access", () => {
     expect(html).not.toMatch(/Lake Norman search|PRIVATE CHILD CONTENT|Undo deletion|Erasure starts after/);
   });
   it("shows requester cleanup status after the erased root no longer has a name", async () => {
+    f.member.mockResolvedValue(undefined);
     f.getStatus.mockResolvedValue({ ...request, name: undefined, buyer: true, canUndo: false, state: "cleanup_pending" });
     const html = renderToStaticMarkup(await SearchLayout({ params, children: "PRIVATE CHILD CONTENT" }));
     expect(html).toContain("Live database records have been erased. File cleanup is pending.");
