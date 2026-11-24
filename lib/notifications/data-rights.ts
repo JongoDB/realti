@@ -1,3 +1,4 @@
+import { searchAvailable } from "../data-rights/guards";
 import { and, eq, inArray, or } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { mailAttempts, notificationDeliveries, notificationOpportunities, notificationPreferences, notificationUsers, searches, user } from "../db/schema";
@@ -21,6 +22,7 @@ export const notificationDataRights = [
 
 export async function exportOwnNotifications(actor: string, searchId: string) {
   const db = getDb();
+  if (!await searchAvailable(db, searchId)) return null;
   const [owned] = await db.select({ id: searches.id }).from(searches).where(and(eq(searches.id, searchId), eq(searches.ownerUserId, actor)));
   if (!owned) return null;
   const prefs = await db.select({ reminders: notificationPreferences.reminders, digest: notificationPreferences.digest, copies: notificationPreferences.copies,

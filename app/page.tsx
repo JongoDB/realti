@@ -1,3 +1,5 @@
+import { canDeleteSearch, getSearchDeletionStatus } from "@/lib/data-rights/deletion";
+import { dataRightsCopy, deletionTimestamp } from "@/lib/copy/data-rights";
 import { headers } from "next/headers";
 import { isNativeShell } from "@/lib/native/shell";
 import Link from "next/link";
@@ -38,6 +40,16 @@ function NoHomesArt() {
 }
 
 function SearchCardLink({ card }: { card: SearchCard }) {
+  if (card.deletion) return (
+    <SearchTileMenu searchId={card.searchId} name={card.name} role={card.role} buyer="" onDeal={false} scheduled>
+      <article aria-label={card.deletion.name ?? dataRightsCopy.scheduledTitle} className="relative h-full rounded-card border border-line bg-surface p-4 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-brand">
+        {card.role === "buyer" ? <TileMenuTrigger /> : null}
+        <h2 className="pr-10 font-display text-[22px] leading-tight font-bold break-words text-ink">{card.role === "buyer" ? <Link href={`/s/${card.searchId}`} className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none">{card.deletion.name}</Link> : dataRightsCopy.scheduledTitle}</h2>
+        <p className="mt-3 text-sm text-muted">{dataRightsCopy.notice(deletionTimestamp(card.deletion.requestedAt))}</p>
+        {card.role === "buyer" ? <p className="mt-3 text-sm text-muted">{dataRightsCopy.deadline(deletionTimestamp(card.deletion.purgeAfter))}</p> : null}
+      </article>
+    </SearchTileMenu>
+  );
   // Family never sees offer requests, so their card leaves the count off (docs/specs/family-role.md).
   const waiting =
     card.role !== "family" && card.sentIntentCount > 0
@@ -47,7 +59,7 @@ function SearchCardLink({ card }: { card: SearchCard }) {
         )
       : null;
   return (
-    <SearchTileMenu searchId={card.searchId} name={card.name} role={card.role} buyer={card.buyer ? personName(card.buyer) : leaveSearchCopy.buyerFallback} onDeal={card.onDeal}>
+    <SearchTileMenu searchId={card.searchId} name={card.name} role={card.role} buyer={card.buyer ? personName(card.buyer) : leaveSearchCopy.buyerFallback} onDeal={card.onDeal} canDelete={canDeleteSearch(card.role)}>
       <article
         aria-label={card.name}
         className="relative flex h-full flex-col overflow-hidden rounded-card border border-line bg-surface transition-colors duration-150 hover:border-line-strong has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-brand"
@@ -95,7 +107,15 @@ export default async function HomePage({
   if (!session) redirect("/login");
   const { rows, ownedCount } = await listSearchSwitcher(session.user.id);
   if (redirectsHome(rows) && !left) redirect(`/s/${rows[0].searchId}`);
-  const cards = await loadSearchCards(rows, session.user.id);
+  const statuses = await Promise.all(rows.map(row => row.deletionRequestId ? getSearchDeletionStatus(session.user.id, row.searchId) : Promise.resolve(null)));
+  const active = await loadSearchCards(rows.filter((row, index) => !row.deletionRequestId && !statuses[index]), session.user.id);
+  const activeById = new Map(active.map(card => [card.searchId, card]));
+  const cards: SearchCard[] = rows.flatMap((row, index) => {
+    const deletion = statuses[index];
+    if (deletion) return [{ searchId: row.searchId, name: deletion.name ?? dataRightsCopy.scheduledTitle, role: row.role, deletion, buyer: null, onDeal: false, home: null, homeCount: 0, sentIntentCount: 0, realtors: [] }];
+    const card = activeById.get(row.searchId);
+    return card ? [card] : [];
+  });
   const user = { id: session.user.id, name: session.user.name, email: session.user.email };
   const shell = isNativeShell((await headers()).get("user-agent"));
   const fresh = ownedCount === 0 && cards.length === 0;
@@ -108,14 +128,14 @@ export default async function HomePage({
           <h1 className={pageTitle}>{fresh ? switcherCopy.titleNew : switcherCopy.title}</h1>
           {ownedCount > 0 && ownedCount < ownedSearchCap ? <Button asChild><Link href="/searches/new">{copy.newSearch}</Link></Button> : null}
         </div>
-        {ownedCount >= ownedSearchCap ? <p className="mt-3 max-w-xl text-sm text-muted">{errorMessage("search_cap")}</p> : null}
+        {ownedCount >= ownedSearchCap ? <p className="mt-3 max-w-xl text-sm text-muted">{canDeleteSearch("buyer") ? dataRightsCopy.searchCap : errorMessage("search_cap")}</p> : null}
         <p className="mt-1.5 text-[15px] leading-[1.45] text-muted lg:text-base">
           {fresh ? switcherCopy.subtitleNew : switcherCopy.subtitle}
         </p>
         {left ? <p role="status" className="mt-4 text-sm font-medium text-ink">{leaveSearchCopy.left}</p> : null}
         {ownedCount > 0 ? null : (
           <div className="mt-5 lg:mt-6">
-            <CreateSearchForm titled={!fresh} />
+            <CreateSearchForm titled={!fresh} deletionEnabled={canDeleteSearch("buyer")} />
           </div>
         )}
         {[true, false].map((owned) => {

@@ -1,3 +1,4 @@
+import { lockSearchFence, searchAvailable } from "../data-rights/guards";
 import { randomUUID } from "node:crypto";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { requireMember, requireRenderMember } from "../authz";
@@ -19,15 +20,19 @@ function memberCondition(actor: string, search: string): SQL {
 // request callers use resolveHome's authorization guard plus the atomic membership fence.
 export async function resolveStoredHome(db: AppDatabase, row: StoredHome, options: CensusOptions = {}, actor?: string): Promise<Resolution> {
   const now = options.now ?? Date.now;
+  if (!await searchAvailable(db, row.searchId)) return { status: "denied" };
   if (!lookupEligible(row, now())) return { status: "skipped" };
   const key = addressKey(row);
   const pending = { ...newLookup(now()), attemptId: randomUUID(), leaseUntil: new Date(now() + 10_000).toISOString() };
-  const scope = and(eq(homes.id, row.id), eq(homes.searchId, row.searchId), rawAddressCondition(row), actor ? memberCondition(actor, row.searchId) : undefined);
-  const [claimed] = await db.update(homes).set({ ...emptyFacts, jurisdictionAddressKey: key, jurisdictionLookup: pending })
+  const scope = and(sql`exists (select 1 from searches where id = ${row.searchId} and deletion_request_id is null)`, eq(homes.id, row.id), eq(homes.searchId, row.searchId), rawAddressCondition(row), actor ? memberCondition(actor, row.searchId) : undefined);
+  const [claimed] = await db.transaction(async tx => {
+    if (!await lockSearchFence(tx, actor ?? row.savedByUserId, row.searchId)) return [];
+    return tx.update(homes).set({ ...emptyFacts, jurisdictionAddressKey: key, jurisdictionLookup: pending })
     .where(and(scope,
       sql`${homes.jurisdictionAddressKey} is not distinct from ${row.jurisdictionAddressKey}`,
       row.jurisdictionLookup === null ? sql`${homes.jurisdictionLookup} is null` : sql`${homes.jurisdictionLookup} = ${JSON.stringify(row.jurisdictionLookup)}::jsonb`,
     )).returning({ id: homes.id });
+  });
   if (!claimed) return { status: "raced" };
   const start = now();
   let result: CensusResult;
@@ -38,22 +43,29 @@ export async function resolveStoredHome(db: AppDatabase, row: StoredHome, option
     // A throttle wait can overlap another request's 429.
     const refreshed = await censusRetryAfter(db, now());
     if (refreshed) throw new LookupCoolingDown(refreshed);
+    if (!await searchAvailable(db, row.searchId)) return false;
     return proceed;
   } }); }
   catch (error) {
     if (error instanceof LookupCoolingDown) {
       result = { facts: { ...emptyFacts }, lookup: { ...newLookup(start), status: "unavailable", errorCode: "http_429", retryAfter: error.retryAfter } };
     } else if (error instanceof LookupInterrupted) {
-      await db.update(homes).set({ ...emptyFacts, jurisdictionAddressKey: null, jurisdictionLookup: null })
-        .where(and(scope, sql`${homes.jurisdictionLookup}->>'attemptId' = ${pending.attemptId}`));
+      await db.transaction(async tx => {
+        if (!await lockSearchFence(tx, actor ?? row.savedByUserId, row.searchId)) return;
+        await tx.update(homes).set({ ...emptyFacts, jurisdictionAddressKey: null, jurisdictionLookup: null })
+          .where(and(scope, sql`${homes.jurisdictionLookup}->>'attemptId' = ${pending.attemptId}`));
+      });
       return { status: "interrupted" };
     } else throw error;
   }
   // Record client throttling even when the home was edited/deleted during HTTP.
   if (result.lookup.errorCode === "http_429" && result.lookup.retryAfter) await persistCensusCooldown(db, result.lookup.retryAfter);
-  const [written] = await db.update(homes).set({ ...result.facts, jurisdictionLookup: result.lookup })
+  const [written] = await db.transaction(async tx => {
+    if (!await lockSearchFence(tx, actor ?? row.savedByUserId, row.searchId)) return [];
+    return tx.update(homes).set({ ...result.facts, jurisdictionLookup: result.lookup })
     .where(and(scope, eq(homes.jurisdictionAddressKey, key), sql`${homes.jurisdictionLookup}->>'attemptId' = ${pending.attemptId}`))
     .returning({ id: homes.id });
+  });
   const status = written ? result.lookup.status : "raced";
   // Only the explicitly permitted fields; never serialize an exception/URL/address/key.
   console.info(JSON.stringify({ homeId: row.id, status, elapsedMs: Math.max(0, now() - start), errorCode: result.lookup.errorCode }));

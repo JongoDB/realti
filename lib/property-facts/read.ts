@@ -1,3 +1,4 @@
+import { searchAvailable } from "../data-rights/guards";
 import "server-only";
 import { philadelphiaRows } from "./adapters/pa/project";
 import { and, eq, sql } from "drizzle-orm";
@@ -173,6 +174,7 @@ async function readSnapshot(actor: string | null, searchId: string, homeId: stri
     ...(["jurisdictionState", "stateFips", "countyFips", "countyName", "countySubdivisionGeoid", "placeGeoid", "censusTractGeoid", "geocodeLatitude", "geocodeLongitude", "unifiedSchoolDistrictGeoid", "unifiedSchoolDistrictName", "elementarySchoolDistrictGeoid", "elementarySchoolDistrictName", "secondarySchoolDistrictGeoid", "secondarySchoolDistrictName"] as const).map(key => sql`${homes[key]} is not distinct from ${home[key]}`),
     sql`exists (select 1 from memberships where user_id = ${access.actor} and search_id = ${searchId} and removed_at is null and role in ('buyer','partner','family','realtor'))`,
   ));
+  if (!await searchAvailable(getDb(), searchId)) return { ok: false, code: "not_found" };
   if (current) return projectHome(home, stored, options, now);
   // Census may finish, or an older writer may edit the address, between reads.
   // Reload once; a context change is not an authorization failure.
@@ -182,5 +184,6 @@ async function readSnapshot(actor: string | null, searchId: string, homeId: stri
     sql`exists (select 1 from memberships where user_id = ${access.actor} and search_id = ${searchId} and removed_at is null and role in ('buyer','partner','family','realtor'))`,
   ));
   // Repeated edits still get national gaps, without any previous context's facts.
+  if (!await searchAvailable(getDb(), searchId)) return { ok: false, code: "not_found" };
   return latest ? projectHome({ ...latest, ...clearedJurisdictions }, [], options, now) : { ok: false, code: "not_found" };
 }

@@ -1,3 +1,4 @@
+import { lockSearchFence, searchAvailable } from "../data-rights/guards";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client";
@@ -17,6 +18,7 @@ export async function lockNotificationUser(tx: DomainTx, userId: string) {
   return state;
 }
 export async function notificationAccess(tx: DomainTx, userId: string, searchId: string) {
+  if (!await searchAvailable(tx, searchId)) return null;
   const member = await currentMember(tx, searchId, userId);
   const inviteEpoch = await currentInviteEpoch(tx, searchId, userId);
   const effective: NotificationAccessEpoch["participants"] = [];
@@ -38,6 +40,7 @@ export async function savePreferences(actor: string | null, searchId: string, in
   const parsed = preferenceInput.safeParse(input);
   if (!uuidPattern.test(searchId) || !parsed.success) return { ok: false as const, code: "validation" };
   return getDb().transaction(async tx => {
+    if (!await lockSearchFence(tx, actor, searchId)) return { ok: false as const, code: "not_found" };
     const access = await notificationAccess(tx, actor, searchId);
     if (!access) return { ok: false as const, code: "not_found" };
     const state = await lockNotificationUser(tx, actor);

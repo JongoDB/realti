@@ -3,6 +3,7 @@
 import { Check, ChevronDown, LayoutGrid, Plus } from "lucide-react";
 import Link from "next/link";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { dataRightsCopy } from "@/lib/copy/data-rights";
 import { frameCopy } from "@/lib/copy";
 import { searchManagementCopy as copy } from "@/lib/copy/search-management";
 import { errorMessage } from "@/lib/errors";
@@ -26,14 +27,14 @@ export function SearchSwitcher({ searchId, searchName, data, label, className }:
           {grouped ? <DropdownMenuLabel>{owned ? copy.owned : copy.shared}</DropdownMenuLabel> : null}
           {rows.map(row => <DropdownMenuItem asChild key={row.searchId} className="h-auto min-h-11">
             <Link href={`/s/${row.searchId}`} aria-current={row.searchId === searchId ? "page" : undefined}>
-              <span className="min-w-0 flex-1 break-words">{row.name}</span>
+              <span className="min-w-0 flex-1 break-words">{row.deletionRequestId && !row.owned ? dataRightsCopy.scheduledTitle : row.name}</span>
               {row.searchId === searchId ? <Check aria-hidden="true" /> : null}
             </Link>
           </DropdownMenuItem>)}
         </DropdownMenuGroup>;
       })}
       <DropdownMenuSeparator />
-      {data.ownedCount >= ownedSearchCap ? <DropdownMenuItem disabled className="h-auto min-h-11 items-start py-3 leading-relaxed opacity-100!">{errorMessage("search_cap")}</DropdownMenuItem> :
+      {data.ownedCount >= ownedSearchCap ? <DropdownMenuItem disabled className="h-auto min-h-11 items-start py-3 leading-relaxed opacity-100!">{data.deletionEnabled ? dataRightsCopy.searchCap : errorMessage("search_cap")}</DropdownMenuItem> :
         <DropdownMenuItem asChild className="h-11"><Link href="/searches/new"><Plus aria-hidden="true" />{copy.newSearch}</Link></DropdownMenuItem>}
       {!redirectsHome(data.rows) ? <DropdownMenuItem asChild className="h-11"><Link href="/"><LayoutGrid aria-hidden="true" />{frameCopy.allSearches}</Link></DropdownMenuItem> : null}
     </DropdownMenuContent>

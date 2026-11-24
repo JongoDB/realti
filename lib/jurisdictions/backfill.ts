@@ -1,6 +1,6 @@
-import { asc, gt } from "drizzle-orm";
+import { and, asc, eq, gt, isNull } from "drizzle-orm";
 import type { AppDatabase } from "../db/client";
-import { homes } from "../db/schema";
+import { homes, searches } from "../db/schema";
 import type { CensusOptions } from "./census";
 import { censusRetryAfter } from "./cooldown";
 import { lookupEligible } from "./model";
@@ -30,9 +30,9 @@ export async function backfillHomeJurisdictions(options: BackfillOptions) {
       if (retryAfter) { result.stopped = "http_429"; result.retryAfter = retryAfter; return result; }
     }
     while (true) {
-      const rows = await options.db.select().from(homes).where(cursor ? gt(homes.id, cursor) : undefined).orderBy(asc(homes.id)).limit(50);
+      const rows = await options.db.select({ home: homes }).from(homes).innerJoin(searches, eq(searches.id, homes.searchId)).where(and(isNull(searches.deletionRequestId), cursor ? gt(homes.id, cursor) : undefined)).orderBy(asc(homes.id)).limit(50);
       if (!rows.length) break;
-      for (const row of rows) {
+      for (const { home: row } of rows) {
         if (options.apply && (options.stopped?.() || processed >= limit)) { result.stopped = options.stopped?.() ? "signal" : "limit"; return result; }
         cursor = row.id;
         if (!lookupEligible(row, now())) {

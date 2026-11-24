@@ -1,3 +1,5 @@
+import { canDeleteSearch } from "@/lib/data-rights/deletion";
+import { dataRightsCopy } from "@/lib/copy/data-rights";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SiteHeader } from "@/components/realti/site-header";
@@ -19,7 +21,7 @@ export default async function NewSearchPage() {
     <SiteHeader user={user} />
     <main className="mx-auto w-full max-w-[1280px] px-4 pt-2 pb-10 lg:px-8 lg:pt-8 lg:pb-16">
       <h1 className="mb-5 font-display text-[34px] leading-[1.05] font-bold tracking-[-0.035em] text-ink lg:text-[40px]">{copy.newSearch}</h1>
-      {ownedCount >= ownedSearchCap ? <p className="max-w-xl text-sm text-muted">{errorMessage("search_cap")}</p> : <CreateSearchForm titled={false} />}
+      {ownedCount >= ownedSearchCap ? <p className="max-w-xl text-sm text-muted">{canDeleteSearch("buyer") ? dataRightsCopy.searchCap : errorMessage("search_cap")}</p> : <CreateSearchForm titled={false} deletionEnabled={canDeleteSearch("buyer")} />}
       <Link href="/" className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-brand underline underline-offset-4">{copy.cancel}</Link>
     </main>
   </div>;

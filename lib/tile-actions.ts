@@ -1,13 +1,13 @@
 import { isHousehold, storedSearchRoles } from "./roles";
 
-type SearchTileAction = "open" | "open-new-tab" | "rename" | "invite" | "leave";
+type SearchTileAction = "open" | "open-new-tab" | "rename" | "invite" | "leave" | "delete";
 type HomeTileAction = "open" | "open-new-tab" | "listing" | "copy-address" | "edit" | "select" | "remove";
 
-export function searchTileActions(role: string, state?: { scheduled?: boolean }): SearchTileAction[] {
+export function searchTileActions(role: string, state?: { scheduled?: boolean; canDelete?: boolean }): SearchTileAction[] {
   if (!storedSearchRoles.some((storedRole) => storedRole === role)) return [];
   if (state?.scheduled) return role === "buyer" ? ["open"] : [];
   return role === "buyer"
-    ? ["open", "open-new-tab", "rename", "invite"]
+    ? ["open", "open-new-tab", "rename", "invite", ...(state?.canDelete ? ["delete" as const] : [])]
     : ["open", "open-new-tab", "leave"];
 }
 

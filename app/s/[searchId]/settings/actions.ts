@@ -2,7 +2,11 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/lib/auth";
+import { getSession, requestMagicLink } from "@/lib/auth";
+import { headers } from "next/headers";
+import { getEnv } from "@/lib/env";
+import { confirmWithCode } from "@/lib/account/passkeys";
+import { scheduleSearchDeletion, undoSearchDeletion } from "@/lib/data-rights/deletion";
 import type { ErrorCode } from "@/lib/errors";
 import { leaveSearch, renameSearch } from "@/lib/members";
 
@@ -33,4 +37,44 @@ export async function leaveSearchAction(searchId: string): Promise<{ ok: false; 
   revalidatePath(`/s/${searchId}`, "layout");
   revalidatePath("/");
   redirect("/?left=1");
+}
+
+// Session identity and freshness never come from the confirmation payload.
+export async function scheduleSearchDeletionAction(searchId: string, confirmation: string, mutationId: string) {
+  const session = await getSession();
+  const actor = session ? { userId: session.user.id, sessionCreatedAt: session.session.createdAt } : null;
+  const result = await scheduleSearchDeletion(actor, searchId, confirmation, mutationId);
+  if (result.ok) {
+    revalidatePath(`/s/${searchId}`, "layout");
+    revalidatePath("/");
+  }
+  return result;
+}
+
+export async function undoSearchDeletionAction(searchId: string) {
+  const session = await getSession();
+  const actor = session ? { userId: session.user.id, sessionCreatedAt: session.session.createdAt } : null;
+  const result = await undoSearchDeletion(actor, searchId);
+  if (result.ok) {
+    revalidatePath(`/s/${searchId}`, "layout");
+    revalidatePath("/");
+  }
+  return result;
+}
+
+export async function sendDeletionConfirmCodeAction(searchId: string) {
+  if (!idPattern.test(searchId)) return { ok: false as const, code: "not_found" };
+  const session = await getSession();
+  if (!session) return { ok: false as const, code: "unauthenticated" };
+  const result = await requestMagicLink({ email: session.user.email, callbackUrl: `/s/${searchId}/settings`, origin: getEnv().BETTER_AUTH_URL, headers: await headers(), errorToLogin: true });
+  return result.ok ? { ok: true as const } : result;
+}
+
+export async function confirmDeletionCodeAction(searchId: string, code: string) {
+  if (!idPattern.test(searchId)) return { ok: false as const, code: "not_found" };
+  let result;
+  try { result = await confirmWithCode(await headers(), typeof code === "string" ? code : ""); }
+  catch { return { ok: false as const, code: null }; }
+  if (!result.ok) return result;
+  redirect(`/s/${searchId}/settings#delete-search`);
 }

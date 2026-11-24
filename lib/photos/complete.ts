@@ -1,3 +1,4 @@
+import { lockSearchFence } from "../data-rights/guards";
 import { and, count, eq, isNull, lt, sql, type SQL } from "drizzle-orm";
 import sharp from "sharp";
 import { requireMember, type Role } from "../authz";
@@ -71,9 +72,13 @@ function looksLikeSvg(body: Uint8Array) {
   return head.startsWith("<svg") || head.startsWith("<?xml") || head.startsWith("<!doctype svg");
 }
 
-async function dropUpload(uploadId: string, storageKey: string) {
-  await getDb().delete(photoUploads).where(eq(photoUploads.id, uploadId));
-  await bestEffortDelete(storageKey);
+async function dropUpload(actorId: string, searchId: string, uploadId: string, storageKey: string) {
+  const removed = await getDb().transaction(async tx => {
+    if (!await lockSearchFence(tx, actorId, searchId)) return false;
+    await tx.delete(photoUploads).where(eq(photoUploads.id, uploadId));
+    return true;
+  });
+  if (removed) await bestEffortDelete(storageKey);
 }
 
 function smallestFree(used: Set<number>) {
@@ -97,6 +102,7 @@ export async function preparePhoto(
   }
   const cutoff = new Date(Date.now() - 60 * 60 * 1000);
   const prepared = await getDb().transaction(async (tx) => {
+    if (!await lockSearchFence(tx, loaded.access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('photo-cap'), hashtext(${homeId}))`);
     const stale = await tx
       .select()
@@ -134,7 +140,7 @@ export async function preparePhoto(
       staleKeys: stale.map((row) => row.storageKey),
     };
   });
-  for (const key of prepared.staleKeys) await bestEffortDelete(key);
+  for (const key of (prepared.staleKeys ?? [])) await bestEffortDelete(key);
   if (!prepared.ok) return { ok: false as const, code: prepared.code };
   return { ok: true as const, uploadId: prepared.uploadId, storageKey: prepared.storageKey };
 }
@@ -162,11 +168,11 @@ export async function completePhoto(
   const blob = await getBlobStore().read(storageKey);
   if (!blob) return { ok: false as const, code: "validation" as const };
   if (blob.byteSize > maxPhotoBytes || blob.body.byteLength > maxPhotoBytes) {
-    await dropUpload(upload.id, storageKey);
+    await dropUpload(loaded.access.userId, searchId, upload.id, storageKey);
     return { ok: false as const, code: "photo_too_large" as const };
   }
   if (looksLikeSvg(blob.body)) {
-    await dropUpload(upload.id, storageKey);
+    await dropUpload(loaded.access.userId, searchId, upload.id, storageKey);
     return { ok: false as const, code: "photo_type" as const };
   }
   let webp: Buffer;
@@ -175,20 +181,20 @@ export async function completePhoto(
     const meta = await image.metadata();
     // A comment before <svg still decodes as SVG. Rasterizing it would store a ready photo.
     if (meta.format === "svg") {
-      await dropUpload(upload.id, storageKey);
+      await dropUpload(loaded.access.userId, searchId, upload.id, storageKey);
       return { ok: false as const, code: "photo_type" as const };
     }
     webp = await image.rotate().webp({ quality: 80 }).toBuffer();
   } catch {
-    await dropUpload(upload.id, storageKey);
+    await dropUpload(loaded.access.userId, searchId, upload.id, storageKey);
     return { ok: false as const, code: "photo_type" as const };
   }
   if (webp.byteLength < 1) {
-    await dropUpload(upload.id, storageKey);
+    await dropUpload(loaded.access.userId, searchId, upload.id, storageKey);
     return { ok: false as const, code: "photo_type" as const };
   }
   if (webp.byteLength > maxPhotoBytes) {
-    await dropUpload(upload.id, storageKey);
+    await dropUpload(loaded.access.userId, searchId, upload.id, storageKey);
     return { ok: false as const, code: "photo_too_large" as const };
   }
   const photoId = crypto.randomUUID();
@@ -196,6 +202,7 @@ export async function completePhoto(
   await getBlobStore().put(webpKey, webp, "image/webp");
   try {
     const outcome = await getDb().transaction(async (tx) => {
+      if (!await lockSearchFence(tx, loaded.access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
       // Take the FK's home lock before claiming the upload; batch removal takes the same order.
       const [home] = await tx.select({ id: homes.id }).from(homes)
         .where(and(eq(homes.id, homeId), eq(homes.searchId, searchId))).for("key share");
@@ -254,7 +261,11 @@ export async function deletePhoto(actorUserId: string | null, searchId: string, 
   if (!photo) return { ok: false as const, code: "not_found" as const };
   const own = loaded.access.role === "partner" && photo.uploadedByUserId === loaded.access.userId;
   if (loaded.access.role !== "buyer" && !own) return { ok: false as const, code: "forbidden" as const };
-  await getDb().delete(photos).where(eq(photos.id, photo.id));
-  await bestEffortDelete(photo.storageKey);
-  return { ok: true as const, photoId: photo.id };
+  const result = await getDb().transaction(async tx => {
+    if (!await lockSearchFence(tx, loaded.access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
+    await tx.delete(photos).where(eq(photos.id, photo.id));
+    return { ok: true as const, photoId: photo.id };
+  });
+  if (result.ok) await bestEffortDelete(photo.storageKey);
+  return result;
 }

@@ -1,3 +1,5 @@
+import { withMailReservation } from "./email/meter";
+import { lockSearchFence, searchAvailable } from "./data-rights/guards";
 import { getEnv } from "./env-runtime";
 import { createHash, randomBytes } from "node:crypto";
 import { and, count, eq, gt, inArray, isNull, sql } from "drizzle-orm";
@@ -5,7 +7,7 @@ import { z } from "zod";
 import { requireMember } from "./authz";
 import { getDb } from "./db/client";
 import { invitations, memberships, searches, user } from "./db/schema";
-import { getMailer } from "./email/mailer";
+import { getMailTransport } from "./email/mailer";
 import { logEvent } from "./log";
 import { roleLabel } from "./members";
 import { personName } from "./names";
@@ -53,6 +55,7 @@ export async function inviteMember(actorUserId: string | null, searchId: string,
   if (!parsed || !actorUserId) return { ok: false as const, code: "validation" as const };
 
   const outcome = await getDb().transaction(async (tx) => {
+    if (!await lockSearchFence(tx, actorUserId, searchId)) return { kind: "not_found" as const };
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('invite-by'), hashtext(${actorUserId}))`);
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('invite'), hashtext(${searchId}))`);
     const [active] = await tx
@@ -163,19 +166,25 @@ export async function inviteMember(actorUserId: string | null, searchId: string,
   const acceptUrl = `${appOrigin()}/invite/${outcome.rawToken}`;
   let emailDelivered = true;
   try {
-    await getMailer().send({
-      kind: "invitation",
-      to: outcome.email,
-      subject: `You're invited to ${oneLine(outcome.searchName)}`,
-      text: [
-        `You're invited to ${oneLine(outcome.searchName)} as a ${roleLabel(outcome.role)}.`,
-        "",
-        `Accept: ${acceptUrl}`,
-        "",
-        "This invitation expires in 14 days.",
-        "",
-      ].join("\n"),
+    if (!await searchAvailable(getDb(), searchId)) return { ok: false as const, code: "not_found" as const };
+    const delivered = await withMailReservation(outcome.email, "invitation", getMailTransport(), async send => {
+      if (!await getDb().transaction(tx => lockSearchFence(tx, actorUserId, searchId))) return false;
+      await send({
+        kind: "invitation",
+        to: outcome.email,
+        subject: `You're invited to ${oneLine(outcome.searchName)}`,
+        text: [
+          `You're invited to ${oneLine(outcome.searchName)} as a ${roleLabel(outcome.role)}.`,
+          "",
+          `Accept: ${acceptUrl}`,
+          "",
+          "This invitation expires in 14 days.",
+          "",
+        ].join("\n"),
+      });
+      return true;
     });
+    emailDelivered = delivered;
   } catch (error) {
     emailDelivered = false;
     await logEvent({
@@ -196,17 +205,20 @@ export async function revokeInvite(actorUserId: string | null, searchId: string,
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(invitationId)) {
     return { ok: false as const, code: "not_found" as const };
   }
-  const [row] = await getDb()
-    .select({ id: invitations.id, acceptedAt: invitations.acceptedAt, revokedAt: invitations.revokedAt })
-    .from(invitations)
-    .where(and(eq(invitations.id, invitationId), eq(invitations.searchId, searchId)));
-  if (!row || row.acceptedAt || row.revokedAt) return { ok: false as const, code: "not_found" as const };
-  await getDb()
-    .update(invitations)
-    .set({ revokedAt: new Date() })
-    .where(and(eq(invitations.id, invitationId), isNull(invitations.acceptedAt), isNull(invitations.revokedAt)));
-  logEvent({ msg: "invite revoked", event: "invite.revoked", userId: actorUserId, searchId });
-  return { ok: true as const };
+  return getDb().transaction(async tx => {
+    if (!await lockSearchFence(tx, access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
+    const [row] = await tx
+      .select({ id: invitations.id, acceptedAt: invitations.acceptedAt, revokedAt: invitations.revokedAt })
+      .from(invitations)
+      .where(and(eq(invitations.id, invitationId), eq(invitations.searchId, searchId)));
+    if (!row || row.acceptedAt || row.revokedAt) return { ok: false as const, code: "not_found" as const };
+    await tx
+      .update(invitations)
+      .set({ revokedAt: new Date() })
+      .where(and(eq(invitations.id, invitationId), isNull(invitations.acceptedAt), isNull(invitations.revokedAt)));
+    logEvent({ msg: "invite revoked", event: "invite.revoked", userId: actorUserId, searchId });
+    return { ok: true as const };
+  });
 }
 
 export type InviteView =
@@ -251,7 +263,7 @@ export async function loadInvite(rawToken: string): Promise<InviteView> {
     .innerJoin(searches, eq(searches.id, invitations.searchId))
     .innerJoin(user, eq(user.id, invitations.invitedByUserId))
     .where(eq(invitations.tokenHash, hashToken(token)));
-  if (!row || row.revokedAt || !isInviteRole(row.role)) {
+  if (!row || row.revokedAt || !isInviteRole(row.role) || !await searchAvailable(getDb(), row.searchId)) {
     return { state: "invite_revoked" };
   }
   if (row.acceptedAt) {
@@ -281,6 +293,8 @@ export async function acceptInvite(actorUserId: string | null, rawToken: string)
   const tokenHash = hashToken(token);
 
   const result = await getDb().transaction(async (tx) => {
+    const [initial] = await tx.select({ searchId: invitations.searchId }).from(invitations).where(eq(invitations.tokenHash, tokenHash));
+    if (!initial || !await lockSearchFence(tx, actorUserId, initial.searchId)) return { ok: false as const, code: "invite_revoked" as const };
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('accept-invite'), hashtext(${tokenHash}))`);
     const [row] = await tx.select().from(invitations).where(eq(invitations.tokenHash, tokenHash));
     if (!row || row.revokedAt || !isInviteRole(row.role)) {

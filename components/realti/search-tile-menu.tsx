@@ -1,27 +1,31 @@
 "use client";
 
-import { ExternalLink, FolderOpen, LogOut, Pencil, UserPlus } from "lucide-react";
+import { ExternalLink, FolderOpen, LogOut, Pencil, Trash2, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useRef, useState, type ReactElement } from "react";
 import { LeaveSearch } from "@/app/s/[searchId]/settings/leave-search";
 import { TileMenu } from "@/components/realti/tile-menu";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { leaveSearchCopy } from "@/lib/copy/search-management";
+import { dataRightsCopy } from "@/lib/copy/data-rights";
 import { tileCopy } from "@/lib/copy/tile-menus";
 import { searchTileActions } from "@/lib/tile-actions";
 
-export function SearchTileMenu({ children, searchId, name, role, buyer, onDeal }: {
+export function SearchTileMenu({ children, searchId, name, role, buyer, onDeal, scheduled = false, canDelete = false }: {
   children: ReactElement;
   searchId: string;
   name: string;
   role: string;
   buyer: string;
   onDeal: boolean;
+  scheduled?: boolean;
+  canDelete?: boolean;
 }) {
   const href = `/s/${searchId}`;
   const [leaving, setLeaving] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
-  const actions = searchTileActions(role);
+  const actions = searchTileActions(role, { scheduled, canDelete });
+  if (!actions.length) return children;
   return (
     <>
       <TileMenu
@@ -50,6 +54,14 @@ export function SearchTileMenu({ children, searchId, name, role, buyer, onDeal }
               <DropdownMenuItem key={action} asChild className="h-11">
                 <Link href={`${href}/members?invite=partner`}><UserPlus aria-hidden="true" />{tileCopy.invite}</Link>
               </DropdownMenuItem>
+            );
+            case "delete": return (
+              <Fragment key={action}>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem asChild className="h-11 text-no-text data-[highlighted]:bg-no-tint">
+                  <Link href={`${href}/settings#delete-search`}><Trash2 aria-hidden="true" />{dataRightsCopy.deleteSearch}</Link>
+                </DropdownMenuItem>
+              </Fragment>
             );
             case "leave": return (
               <Fragment key={action}>

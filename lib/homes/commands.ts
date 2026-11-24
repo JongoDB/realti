@@ -1,3 +1,4 @@
+import { lockSearchFence } from "../data-rights/guards";
 import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { requireMember, requireRenderMember, type Role } from "../authz";
 import { readRenderBrief } from "../request-reads";
@@ -549,6 +550,7 @@ export async function saveHome(
   const gallery = acceptListingPhotoUrls(input.photoUrls, parsed.source);
   const imageUrl = gallery?.[0] ?? acceptListingImageUrl(input.imageUrl, parsed.source);
   const saved = await getDb().transaction(async (tx) => {
+    if (!await lockSearchFence(tx, access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('home-cap'), hashtext(${searchId}))`);
     const existing = parsed.sourceListingId
       ? await findByListing(tx, searchId, parsed.source, parsed.sourceListingId)
@@ -646,6 +648,7 @@ export async function updateHome(
   if (!access.ok) return access;
   if (!uuidPattern.test(homeId)) return { ok: false as const, code: "not_found" as const };
   const result = await getDb().transaction(async (tx) => {
+    if (!await lockSearchFence(tx, access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
     const [row] = await tx.select().from(homes).where(and(eq(homes.id, homeId), eq(homes.searchId, searchId))).for("update");
     if (!row) return { ok: false as const, code: "not_found" as const };
     if (immutableKeys.some((key) => Object.prototype.hasOwnProperty.call(patch, key))) {
@@ -752,6 +755,7 @@ export async function deleteHomes(actorUserId: string | null, searchId: string, 
   let result;
   try {
     result = await getDb().transaction(async (tx) => {
+      if (!await lockSearchFence(tx, access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
       const locked = await tx.select({ id: homes.id }).from(homes)
         .where(and(eq(homes.searchId, searchId), inArray(homes.id, ids)))
         .orderBy(asc(homes.id)).for("update");
@@ -784,6 +788,7 @@ export async function deleteHomes(actorUserId: string | null, searchId: string, 
     logEvent({ level: "error", msg: "home removal failed", event: "home.remove_failed", code: postgresErrorCode(error) ?? "unknown" });
     return { ok: false as const, code: "remove_failed" as const };
   }
+  if (result.ok === false) return result;
   for (const homeId of result.removed) {
     logEvent({ msg: "home deleted", event: "home.deleted", userId: access.userId, searchId, homeId });
   }

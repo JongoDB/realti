@@ -72,6 +72,9 @@ export const envSchema = z.object({
   MAIL_HASH_KEY: optionalBlank,
   MAIL_UNSUBSCRIBE_KEY: optionalBlank,
   LISTING_PROVENANCE_ENABLED: z.string().optional(),
+  TRUST_DELETION_ENABLED: z.enum(["true", "false"]).optional(),
+  TRUST_CLEANUP_ENABLED: z.enum(["true", "false"]).optional(),
+  CRON_SECRET: optionalBlank,
   RULES_PRIVATE_USE_SEARCH_ID: optionalBlank.transform(value => value?.trim().toLowerCase()),
   VERCEL_ENV: z.string().optional(),
   VERCEL: z.string().optional(),
@@ -79,6 +82,7 @@ export const envSchema = z.object({
   E2E_AUTH_LIMITS: z.string().optional(),
 }).superRefine((values, context) => {
   const deployed = values.VERCEL_ENV !== undefined || values.VERCEL !== undefined;
+  if (values.TRUST_CLEANUP_ENABLED === "true" && !values.CRON_SECRET) context.addIssue({ code: "custom", path: ["CRON_SECRET"], message: "is required when TRUST_CLEANUP_ENABLED is true" });
   const issue = (name: keyof typeof values, reason: string) => context.addIssue({ code: "custom", path: [name], message: reason });
   if (values.VERCEL !== undefined && values.VERCEL_ENV === undefined) issue("VERCEL_ENV", "is required on Vercel; expose system environment variables");
   if (values.NEXT_PUBLIC_SENTRY_DSN && !validSentryDsn(values.NEXT_PUBLIC_SENTRY_DSN)) issue("NEXT_PUBLIC_SENTRY_DSN", "must be an HTTPS official Sentry ingest DSN without credentials beyond the public key, query or fragment");
@@ -116,6 +120,8 @@ export const envSchema = z.object({
   mailTransport: values.VERCEL_ENV !== undefined || values.AUTH_RESEND_KEY ? "resend" as const : "memory" as const,
   localE2E: values.E2E === "1" && values.VERCEL_ENV === undefined,
   LISTING_PROVENANCE_ENABLED: values.LISTING_PROVENANCE_ENABLED === "true",
+  TRUST_DELETION_ENABLED: values.TRUST_DELETION_ENABLED === "true",
+  TRUST_CLEANUP_ENABLED: values.TRUST_CLEANUP_ENABLED === "true",
 }));
 
 export type Env = z.output<typeof envSchema>;

@@ -127,6 +127,7 @@ export const searches = pgTable(
       .references(() => user.id),
     name: text("name").notNull(),
     brief: jsonb("brief").$type<BuyerBrief>(),
+    deletionRequestId: uuid("deletion_request_id"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
   },
   (table) => [
@@ -1495,3 +1496,84 @@ export const mailWebhookReceipts = pgTable("mail_webhook_receipts", {
   status: text("status").notNull(),
 }, t => [index("mail_webhook_receipts_time").on(t.processedAt), index("mail_webhook_receipts_provider").on(t.providerId),
   check("mail_webhook_receipts_status", sql`${t.status} in ('sent','delivered','delayed','failed','bounced','complained','suppressed')`)]);
+
+// docs/specs/data-rights.md, search-management.md: search-only interim erasure.
+const rightsTime = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+export const dataDeletionRequests = pgTable("data_deletion_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  targetKind: text("target_kind").$type<"search">().notNull().default("search"),
+  searchId: uuid("search_id").references(() => searches.id, { onDelete: "set null" }),
+  searchIdSnapshot: uuid("search_id_snapshot").notNull(),
+  requesterUserId: text("requester_user_id").references(() => user.id, { onDelete: "set null" }),
+  requesterUserIdSnapshot: text("requester_user_id_snapshot"),
+  mutationId: uuid("mutation_id").notNull(),
+  requestedAt: rightsTime("requested_at").notNull().defaultNow(),
+  purgeAfter: rightsTime("purge_after").notNull(),
+  copyVersion: text("copy_version").notNull(),
+  parentRequestId: uuid("parent_request_id"),
+  state: text("state").$type<"pending" | "erasing" | "cleanup_pending" | "cancelled" | "completed">().notNull().default("pending"),
+  stage: text("stage").notNull().default("manifest_photos"),
+  cursor: text("cursor"),
+  leaseToken: uuid("lease_token"),
+  leaseExpiresAt: rightsTime("lease_expires_at"),
+  generation: integer("generation").notNull().default(0),
+  cancelledAt: rightsTime("cancelled_at"),
+  completedAt: rightsTime("completed_at"),
+  databaseErasedAt: rightsTime("database_erased_at"),
+  lastError: text("last_error"),
+  securityNoticeState: text("security_notice_state").$type<"not_applicable">().notNull().default("not_applicable"),
+}, t => [
+  index("data_deletion_requests_search_idx").on(t.searchId),
+  index("data_deletion_requests_requester_idx").on(t.requesterUserId),
+  index("data_deletion_requests_parent_idx").on(t.parentRequestId),
+  index("data_deletion_requests_due_idx").on(t.state, t.purgeAfter, t.id),
+  uniqueIndex("data_deletion_requests_mutation_uidx").on(t.searchIdSnapshot, t.mutationId),
+  uniqueIndex("data_deletion_requests_active_uidx").on(t.searchIdSnapshot).where(sql`${t.state} in ('pending','erasing','cleanup_pending')`),
+  check("data_deletion_requests_target_chk", sql`${t.targetKind} = 'search'`),
+  check("data_deletion_requests_state_chk", sql`${t.state} in ('pending','erasing','cleanup_pending','cancelled','completed')`),
+  check("data_deletion_requests_notice_chk", sql`${t.securityNoticeState} = 'not_applicable'`),
+  check("data_deletion_requests_generation_chk", sql`${t.generation} >= 0`),
+  check("data_deletion_requests_stage_chk", sql`length(${t.stage}) between 1 and 80`),
+  check("data_deletion_requests_error_chk", sql`${t.lastError} is null or ${t.lastError} in ('database','configuration','lease_lost','inventory')`),
+  check("data_deletion_requests_lease_chk", sql`(${t.leaseToken} is null) = (${t.leaseExpiresAt} is null)`),
+]);
+
+export const dataRightsRuntime = pgTable("data_rights_runtime", {
+  id: integer("id").primaryKey().default(1),
+  workerOrigin: text("worker_origin"),
+  projectId: text("project_id"),
+  generation: integer("generation").notNull().default(0),
+  leaseToken: uuid("lease_token"),
+  leaseExpiresAt: rightsTime("lease_expires_at"),
+  cursor: uuid("cursor"),
+  lastSuccessAt: rightsTime("last_success_at"),
+  verifiedPlan: text("verified_plan"),
+  restoreWindowHours: integer("restore_window_hours"),
+  retentionCheckedAt: rightsTime("retention_checked_at"),
+}, t => [
+  check("data_rights_runtime_singleton_chk", sql`${t.id} = 1`),
+  check("data_rights_runtime_generation_chk", sql`${t.generation} >= 0`),
+  check("data_rights_runtime_window_chk", sql`${t.restoreWindowHours} is null or ${t.restoreWindowHours} between 0 and 840`),
+  check("data_rights_runtime_lease_chk", sql`(${t.leaseToken} is null) = (${t.leaseExpiresAt} is null)`),
+]);
+
+export const dataRightsCleanupObjects = pgTable("data_rights_cleanup_objects", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  requestId: uuid("request_id").notNull().references(() => dataDeletionRequests.id),
+  providerKind: text("provider_kind").$type<"photo" | "photo_upload" | "document">().notNull(),
+  objectId: uuid("object_id").notNull(),
+  locator: text("locator"),
+  earliestSafeDelete: rightsTime("earliest_safe_delete").notNull(),
+  state: text("state").$type<"cleanup_pending" | "completed">().notNull().default("cleanup_pending"),
+  retryAt: rightsTime("retry_at"),
+  reservation: jsonb("reservation").$type<Record<string, never>>().notNull().default({}),
+  createdAt: rightsTime("created_at").notNull().defaultNow(),
+  completedAt: rightsTime("completed_at"),
+}, t => [
+  uniqueIndex("data_rights_cleanup_objects_object_uidx").on(t.requestId, t.providerKind, t.objectId),
+  index("data_rights_cleanup_objects_due_idx").on(t.state, t.retryAt),
+  check("data_rights_cleanup_objects_kind_chk", sql`${t.providerKind} in ('photo','photo_upload','document')`),
+  check("data_rights_cleanup_objects_state_chk", sql`${t.state} in ('cleanup_pending','completed')`),
+  check("data_rights_cleanup_objects_reservation_chk", sql`${t.reservation} = '{}'::jsonb`),
+  check("data_rights_cleanup_objects_locator_chk", sql`${t.locator} is null or octet_length(${t.locator}) <= 8192`),
+]);
