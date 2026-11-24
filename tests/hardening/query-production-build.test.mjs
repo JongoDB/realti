@@ -11,6 +11,6 @@ test("docs/specs/ci-hardening.md · RLT-31 ordinary production bundles contain n
   assert.ok(bundles.length > 0);
   for (const file of bundles) {
     const body = await readFile(join(".next", file), "utf8");
-    assert.doesNotMatch(body, /RLT31_E2E_QUERY_COUNTER|RLT31_E2E_REQUEST_POLICIES|realti\.e2e\.query-counter|query-counter\.mjs/, file);
+    assert.doesNotMatch(body, /RLT31_E2E_QUERY_COUNTER|RLT31_E2E_REQUEST_POLICIES|realti\.e2e\.query-counter|query-counter\.mjs|HOUSEHOLD_EMAIL_CANARY|PRIVATE_DOCUMENT_CANARY|observability-ingest\.mjs/, file);
   }
 });

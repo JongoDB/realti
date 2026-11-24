@@ -50,7 +50,7 @@ export async function bestEffortDelete(key: string) {
   try {
     await getBlobStore().delete(key);
   } catch (error) {
-    logEvent({ error, level: "error", msg: "blob delete failed", event: "blob.failed" });
+    await logEvent({ error, level: "error", msg: "blob delete failed", event: "blob.failed" });
   }
 }
 

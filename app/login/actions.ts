@@ -39,7 +39,7 @@ export async function verifySignInCodeAction(email: string, code: string, callba
   try {
     result = await signInWithCode({ email: String(email), code: String(code), headers: await headers() });
   } catch (error) {
-    logEvent({ error, level: "error", msg: "sign-in code failed", event: "auth.code_failed" });
+    await logEvent({ error, level: "error", msg: "sign-in code failed", event: "auth.code_failed" });
     return { ok: false, code: null };
   }
   if (!result.ok) return result;

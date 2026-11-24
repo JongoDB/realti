@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 import { buildVersion } from "./scripts/build-version";
-import { parseEnv } from "./lib/env-schema";
+import { assertLocalE2E, parseEnv } from "./lib/env-schema";
 
 const versionEnv = buildVersion();
 
@@ -8,6 +8,14 @@ if (process.env.VERCEL_ENV !== undefined || process.env.VERCEL !== undefined) {
   const env = parseEnv(process.env);
   const label = env.VERCEL_ENV === "production" ? "production" : env.VERCEL_ENV === "preview" ? "preview" : env.VERCEL_ENV === "development" ? "development" : "deployed";
   console.info(`configuration validated (${label})`);
+}
+
+// A single synthetic loopback ingest is allowed only in a validated local test
+// build. Ordinary server/browser bundles retain the official-host-only parser.
+const testDsn = process.env.E2E_OBSERVABILITY === "1" ? process.env.NEXT_PUBLIC_SENTRY_DSN : undefined;
+if (testDsn) {
+  assertLocalE2E(process.env);
+  if (!/^http:\/\/[a-f0-9]{32}@127\.0\.0\.1:55[0-9]{3}\/1$/.test(testDsn)) throw new Error("E2E_OBSERVABILITY: requires the local fake ingest");
 }
 
 const securityHeaders = [
@@ -25,10 +33,20 @@ const nextConfig: NextConfig = {
   // loaders run at build time; production code never imports test fixtures.
   ...(process.env.E2E === "1" && process.env.VERCEL_ENV === undefined ? {
     turbopack: { rules: {
-      "page.tsx": {
-        condition: { all: [{ not: "foreign" }, { path: /(^|\/)app\/%5F_e2e\/request-policies\/page\.tsx$/ }] },
-        loaders: ["./tests/ui/request-policy-loader.cjs"], as: "*.js",
-      },
+      "page.tsx": [
+        {
+          condition: { all: [{ not: "foreign" }, { path: /(^|\/)app\/%5F_e2e\/observability\/page\.tsx$/ }] },
+          loaders: ["./tests/ui/observability-loader.cjs"], as: "*.js",
+        },
+        {
+          condition: { all: [{ not: "foreign" }, { path: /(^|\/)app\/%5F_e2e\/request-policies\/page\.tsx$/ }] },
+          loaders: ["./tests/ui/request-policy-loader.cjs"], as: "*.js",
+        },
+      ],
+      ...(testDsn ? { "dsn.ts": {
+        condition: { all: [{ not: "foreign" }, { path: /(^|\/)lib\/observability\/dsn\.ts$/ }] },
+        loaders: [{ loader: "./tests/ui/observability-loader.cjs", options: { dsn: testDsn } }], as: "*.js",
+      } } : {}),
       "client.ts": {
         condition: { all: [{ not: "foreign" }, { path: /(^|\/)lib\/db\/client\.ts$/ }] },
         loaders: ["./tests/ui/query-counter-loader.cjs"], as: "*.js",

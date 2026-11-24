@@ -19,9 +19,14 @@ await socket.start();
 // <Link> prefetching. Run Playwright with NODE_ENV=production as well, so seeded session cookies
 // carry the __Secure- name a production server reads (lib/session-cookie.ts).
 const mode = process.env.E2E_NEXT === "start" ? "start" : "dev";
+const fakeIngest = process.env.E2E_OBSERVABILITY === "1"
+  ? await (await import("./observability-ingest.mjs")).startFakeIngest(appOrigin)
+  : undefined;
+
 const env = {
   ...process.env,
   DATABASE_URL: databaseUrl,
+  NEXT_PUBLIC_SENTRY_DSN: fakeIngest?.dsn ?? "",
   E2E_QUERY_COUNTER_FILE: queryCounterFile,
   AUTH_SECRET: authSecret,
   BETTER_AUTH_URL: appOrigin,
@@ -55,8 +60,14 @@ if (mode === "start") {
 const child = spawn(
   process.execPath,
   ["node_modules/next/dist/bin/next", mode, "--hostname", "127.0.0.1", "--port", String(appPort)],
-  { stdio: "inherit", env },
+  { stdio: fakeIngest ? ["ignore", "pipe", "pipe"] : "inherit", env },
 );
+
+if (fakeIngest) {
+  for (const [stream, output] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) {
+    stream.on("data", chunk => { fakeIngest.output(chunk); output.write(chunk); });
+  }
+}
 
 let stopping = false;
 
@@ -65,6 +76,7 @@ async function shutdown(code) {
   stopping = true;
   child.kill("SIGTERM");
   await socket.stop();
+  await fakeIngest?.stop();
   process.exit(code);
 }
 
@@ -77,5 +89,5 @@ process.on("SIGINT", () => {
 child.on("exit", (code) => {
   if (stopping) return;
   stopping = true;
-  void socket.stop().finally(() => process.exit(code ?? 0));
+  void socket.stop().then(() => fakeIngest?.stop()).finally(() => process.exit(code ?? 0));
 });

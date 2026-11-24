@@ -10,17 +10,21 @@ export type CauseGraph = { nodes: CauseNode[]; truncated: boolean };
 // Only emitted bundles: no arbitrary source filenames, function names, user paths,
 // source text or URL parameters. Unknown bundle names are deliberately omitted.
 export function stackLocation(filename: unknown, line: unknown, column: unknown): Location | null {
-  if (typeof filename !== "string" || /[?#%\\\s]/.test(filename)) return null;
-  const match = /(?:^|\/)((?:\.next\/server\/chunks\/(?:ssr\/)?)|(?:_next\/static\/chunks\/))([a-f0-9-]+(?:\.js)?|\[turbopack\]_runtime\.js)$/i.exec(filename);
-  if (!match || !match[2].endsWith(".js") || !Number.isSafeInteger(line) || !Number.isSafeInteger(column) || Number(line) < 1 || Number(column) < 0) return null;
+  if (typeof filename !== "string") return null;
+  const clean = filename.split(/[?#]/, 1)[0];
+  if (/[%\\\s]/.test(clean)) return null;
+  const match = /(?:^|\/)((?:\.next\/server\/chunks\/(?:ssr\/)?)|(?:_next\/static\/chunks\/))((?:[a-f0-9-]{1,20}|[a-z0-9_-]{13,16}|\[root-of-the-server\]__[a-z0-9_-]{8,16}\._|_[a-z0-9_-]{13}\._|[a-z0-9_-]{13}\._|\[turbopack\]_runtime)\.js)$/.exec(clean);
+  if (!match || !Number.isSafeInteger(line) || !Number.isSafeInteger(column) || Number(line) < 1 || Number(column) < 0) return null;
   return { filename: match[1] + match[2], lineno: Number(line), colno: Number(column) };
 }
 
 function locations(stack: unknown): Location[] {
   if (typeof stack !== "string") return [];
-  return stack.split("\n").slice(1, 65).flatMap((line) => {
-    const match = /(?:\(|@|\s)([^()\s]+):(\d+):(\d+)\)?$/.exec(line);
-    const location = match && stackLocation(match[1], Number(match[2]), Number(match[2]));
+  return stack.slice(0, 64000).split("\n").slice(0, 65).flatMap((line) => {
+    // V8: at name (file:line:column); SpiderMonkey/JSC: name@file:line:column
+    // and anonymous file:line:column frames. Names and message lines are discarded.
+    const match = /(?:^|\(|@|\s)([^()\s]+):(\d+):(\d+)\)?$/.exec(line);
+    const location = match && stackLocation(match[1], Number(match[2]), Number(match[3]));
     return location ? [location] : [];
   }).slice(0, 20);
 }
@@ -54,7 +58,9 @@ export function serializeError(error: unknown): CauseGraph | null {
       }
       return id;
     }
-    walk(error, 1);
+    if (error === null || typeof error !== "object") {
+      graph.nodes.push({ id: 0, type: "Error", code: "unknown", message: "Error: unknown", stack: [] });
+    } else walk(error, 1);
     return graph.nodes.length ? graph : null;
   } catch { return null; }
 }

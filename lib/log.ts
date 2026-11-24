@@ -2,6 +2,7 @@ import type { PlanEventName } from "./plans/model";
 import { serializeError, safeCode } from "./observability/serialize";
 import { normalizeRoute } from "./observability/routes";
 import { captureError } from "./observability/capture";
+import { releaseName } from "./observability/sentry";
 const invitePath = /\/invite\/[^/?#\s]+/g;
 const callbackQuery = /([?&](?:callbackUrl|callbackURL)=)([^&\s]+)/gi;
 const inviteToken = /^[0-9a-f]{64}$/i;
@@ -64,7 +65,6 @@ type LogEventName =
   | "auth.failed"
   | "console.warn"
   | "console.error"
-  | "home.remove_failed"
   | "rules.source_registered"
   | "rules.ingested"
   | "rules.ingestion_failed"
@@ -104,7 +104,7 @@ const messages: Record<LogEventName, string> = {
   "auth.failed": "auth failed",
   "console.warn": "console warn",
   "console.error": "console error",
-  "home.remove_failed": "home remove failed",
+  "home.remove_failed": "home removal failed",
   "rules.source_registered": "rules source registered",
   "rules.ingested": "rules ingested",
   "rules.ingestion_failed": "rules ingestion failed",
@@ -182,11 +182,16 @@ export function logEvent(entry: {
     if (entry.code) payload.code = safeCode(entry.code);
     const route = normalizeRoute(entry.route);
     if (route) payload.route = route;
+    let report: Promise<void> | undefined;
     if (entry.error !== undefined) {
       const error = serializeError(entry.error);
       if (error) payload.error = error;
-      if (entry.event !== "console.warn" && entry.event !== "console.error") captureError(entry.error, { route });
+      const correlationId = crypto.randomUUID().replaceAll("-", "");
+      payload.correlationId = correlationId;
+      payload.release = releaseName();
+      if (entry.event !== "console.warn" && entry.event !== "console.error") report = captureError(entry.error, { route, handled: true, correlationId });
     }
     console.log(JSON.stringify(payload));
+    return report;
   } catch { /* A diagnostic failure never changes application behavior. */ }
 }
