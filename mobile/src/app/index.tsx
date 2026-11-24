@@ -10,6 +10,7 @@ import { beginRegistration, confirmRegistration } from '../auth/passkeys';
 import { ConfirmPasskeySheet } from '../auth/confirm-passkey';
 import type { RegistrationIdentity } from '../auth/client';
 import { accountCopy } from '../../../lib/copy/rest';
+import { SessionExpired } from '../auth/session';
 
 export default function Shell() {
   const { auth, session, state } = useNativeAuth();
@@ -31,7 +32,10 @@ export default function Shell() {
       const result = await beginRegistration(auth);
       if (result.kind === 'confirm') setConfirmation(result.identity);
       if (result.kind === 'added') setRefreshRequest(value => value + 1);
-    } catch { Alert.alert(accountCopy.offer.failed); }
+    } catch (error) {
+      if (error instanceof SessionExpired) await session.unauthorized();
+      else Alert.alert(accountCopy.offer.failed);
+    }
     finally { adding.current = false; }
   }
   if (state.shellError) return <ErrorView kind={state.shellError} action={() => {
@@ -47,9 +51,15 @@ export default function Shell() {
     recordPage={path => session.recordPage(path)} />
     {confirmation && <ConfirmPasskeySheet email={confirmation.email} close={() => setConfirmation(null)}
       send={() => auth.requestEmail(confirmation.email)} verify={async code => {
-        const added = await confirmRegistration(auth, session, confirmation, code);
-        setConfirmation(null);
-        if (added) setRefreshRequest(value => value + 1);
+        try {
+          const added = await confirmRegistration(auth, session, confirmation, code);
+          setConfirmation(null);
+          if (added) setRefreshRequest(value => value + 1);
+        } catch (error) {
+          if (!(error instanceof SessionExpired)) throw error;
+          setConfirmation(null);
+          await session.unauthorized();
+        }
       }} />}
   </>;
 }

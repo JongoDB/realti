@@ -14,6 +14,14 @@ function setup(signedIn = true) {
 }
 
 describe('docs/specs/native-apps.md', () => {
+  it('returns to native sign-in for a real sign-out immediately after handoff', async () => {
+    const { session, gateway } = setup();
+    await session.start();
+    gateway.hasSession.mockResolvedValueOnce(false);
+    await session.login('/');
+    expect(session.snapshot()).toMatchObject({ status: 'signed-out', source: null });
+    expect(session.snapshot().shellError).toBeUndefined();
+  });
   it('shows the dedicated sign-in error for login within ten seconds of handoff and signs in again on request', async () => {
     jest.useFakeTimers();
     try {

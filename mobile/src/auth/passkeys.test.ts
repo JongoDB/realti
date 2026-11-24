@@ -10,7 +10,7 @@ describe('docs/specs/native-apps.md', () => {
       verifyCode: jest.fn(async () => { steps.push('verify'); }),
       revokePreviousSession: jest.fn(async () => { steps.push('revoke'); }),
     };
-    const session = { authenticated: jest.fn(async () => { steps.push('handoff'); }), snapshot: () => ({ status: 'signed-in' }) };
+    const session = { authenticated: jest.fn(async () => { steps.push('handoff'); }), signInAgain: jest.fn(async () => {}), snapshot: () => ({ status: 'signed-in' }) };
     return { auth, session, steps };
   }
   it('registers fresh sessions directly and requests confirmation only when the server requires it', async () => {
@@ -21,6 +21,14 @@ describe('docs/specs/native-apps.md', () => {
     expect(await beginRegistration(auth)).toEqual({ kind: 'confirm', identity });
     auth.registerPasskey.mockResolvedValueOnce(false);
     expect(await beginRegistration(auth)).toEqual({ kind: 'cancelled' });
+  });
+  it('discards both client sessions if revocation fails after OTP creates a new native session', async () => {
+    const { auth, session } = setup();
+    auth.revokePreviousSession.mockRejectedValueOnce(new Error('server down'));
+    await expect(confirmRegistration(auth, session, identity, '123456')).rejects.toThrow('server down');
+    expect(session.signInAgain).toHaveBeenCalledTimes(1);
+    expect(session.authenticated).not.toHaveBeenCalled();
+    expect(auth.registerPasskey).not.toHaveBeenCalled();
   });
   it('verifies the fixed email, revokes the old session, hands off, then registers', async () => {
     const { auth, session, steps } = setup();

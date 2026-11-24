@@ -34,6 +34,14 @@ export const pageMessageSchema = z.discriminatedUnion("type", [
 export type PageMessage = z.infer<typeof pageMessageSchema>;
 
 export const navigationSchema = z.tuple([
-  z.string().max(200).refine((href) => /^\/(?!\/)[A-Za-z0-9_/?=&-]*$/.test(href) && !/^\/(?:api|_next)(?:\/|\?|$)/i.test(href), "Expected a local page path"),
+  z.string().max(200).refine((href) => {
+    if (!/^\/(?!\/)/.test(href) || /[\s\\]/.test(href)) return false;
+    try {
+      const url = new URL(href, "https://native.invalid");
+      const path = decodeURIComponent(url.pathname);
+      return url.origin === "https://native.invalid" && href === `${url.pathname}${url.search}${url.hash}` &&
+        !path.startsWith("//") && !/[\\\u0000-\u001f]/.test(path) && !/^\/(?:api|_next)(?:\/|$)/i.test(path);
+    } catch { return false; }
+  }, "Expected a local page path"),
   z.enum(["replace", "push"]),
 ]);

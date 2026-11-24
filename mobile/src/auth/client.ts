@@ -6,7 +6,7 @@ import { errorMessage, fallbackErrorMessage } from '../../../lib/errors';
 import { signInCodeError } from '../../../lib/native/sign-in-errors';
 import { minNativeApi } from '../config/servers';
 import { safeCallbackPath } from '../shell/paths';
-import { SignInFailure, type AuthGateway } from './session';
+import { SessionExpired, SignInFailure, type AuthGateway } from './session';
 import { clearSession, initializeInstall, storage } from './storage';
 import { ShellFailure } from '../shell/errors';
 import { playHaptic } from '../shell/haptics';
@@ -86,21 +86,25 @@ export function createNativeAuth(options: Options) {
     },
     async registrationIdentity(): Promise<RegistrationIdentity> {
       const result = await client.getSession({ query: { disableCookieCache: true } });
+      if (result.error?.status === 401 || !result.error && !result.data?.session) throw new SessionExpired();
       if (result.error || !result.data?.session || !result.data.user.email) throw new SignInFailure(fallbackErrorMessage);
       return { email: result.data.user.email, token: result.data.session.token };
     },
     async revokePreviousSession(token: string) {
       const result = await client.revokeSession({ token });
+      if (result.error?.status === 401) throw new SessionExpired();
       if (result.error) throw new SignInFailure(fallbackErrorMessage);
     },
     async registerPasskey(): Promise<boolean> {
       try {
         // The server's freshSessionMiddleware is the authority for freshAge.
         const options = await client.$fetch<PasskeyCreateRequest, { code?: string }>('/passkey/generate-register-options', { method: 'GET' });
+        if (options.error?.status === 401) throw new SessionExpired();
         if (options.error?.code === 'SESSION_NOT_FRESH') throw new ConfirmationRequired();
         if (options.error || !options.data) throw new SignInFailure(errorMessage('passkey_failed'));
         const response = await Passkey.create(options.data);
         const result = await client.$fetch<unknown, { code?: string }>('/passkey/verify-registration', { method: 'POST', body: { response } });
+        if (result.error?.status === 401) throw new SessionExpired();
         if (result.error?.code === 'SESSION_NOT_FRESH') throw new ConfirmationRequired();
         if (result.error) throw new SignInFailure(errorMessage('passkey_failed'));
         return true;

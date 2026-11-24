@@ -6,10 +6,12 @@ import { fallbackErrorMessage } from '../../../lib/errors';
 import { theme } from '../theme';
 import { Button, ErrorText, Frame } from './screens';
 import { SignInFailure } from './session';
+import { useOffline } from '../shell/connectivity';
 
 export function ConfirmPasskeySheet({ email, send, verify, close }: {
   email: string; send(): Promise<void>; verify(code: string): Promise<void>; close(): void;
 }) {
+  const offline = useOffline();
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<'send' | 'verify' | null>(null);
@@ -24,7 +26,7 @@ export function ConfirmPasskeySheet({ email, send, verify, close }: {
     } catch (error) { setError(error instanceof SignInFailure ? error.message : fallbackErrorMessage); }
     finally { pending.current = false; setBusy(null); }
   }
-  return <Modal visible presentationStyle="pageSheet" animationType="slide" onRequestClose={() => { if (!pending.current) close(); }}>
+  return <Modal testID="confirm-passkey-sheet" visible={!offline} presentationStyle="pageSheet" animationType="slide" onRequestClose={() => { if (!pending.current) close(); }}>
     <Frame title={accountCopy.passkeys.confirmTitle}>
       <Text style={{ color: theme.colors.muted, fontSize: 16 }}>{accountCopy.passkeys.confirmBody}</Text>
       {sent && <>

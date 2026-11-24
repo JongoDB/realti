@@ -4,6 +4,7 @@ import { Passkey } from 'react-native-passkey';
 import { ShellFailure } from '../shell/errors';
 import { playHaptic } from '../shell/haptics';
 import { ConfirmationRequired } from './passkeys';
+import { SessionExpired } from './session';
 
 jest.mock('../shell/haptics', () => ({ playHaptic: jest.fn() }));
 
@@ -32,6 +33,13 @@ describe('docs/specs/native-apps.md', () => {
   // Flush its real lifecycle under fake time so no store timers escape the test.
   beforeEach(() => { jest.useFakeTimers(); });
   afterEach(async () => { await jest.runOnlyPendingTimersAsync(); jest.useRealTimers(); });
+
+  it('preserves unauthorized passkey responses for the native session recheck', async () => {
+    const auth = createNativeAuth({ serverOrigin: origin, version: '0.2.0', build: '4', ios: '27', fetcher: async () => new Response('{"code":"UNAUTHORIZED"}', { status: 401, headers: { 'content-type': 'application/json' } }) });
+    await expect(auth.registerPasskey()).rejects.toBeInstanceOf(SessionExpired);
+    await expect(auth.registrationIdentity()).rejects.toBeInstanceOf(SessionExpired);
+    await expect(auth.revokePreviousSession('old')).rejects.toBeInstanceOf(SessionExpired);
+  });
 
   it('shows unreachable after twenty seconds with no response from the version endpoint', async () => {
     const auth = createNativeAuth({ serverOrigin: origin, version: '0.2.0', build: '4', ios: '27', fetcher: (_url, init) => new Promise((_resolve, reject) => {
