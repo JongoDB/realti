@@ -1,5 +1,6 @@
+import { captureLogStreams } from "../helpers/log-streams";
 import { eq, sql } from "drizzle-orm";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { plans, planEvents } from "../../lib/db/schema";
 import { updatePlanFacts } from "../../lib/plans/commands";
 import { saveIntake, reportProfessionalConfirmation } from "../../lib/plans/intake";
@@ -20,7 +21,7 @@ describe("docs/specs/plan.md — independent review regressions", () => {
     const unreadable = { ...plan.facts, intake: { ...plan.facts.intake, futureField: "private saved content" } };
     await f.db.execute(sql`update plans set facts=${JSON.stringify(unreadable)}::jsonb where id=${plan.id}`);
     const beforeEvents = await f.db.select().from(planEvents);
-    const output = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const output = captureLogStreams();
     try {
       const commands = [
         () => saveIntake(f.people.partner, f.search.id, patch({ "household.primaryResidence": true })),
@@ -32,9 +33,9 @@ describe("docs/specs/plan.md — independent review regressions", () => {
         expect((await f.db.select().from(plans))[0].facts).toEqual(unreadable);
         expect(await f.db.select().from(planEvents)).toEqual(beforeEvents);
       }
-      expect(output.mock.calls.map(call => JSON.parse(String(call[0])))).toEqual(Array.from({ length: 3 }, () => expect.objectContaining({ event: "plan.failed", code: "intake_unreadable" })));
-      expect(JSON.stringify(output.mock.calls)).not.toContain("private saved content");
-    } finally { output.mockRestore(); }
+      expect(output.lines().map(line => JSON.parse(line))).toEqual(Array.from({ length: 3 }, () => expect.objectContaining({ event: "plan.failed", code: "intake_unreadable" })));
+      expect(output.lines().join("\n")).not.toContain("private saved content");
+    } finally { output.restore(); }
   });
 
   it.each(["core", "intake"])("deleting the context home does not break %s household saves", async entry => {

@@ -1,3 +1,4 @@
+import { captureLogStreams } from "../helpers/log-streams";
 import { eq, sql } from "drizzle-orm";
 import { renderToStaticMarkup } from "react-dom/server";
 import sharp from "sharp";
@@ -491,15 +492,15 @@ describe("docs/specs/shared-search.md", () => {
     const completed = await completePhoto(buyerId, searchId, homeId, prepared.storageKey);
     expect(completed.ok).toBe(true);
     const cleanup = vi.spyOn(store, "deleteMany").mockRejectedValue(new Error("blob down"));
-    const log = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const log = captureLogStreams();
     expect(await deleteHome(buyerId, searchId, homeId)).toEqual({ ok: true, homeId });
     expect(await getHome(buyerId, searchId, homeId)).toEqual({ ok: false, code: "not_found" });
     const photoRows = await getDb().select().from(photos).where(eq(photos.homeId, homeId));
     expect(photoRows).toHaveLength(0);
     expect(cleanup).toHaveBeenCalledOnce();
-    const failures = log.mock.calls.map(([line]) => JSON.parse(String(line))).filter((entry) => entry.event === "blob.failed");
+    const failures = log.lines().map(line => JSON.parse(line)).filter((entry) => entry.event === "blob.failed");
     expect(failures).toEqual([{ level: "error", msg: "blob delete failed", event: "blob.failed", count: 1 }]);
-    log.mockRestore();
+    log.restore();
   });
 
   it("keeps only WebP bytes and assigns the next free position without replacing the cover", async () => {

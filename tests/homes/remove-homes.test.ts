@@ -1,3 +1,4 @@
+import { captureLogStreams } from "../helpers/log-streams";
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "../../lib/db/client";
@@ -66,33 +67,34 @@ describe("docs/specs/search-management.md", () => {
     expect(await deleteHomes(buyerId, searchId, Array(201).fill(id))).toEqual({ ok: true, removed: [id], kept: [], missing: [] });
     expect(await deleteHomes(buyerId, searchId, Array.from({ length: 200 }, () => crypto.randomUUID()))).toMatchObject({ ok: true });
   });
-  it("rolls back every home on failure and schedules no cleanup or success log", async () => {
+  it("docs/specs/ci-hardening.md · RLT-153: rollback schedules no cleanup or success log on either stream", async () => {
     const first = await home("rollback-1");
     const second = await home("rollback-2");
     const schedule = vi.fn();
-    const log = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const logs = captureLogStreams();
     await getDb().execute(sql`create function refuse_home_delete() returns trigger language plpgsql as $$ begin raise exception 'fixture'; end $$`);
     await getDb().execute(sql`create trigger refuse_home_delete before delete on homes for each row execute function refuse_home_delete()`);
     try {
       expect(await deleteHomes(buyerId, searchId, [first, second], schedule)).toEqual({ ok: false, code: "remove_failed" });
       expect(await getDb().select().from(homes)).toHaveLength(2);
       expect(schedule).not.toHaveBeenCalled();
-      expect(log.mock.calls.map(([line]) => JSON.parse(String(line))).filter((entry) => entry.event === "home.deleted")).toEqual([]);
-      expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ level: "error", msg: "home removal failed", event: "home.remove_failed", code: "P0001" }) + "\n");
+      expect(logs.lines().map(line => JSON.parse(line)).filter((entry) => entry.event === "home.deleted")).toEqual([]);
+      expect(logs.stderr).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ level: "error", msg: "home removal failed", event: "home.remove_failed", code: "P0001" }) + "\n");
     } finally {
       await getDb().execute(sql`drop trigger refuse_home_delete on homes`);
       await getDb().execute(sql`drop function refuse_home_delete()`);
-      log.mockRestore();
+      logs.restore();
     }
   });
   it("logs only unknown for a non-Postgres transaction error", async () => {
     const id = await home("unknown-error");
     const transaction = vi.spyOn(getDb(), "transaction").mockRejectedValueOnce(Object.assign(new Error(`private home ${id} https://example.com/private`), { code: "private-code" }));
-    const log = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const logs = captureLogStreams();
     try {
       expect(await deleteHomes(buyerId, searchId, [id])).toEqual({ ok: false, code: "remove_failed" });
-      expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ level: "error", msg: "home removal failed", event: "home.remove_failed", code: "unknown" }) + "\n");
-    } finally { transaction.mockRestore(); log.mockRestore(); }
+      expect(logs.lines()).toHaveLength(1);
+      expect(logs.stderr).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ level: "error", msg: "home removal failed", event: "home.remove_failed", code: "unknown" }) + "\n");
+    } finally { transaction.mockRestore(); logs.restore(); }
   });
   it("wraps a single removal without changing its result, keeps all offer history, and removes drafts", async () => {
     const draft = await home("draft");

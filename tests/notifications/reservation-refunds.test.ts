@@ -1,3 +1,4 @@
+import { captureLogStreams } from "../helpers/log-streams";
 vi.mock("../../lib/env-runtime", () => import("../helpers/local-env"));
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -30,10 +31,10 @@ describe("docs/specs/notifications.md — provider-attempt admission", () => {
     expect(await db.select().from(emailDispatches)).toHaveLength(0);
   });
   it("core senders emit their email failure without duplicate notification failure events", async () => {
-    const { mailer } = await resetApp(); const logs = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const { mailer } = await resetApp(); const logs = captureLogStreams();
     mailer.outcomes.push(new MailFailure("recipient", null, "provider"));
     await deliverMagicLink({ email: "failed@example.com", url: "https://realti.example/sign-in", token: "synthetic" });
-    const events = logs.mock.calls.map(([line]) => JSON.parse(String(line)));
+    const events = logs.lines().map(line => JSON.parse(line));
     expect(events.filter(e => e.event === "email.failed")).toHaveLength(1);
     expect(events.filter(e => e.event.startsWith("notification."))).toHaveLength(0);
   });

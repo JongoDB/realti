@@ -1,3 +1,4 @@
+import { captureLogStreams } from "../helpers/log-streams";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryBlobStore, setBlobStoreForTests } from "../../lib/photos/blob-store";
 import { homeRemovalAfter, removeHomeFiles } from "../../lib/photos/remove-home-files";
@@ -23,14 +24,15 @@ describe("docs/specs/search-management.md", () => {
   });
   it("starts no chunk at the deadline and logs only one fixed line with the failed and remaining count", async () => {
     const store = createMemoryBlobStore();
-    const log = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const logs = captureLogStreams();
     let now = 0;
     vi.spyOn(Date, "now").mockImplementation(() => now);
     store.deleteMany = vi.fn(async () => { now = 75_000; throw new Error("private key / URL must never be logged"); });
     setBlobStoreForTests(store);
     await removeHomeFiles(Array.from({ length: 501 }, (_, n) => `private/${n}`), 75_000);
     expect(store.deleteMany).toHaveBeenCalledTimes(1);
-    expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ level: "error", msg: "blob delete failed", event: "blob.failed", count: 501 }) + "\n");
+    expect(logs.lines()).toHaveLength(1);
+    expect(logs.stderr).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ level: "error", msg: "blob delete failed", event: "blob.failed", count: 501 }) + "\n");
   });
   it("counts the transaction and response time against the after budget", async () => {
     const store = createMemoryBlobStore();
@@ -44,10 +46,10 @@ describe("docs/specs/search-management.md", () => {
     schedule((deadline) => removeHomeFiles(["private"], deadline!));
     expect(store.deleteMany).not.toHaveBeenCalled();
     now = 75_000;
-    const log = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const logs = captureLogStreams();
     await callbacks[0]();
     expect(store.deleteMany).not.toHaveBeenCalled();
-    expect(log).toHaveBeenCalledOnce();
+    expect(logs.lines()).toHaveLength(1);
   });
   it("aborts stalled chunks and logs unfinished keys before the route can time out", async () => {
     vi.useFakeTimers();
@@ -58,13 +60,14 @@ describe("docs/specs/search-management.md", () => {
       return new Promise<void>(() => {});
     });
     setBlobStoreForTests(store);
-    const log = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const logs = captureLogStreams();
     const removing = removeHomeFiles(Array.from({ length: 501 }, (_, n) => `private/${n}`), Date.now() + 75_000);
     expect(store.deleteMany).toHaveBeenCalledTimes(4);
     await vi.advanceTimersByTimeAsync(85_000);
     await removing;
     expect(signals.every((signal) => signal?.aborted)).toBe(true);
-    expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ level: "error", msg: "blob delete failed", event: "blob.failed", count: 501 }) + "\n");
+    expect(logs.lines()).toHaveLength(1);
+    expect(logs.stderr).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ level: "error", msg: "blob delete failed", event: "blob.failed", count: 501 }) + "\n");
   });
 
 });

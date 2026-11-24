@@ -1,3 +1,4 @@
+import { captureLogStreams } from "../helpers/log-streams";
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { PglitePreparedQuery } from "drizzle-orm/pglite/session";
@@ -330,11 +331,7 @@ describe("docs/specs/shared-search.md", () => {
   });
 
   it("keeps the invitation when mail fails and a retry revokes that token", async () => {
-    const logs: string[] = [];
-    const spy = vi.spyOn(process.stderr, "write").mockImplementation((line) => {
-      logs.push(String(line));
-      return true;
-    });
+    const logs = captureLogStreams();
     try {
       const { mailer } = await resetApp();
       const buyer = await signIn("buyer@example.com", mailer);
@@ -349,8 +346,8 @@ describe("docs/specs/shared-search.md", () => {
       const [kept] = await getDb().select().from(invitations).where(eq(invitations.id, failed.invitationId));
       expect(kept?.revokedAt).toBeNull();
       expect(kept?.email).toBe("partner@example.com");
-      expect(logs.join("\n")).toContain("email.failed");
-      expect(logs.join("\n")).not.toContain("/invite/");
+      expect(logs.lines().join("\n")).toContain("email.failed");
+      expect(logs.lines().join("\n")).not.toContain("/invite/");
 
       const page = await MembersPage({
         params: Promise.resolve({ searchId: created.searchId }),
@@ -369,7 +366,7 @@ describe("docs/specs/shared-search.md", () => {
       expect(fresh?.tokenHash).toBe(sha256(raw));
       expect(fresh?.revokedAt).toBeNull();
     } finally {
-      spy.mockRestore();
+      logs.restore();
     }
   });
 

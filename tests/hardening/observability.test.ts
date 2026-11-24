@@ -1,3 +1,4 @@
+import { captureLogStreams } from "../helpers/log-streams";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { logEvent } from "../../lib/log";
 
@@ -19,11 +20,11 @@ function privateError() {
 
 describe("docs/specs/ci-hardening.md", () => {
   it("RLT-106: nested private canaries are absent from production app logs and error envelopes while cause nodes remain", async () => {
-    const output = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const streams = captureLogStreams();
     try {
       const error = privateError();
       logEvent({ event: "email.failed", level: "error", msg: canaries.join(" "), error, email: canaries[0], code: canaries[2], route: `/invite/${canaries[3]}?q=${canaries[4]}` } as Parameters<typeof logEvent>[0]);
-      const logged = output.mock.calls.map(args => args.join(" ")).join("\n");
+      const logged = streams.lines().join("\n");
       for (const canary of canaries) expect(logged).not.toContain(canary);
       expect(JSON.parse(logged).error.nodes).toHaveLength(3);
       const { createErrorTransport, buildErrorEvent } = await import("../../lib/observability/sentry");
@@ -36,7 +37,7 @@ describe("docs/specs/ci-hardening.md", () => {
       for (const canary of canaries) expect(bytes[0]).not.toContain(canary);
       expect(bytes[0]).toContain("TypeError");
       expect(bytes[0]).toContain(".next/server/chunks/abc123.js");
-    } finally { output.mockRestore(); }
+    } finally { streams.restore(); }
   });
 });
 
@@ -232,7 +233,8 @@ describe("docs/specs/ci-hardening.md", () => {
     let finish!: () => void;
     initializeMonitoring(`https://${"a".repeat(32)}@o0.ingest.sentry.io/1`, async (_url, init) => { await new Promise<void>(resolve => { finish = resolve; }); bytes.push(String(init?.body)); return new Response(); });
     setBlobStoreForTests({ ...createMemoryBlobStore(), async delete() { throw privateError(); } });
-    const output = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const streams = captureLogStreams();
+    const output = streams.stderr;
     try {
       let returned = false;
       const operation = bestEffortDelete("PRIVATE_DOCUMENT_CANARY").then(() => { returned = true; });
@@ -245,7 +247,7 @@ describe("docs/specs/ci-hardening.md", () => {
       expect(logged.correlationId).toBe(report.event_id);
       expect(logged.release).toBe(report.release);
       expect(logged.error.nodes).toHaveLength(3);
-    } finally { output.mockRestore(); setBlobStoreForTests(null); }
+    } finally { streams.restore(); setBlobStoreForTests(null); }
   });
 
   it("RLT-106: primitive throws use a fixed diagnostic without copying their value", async () => {
@@ -319,28 +321,29 @@ describe("docs/specs/ci-hardening.md", () => {
   it("RLT-106: Better Auth errors in its first argument preserve nested causes", async () => {
     const { createLogger } = await import("@better-auth/core/env");
     const { authLogger } = await import("../../lib/observability/console");
-    const output = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const streams = captureLogStreams();
+    const output = streams.stderr;
     try {
       const logger = createLogger(authLogger);
       // Better Auth itself passes Error here despite its public string typing.
       Reflect.apply(logger.error, logger, [privateError()]);
       const logged = JSON.parse(String(output.mock.calls[0][0]));
       expect(logged.error.nodes).toHaveLength(3);
-      for (const canary of canaries) expect(output.mock.calls[0][0]).not.toContain(canary);
-    } finally { output.mockRestore(); }
+      for (const canary of canaries) expect(streams.lines().join("\n")).not.toContain(canary);
+    } finally { streams.restore(); }
   });
 });
 
 describe("docs/specs/ci-hardening.md", () => {
   it("RLT-106: app-log getters cannot replace validated event, level or reason fields", () => {
-    const output = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const streams = captureLogStreams();
     let events = 0, levels = 0, reasons = 0;
     try {
       logEvent({ msg: "", get event() { return (++events < 3 ? "email.failed" : "PRIVATE_EVENT_CANARY") as "email.failed"; }, get level() { return (++levels < 3 ? "error" : "PRIVATE_LEVEL_CANARY") as "error"; }, get reason() { return ++reasons < 3 ? "transport" : "PRIVATE_REASON_CANARY"; } });
-      expect(output.mock.calls).toHaveLength(1);
-      expect(output.mock.calls[0][0]).not.toMatch(/PRIVATE_(EVENT|LEVEL|REASON)_CANARY/);
+      expect(streams.lines()).toHaveLength(1);
+      expect(streams.lines().join("\n")).not.toMatch(/PRIVATE_(EVENT|LEVEL|REASON)_CANARY/);
       expect(events).toBe(1); expect(levels).toBe(1); expect(reasons).toBe(1);
-    } finally { output.mockRestore(); }
+    } finally { streams.restore(); }
   });
 });
 

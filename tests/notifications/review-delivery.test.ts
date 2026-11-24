@@ -1,3 +1,4 @@
+import { captureLogStreams } from "../helpers/log-streams";
 vi.mock("../../lib/env-runtime", () => import("../helpers/local-env"));
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -39,14 +40,14 @@ describe("docs/specs/notifications.md — reviewed delivery boundaries", () => {
   });
   it("local configuration failures and core provider configuration failures never pause NOTIFY", async () => {
     const { db, mailer } = await resetApp();
-    const logs = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const logs = captureLogStreams();
     for (const failure of [new MailFailure("configuration"), providerFailure("invalid_api_key", 401, null)]) {
       mailer.outcomes.push(failure);
       await expect(getMailer().send({ kind: "invitation", to: "invite@example.com", subject: "Synthetic", text: "Synthetic" })).rejects.toThrow("configuration");
       expect((await db.select().from(notificationRuntime))[0].pauseReason).toBeNull();
     }
-    expect(logs.mock.calls.map(([line]) => JSON.parse(String(line))).filter(e => e.event.startsWith("notification."))).toEqual([]);
-    logs.mockRestore();
+    expect(logs.lines().map(line => JSON.parse(line)).filter(e => e.event.startsWith("notification."))).toEqual([]);
+    logs.restore();
   });
   it("later core quota errors cannot shorten monthly or indefinite NOTIFY pauses", async () => {
     const { db, mailer } = await resetApp();

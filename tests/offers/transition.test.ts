@@ -1,3 +1,4 @@
+import { captureLogStreams } from "../helpers/log-streams";
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "../../lib/db/client";
@@ -272,23 +273,19 @@ describe("docs/specs/shared-search.md", () => {
     assertOk(created);
     const id = created.offerIntentId ?? "";
     mailer.failNext = true;
-    const lines: string[] = [];
-    const spy = vi.spyOn(process.stderr, "write").mockImplementation((line) => {
-      lines.push(String(line));
-      return true;
-    });
+    const logs = captureLogStreams();
     let sent: OfferActionResult;
     try {
       sent = await applyOfferAction(buyerId, searchId, homeId, "send");
     } finally {
-      spy.mockRestore();
+      logs.restore();
     }
     assertOk(sent);
     expect(sent).toMatchObject({ offerIntentId: id, status: "sent", emailDelivered: false });
     expect((await priceOf(id))?.status).toBe("sent");
     expect(mailer.sent).toHaveLength(0);
-    expect(lines.some((line) => line.includes("\"event\":\"email.failed\""))).toBe(true);
-    expect(lines.join("\n")).not.toContain(offerNote);
+    expect(logs.lines().some((line) => line.includes("\"event\":\"email.failed\""))).toBe(true);
+    expect(logs.lines().join("\n")).not.toContain(offerNote);
     expect(await applyOfferAction(buyerId, searchId, homeId, "send")).toEqual({ ok: false, code: "illegal_transition" });
     expect((await priceOf(id))?.status).toBe("sent");
   });
