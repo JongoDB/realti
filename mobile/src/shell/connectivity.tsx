@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState, type PropsWithChildren } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
 import * as Network from 'expo-network';
 import { View } from 'react-native';
 import { ErrorView } from './errors';
 
+const OfflineContext = createContext(false);
+export function useOffline() { return useContext(OfflineContext); }
+
 export function ConnectionBoundary({ children, retry }: PropsWithChildren<{ retry(): void }>) {
   const [offline, setOffline] = useState(false);
   const wasOffline = useRef(false);
-  const accept = useRef((_state: Network.NetworkState) => {});
+  const check = useRef(() => {});
   useEffect(() => {
-    let active = true; let receivedEvent = false;
+    let active = true; let revision = 0;
     function update(state: Network.NetworkState) {
       if (!active) return;
       const disconnected = state.isConnected === false || state.isInternetReachable === false;
@@ -16,14 +19,17 @@ export function ConnectionBoundary({ children, retry }: PropsWithChildren<{ retr
       wasOffline.current = disconnected;
       setOffline(disconnected);
     }
-    accept.current = update;
-    const subscription = Network.addNetworkStateListener(state => { receivedEvent = true; update(state); });
-    void Network.getNetworkStateAsync().then(state => { if (!receivedEvent) update(state); }).catch(() => {});
+    check.current = () => {
+      const requestedAt = ++revision;
+      void Network.getNetworkStateAsync().then(state => { if (requestedAt === revision) update(state); }).catch(() => {});
+    };
+    const subscription = Network.addNetworkStateListener(state => { ++revision; update(state); });
+    check.current();
     return () => { active = false; subscription.remove(); };
   }, [retry]);
   // Expo Router's root navigator must stay mounted, including while offline.
-  return <View style={{ flex: 1 }}>
+  return <OfflineContext.Provider value={offline}><View style={{ flex: 1 }}>
     <View style={{ flex: 1, display: offline ? 'none' : 'flex' }}>{children}</View>
-    {offline && <ErrorView kind="offline" action={() => { void Network.getNetworkStateAsync().then(state => accept.current(state)).catch(() => {}); }} />}
-  </View>;
+    {offline && <ErrorView kind="offline" action={() => check.current()} />}
+  </View></OfflineContext.Provider>;
 }

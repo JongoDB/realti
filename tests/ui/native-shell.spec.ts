@@ -9,6 +9,22 @@ const messages = (page: Page) => page.evaluate(() => (window as unknown as Shell
 const shellAgent = "Mozilla/5.0 (iPhone) RealtiApp/0.2.0 (4)";
 
 test.describe("docs/specs/native-apps.md", () => {
+  test("routes native navigation with decimal filters, encoded query values and fragments", async ({ browser }) => {
+    const seeded = await seedHousehold();
+    const context = await browser.newContext({ userAgent: shellAgent });
+    await context.addCookies([{ ...seeded.cookies.buyer, url: appOrigin }]);
+    const page = await context.newPage();
+    await page.route("**/*", route => new URL(route.request().url()).origin === appOrigin ? route.continue() : route.abort());
+    const base = `/s/${seeded.searchId}`;
+    await page.goto(base);
+    await expect.poll(() => page.evaluate(() => typeof window.__realti?.navigate)).toBe("function");
+    for (const path of [`${base}?minBaths=1.5`, `${base}?note=%22quoted%22%20%3C%2Fscript%3E%E2%80%A8`, `${base}/homes/${seeded.homeId}#comments`]) {
+      await page.evaluate(path => window.__realti?.navigate(path, "push"), path);
+      await expect(page).toHaveURL(`${appOrigin}${path}`);
+    }
+    await context.close();
+  });
+
   test("with a RealtiApp/ User-Agent the web tab bar is hidden and the page posts the role's nav items", async ({ browser }) => {
     const seeded = await seedHousehold();
     for (const role of ["buyer", "partner", "family", "realtor"] as const) {

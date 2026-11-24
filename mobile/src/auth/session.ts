@@ -13,6 +13,9 @@ export interface AuthGateway {
   verifyLink(token: string): Promise<void>;
 }
 export class SignInFailure extends Error {}
+export class SessionExpired extends SignInFailure {
+  constructor() { super(fallbackErrorMessage); }
+}
 type Snapshot = {
   status: 'loading' | 'signed-out' | 'signed-in';
   source: HandoffSource | null;
@@ -71,9 +74,11 @@ export class SessionController {
   retry = () => this.enter(this.target);
   signInAgain = async () => {
     ++this.generation;
-    await this.auth.clear();
-    this.lastHandoff = null;
-    this.update({ status: 'signed-out', source: null, error: null });
+    try { await this.auth.clear(); }
+    finally {
+      this.lastHandoff = null;
+      this.update({ status: 'signed-out', source: null, error: null });
+    }
   };
 
   private async enter(path: string, fromLogin = false, reuseWebSession = false) {
@@ -92,7 +97,7 @@ export class SessionController {
         this.update({ status: 'signed-in', source: previousSource, navigation: { url: new URL(this.target, this.origin).href }, error: null });
         return;
       }
-      if (fromLogin && this.lastHandoff !== null && Date.now() - this.lastHandoff < 10_000) {
+      if (fromLogin && signedIn && this.lastHandoff !== null && Date.now() - this.lastHandoff < 10_000) {
         await this.auth.clear();
         throw new ShellFailure('signIn');
       }

@@ -13,10 +13,17 @@ export async function beginRegistration(auth: Gateway): Promise<
     return { kind: 'confirm', identity: await auth.registrationIdentity() };
   }
 }
-export async function confirmRegistration(auth: Gateway, session: Pick<SessionController, 'authenticated'> & { snapshot(): { status: string } }, identity: RegistrationIdentity, code: string) {
+export async function confirmRegistration(auth: Gateway, session: Pick<SessionController, 'authenticated' | 'signInAgain'> & { snapshot(): { status: string } }, identity: RegistrationIdentity, code: string) {
   await auth.verifyCode(identity.email, code);
-  await auth.revokePreviousSession(identity.token);
-  await session.authenticated();
-  if (session.snapshot().status !== 'signed-in') throw new Error(fallbackErrorMessage);
+  try {
+    await auth.revokePreviousSession(identity.token);
+    await session.authenticated();
+    if (session.snapshot().status !== 'signed-in') throw new Error(fallbackErrorMessage);
+  } catch (error) {
+    // OTP has replaced the native cookie. Discard both clients on a failed
+    // reconciliation so cancelling the sheet cannot resume the old web session.
+    await session.signInAgain();
+    throw error;
+  }
   return auth.registerPasskey();
 }
