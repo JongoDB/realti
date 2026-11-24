@@ -1,3 +1,4 @@
+import { localNodeEnv } from "../helpers/local-node-env.mjs";
 // Opt-in proof beyond PGlite's single-session execution:
 // RLT103_POSTGRES=1 npx vitest run tests/deals/concurrency.pg.test.ts
 // Creates/destroys its OWN Unix-socket-only cluster; never reads DATABASE_URL.
@@ -324,7 +325,7 @@ describe.skipIf(!enabled)(
       try {
         const output = execFileSync(process.execPath, [link, "--apply"], {
           encoding: "utf8",
-          env: { ...process.env, FORCE_COLOR: "0", DATABASE_URL: target.href },
+          env: localNodeEnv({ ...process.env, FORCE_COLOR: "0", DATABASE_URL: target.href }),
         });
         expect(output).toContain(
           `Target host: ${JSON.stringify(dir)}; database: "postgres"`,

@@ -1,10 +1,15 @@
+import { localNodeEnv } from "../helpers/local-node-env.mjs";
 import { access, mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
-describe("docs/specs/property-facts.md — test network guard", () => {
+// docs/specs/ci-hardening.md · RLT-152: simulate the agent parent environment.
+vi.stubEnv("NODE_USE_SYSTEM_CA", "1");
+afterAll(() => vi.unstubAllEnvs());
+
+describe("docs/specs/ci-hardening.md · RLT-152 / docs/specs/property-facts.md — test network guard", () => {
   it("fails swallowed default-fetch calls, permits explicit fixtures, and re-stubs after unstubAllGlobals", async () => {
     const root = await mkdtemp(join(process.cwd(), "tests/tmp-network-guard-"));
     try {
@@ -19,7 +24,7 @@ it("explicit local fixture", async () => {
 it("guard restored", () => { expect(vi.isMockFunction(globalThis.fetch)).toBe(true); });
 `);
       await promisify(execFile)(process.execPath, [resolve("node_modules/vitest/vitest.mjs"), "run", testFile, "--maxWorkers=1", "--reporter=json", "--outputFile", report], {
-        timeout: 45_000, env: { ...process.env, PROPERTY_FACTS_NETWORK_GUARD_CHILD: "1" },
+        timeout: 45_000, env: localNodeEnv({ ...process.env, PROPERTY_FACTS_NETWORK_GUARD_CHILD: "1" }),
       }).catch(async error => {
         if (error.killed) throw new Error("Network guard child Vitest timed out after 45000ms", { cause: error });
         if (error.code !== 1) throw error;

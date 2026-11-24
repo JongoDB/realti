@@ -1,3 +1,4 @@
+import { localNodeEnv } from "../helpers/local-node-env.mjs";
 import { spawn } from "node:child_process";
 import { rm } from "node:fs/promises";
 import { createTestDatabase } from "../helpers/db-snapshot.mjs";
@@ -23,7 +24,7 @@ const fakeIngest = process.env.E2E_OBSERVABILITY === "1"
   ? await (await import("./observability-ingest.mjs")).startFakeIngest(appOrigin)
   : undefined;
 
-const env = {
+const env = localNodeEnv({
   ...process.env,
   DATABASE_URL: databaseUrl,
   NEXT_PUBLIC_SENTRY_DSN: fakeIngest?.dsn ?? "",
@@ -47,7 +48,7 @@ const env = {
   FIRECRAWL_API_KEY: "",
   RULES_FIRECRAWL_CREDIT_CAP: "0",
   NODE_ENV: mode === "start" ? "production" : "development",
-};
+});
 
 if (mode === "start") {
   const built = await new Promise((resolve) => {

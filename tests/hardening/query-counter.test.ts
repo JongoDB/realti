@@ -1,12 +1,17 @@
+import { localNodeEnv } from "../helpers/local-node-env.mjs";
 import { execFile } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
-describe("docs/specs/ci-hardening.md · RLT-31 isolated counter transport", () => {
+// docs/specs/ci-hardening.md · RLT-152: simulate the agent parent environment.
+vi.stubEnv("NODE_USE_SYSTEM_CA", "1");
+afterAll(() => vi.unstubAllEnvs());
+
+describe("docs/specs/ci-hardening.md · RLT-31 / RLT-152 isolated counter transport", () => {
   it("uses an available loopback port in 55000–55999 and avoids an occupied listener", async () => {
     const occupied = createServer();
     await new Promise<void>((resolve, reject) => {
@@ -38,9 +43,9 @@ describe("docs/specs/ci-hardening.md · RLT-31 isolated counter transport", () =
       `;
       const result = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", code], {
         timeout: 5000,
-        env: { ...process.env, E2E: "1", VERCEL_ENV: undefined, E2E_DB_PORT: String(address.port - 1),
+        env: localNodeEnv({ ...process.env, E2E: "1", VERCEL_ENV: undefined, E2E_DB_PORT: String(address.port - 1),
           DATABASE_URL: "postgresql://fixture:fixture@127.0.0.1:1/fixture", BETTER_AUTH_URL: "http://localhost:3339",
-          E2E_QUERY_COUNTER_FILE: join(directory, "counter.json") },
+          E2E_QUERY_COUNTER_FILE: join(directory, "counter.json") }),
       });
       expect(result.stdout).toBe("");
     } finally {

@@ -1,3 +1,4 @@
+import { localNodeEnv } from "../helpers/local-node-env.mjs";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { and, eq } from "drizzle-orm";
@@ -20,7 +21,7 @@ export function seedLeaveDeal(household: Household, professionalId?: string) {
     "--conditions=react-server", "--import", "tsx", fixturePath,
     "--create-leave-deal", household.users.buyer, household.searchId,
     household.homes.dogwood, ...(professionalId ? [professionalId] : []),
-  ], { encoding: "utf8", env: { ...process.env, DATABASE_URL: databaseUrl } });
+  ], { encoding: "utf8", env: localNodeEnv({ ...process.env, DATABASE_URL: databaseUrl }) });
   return JSON.parse(output.trim().split("\n").at(-1)!) as { dealId: string };
 }
 

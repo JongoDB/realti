@@ -1,3 +1,4 @@
+import { localNodeEnv } from "../helpers/local-node-env.mjs";
 import { spawnSync } from "node:child_process";
 import { describe, expect, it, vi } from "vitest";
 import { scriptFailed } from "../../scripts/state-pack-script";
@@ -12,7 +13,7 @@ describe("docs/specs/state-rules.md: owner import diagnostics", () => {
         "scripts/import-state-pack.ts",
         "tests/fixtures/state-packs/TX/1.json",
       ],
-      { encoding: "utf8", env: { ...process.env, DATABASE_URL: "" } },
+      { encoding: "utf8", env: localNodeEnv({ ...process.env, DATABASE_URL: "" }) },
     );
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(

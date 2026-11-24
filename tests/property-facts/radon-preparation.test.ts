@@ -1,3 +1,4 @@
+import { localNodeEnv } from "../helpers/local-node-env.mjs";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { prepareRadon } from "../../scripts/property-facts/prepare-radon";
@@ -60,7 +61,7 @@ describe("docs/specs/property-facts.md — offline radon preparation command", (
       await writeFile(mapFile, JSON.stringify({ ...mapping, mapping: mapping.mapping.filter(row => row.countyFips === "42101"), gaps: [] }));
       const outFile = join(root, "reduced.json");
       const command = [resolve("node_modules/tsx/dist/cli.mjs"), resolve("scripts/property-facts/prepare-radon.ts"), "--input", epaFile, "--counties", censusFile, "--mapping", mapFile, "--out", outFile, "--fetched-at", "2026-11-12T12:00:00.000Z", "--mapping-commit", "ae367d8b3b313361388bb8d0cae4c689d243f103"];
-      const execute = () => promisify(execFile)(process.execPath, command, { cwd: root, timeout: 15000 });
+      const execute = () => promisify(execFile)(process.execPath, command, { cwd: root, env: localNodeEnv(), timeout: 15000 });
       const result = await execute();
       expect(result.stdout).toContain("Prepared 1 counties; 0 explicit gaps; raw inputs deleted.");
       const reduced = JSON.parse(await readFile(outFile, "utf8"));

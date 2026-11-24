@@ -1,3 +1,4 @@
+import { localNodeEnv } from "../helpers/local-node-env.mjs";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
@@ -21,7 +22,7 @@ const preload = `
 `;
 const invoke = (args: string[], databaseUrl = "") => spawnSync(process.execPath,
   ["--import", `data:text/javascript,${encodeURIComponent(preload)}`, "scripts/reset-notification-key-check.ts", ...args],
-  { encoding: "utf8", env: { NODE_ENV: "test", DATABASE_URL: databaseUrl } });
+  { encoding: "utf8", env: localNodeEnv({ NODE_ENV: "test", DATABASE_URL: databaseUrl }) });
 const projection = (stdout: string) => JSON.parse(stdout.trim().split("\n").at(-1)!);
 
 describe("docs/specs/notifications.md", () => {

@@ -1,3 +1,4 @@
+import { localNodeEnv } from "../helpers/local-node-env.mjs";
 import { execFileSync } from "node:child_process";
 import AxeBuilder from "@axe-core/playwright";
 import { eq } from "drizzle-orm";
@@ -11,7 +12,7 @@ import { appOrigin } from "./env.mjs";
 async function seedStep() {
   const f = await seedHousehold();
   const [buyer] = await getDb().select().from(memberships).where(eq(memberships.searchId, f.searchId));
-  const output = execFileSync(process.execPath, ["--conditions=react-server", "--import", "tsx", "tests/ui/create-completion-step.ts", "--apply", buyer.userId, f.searchId], { encoding: "utf8", env: process.env });
+  const output = execFileSync(process.execPath, ["--conditions=react-server", "--import", "tsx", "tests/ui/create-completion-step.ts", "--apply", buyer.userId, f.searchId], { encoding: "utf8", env: localNodeEnv(process.env) });
   const { stepId } = JSON.parse(output.trim().split("\n").at(-1)!);
   return { ...f, stepId: stepId as string, url: `/__e2e/components?searchId=${f.searchId}&stepId=${stepId}` };
 }

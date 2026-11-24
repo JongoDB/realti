@@ -1,3 +1,4 @@
+import { localNodeEnv } from "../helpers/local-node-env.mjs";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -7,7 +8,7 @@ import { history, repository, releaseScript, tsx } from "./repository";
 describe("docs/specs/native-apps.md", () => {
   it("writes every commit since the last tag into CHANGELOG.md's groups", () => {
     const { cwd, git, commits } = repository({ fullHistory: true });
-    const result = spawnSync(process.execPath, [tsx, releaseScript, "prepare", "minor"], { cwd, encoding: "utf8" });
+    const result = spawnSync(process.execPath, [tsx, releaseScript, "prepare", "minor"], { cwd, env: localNodeEnv(), encoding: "utf8" });
     expect(result.status, result.stderr).toBe(0);
     const changelog = readFileSync(join(cwd, "CHANGELOG.md"), "utf8");
     expect(changelog.slice(changelog.indexOf("## v0.2.0"))).toBe(history.slice(history.indexOf("## v0.2.0")));
