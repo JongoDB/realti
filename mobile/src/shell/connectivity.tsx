@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PropsWithChildren } from 'react';
 import * as Network from 'expo-network';
+import { View } from 'react-native';
 import { ErrorView } from './errors';
 
 export function ConnectionBoundary({ children, retry }: PropsWithChildren<{ retry(): void }>) {
@@ -20,6 +21,9 @@ export function ConnectionBoundary({ children, retry }: PropsWithChildren<{ retr
     void Network.getNetworkStateAsync().then(state => { if (!receivedEvent) update(state); }).catch(() => {});
     return () => { active = false; subscription.remove(); };
   }, [retry]);
-  if (offline) return <ErrorView kind="offline" action={() => { void Network.getNetworkStateAsync().then(state => accept.current(state)).catch(() => {}); }} />;
-  return children;
+  // Expo Router's root navigator must stay mounted, including while offline.
+  return <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, display: offline ? 'none' : 'flex' }}>{children}</View>
+    {offline && <ErrorView kind="offline" action={() => { void Network.getNetworkStateAsync().then(state => accept.current(state)).catch(() => {}); }} />}
+  </View>;
 }
