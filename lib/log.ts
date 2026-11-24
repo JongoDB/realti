@@ -159,7 +159,7 @@ export function logEvent(entry: {
     const event = entry.event;
     const level = entry.level;
     const reason = entry.reason;
-    if (!Object.hasOwn(messages, event)) return;
+    if (typeof event !== "string" || !Object.hasOwn(messages, event)) return;
     const payload: Record<string, unknown> = {
       level: ["info", "warn", "error"].includes(level ?? "") ? level : "info",
       msg: messages[event],

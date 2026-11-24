@@ -349,3 +349,34 @@ describe("docs/specs/ci-hardening.md", () => {
     for (const canary of canaries) expect(JSON.stringify(event)).not.toContain(canary);
   });
 });
+
+describe("docs/specs/ci-hardening.md", () => {
+  it("RLT-106: object coercion cannot turn private app fields into an allowlisted event name", () => {
+    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      const event = { toString() { return "email.failed"; }, startsWith() { return false; }, private: "PRIVATE_EVENT_OBJECT_CANARY" };
+      logEvent({ event, msg: "" } as unknown as Parameters<typeof logEvent>[0]);
+      expect(output).not.toHaveBeenCalled();
+    } finally { output.mockRestore(); }
+  });
+
+  it("RLT-106: transport rejects DSN objects instead of serializing their arbitrary properties", async () => {
+    const { createErrorTransport } = await import("../../lib/observability/sentry");
+    const dsn = { toString() { return `https://${"a".repeat(32)}@o0.ingest.sentry.io/1`; }, private: "PRIVATE_DSN_OBJECT_CANARY" };
+    expect(() => createErrorTransport(dsn as unknown as string, async () => new Response())).toThrow("NEXT_PUBLIC_SENTRY_DSN");
+  });
+});
+
+describe("docs/specs/ci-hardening.md", () => {
+  it("RLT-106: coerced correlation objects cannot enter final envelope bytes", async () => {
+    const { buildErrorEvent, createErrorTransport } = await import("../../lib/observability/sentry");
+    const correlationId = { toString() { return "b".repeat(32); }, private: "PRIVATE_ID_OBJECT_CANARY" };
+    const event = buildErrorEvent(privateError(), { correlationId } as unknown as Parameters<typeof buildErrorEvent>[1]);
+    const bytes: string[] = [];
+    const transport = createErrorTransport(`https://${"a".repeat(32)}@o0.ingest.sentry.io/1`, async (_url, init) => { bytes.push(String(init?.body)); return new Response(); });
+    await transport.send({ type: "event", event });
+    expect(bytes).toHaveLength(1);
+    expect(bytes[0]).not.toContain("PRIVATE_ID_OBJECT_CANARY");
+    expect(typeof event?.event_id).toBe("string");
+  });
+});
