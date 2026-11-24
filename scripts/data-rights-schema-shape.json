@@ -1,0 +1,694 @@
+{
+  "columns": [
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "id",
+      "type": "uuid",
+      "required": true,
+      "default_value": "gen_random_uuid()"
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "target_kind",
+      "type": "text",
+      "required": true,
+      "default_value": "'search'::text"
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "search_id",
+      "type": "uuid",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "search_id_snapshot",
+      "type": "uuid",
+      "required": true,
+      "default_value": null
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "requester_user_id",
+      "type": "text",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "requester_user_id_snapshot",
+      "type": "text",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "mutation_id",
+      "type": "uuid",
+      "required": true,
+      "default_value": null
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "requested_at",
+      "type": "timestamp with time zone",
+      "required": true,
+      "default_value": "now()"
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "purge_after",
+      "type": "timestamp with time zone",
+      "required": true,
+      "default_value": null
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "copy_version",
+      "type": "text",
+      "required": true,
+      "default_value": null
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "parent_request_id",
+      "type": "uuid",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "state",
+      "type": "text",
+      "required": true,
+      "default_value": "'pending'::text"
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "stage",
+      "type": "text",
+      "required": true,
+      "default_value": "'manifest_photos'::text"
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "cursor",
+      "type": "text",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "lease_token",
+      "type": "uuid",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "lease_expires_at",
+      "type": "timestamp with time zone",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "generation",
+      "type": "integer",
+      "required": true,
+      "default_value": "0"
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "cancelled_at",
+      "type": "timestamp with time zone",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "completed_at",
+      "type": "timestamp with time zone",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "database_erased_at",
+      "type": "timestamp with time zone",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "last_error",
+      "type": "text",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "column_name": "security_notice_state",
+      "type": "text",
+      "required": true,
+      "default_value": "'not_applicable'::text"
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "column_name": "id",
+      "type": "uuid",
+      "required": true,
+      "default_value": "gen_random_uuid()"
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "column_name": "request_id",
+      "type": "uuid",
+      "required": true,
+      "default_value": null
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "column_name": "provider_kind",
+      "type": "text",
+      "required": true,
+      "default_value": null
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "column_name": "object_id",
+      "type": "uuid",
+      "required": true,
+      "default_value": null
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "column_name": "locator",
+      "type": "text",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "column_name": "earliest_safe_delete",
+      "type": "timestamp with time zone",
+      "required": true,
+      "default_value": null
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "column_name": "state",
+      "type": "text",
+      "required": true,
+      "default_value": "'cleanup_pending'::text"
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "column_name": "retry_at",
+      "type": "timestamp with time zone",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "column_name": "reservation",
+      "type": "jsonb",
+      "required": true,
+      "default_value": "'{}'::jsonb"
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "column_name": "created_at",
+      "type": "timestamp with time zone",
+      "required": true,
+      "default_value": "now()"
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "column_name": "completed_at",
+      "type": "timestamp with time zone",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "column_name": "id",
+      "type": "integer",
+      "required": true,
+      "default_value": "1"
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "column_name": "worker_origin",
+      "type": "text",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "column_name": "project_id",
+      "type": "text",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "column_name": "generation",
+      "type": "integer",
+      "required": true,
+      "default_value": "0"
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "column_name": "lease_token",
+      "type": "uuid",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "column_name": "lease_expires_at",
+      "type": "timestamp with time zone",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "column_name": "cursor",
+      "type": "uuid",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "column_name": "last_success_at",
+      "type": "timestamp with time zone",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "column_name": "verified_plan",
+      "type": "text",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "column_name": "restore_window_hours",
+      "type": "integer",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "column_name": "retention_checked_at",
+      "type": "timestamp with time zone",
+      "required": false,
+      "default_value": null
+    },
+    {
+      "table_name": "searches",
+      "column_name": "deletion_request_id",
+      "type": "uuid",
+      "required": false,
+      "default_value": null
+    }
+  ],
+  "constraints": [
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_copy_version_not_null",
+      "kind": "n",
+      "definition": "NOT NULL copy_version",
+      "validated": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_error_chk",
+      "kind": "c",
+      "definition": "CHECK (((last_error IS NULL) OR (last_error = ANY (ARRAY['database'::text, 'configuration'::text, 'lease_lost'::text, 'inventory'::text]))))",
+      "validated": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_generation_chk",
+      "kind": "c",
+      "definition": "CHECK ((generation >= 0))",
+      "validated": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_generation_not_null",
+      "kind": "n",
+      "definition": "NOT NULL generation",
+      "validated": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_id_not_null",
+      "kind": "n",
+      "definition": "NOT NULL id",
+      "validated": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_lease_chk",
+      "kind": "c",
+      "definition": "CHECK (((lease_token IS NULL) = (lease_expires_at IS NULL)))",
+      "validated": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_mutation_id_not_null",
+      "kind": "n",
+      "definition": "NOT NULL mutation_id",
+      "validated": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_notice_chk",
+      "kind": "c",
+      "definition": "CHECK ((security_notice_state = 'not_applicable'::text))",
+      "validated": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (id)",
+      "validated": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_purge_after_not_null",
+      "kind": "n",
+      "definition": "NOT NULL purge_after",
+      "validated": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_requested_at_not_null",
+      "kind": "n",
+      "definition": "NOT NULL requested_at",
+      "validated": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_requester_user_id_user_id_fk",
+      "kind": "f",
+      "definition": "FOREIGN KEY (requester_user_id) REFERENCES \"user\"(id) ON DELETE SET NULL",
+      "validated": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_search_id_searches_id_fk",
+      "kind": "f",
+      "definition": "FOREIGN KEY (search_id) REFERENCES searches(id) ON DELETE SET NULL",
+      "validated": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_search_id_snapshot_not_null",
+      "kind": "n",
+      "definition": "NOT NULL search_id_snapshot",
+      "validated": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_security_notice_state_not_null",
+      "kind": "n",
+      "definition": "NOT NULL security_notice_state",
+      "validated": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_stage_chk",
+      "kind": "c",
+      "definition": "CHECK (((length(stage) >= 1) AND (length(stage) <= 80)))",
+      "validated": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_stage_not_null",
+      "kind": "n",
+      "definition": "NOT NULL stage",
+      "validated": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_state_chk",
+      "kind": "c",
+      "definition": "CHECK ((state = ANY (ARRAY['pending'::text, 'erasing'::text, 'cleanup_pending'::text, 'cancelled'::text, 'completed'::text])))",
+      "validated": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_state_not_null",
+      "kind": "n",
+      "definition": "NOT NULL state",
+      "validated": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_target_chk",
+      "kind": "c",
+      "definition": "CHECK ((target_kind = 'search'::text))",
+      "validated": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_target_kind_not_null",
+      "kind": "n",
+      "definition": "NOT NULL target_kind",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "name": "data_rights_cleanup_objects_created_at_not_null",
+      "kind": "n",
+      "definition": "NOT NULL created_at",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "name": "data_rights_cleanup_objects_earliest_safe_delete_not_null",
+      "kind": "n",
+      "definition": "NOT NULL earliest_safe_delete",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "name": "data_rights_cleanup_objects_id_not_null",
+      "kind": "n",
+      "definition": "NOT NULL id",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "name": "data_rights_cleanup_objects_kind_chk",
+      "kind": "c",
+      "definition": "CHECK ((provider_kind = ANY (ARRAY['photo'::text, 'photo_upload'::text, 'document'::text])))",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "name": "data_rights_cleanup_objects_locator_chk",
+      "kind": "c",
+      "definition": "CHECK (((locator IS NULL) OR (octet_length(locator) <= 8192)))",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "name": "data_rights_cleanup_objects_object_id_not_null",
+      "kind": "n",
+      "definition": "NOT NULL object_id",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "name": "data_rights_cleanup_objects_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (id)",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "name": "data_rights_cleanup_objects_provider_kind_not_null",
+      "kind": "n",
+      "definition": "NOT NULL provider_kind",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "name": "data_rights_cleanup_objects_request_id_data_deletion_requests_i",
+      "kind": "f",
+      "definition": "FOREIGN KEY (request_id) REFERENCES data_deletion_requests(id)",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "name": "data_rights_cleanup_objects_request_id_not_null",
+      "kind": "n",
+      "definition": "NOT NULL request_id",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "name": "data_rights_cleanup_objects_reservation_chk",
+      "kind": "c",
+      "definition": "CHECK ((reservation = '{}'::jsonb))",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "name": "data_rights_cleanup_objects_reservation_not_null",
+      "kind": "n",
+      "definition": "NOT NULL reservation",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "name": "data_rights_cleanup_objects_state_chk",
+      "kind": "c",
+      "definition": "CHECK ((state = ANY (ARRAY['cleanup_pending'::text, 'completed'::text])))",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "name": "data_rights_cleanup_objects_state_not_null",
+      "kind": "n",
+      "definition": "NOT NULL state",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "name": "data_rights_runtime_generation_chk",
+      "kind": "c",
+      "definition": "CHECK ((generation >= 0))",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "name": "data_rights_runtime_generation_not_null",
+      "kind": "n",
+      "definition": "NOT NULL generation",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "name": "data_rights_runtime_id_not_null",
+      "kind": "n",
+      "definition": "NOT NULL id",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "name": "data_rights_runtime_lease_chk",
+      "kind": "c",
+      "definition": "CHECK (((lease_token IS NULL) = (lease_expires_at IS NULL)))",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "name": "data_rights_runtime_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (id)",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "name": "data_rights_runtime_singleton_chk",
+      "kind": "c",
+      "definition": "CHECK ((id = 1))",
+      "validated": true
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "name": "data_rights_runtime_window_chk",
+      "kind": "c",
+      "definition": "CHECK (((restore_window_hours IS NULL) OR ((restore_window_hours >= 0) AND (restore_window_hours <= 840))))",
+      "validated": true
+    }
+  ],
+  "indexes": [
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_active_uidx",
+      "definition": "CREATE UNIQUE INDEX data_deletion_requests_active_uidx ON public.data_deletion_requests USING btree (search_id_snapshot) WHERE (state = ANY (ARRAY['pending'::text, 'erasing'::text, 'cleanup_pending'::text]))",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_due_idx",
+      "definition": "CREATE INDEX data_deletion_requests_due_idx ON public.data_deletion_requests USING btree (state, purge_after, id)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_mutation_uidx",
+      "definition": "CREATE UNIQUE INDEX data_deletion_requests_mutation_uidx ON public.data_deletion_requests USING btree (search_id_snapshot, mutation_id)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_parent_idx",
+      "definition": "CREATE INDEX data_deletion_requests_parent_idx ON public.data_deletion_requests USING btree (parent_request_id)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_pkey",
+      "definition": "CREATE UNIQUE INDEX data_deletion_requests_pkey ON public.data_deletion_requests USING btree (id)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_requester_idx",
+      "definition": "CREATE INDEX data_deletion_requests_requester_idx ON public.data_deletion_requests USING btree (requester_user_id)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "data_deletion_requests",
+      "name": "data_deletion_requests_search_idx",
+      "definition": "CREATE INDEX data_deletion_requests_search_idx ON public.data_deletion_requests USING btree (search_id)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "name": "data_rights_cleanup_objects_due_idx",
+      "definition": "CREATE INDEX data_rights_cleanup_objects_due_idx ON public.data_rights_cleanup_objects USING btree (state, retry_at)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "name": "data_rights_cleanup_objects_object_uidx",
+      "definition": "CREATE UNIQUE INDEX data_rights_cleanup_objects_object_uidx ON public.data_rights_cleanup_objects USING btree (request_id, provider_kind, object_id)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "data_rights_cleanup_objects",
+      "name": "data_rights_cleanup_objects_pkey",
+      "definition": "CREATE UNIQUE INDEX data_rights_cleanup_objects_pkey ON public.data_rights_cleanup_objects USING btree (id)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "data_rights_runtime",
+      "name": "data_rights_runtime_pkey",
+      "definition": "CREATE UNIQUE INDEX data_rights_runtime_pkey ON public.data_rights_runtime USING btree (id)",
+      "valid": true,
+      "ready": true
+    }
+  ]
+}

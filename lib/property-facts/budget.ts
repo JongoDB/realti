@@ -1,3 +1,4 @@
+import { lockSearchFence } from "../data-rights/guards";
 import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb, type AppDatabase } from "../db/client";
@@ -25,7 +26,7 @@ export class ChainBudget {
       return value;
     } finally { if (timer) clearTimeout(timer); }
   }
-  async database<T>(work: (db: AppDatabase) => PromiseLike<T>): Promise<T> {
+  async database<T>(work: (db: AppDatabase) => PromiseLike<T>, scope?: { actor: string; searchId: string }): Promise<T> {
     return this.run(() => getDb().transaction(async tx => {
       if (this.remaining() <= 25) throw new SourceFailure("timeout");
       // No provider HTTP happens in this transaction. Pool waits count against
@@ -33,6 +34,7 @@ export class ChainBudget {
       const milliseconds = String(Math.max(1, Math.floor(this.remaining() - 25)));
       await tx.execute(sql`select set_config('statement_timeout', ${milliseconds}, true), set_config('lock_timeout', ${milliseconds}, true)`);
       if (this.remaining() <= 25) throw new SourceFailure("timeout");
+      if (scope && !await lockSearchFence(tx, scope.actor, scope.searchId)) throw new SourceFailure("no_context");
       const value = await work(tx as unknown as AppDatabase);
       if (this.remaining() <= 25) throw new SourceFailure("timeout");
       return value;

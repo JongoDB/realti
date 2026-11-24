@@ -1,3 +1,4 @@
+import { searchAvailable } from "../data-rights/guards";
 import "server-only";
 import { planCopy } from "../copy/plan";
 import { and, eq, sql } from "drizzle-orm";
@@ -127,6 +128,7 @@ export async function readPlanPreview(actor: string | null, searchId: string, ho
   if (!access.ok) return access;
   if (homeId != null && !z.uuid().safeParse(homeId).success) return denied("not_found");
   return getDb().transaction(async tx => {
+    if (!await searchAvailable(tx, searchId)) return denied("not_found");
     const [plan] = await tx.select().from(plans).where(eq(plans.searchId, searchId));
     const intake = readIntake(plan?.facts ?? {});
     const dealRows = plan ? await tx.select().from(deals).where(eq(deals.planId, plan.id)) : [];

@@ -1,3 +1,4 @@
+import { lockSearchFence, searchAvailable } from "../data-rights/guards";
 import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { requireMember } from "../authz";
 import { getDb } from "../db/client";
@@ -39,6 +40,7 @@ function toCriterion(row: typeof criteria.$inferSelect): Criterion {
 }
 
 export async function readCriteria(searchId: string) {
+  if (!await searchAvailable(getDb(), searchId)) return [];
   const rows = await getDb()
     .select()
     .from(criteria)
@@ -70,7 +72,8 @@ export async function createCriterion(actorUserId: string | null, searchId: stri
   if (!parsed.ok) return { ok: false as const, code: "validation" as const };
   try {
     const criterionId = await getDb().transaction(async (tx) => {
-      await tx.execute(sql`select id from searches where id = ${searchId}::uuid for update`);
+      if (!await lockSearchFence(tx, access.userId, searchId)) return null;
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('criterion-cap'), hashtext(${searchId}))`);
       const [countRow] = await tx.select({ n: count() }).from(criteria).where(eq(criteria.searchId, searchId));
       if (Number(countRow?.n ?? 0) >= criterionCap) {
         const error = new Error("criterion_cap");
@@ -99,6 +102,7 @@ export async function createCriterion(actorUserId: string | null, searchId: stri
       if (!row) throw new Error("criterion insert failed");
       return row.id;
     });
+    if (!criterionId) return { ok: false as const, code: "not_found" as const };
     logEvent({
       msg: "criterion created",
       event: "criterion.created",
@@ -117,18 +121,21 @@ export async function deleteCriterion(actorUserId: string | null, searchId: stri
   const access = await requireMember(actorUserId, searchId, ["buyer"]);
   if (!access.ok) return access;
   if (!uuidPattern.test(criterionId)) return { ok: false as const, code: "not_found" as const };
-  const removed = await getDb()
-    .delete(criteria)
-    .where(and(eq(criteria.id, criterionId), eq(criteria.searchId, searchId)))
-    .returning({ id: criteria.id });
-  if (removed.length === 0) return { ok: false as const, code: "not_found" as const };
-  logEvent({
-    msg: "criterion deleted",
-    event: "criterion.deleted",
-    userId: access.userId,
-    searchId,
+  return getDb().transaction(async tx => {
+    if (!await lockSearchFence(tx, access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
+    const removed = await tx
+      .delete(criteria)
+      .where(and(eq(criteria.id, criterionId), eq(criteria.searchId, searchId)))
+      .returning({ id: criteria.id });
+    if (removed.length === 0) return { ok: false as const, code: "not_found" as const };
+    logEvent({
+      msg: "criterion deleted",
+      event: "criterion.deleted",
+      userId: access.userId,
+      searchId,
   });
   return { ok: true as const };
+  });
 }
 
 export async function listCriteria(actorUserId: string | null, searchId: string) {

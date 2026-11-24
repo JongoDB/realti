@@ -15,6 +15,7 @@ const steps = [
   { migration: "0018", args: ["--import", "tsx", "scripts/apply-plan-origins-schema.ts"] },
   { migration: "0019", args: ["scripts/apply-notification-schema.ts"] },
   { migration: "0020", args: ["--import", "tsx", "scripts/apply-search-owner-schema.ts"] },
+  { migration: "0021", args: ["--import", "tsx", "scripts/apply-data-rights-schema.ts"] },
 ] as const;
 
 export type SchemaRunner = (

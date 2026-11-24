@@ -1,3 +1,4 @@
+import { searchAvailable } from "@/lib/data-rights/guards";
 import { eq } from "drizzle-orm";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
@@ -21,8 +22,8 @@ export async function GET(_request: Request, context: { params: Promise<{ photoI
   const access = await requireMember(session.user.id, row.searchId);
   if (!access.ok) return new Response(null, { status: access.code === "unauthenticated" ? 401 : 404 });
   const blob = await getBlobStore().read(row.storageKey);
-  if (!blob) return new Response(null, { status: 404 });
+  if (!blob || !await searchAvailable(getDb(), row.searchId)) return new Response(null, { status: 404 });
   return new Response(Buffer.from(blob.body), {
-    headers: { "content-type": "image/webp", "x-content-type-options": "nosniff" },
+    headers: { "content-type": "image/webp", "x-content-type-options": "nosniff", "cache-control": "private, no-store" },
   });
 }

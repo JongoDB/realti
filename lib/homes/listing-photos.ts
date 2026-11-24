@@ -1,3 +1,4 @@
+import { lockSearchFence, searchAvailable } from "../data-rights/guards";
 // Getting the listing photos for homes saved before Realti kept the gallery
 // (docs/specs/listing-gallery.md § Backfill). Only homes.listing_photo_urls and homes.image_url
 // change: a re-read here never touches a fact or its provenance, so nothing the household
@@ -48,17 +49,21 @@ export async function refreshListingPhotos(
   if (!read.ok || !read.fetched || !read.matched || read.notice) return { ok: true, found: false };
   const gallery = acceptListingPhotoUrls(read.photoUrls, source) ?? [];
 
-  await getDb()
-    .update(homes)
-    .set(gallery.length > 0 ? { listingPhotoUrls: gallery, imageUrl: gallery[0] } : { listingPhotoUrls: gallery })
-    .where(and(eq(homes.id, row.id), eq(homes.searchId, searchId)));
-  logEvent({ msg: "listing photos stored", event: "home.updated", userId: access.userId, searchId, homeId: row.id });
-  return { ok: true, found: gallery.length > 0 };
+  return getDb().transaction(async tx => {
+    if (!await lockSearchFence(tx, access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
+    await tx
+      .update(homes)
+      .set(gallery.length > 0 ? { listingPhotoUrls: gallery, imageUrl: gallery[0] } : { listingPhotoUrls: gallery })
+      .where(and(eq(homes.id, row.id), eq(homes.searchId, searchId)));
+    logEvent({ msg: "listing photos stored", event: "home.updated", userId: access.userId, searchId, homeId: row.id });
+    return { ok: true, found: gallery.length > 0 };
+  });
 }
 
 // The homes a run tries: on a listing site and never read for their gallery, newest first. Homes
 // with the household's own photos are included, since listing photos come first in the gallery.
 export async function homesMissingListingPhotos(searchId: string, limit?: number) {
+  if (!await searchAvailable(getDb(), searchId)) return [];
   const query = getDb()
     .select({ id: homes.id })
     .from(homes)

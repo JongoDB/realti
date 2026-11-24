@@ -1,3 +1,4 @@
+import { searchAvailable } from "../data-rights/guards";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
@@ -57,8 +58,9 @@ export async function ensureHomeFacts(actor: string | null, searchId: string, ho
       const eligible = previous
         ? sql`${propertyFactSources.inputKey} = ${previous.inputKey} and ${propertyFactSources.status} = ${previous.status} and ${propertyFactSources.attemptId} is not distinct from ${previous.attemptId}::uuid and ${propertyFactSources.leaseUntil} is not distinct from ${previous.leaseUntil?.toISOString() ?? null}::timestamptz and ${propertyFactSources.attemptedAt} is not distinct from ${previous.attemptedAt?.toISOString() ?? null}::timestamptz`
         : sql`false`;
-      const claimed = await budget.database(database => database.execute(sql`insert into property_fact_sources (${sql.join(columns.map(c => sql.identifier(c)), sql`, `)}) select ${sql.join(valueSql, sql`, `)} where ${fence} on conflict (home_id, source_id) do update set schema_version = excluded.schema_version, input_key = excluded.input_key, status = excluded.status, attempt_id = excluded.attempt_id, lease_until = excluded.lease_until, attempted_at = excluded.attempted_at, retry_after = null, reason = null, facts = excluded.facts, checked_at = excluded.checked_at, expires_at = excluded.expires_at where ${eligible} and ${fence} returning home_id`));
-      if (!claimed.rows.length) return;
+      const admission = { actor: access.actor, searchId };
+      const claimed = await budget.database(database => database.execute(sql`insert into property_fact_sources (${sql.join(columns.map(c => sql.identifier(c)), sql`, `)}) select ${sql.join(valueSql, sql`, `)} where ${fence} on conflict (home_id, source_id) do update set schema_version = excluded.schema_version, input_key = excluded.input_key, status = excluded.status, attempt_id = excluded.attempt_id, lease_until = excluded.lease_until, attempted_at = excluded.attempted_at, retry_after = null, reason = null, facts = excluded.facts, checked_at = excluded.checked_at, expires_at = excluded.expires_at where ${eligible} and ${fence} returning home_id`), admission);
+      if (!claimed.rows.length || !await searchAvailable(db, searchId)) return;
       if (remaining() <= 100) return;
       const controller = new AbortController();
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -95,7 +97,7 @@ export async function ensureHomeFacts(actor: string | null, searchId: string, ho
         checkedAt: retained ? previous.checkedAt : checked ? new Date(now()) : null,
         expiresAt: retained ? previous.expiresAt : success && !failedPart ? new Date(now() + source.refreshMs) : null,
       };
-      await budget.database(database => database.update(propertyFactSources).set(completed).where(and(scope, eq(propertyFactSources.attemptId, attemptId), eq(propertyFactSources.inputKey, inputKey), sql`${propertyFactSources.leaseUntil} > ${new Date(now()).toISOString()}::timestamptz`, fence)));
+      await budget.database(database => database.update(propertyFactSources).set(completed).where(and(scope, eq(propertyFactSources.attemptId, attemptId), eq(propertyFactSources.inputKey, inputKey), sql`${propertyFactSources.leaseUntil} > ${new Date(now()).toISOString()}::timestamptz`, fence)), admission);
     };
     let index = 0;
     const worker = async () => {

@@ -1,7 +1,8 @@
+import { lockSearchFence, searchAvailable } from "../data-rights/guards";
 import { and, asc, count, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { isRole, requireMember, type Role } from "../authz";
 import { getDb } from "../db/client";
-import { comments, homes, householdNotes, user, votes } from "../db/schema";
+import { comments, homes, householdNotes, searches, user, votes } from "../db/schema";
 import { logEvent } from "../log";
 import { personName } from "../names";
 import { readRenderSearchPeople } from "../searches/people";
@@ -100,9 +101,9 @@ function requiredBody(value: unknown): { ok: true; body: string } | { ok: false;
   return { ok: true, body: text };
 }
 
-async function loadHome(searchId: string, homeId: string) {
+async function loadHome(searchId: string, homeId: string, db: Pick<ReturnType<typeof getDb>, "select"> = getDb()) {
   if (!uuidPattern.test(homeId)) return null;
-  const [row] = await getDb()
+  const [row] = await db
     .select({ id: homes.id })
     .from(homes)
     .where(and(eq(homes.id, homeId), eq(homes.searchId, searchId)));
@@ -143,6 +144,7 @@ function byRoleThenName(a: ListVoter, b: ListVoter) {
 }
 
 export async function readListVotes(searchId: string, homeIds: string[], actorUserId: string) {
+  if (!await searchAvailable(getDb(), searchId)) return new Map<string, { tally: Tally; myVote: VoteValue | null; voters: ListVoter[] }>();
   const memberRows = await readRenderSearchPeople(searchId);
   const active = new Set<string>();
   const people = new Map<string, { name: string; role: Role }>();
@@ -157,7 +159,8 @@ export async function readListVotes(searchId: string, homeIds: string[], actorUs
       : await getDb()
           .select({ homeId: votes.homeId, userId: votes.userId, vote: votes.vote })
           .from(votes)
-          .where(inArray(votes.homeId, homeIds));
+          .innerJoin(homes, eq(homes.id, votes.homeId))
+          .where(and(inArray(votes.homeId, homeIds), eq(homes.searchId, searchId)));
   const grouped = new Map<string, { userId: string; vote: string }[]>();
   for (const row of rows) {
     const list = grouped.get(row.homeId) ?? [];
@@ -189,7 +192,9 @@ export async function readCommentCounts(homeIds: string[]) {
   const rows = await getDb()
     .select({ homeId: comments.homeId, n: count() })
     .from(comments)
-    .where(and(inArray(comments.homeId, homeIds), isNull(comments.deletedAt)))
+    .innerJoin(homes, eq(homes.id, comments.homeId))
+    .innerJoin(searches, eq(searches.id, homes.searchId))
+    .where(and(inArray(comments.homeId, homeIds), isNull(comments.deletedAt), isNull(searches.deletionRequestId)))
     .groupBy(comments.homeId);
   for (const row of rows) counts.set(row.homeId, Number(row.n));
   return counts;
@@ -201,6 +206,7 @@ export async function readHomeCollaboration(input: {
   actorUserId: string;
   role: Role;
 }) {
+  if (!await searchAvailable(getDb(), input.searchId) || !await loadHome(input.searchId, input.homeId)) return { tally: { yes: 0, maybe: 0, no: 0, unvoted: 0 }, votes: [] as VoteView[], myVote: null, comments: [] as CommentView[] };
   const { active, removed } = await membershipSets(input.searchId);
   const voteRows = await getDb()
     .select({
@@ -313,48 +319,54 @@ export async function readHomeCollaboration(input: {
 export async function setVote(actorUserId: string | null, searchId: string, homeId: string, input: VoteInput) {
   const access = await requireMember(actorUserId, searchId);
   if (!access.ok) return access;
-  const home = await loadHome(searchId, homeId);
-  if (!home) return { ok: false as const, code: "not_found" as const };
-  const vote = voteValue(input.vote);
-  if (!vote) return { ok: false as const, code: "validation" as const };
-  const note = optionalNote(input.note);
-  if (!note.ok) return note;
-  await getDb()
-    .insert(votes)
-    .values({
-      homeId: home.id,
-      userId: access.userId,
-      vote,
-      note: note.note,
-      voterRole: access.role,
-      updatedAt: new Date(),
-    })
-    .onConflictDoUpdate({
-      target: [votes.homeId, votes.userId],
-      set: {
+  return getDb().transaction(async tx => {
+    if (!await lockSearchFence(tx, access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
+    const home = await loadHome(searchId, homeId, tx);
+    if (!home) return { ok: false as const, code: "not_found" as const };
+    const vote = voteValue(input.vote);
+    if (!vote) return { ok: false as const, code: "validation" as const };
+    const note = optionalNote(input.note);
+    if (!note.ok) return note;
+    await tx
+      .insert(votes)
+      .values({
+        homeId: home.id,
+        userId: access.userId,
         vote,
-        ...(input.note === undefined ? {} : { note: note.note }),
+        note: note.note,
         voterRole: access.role,
         updatedAt: new Date(),
-      },
+      })
+      .onConflictDoUpdate({
+        target: [votes.homeId, votes.userId],
+        set: {
+          vote,
+          ...(input.note === undefined ? {} : { note: note.note }),
+          voterRole: access.role,
+          updatedAt: new Date(),
+        },
+      });
+    logEvent({
+      msg: "vote upserted",
+      event: "vote.upserted",
+      userId: access.userId,
+      searchId,
+      homeId: home.id,
     });
-  logEvent({
-    msg: "vote upserted",
-    event: "vote.upserted",
-    userId: access.userId,
-    searchId,
-    homeId: home.id,
+    return { ok: true as const };
   });
-  return { ok: true as const };
 }
 
 export async function clearVote(actorUserId: string | null, searchId: string, homeId: string) {
   const access = await requireMember(actorUserId, searchId);
   if (!access.ok) return access;
-  const home = await loadHome(searchId, homeId);
-  if (!home) return { ok: false as const, code: "not_found" as const };
-  await getDb().delete(votes).where(and(eq(votes.homeId, home.id), eq(votes.userId, access.userId)));
-  return { ok: true as const };
+  return getDb().transaction(async tx => {
+    if (!await lockSearchFence(tx, access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
+    const home = await loadHome(searchId, homeId, tx);
+    if (!home) return { ok: false as const, code: "not_found" as const };
+    await tx.delete(votes).where(and(eq(votes.homeId, home.id), eq(votes.userId, access.userId)));
+    return { ok: true as const };
+  });
 }
 
 async function householdActor(actorUserId: string | null, searchId: string, homeId: string) {
@@ -370,24 +382,27 @@ async function householdActor(actorUserId: string | null, searchId: string, home
 export async function addHouseholdNote(actorUserId: string | null, searchId: string, homeId: string, body: unknown) {
   const access = await householdActor(actorUserId, searchId, homeId);
   if (!access.ok) return access;
-  const parsed = requiredBody(body);
-  if (!parsed.ok) return parsed;
-  try {
-    const [inserted] = await getDb()
-      .insert(householdNotes)
-      .values({
-        homeId: access.homeId,
-        authorUserId: access.access.userId,
-        authorRole: access.access.role,
-        body: parsed.body,
-      })
-      .returning({ id: householdNotes.id });
-    if (!inserted) throw new Error("household note insert failed");
-    return { ok: true as const, noteId: inserted.id };
-  } catch (error) {
-    if (pgCode(error) === "23514") return { ok: false as const, code: "validation" as const };
-    throw error;
-  }
+  return getDb().transaction(async tx => {
+    if (!await lockSearchFence(tx, access.access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
+    const parsed = requiredBody(body);
+    if (!parsed.ok) return parsed;
+    try {
+      const [inserted] = await tx
+        .insert(householdNotes)
+        .values({
+          homeId: access.homeId,
+          authorUserId: access.access.userId,
+          authorRole: access.access.role,
+          body: parsed.body,
+        })
+        .returning({ id: householdNotes.id });
+      if (!inserted) throw new Error("household note insert failed");
+      return { ok: true as const, noteId: inserted.id };
+    } catch (error) {
+      if (pgCode(error) === "23514") return { ok: false as const, code: "validation" as const };
+      throw error;
+    }
+  });
 }
 
 export async function updateHouseholdNote(
@@ -399,42 +414,48 @@ export async function updateHouseholdNote(
 ) {
   const access = await householdActor(actorUserId, searchId, homeId);
   if (!access.ok) return access;
-  if (!uuidPattern.test(noteId)) return { ok: false as const, code: "not_found" as const };
-  const [note] = await getDb()
-    .select()
-    .from(householdNotes)
-    .where(and(eq(householdNotes.id, noteId), eq(householdNotes.homeId, access.homeId)));
-  if (!note) return { ok: false as const, code: "not_found" as const };
-  if (note.authorUserId !== access.access.userId) return deny(access.access, access.homeId, "forbidden");
-  const parsed = requiredBody(body);
-  if (!parsed.ok) return parsed;
-  const updated = await getDb()
-    .update(householdNotes)
-    .set({ body: parsed.body, updatedAt: new Date() })
-    .where(eq(householdNotes.id, note.id))
-    .returning({ id: householdNotes.id });
-  if (updated.length === 0) return { ok: false as const, code: "not_found" as const };
-  return { ok: true as const, noteId: note.id };
+  return getDb().transaction(async tx => {
+    if (!await lockSearchFence(tx, access.access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
+    if (!uuidPattern.test(noteId)) return { ok: false as const, code: "not_found" as const };
+    const [note] = await tx
+      .select()
+      .from(householdNotes)
+      .where(and(eq(householdNotes.id, noteId), eq(householdNotes.homeId, access.homeId)));
+    if (!note) return { ok: false as const, code: "not_found" as const };
+    if (note.authorUserId !== access.access.userId) return deny(access.access, access.homeId, "forbidden");
+    const parsed = requiredBody(body);
+    if (!parsed.ok) return parsed;
+    const updated = await tx
+      .update(householdNotes)
+      .set({ body: parsed.body, updatedAt: new Date() })
+      .where(eq(householdNotes.id, note.id))
+      .returning({ id: householdNotes.id });
+    if (updated.length === 0) return { ok: false as const, code: "not_found" as const };
+    return { ok: true as const, noteId: note.id };
+  });
 }
 
 export async function deleteHouseholdNote(actorUserId: string | null, searchId: string, homeId: string, noteId: string) {
   const access = await householdActor(actorUserId, searchId, homeId);
   if (!access.ok) return access;
-  if (!uuidPattern.test(noteId)) return { ok: false as const, code: "not_found" as const };
-  const [note] = await getDb()
-    .select()
-    .from(householdNotes)
-    .where(and(eq(householdNotes.id, noteId), eq(householdNotes.homeId, access.homeId)));
-  if (!note) return { ok: false as const, code: "not_found" as const };
-  if (note.authorUserId !== access.access.userId && access.access.role !== "buyer") {
-    return deny(access.access, access.homeId, "forbidden");
-  }
-  const deleted = await getDb()
-    .delete(householdNotes)
-    .where(eq(householdNotes.id, note.id))
-    .returning({ id: householdNotes.id });
-  if (deleted.length === 0) return { ok: false as const, code: "not_found" as const };
-  return { ok: true as const, noteId: note.id };
+  return getDb().transaction(async tx => {
+    if (!await lockSearchFence(tx, access.access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
+    if (!uuidPattern.test(noteId)) return { ok: false as const, code: "not_found" as const };
+    const [note] = await tx
+      .select()
+      .from(householdNotes)
+      .where(and(eq(householdNotes.id, noteId), eq(householdNotes.homeId, access.homeId)));
+    if (!note) return { ok: false as const, code: "not_found" as const };
+    if (note.authorUserId !== access.access.userId && access.access.role !== "buyer") {
+      return deny(access.access, access.homeId, "forbidden");
+    }
+    const deleted = await tx
+      .delete(householdNotes)
+      .where(eq(householdNotes.id, note.id))
+      .returning({ id: householdNotes.id });
+    if (deleted.length === 0) return { ok: false as const, code: "not_found" as const };
+    return { ok: true as const, noteId: note.id };
+  });
 }
 
 export async function addComment(actorUserId: string | null, searchId: string, homeId: string, body: unknown) {
@@ -445,6 +466,7 @@ export async function addComment(actorUserId: string | null, searchId: string, h
   if (!parsed.ok) return parsed;
   try {
     return await getDb().transaction(async (tx) => {
+      if (!await lockSearchFence(tx, access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext('comment-rate'), hashtext(${access.userId}))`);
       const [home] = await tx
         .select({ id: homes.id })
@@ -482,20 +504,23 @@ export async function addComment(actorUserId: string | null, searchId: string, h
 export async function deleteComment(actorUserId: string | null, searchId: string, homeId: string, commentId: string) {
   const access = await requireMember(actorUserId, searchId);
   if (!access.ok) return access;
-  const home = await loadHome(searchId, homeId);
-  if (!home) return { ok: false as const, code: "not_found" as const };
-  if (!uuidPattern.test(commentId)) return { ok: false as const, code: "not_found" as const };
-  const [comment] = await getDb()
-    .select()
-    .from(comments)
-    .where(and(eq(comments.id, commentId), eq(comments.homeId, home.id), isNull(comments.deletedAt)));
-  if (!comment) return { ok: false as const, code: "not_found" as const };
-  if (comment.authorUserId !== access.userId && access.role !== "buyer") return deny(access, home.id, "forbidden");
-  const updated = await getDb()
-    .update(comments)
-    .set({ deletedAt: new Date() })
-    .where(and(eq(comments.id, comment.id), isNull(comments.deletedAt)))
-    .returning({ id: comments.id });
-  if (updated.length === 0) return { ok: false as const, code: "not_found" as const };
-  return { ok: true as const, commentId: comment.id };
+  return getDb().transaction(async tx => {
+    if (!await lockSearchFence(tx, access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
+    const home = await loadHome(searchId, homeId, tx);
+    if (!home) return { ok: false as const, code: "not_found" as const };
+    if (!uuidPattern.test(commentId)) return { ok: false as const, code: "not_found" as const };
+    const [comment] = await tx
+      .select()
+      .from(comments)
+      .where(and(eq(comments.id, commentId), eq(comments.homeId, home.id), isNull(comments.deletedAt)));
+    if (!comment) return { ok: false as const, code: "not_found" as const };
+    if (comment.authorUserId !== access.userId && access.role !== "buyer") return deny(access, home.id, "forbidden");
+    const updated = await tx
+      .update(comments)
+      .set({ deletedAt: new Date() })
+      .where(and(eq(comments.id, comment.id), isNull(comments.deletedAt)))
+      .returning({ id: comments.id });
+    if (updated.length === 0) return { ok: false as const, code: "not_found" as const };
+    return { ok: true as const, commentId: comment.id };
+  });
 }

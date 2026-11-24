@@ -1,3 +1,4 @@
+import { searchAvailable } from "../data-rights/guards";
 import { sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 
@@ -12,6 +13,7 @@ function firstRow(result: unknown): Record<string, unknown> | undefined {
 
 async function countRelation(table: "homes" | "offer_intents", searchId: string) {
   const db = getDb();
+  if (!await searchAvailable(db, searchId)) return 0;
   const relation = table === "homes" ? "public.homes" : "public.offer_intents";
   const present = await db.execute(sql`select to_regclass(${relation}) as reg`);
   // A relation that has not been migrated has no rows to count.

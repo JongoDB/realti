@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { requireMember } from "../../lib/authz";
@@ -7,6 +6,7 @@ import { commandFixture } from "../deals/command-fixtures";
 import { resetApp } from "../helpers/db";
 import { getDb } from "../../lib/db/client";
 import { scheduleSearchDeletion, undoSearchDeletion, getSearchDeletionStatus } from "../../lib/data-rights/deletion";
+import { runSearchErasureWorker } from "../../lib/data-rights/worker";
 
 const freshBuyer = (id: string) => ({ userId: id, sessionCreatedAt: new Date() });
 
@@ -16,32 +16,32 @@ describe("docs/specs/data-rights.md", () => {
 
   it("Buyer schedules a search's deletion, members are fenced, undo restores access, and erasure after grace removes its rows.", async () => {
     const f = await commandFixture();
-    // This assertion makes the first red run identify the missing feature before
-    // loading its entry point. The remaining assertions exercise the real DB.
-    expect(existsSync("lib/data-rights/deletion.ts"), "search deletion command exists").toBe(true);
-    const modulePath = "../../lib/data-rights/deletion";
-    const deletion = await import(modulePath);
     const actor = { userId: f.people.buyer, sessionCreatedAt: new Date() };
     process.env.TRUST_DELETION_ENABLED = "true";
     try {
-      const scheduled = await deletion.scheduleSearchDeletion(actor, f.search.id, " Home ", crypto.randomUUID());
+      const scheduled = await scheduleSearchDeletion(actor, f.search.id, " Home ", crypto.randomUUID());
       expect(scheduled).toMatchObject({ ok: true });
       for (const role of ["buyer", "partner", "family", "agent"]) {
         expect(await requireMember(f.people[role], f.search.id)).toEqual({ ok: false, code: "not_found" });
       }
       expect(await f.db.select().from(memberships).where(eq(memberships.searchId, f.search.id))).toHaveLength(4);
-      expect(await deletion.undoSearchDeletion(actor, f.search.id)).toMatchObject({ ok: true });
+      expect(await undoSearchDeletion(actor, f.search.id)).toMatchObject({ ok: true });
       expect((await requireMember(f.people.partner, f.search.id)).ok).toBe(true);
       expect((await f.db.select().from(homes).where(eq(homes.id, f.home.id)))).toHaveLength(1);
-      const again = await deletion.scheduleSearchDeletion(actor, f.search.id, "Home", crypto.randomUUID());
+      const again = await scheduleSearchDeletion(actor, f.search.id, "Home", crypto.randomUUID());
       expect(again).toMatchObject({ ok: true });
+      if (!again.ok) throw new Error(again.code);
       await f.db.execute(sql`update data_deletion_requests set requested_at = now() - interval '8 days', purge_after = now() - interval '1 day' where id = ${again.requestId}`);
-      const workerPath = "../../lib/data-rights/worker";
-      const worker = await import(workerPath);
-      await worker.runLocalErasure(again.requestId);
+      const authority = { origin: "https://realti.example", projectId: "rlt140-local" };
+      await f.db.execute(sql`insert into data_rights_runtime (id, worker_origin, project_id, generation)
+        values (1, ${authority.origin}, ${authority.projectId}, 1) on conflict (id) do update
+        set worker_origin = excluded.worker_origin, project_id = excluded.project_id, generation = excluded.generation`);
+      expect(await runSearchErasureWorker({ db: f.db, authority, requestId: again.requestId })).toMatchObject({ code: "ok", erased: 1 });
       expect(await f.db.select().from(searches).where(eq(searches.id, f.search.id))).toHaveLength(0);
       expect(await f.db.select().from(homes).where(eq(homes.id, f.home.id))).toHaveLength(0);
       expect(await f.db.select().from(memberships).where(eq(memberships.searchId, f.search.id))).toHaveLength(0);
+      expect(await getSearchDeletionStatus(f.people.buyer, f.search.id)).toMatchObject({ state: "cleanup_pending", canUndo: false });
+      expect(await getSearchDeletionStatus(f.people.partner, f.search.id)).toBeNull();
     } finally {
       delete process.env.TRUST_DELETION_ENABLED;
     }
@@ -134,5 +134,19 @@ describe("docs/specs/data-rights.md", () => {
       (target_kind, search_id_snapshot, mutation_id, purge_after, copy_version)
       values ('account', ${crypto.randomUUID()}::uuid, ${crypto.randomUUID()}::uuid, now() + interval '7 days', 'v1')`)).rejects.toThrow();
     expect((await getDb().execute(sql`select id from data_deletion_requests where target_kind = 'account'`)).rows).toEqual([]);
+  });
+
+  it("the requester retains cleanup status after root erasure without retaining the search name", async () => {
+    vi.stubEnv("TRUST_DELETION_ENABLED", "true");
+    const f = await commandFixture();
+    const request = await scheduleSearchDeletion(freshBuyer(f.people.buyer), f.search.id, "Home", crypto.randomUUID());
+    if (!request.ok) throw new Error(request.code);
+    await f.db.delete(searches).where(eq(searches.id, f.search.id));
+    await f.db.execute(sql`update data_deletion_requests set state='cleanup_pending',database_erased_at=now() where id=${request.requestId}`);
+    const status = await getSearchDeletionStatus(f.people.buyer, f.search.id);
+    expect(status).toMatchObject({ buyer: true, state: "cleanup_pending", canUndo: false });
+    expect(status).not.toHaveProperty("name");
+    expect(await getSearchDeletionStatus(f.people.partner, f.search.id)).toBeNull();
+    expect(await getSearchDeletionStatus(f.people.other, f.search.id)).toBeNull();
   });
 });

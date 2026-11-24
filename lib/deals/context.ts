@@ -1,7 +1,8 @@
+import { lockSearchFence, searchAvailable } from "../data-rights/guards";
 // Shared by domain commands and local fixture seeders outside Next's RSC loader.
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { deals, invitations, memberships, participants, plans, steps, user } from "../db/schema";
+import { deals, invitations, memberships, participants, plans, searches, steps, user } from "../db/schema";
 import { logEvent } from "../log";
 import { ensurePlan, type DomainTx } from "../plans/commands";
 import { isHousehold, isLightRole, toWorkspaceRole } from "../roles";
@@ -81,6 +82,9 @@ export async function reconcileSearchParticipants(searchId: string) {
   await getDb().transaction(async tx => {
     await tx.execute(sql`set local lock_timeout = '250ms'`);
     await tx.execute(sql`set local statement_timeout = '1s'`);
+    // Background repair has no actor; hold the search admission lock before Plan.
+    const [search] = await tx.select({ fence: searches.deletionRequestId }).from(searches).where(eq(searches.id, searchId)).for("share");
+    if (!search || search.fence !== null) return;
     const [plan] = await tx.select().from(plans).where(eq(plans.searchId, searchId)).for("update");
     if (plan) await retireStale(tx, plan.id, await loadParticipants(tx, searchId, plan.id));
   });
@@ -103,6 +107,7 @@ export async function readTransaction<T>(work: (tx: DomainTx, stale: StaleSearch
 export async function planContext(tx: DomainTx, actor: string | null, searchId: string, dealId?: string | null, stale?: StaleSearches, render = stale?.render === true) {
   if (!actor) return denied("unauthenticated");
   if (!uuidPattern.test(searchId) || (dealId != null && !uuidPattern.test(dealId))) return denied("not_found");
+  if (!(stale ? await searchAvailable(tx, searchId) : await lockSearchFence(tx, actor, searchId))) return denied("not_found");
   let memberRows = await loadMembers(tx, searchId);
   let member = memberRows.find(r => r.member.userId === actor && !r.member.removedAt)?.member ?? null;
   let role = member ? toWorkspaceRole(member.role) : null;
@@ -112,9 +117,11 @@ export async function planContext(tx: DomainTx, actor: string | null, searchId: 
       .where(and(eq(plans.searchId, searchId), eq(participants.userId, actor), isNull(participants.removedAt), dealId ? eq(deals.id, dealId) : undefined)).limit(1);
     if (!candidates.length) return denied("not_found");
   }
-  const ensured = render
-    ? (await tx.select().from(plans).where(eq(plans.searchId, searchId)))[0] ?? null
-    : await ensurePlan(searchId, tx);
+  let ensured = (await tx.select().from(plans).where(eq(plans.searchId, searchId)))[0] ?? null;
+  if (!ensured && !render) {
+    if (stale && !await lockSearchFence(tx, actor, searchId)) return denied("not_found");
+    ensured = await ensurePlan(searchId, tx);
+  }
   if (!ensured) return denied("not_found");
   let plan = ensured;
   if (!stale) {
@@ -169,6 +176,7 @@ export async function withHouseholdContext<T>(actor: string | null, searchId: st
   if (!uuidPattern.test(searchId)) return denied("not_found");
   try {
     return await getDb().transaction(async tx => {
+      if (!await lockSearchFence(tx, actor, searchId)) return denied("not_found");
       const member = await currentMember(tx, searchId, actor);
       const role = member ? toWorkspaceRole(member.role) : null;
       if (!role || role === "family") return denied("not_found");

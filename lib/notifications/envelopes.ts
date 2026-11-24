@@ -1,3 +1,4 @@
+import { lockSearchFence, searchAvailable } from "../data-rights/guards";
 import { createHash } from "node:crypto";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
@@ -31,6 +32,7 @@ const time = (tx: DomainTx, deps: EnvelopeDependencies) => deps.now ? Promise.re
 const countSchema = z.strictObject({ homes: z.int().min(0), votes: z.int().min(0), comments: z.int().min(0), steps: z.int().min(0), dates: z.int().min(0), warnings: z.int().min(0) });
 
 async function personalAuthorization(tx: DomainTx, searchId: string, userId: string) {
+  if (!await searchAvailable(tx, searchId)) return null;
   const state = await lockNotificationUser(tx, userId);
   const [pref] = await tx.select().from(preferences).where(and(eq(preferences.searchId, searchId), eq(preferences.userId, userId)));
   const access = await notificationAccess(tx, userId, searchId);
@@ -63,6 +65,7 @@ async function evaluateGroup(tx: DomainTx, rows: Opportunity[], deps: EnvelopeDe
 export async function queueDailyEnvelope(input: { searchId: string; userId: string; batchOn: string; opportunities: Draft[] }, deps: EnvelopeDependencies) {
   if (!uuidPattern.test(input.searchId) || !validDate(input.batchOn) || !input.opportunities.length) throw new MailFailure("schema");
   return getDb().transaction(async tx => {
+    if (!await lockSearchFence(tx, input.userId, input.searchId)) return null;
     await lockMailRuntime(tx);
     const auth = await personalAuthorization(tx, input.searchId, input.userId);
     if (!auth || await isSuppressed(tx, auth.email)) return null;
@@ -135,12 +138,14 @@ async function skip(tx: DomainTx, envelope: Delivery, reason: string, now: Date)
 type Claimed = { state: "claimed"; envelope: Delivery; attemptId: string; claimToken: string; mail: OutboundMail };
 async function claimEnvelope(id: string, run: NotificationRun, deps: EnvelopeDependencies): Promise<Claimed | { state: string }> {
   return getDb().transaction(async tx => {
+    const [scope] = await tx.select({ searchId: deliveries.searchId, userId: deliveries.userId }).from(deliveries).where(eq(deliveries.id, id));
+    const available = scope ? await lockSearchFence(tx, scope.userId, scope.searchId) : false;
     const runtime = await lockMailRuntime(tx); const now = await time(tx, deps);
     const config = senderConfiguration(runtime);
     if (!config || !runOwns(runtime, run, now)) return { state: "pending" };
     const [initial] = await tx.select().from(deliveries).where(eq(deliveries.id, id));
     if (!initial) return { state: "skipped" };
-    const auth = await personalAuthorization(tx, initial.searchId, initial.userId);
+    const auth = available ? await personalAuthorization(tx, initial.searchId, initial.userId) : null;
     const [envelope] = await tx.select().from(deliveries).where(eq(deliveries.id, id)).for("update");
     if (!envelope) return { state: "skipped" };
     if (["accepted", "delivered", "failed", "unknown"].includes(envelope.state) || (envelope.state === "skipped" && envelope.firstAttemptAt)) return { state: envelope.state };
@@ -186,7 +191,22 @@ export async function dispatchEnvelope(id: string, run: NotificationRun, deps: E
   catch (error) { if (error instanceof MailFailure && error.code === "budget") return "pending"; throw error; }
   if (!("mail" in claim)) return claim.state;
   let receipt: void | MailReceipt = undefined; let failure: MailFailure | undefined;
-  try { receipt = await dispatchTransport(deps.transport ?? getMailTransport(), claim.mail); }
+  try {
+    const transport = deps.transport ?? getMailTransport();
+    // The final admission commit is the provider handoff boundary. Network stays outside SQL locks.
+    const admitted = await getDb().transaction(tx => lockSearchFence(tx, claim.envelope.userId, claim.envelope.searchId));
+    if (!admitted) {
+      return getDb().transaction(async tx => {
+        const runtime = await lockMailRuntime(tx);
+        await tx.delete(mailAttempts).where(and(eq(mailAttempts.id, claim.attemptId), eq(mailAttempts.outcome, "reserved")));
+        const [envelope] = await tx.select().from(deliveries).where(eq(deliveries.id, id)).for("update");
+        if (envelope?.leaseToken !== claim.claimToken) return "stale";
+        if (runtime.mailLeaseToken === claim.claimToken) await tx.update(runtimeTable).set({ mailLeaseToken: null, mailLeaseExpiresAt: null }).where(eq(runtimeTable.id, 1));
+        return (await skip(tx, envelope, "ineligible", await time(tx, deps))).state;
+      });
+    }
+    receipt = await dispatchTransport(transport, claim.mail);
+  }
   catch (error) { failure = safeMailFailure(error); }
   return getDb().transaction(async tx => {
     const runtime = await lockMailRuntime(tx); const now = await time(tx, deps);

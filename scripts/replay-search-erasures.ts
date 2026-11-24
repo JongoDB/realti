@@ -1,0 +1,31 @@
+// Owner step AFTER private restore. Uses production stages, no alternate delete.
+import { readFile, stat } from "node:fs/promises";
+import { drizzle } from "drizzle-orm/node-postgres";
+import * as schema from "../lib/db/schema";
+import { parseDeletionLedger, replayDeletionLedger } from "../lib/data-rights/ledger";
+import { isMain, targetClient } from "./state-pack-script";
+import { SchemaScriptError, schemaScriptFailed } from "./schema-script-errors";
+
+export async function replayErasuresCli(args: string[], env: Readonly<Record<string, string | undefined>> = process.env) {
+  const input = args.find(arg => arg.startsWith("--input="))?.slice(8);
+  if (args.some(arg => arg !== "--apply" && !arg.startsWith("--input=")) || new Set(args.map(arg => arg.split("=")[0])).size !== args.length)
+    throw new SchemaScriptError("Usage: replay-search-erasures.ts [--apply --input=<preserved ledger>]");
+  if (!args.includes("--apply")) {
+    console.log("DRY RUN: no connection or writes. Preserve the pre-restore ledger outside Neon. Restore privately with traffic, workers, mail and AI disabled. Owner configures runtime for this target, then --apply replays the same bounded worker. Reconcile retained copies and clear restored sessions/invitations before traffic returns. Missing ledger means traffic stays off.");
+    return;
+  }
+  if (!env.DATABASE_URL?.trim()) throw new SchemaScriptError("--apply requires an explicit DATABASE_URL; no .env is loaded");
+  if (!input) throw new SchemaScriptError("--apply requires --input=<preserved ledger>");
+  if ((await stat(input)).size > 4 * 1024 * 1024) throw new SchemaScriptError("Deletion ledger rejected; stop for owner review");
+  const ledger = parseDeletionLedger(JSON.parse(await readFile(input, "utf8")));
+  const client = targetClient(env.DATABASE_URL, "realti-rlt140-restore-replay")!;
+  await client.connect();
+  try {
+    const selected = await client.query<{ worker_origin: string; project_id: string }>("select worker_origin,project_id from data_rights_runtime where id=1");
+    if (!selected.rows[0]?.worker_origin || !selected.rows[0]?.project_id) throw new SchemaScriptError("Owner must configure the restored runtime before replay");
+    const outcome = await replayDeletionLedger({ db: drizzle(client, { schema }), ledger, authority: { origin: selected.rows[0].worker_origin, projectId: selected.rows[0].project_id } });
+    if (outcome.code !== "ok") throw new SchemaScriptError("Replay unfinished; keep traffic disabled and resume the same bounded replay after owner review");
+    console.log(`Replay verified: ${outcome.erased} database targets erased; pending deadlines remain fenced. External cleanup and backup reconciliation remain required.`);
+  } finally { await client.end(); }
+}
+if (isMain(import.meta.url)) replayErasuresCli(process.argv.slice(2)).catch(schemaScriptFailed);

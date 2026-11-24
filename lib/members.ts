@@ -1,3 +1,4 @@
+import { lockSearchFence, searchAvailable } from "./data-rights/guards";
 import { and, eq, gt, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
 import { retireMemberParticipants } from "./deals/context";
@@ -17,6 +18,7 @@ export function shownName(name: string | null | undefined, email: string) {
 
 // Callers check membership first; requireMember rejects an id that is not a UUID.
 export async function getSearchName(searchId: string): Promise<string | null> {
+  if (!await searchAvailable(getDb(), searchId)) return null;
   const [row] = await getDb()
     .select({ name: searches.name })
     .from(searches)
@@ -25,6 +27,7 @@ export async function getSearchName(searchId: string): Promise<string | null> {
 }
 
 export async function listMembers(searchId: string) {
+  if (!await searchAvailable(getDb(), searchId)) return [];
   return getDb()
     .select({
       userId: memberships.userId,
@@ -38,6 +41,7 @@ export async function listMembers(searchId: string) {
 }
 
 export async function listPendingInvites(searchId: string) {
+  if (!await searchAvailable(getDb(), searchId)) return [];
   return getDb()
     .select({
       id: invitations.id,
@@ -61,8 +65,14 @@ export async function renameSearch(actorUserId: string | null, searchId: string,
   if (!access.ok) return access;
   const parsed = searchName.safeParse(name.trim());
   if (!parsed.success) return { ok: false as const, code: "validation" as const };
-  await getDb().update(searches).set({ name: parsed.data }).where(eq(searches.id, searchId));
-  return { ok: true as const, searchId };
+  return getDb().transaction(async tx => {
+    // Root edits serialize on the actor before taking SHARE admission, avoiding
+    // two root writers both upgrading their search SHARE lock to UPDATE.
+    await tx.select({ id: user.id }).from(user).where(eq(user.id, access.userId)).for("update");
+    if (!await lockSearchFence(tx, access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
+    await tx.update(searches).set({ name: parsed.data }).where(eq(searches.id, searchId));
+    return { ok: true as const, searchId };
+  });
 }
 
 export async function setDisplayName(actorUserId: string | null, name: string) {
@@ -93,8 +103,7 @@ export async function leaveSearch(actorUserId: string | null, searchId: string) 
 // Both owner removal and self-leave use the same atomic cleanup. No household mail.
 async function endMembership(actorUserId: string, searchId: string, userId: string, event: "member.removed" | "member.left") {
   const removed = await getDb().transaction(async (tx) => {
-    // RLT-140 adds its user-then-search fence locks here, before legacy and Plan locks.
-    // No deletion grace period exists yet.
+    if (!await lockSearchFence(tx, actorUserId, searchId)) return { ok: false as const, code: "not_found" as const };
     const [target] = await tx
       .select()
       .from(memberships)

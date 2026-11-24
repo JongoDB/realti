@@ -35,6 +35,8 @@ const env = {
   EMAIL_FROM: "",
   BLOB_READ_WRITE_TOKEN: "",
   SIGNUP_ALLOWLIST: "",
+  TRUST_CLEANUP_ENABLED: "false",
+  CRON_SECRET: "",
   MAIL_HASH_KEY: mailHashKey,
   MAIL_UNSUBSCRIBE_KEY: mailUnsubscribeKey,
   // Test-only owner selector; live provider work is always disabled.

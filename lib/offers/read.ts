@@ -1,3 +1,4 @@
+import { searchAvailable } from "../data-rights/guards";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { requireMember, type Role } from "../authz";
 import { getDb } from "../db/client";
@@ -155,6 +156,7 @@ const offerColumns = {
 };
 
 export async function readHomeOffers(homeId: string, searchId: string, role: Role) {
+  if (!await searchAvailable(getDb(), searchId)) return { offerIntent: null, offerHistory: [], openStatus: null };
   const rows = await getDb()
     .select(offerColumns)
     .from(offerIntents)

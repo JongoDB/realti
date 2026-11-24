@@ -2,7 +2,10 @@ import { getEnv } from "@/lib/env";
 import Link from "next/link";
 import { planCopy } from "@/lib/copy/plan";
 import { notFound, redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
+import { canDeleteSearch } from "@/lib/data-rights/deletion";
+import { dataRightsCopy } from "@/lib/copy/data-rights";
+import { DeletionFocus, DeleteSearch } from "./delete-search";
+import { getSession, isFreshSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
 import { settingsCopy } from "@/lib/copy/rest";
@@ -20,8 +23,9 @@ const sectionTitle = "font-display text-[19px] leading-tight font-bold tracking-
 // Search settings (docs/specs/ui-overhaul.md § People): the search name. The buyer renames it;
 // everyone else reads it. The page is laid out as People is: the title area, then a section
 // titled above its card, in a max-w-2xl column.
-export default async function SettingsPage({ params }: { params: Promise<{ searchId: string }> }) {
+export default async function SettingsPage({ params, searchParams }: { params: Promise<{ searchId: string }>; searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const { searchId } = await params;
+  const query = await searchParams;
   const session = await getSession();
   if (!session) {
     const origin = getEnv().BETTER_AUTH_URL;
@@ -45,6 +49,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ searc
         <p className="mt-1.5 text-[15px] leading-[1.45] text-muted lg:text-base">{settingsCopy.subtitle}</p>
       </div>
       <div className="mt-4 px-4 pb-6 lg:mt-6 lg:px-0 lg:pb-0">
+        {query?.deletion === "cancelled" ? <><DeletionFocus targetId="deletion-cancelled" /><p id="deletion-cancelled" tabIndex={-1} role="status" className="mb-4 text-sm text-ink">{dataRightsCopy.cancelled}</p></> : null}
         <section aria-labelledby="settings-name" className="lg:max-w-2xl">
           <h2 id="settings-name" className={sectionTitle}>
             {settingsCopy.nameTitle}
@@ -71,6 +76,13 @@ export default async function SettingsPage({ params }: { params: Promise<{ searc
             </div>
           </section>
         ) : null}
+        {canDeleteSearch(access.role) ? <section id="delete-search" aria-labelledby="settings-delete" className="mt-6 lg:max-w-2xl">
+          <h2 id="settings-delete" className={sectionTitle}>{dataRightsCopy.deleteSearch}</h2>
+          <div className="mt-3 rounded-card border border-line bg-surface p-[18px]">
+            <p className="mb-4 text-sm leading-relaxed text-muted">{dataRightsCopy.body}</p>
+            <DeleteSearch searchId={searchId} name={name} fresh={isFreshSession(session.session.createdAt)} email={session.user.email} />
+          </div>
+        </section> : null}
         {access.role !== "buyer" ? (
           <section aria-labelledby="settings-leave" className="mt-6 lg:max-w-2xl">
             <h2 id="settings-leave" className={sectionTitle}>{leaveSearchCopy.section}</h2>

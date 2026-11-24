@@ -54,6 +54,7 @@ export function hasSourceContext(source: PropertyFactSource, context: PropertyFa
 export function homeFence(actor: string, home: StoredHome, source: PropertyFactSource): SQL {
   const conditions: SQL[] = [eq(homes.id, home.id), eq(homes.searchId, home.searchId), rawAddressCondition(home),
     sql`${homes.jurisdictionAddressKey} is not distinct from ${home.jurisdictionAddressKey}`,
+    sql`exists (select 1 from searches where id = ${home.searchId} and deletion_request_id is null)`,
     sql`exists (select 1 from memberships where user_id = ${actor} and search_id = ${home.searchId} and removed_at is null and role in ('buyer','partner','family','realtor'))`,
   ];
   if (source.input === "point") conditions.push(sql`${homes.geocodeLatitude} is not distinct from ${home.geocodeLatitude}`, sql`${homes.geocodeLongitude} is not distinct from ${home.geocodeLongitude}`);

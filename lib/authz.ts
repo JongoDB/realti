@@ -1,3 +1,4 @@
+import { searchAvailable } from "./data-rights/guards";
 import { and, eq, isNull } from "drizzle-orm";
 import { cache } from "react";
 import { getDb } from "./db/client";
@@ -62,6 +63,7 @@ async function checkMember(
     });
     return { ok: false, code: "not_found" };
   }
+  if (!await searchAvailable(getDb(), searchId)) return { ok: false, code: "not_found" };
   const row = await lookup(actorUserId, searchId);
   if (!row || !isRole(row.role)) {
     logEvent({

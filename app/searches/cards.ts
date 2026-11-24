@@ -6,6 +6,7 @@ import type { Source } from "@/lib/listings/parse-url";
 import { countHomes, countSentIntents } from "@/lib/searches/counts";
 
 export type SearchCard = {
+  deletion?: import("@/lib/data-rights/deletion").SearchDeletionStatus;
   searchId: string;
   name: string;
   role: string;

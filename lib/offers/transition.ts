@@ -1,10 +1,12 @@
+import { withMailReservation } from "../email/meter";
+import { lockSearchFence, searchAvailable } from "../data-rights/guards";
 import { getEnv } from "../env-runtime";
 import { and, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { requireMember, type Role } from "../authz";
 import { buyerWithdrewRequest, offerAcknowledgedEmail } from "../copy";
 import { getDb } from "../db/client";
 import { homes, memberships, offerIntentEvents, offerIntents, searches, user } from "../db/schema";
-import { getMailer } from "../email/mailer";
+import { getMailTransport } from "../email/mailer";
 import { logEvent } from "../log";
 import { offerHomeLabel } from "./read";
 
@@ -226,7 +228,13 @@ async function deliver(
   let emailDelivered = true;
   for (const to of recipients) {
     try {
-      await getMailer().send({ kind: "offer", to, subject: mail.subject, text: mail.text });
+      if (!await searchAvailable(getDb(), searchId)) { emailDelivered = false; break; }
+      const delivered = await withMailReservation(to, "offer", getMailTransport(), async send => {
+        if (!await getDb().transaction(tx => lockSearchFence(tx, actorUserId, searchId))) return false;
+        await send({ kind: "offer", to, subject: mail.subject, text: mail.text });
+        return true;
+      });
+      if (!delivered) { emailDelivered = false; break; }
     } catch (error) {
       emailDelivered = false;
       await logEvent({
@@ -260,6 +268,7 @@ async function createDraft(
   terms: Terms,
 ): Promise<OfferActionResult> {
   return getDb().transaction(async (tx) => {
+    if (!await lockSearchFence(tx, actorUserId, searchId)) return { ok: false as const, code: "not_found" as const };
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('offer-open'), hashtext(${homeId}))`);
     const [homeRow] = await tx.select({ searchId: homes.searchId }).from(homes).where(eq(homes.id, homeId));
     if (!homeRow || homeRow.searchId !== searchId) return { ok: false as const, code: "not_found" as const };
@@ -369,6 +378,7 @@ export async function applyOfferAction(
     }
     if (action === "delete") {
       const removed = await getDb().transaction(async (tx) => {
+        if (!await lockSearchFence(tx, actorUserId, searchId)) return { ok: false as const, code: "not_found" as const };
         const loaded = await loadWritable(tx, searchId, homeId, open.id);
         if (!loaded.ok) return loaded;
         if (beforeOfferWrite) await beforeOfferWrite(tx);
@@ -386,6 +396,7 @@ export async function applyOfferAction(
     const parsed = readTerms(payload);
     if (!parsed.ok) return parsed;
     const updated = await getDb().transaction(async (tx) => {
+      if (!await lockSearchFence(tx, actorUserId, searchId)) return { ok: false as const, code: "not_found" as const };
       const loaded = await loadWritable(tx, searchId, homeId, open.id);
       if (!loaded.ok) return loaded;
       if (beforeOfferWrite) await beforeOfferWrite(tx);
@@ -414,6 +425,7 @@ export async function applyOfferAction(
   if (action === "send") {
     if (!open || open.status !== "draft") return { ok: false, code: "illegal_transition" };
     const outcome = await getDb().transaction(async (tx) => {
+      if (!await lockSearchFence(tx, actorUserId, searchId)) return { ok: false as const, code: "not_found" as const };
       const loaded = await loadWritable(tx, searchId, homeId, open.id);
       if (!loaded.ok) return loaded;
       if (beforeOfferWrite) await beforeOfferWrite(tx);
@@ -464,6 +476,7 @@ export async function applyOfferAction(
     const ack = optionalText(payload?.ackNote, 2000);
     if (!ack.ok) return ack;
     const outcome = await getDb().transaction(async (tx) => {
+      if (!await lockSearchFence(tx, actorUserId, searchId)) return { ok: false as const, code: "not_found" as const };
       const loaded = await loadWritable(tx, searchId, homeId, open.id);
       if (!loaded.ok) return loaded;
       if (beforeOfferWrite) await beforeOfferWrite(tx);
@@ -527,6 +540,7 @@ export async function applyOfferAction(
     }
     const expected = open.status;
     const outcome = await getDb().transaction(async (tx) => {
+      if (!await lockSearchFence(tx, actorUserId, searchId)) return { ok: false as const, code: "not_found" as const };
       const loaded = await loadWritable(tx, searchId, homeId, open.id);
       if (!loaded.ok) return loaded;
       if (beforeOfferWrite) await beforeOfferWrite(tx);

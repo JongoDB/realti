@@ -1,3 +1,4 @@
+import { lockSearchFence } from "../data-rights/guards";
 import "server-only";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -28,6 +29,7 @@ export async function createDeal(actor: string | null, searchId: string, input: 
   if (!actor) return denied("unauthenticated");
   return getDb().transaction(async tx => {
     if (!uuidPattern.test(searchId)) return denied("not_found");
+    if (!await lockSearchFence(tx, actor, searchId)) return denied("not_found");
     const requester = await currentMember(tx, searchId, actor);
     const role = requester && toWorkspaceRole(requester.role);
     if (!role || role === "family") return denied("not_found");
@@ -76,6 +78,7 @@ export async function enrollAgent(actor: string | null, searchId: string, dealId
   });
   if (!authorized.ok) return authorized;
   return getDb().transaction(async tx => {
+    if (!await lockSearchFence(tx, actor, searchId)) return denied("not_found");
     await lockAgentMemberships(tx, searchId, userId);
     const ctx = await planContext(tx, actor, searchId, dealId);
     if (!ctx.ok) return ctx;

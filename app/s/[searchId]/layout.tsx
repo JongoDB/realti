@@ -1,3 +1,5 @@
+import { getSearchDeletionStatus } from "@/lib/data-rights/deletion";
+import { SearchDeletionNotice } from "@/components/realti/search-deletion-notice";
 import {
   getRenderSession,
   getRenderSearchName,
@@ -21,6 +23,8 @@ export default async function SearchLayout({
 }) {
   const { searchId } = await params;
   const session = await getRenderSession();
+  const status = session ? await getSearchDeletionStatus(session.user.id, searchId) : null;
+  if (session && status) return <SearchDeletionNotice searchId={searchId} status={status} user={session.user} fresh={isFreshSession(session.session.createdAt)} />;
   const access = session ? await requireRenderMember(session.user.id, searchId) : null;
   // Without a session or a membership the page itself redirects or 404s; render it bare.
   if (!session || !access?.ok) return <div className="min-h-dvh">{children}</div>;
