@@ -39,7 +39,7 @@ describe("docs/specs/notifications.md — reviewed delivery boundaries", () => {
   });
   it("local configuration failures and core provider configuration failures never pause NOTIFY", async () => {
     const { db, mailer } = await resetApp();
-    const logs = vi.spyOn(console, "log").mockImplementation(() => {});
+    const logs = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     for (const failure of [new MailFailure("configuration"), providerFailure("invalid_api_key", 401, null)]) {
       mailer.outcomes.push(failure);
       await expect(getMailer().send({ kind: "invitation", to: "invite@example.com", subject: "Synthetic", text: "Synthetic" })).rejects.toThrow("configuration");

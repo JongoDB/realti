@@ -20,7 +20,7 @@ describe("docs/specs/plan.md — independent review regressions", () => {
     const unreadable = { ...plan.facts, intake: { ...plan.facts.intake, futureField: "private saved content" } };
     await f.db.execute(sql`update plans set facts=${JSON.stringify(unreadable)}::jsonb where id=${plan.id}`);
     const beforeEvents = await f.db.select().from(planEvents);
-    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    const output = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       const commands = [
         () => saveIntake(f.people.partner, f.search.id, patch({ "household.primaryResidence": true })),
@@ -32,7 +32,7 @@ describe("docs/specs/plan.md — independent review regressions", () => {
         expect((await f.db.select().from(plans))[0].facts).toEqual(unreadable);
         expect(await f.db.select().from(planEvents)).toEqual(beforeEvents);
       }
-      expect(output.mock.calls.map(call => JSON.parse(call[0]))).toEqual(Array.from({ length: 3 }, () => expect.objectContaining({ event: "plan.failed", code: "intake_unreadable" })));
+      expect(output.mock.calls.map(call => JSON.parse(String(call[0])))).toEqual(Array.from({ length: 3 }, () => expect.objectContaining({ event: "plan.failed", code: "intake_unreadable" })));
       expect(JSON.stringify(output.mock.calls)).not.toContain("private saved content");
     } finally { output.mockRestore(); }
   });

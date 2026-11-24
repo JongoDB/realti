@@ -331,8 +331,9 @@ describe("docs/specs/shared-search.md", () => {
 
   it("keeps the invitation when mail fails and a retry revokes that token", async () => {
     const logs: string[] = [];
-    const spy = vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => {
-      logs.push(args.map(String).join(" "));
+    const spy = vi.spyOn(process.stderr, "write").mockImplementation((line) => {
+      logs.push(String(line));
+      return true;
     });
     try {
       const { mailer } = await resetApp();

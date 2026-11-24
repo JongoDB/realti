@@ -30,7 +30,7 @@ describe("docs/specs/notifications.md — provider-attempt admission", () => {
     expect(await db.select().from(emailDispatches)).toHaveLength(0);
   });
   it("core senders emit their email failure without duplicate notification failure events", async () => {
-    const { mailer } = await resetApp(); const logs = vi.spyOn(console, "log").mockImplementation(() => {});
+    const { mailer } = await resetApp(); const logs = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     mailer.outcomes.push(new MailFailure("recipient", null, "provider"));
     await deliverMagicLink({ email: "failed@example.com", url: "https://realti.example/sign-in", token: "synthetic" });
     const events = logs.mock.calls.map(([line]) => JSON.parse(String(line)));
