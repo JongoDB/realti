@@ -1,0 +1,55 @@
+import { navigateScript, pageScript, readPageMessage } from './bridge';
+
+const origin = 'https://realti-beta.jondevs.com';
+const data = JSON.stringify({ version: 1, type: 'chrome', nav: null });
+
+describe('docs/specs/native-apps.md', () => {
+  it("drops messages that don't parse or come from another frame or origin", () => {
+    expect(readPageMessage({ data, url: `${origin}/account` }, origin)).toEqual({ version: 1, type: 'chrome', nav: null });
+    for (const event of [
+      { data: '{', url: origin },
+      { data: JSON.stringify({ version: 2, type: 'chrome', nav: null }), url: origin },
+      ...['https://other.test/', `${origin}.evil.test/`, `${origin}:8443/`, origin.replace('https:', 'http:'), 'about:blank', 'about:srcdoc', 'data:text/html,x', `blob:${origin}/id`, 'not a URL'].map(url => ({ data, url })),
+    ]) expect(readPageMessage(event, origin)).toBeNull();
+  });
+
+  it('accepts http only for the configured local server and shares only same-origin https URLs', () => {
+    expect(readPageMessage({ data, url: 'http://localhost:3340/' }, 'http://localhost:3340')).not.toBeNull();
+    expect(readPageMessage({ data, url: 'http://realti.test/' }, 'http://realti.test')).toBeNull();
+    const share = (url: string, sender = origin, server = origin) => readPageMessage({ data: JSON.stringify({ version: 1, type: 'share', url, title: 'Home' }), url: sender }, server);
+    expect(share(`${origin}/account`)?.type).toBe('share');
+    for (const url of ['https://other.test/', 'http://realti-beta.jondevs.com/', `${origin}/` + 'x'.repeat(2048)]) expect(share(url)).toBeNull();
+    expect(share('http://localhost:3340/', 'http://localhost:3340/', 'http://localhost:3340')).toBeNull();
+  });
+
+  it('uses every shared schema including strict keys and payload limits', () => {
+    for (const message of [
+      { version: 1, type: 'haptic', kind: 'heavy' },
+      { version: 1, type: 'add-passkey', extra: true },
+      { version: 1, type: 'chrome', nav: [{ key: 'homes', label: 'Homes', href: '/s/not-a-uuid', current: true }] },
+      { version: 1, type: 'share', url: `${origin}/`, title: 'x'.repeat(201) },
+    ]) expect(readPageMessage({ data: JSON.stringify(message), url: origin }, origin)).toBeNull();
+    for (const type of ['add-passkey', 'haptic']) {
+      const message = { version: 1, type, ...(type === 'haptic' ? { kind: 'medium' } : {}) };
+      expect(readPageMessage({ data: JSON.stringify(message), url: origin }, origin)).toEqual(message);
+    }
+  });
+
+  it.each(['replace', 'push'] as const)('serializes hostile navigation arguments for %s without executing them', mode => {
+    const href = '/s/";globalThis.pwned=true;//</script>\u2028\'quoted';
+    const navigate = jest.fn();
+    const scope = { __realti: { navigate } };
+    Function('window', navigateScript(href, mode))(scope);
+    expect(navigate).toHaveBeenCalledWith(href, mode);
+    expect(navigateScript(href, mode)).toContain(JSON.stringify(href));
+    expect(navigateScript(href, mode)).toContain(JSON.stringify(mode));
+    expect((globalThis as { pwned?: boolean }).pwned).toBeUndefined();
+  });
+
+  it.each(['refresh', 'scrollTop'] as const)('injects %s with serialized property access', method => {
+    const call = jest.fn();
+    Function('window', pageScript(method))({ __realti: { [method]: call } });
+    expect(call).toHaveBeenCalledWith();
+    expect(pageScript(method)).toContain(JSON.stringify(method));
+  });
+});

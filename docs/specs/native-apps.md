@@ -100,6 +100,7 @@ Web view settings: `allowsBackForwardNavigationGestures`, `pullToRefreshEnabled`
 - **Page to app** (`window.ReactNativeWebView.postMessage`): `chrome {nav: NavItem[] | null}` on every pathname change (`searchNavItems` on section pages, else `null`; each `href` must match `/s/<uuid>/…`), `haptic {kind}` (§ Haptics), `share {url, title}` (same-origin only) and `add-passkey {}`.
 - **App to page** (`injectJavaScript`): `window.__realti.navigate(href, "replace" | "push")` through the Next router, `refresh()` and `scrollTop()`. Arguments are built with `JSON.stringify`, never by concatenation.
 - The app ignores messages that don't parse or aren't from the main frame on the server origin.
+  react-native-webview reports the sending frame's URL as `url`, and realti pages send `X-Frame-Options: DENY`, so a sender on the server origin is the main frame; a contract test pins the library's behaviour.
 
 **Web changes in shell mode.** `isNativeShell(userAgent)` (`lib/native/shell.ts`) looks for `RealtiApp/`. The search layout, `/` and Account already read the session, so they also read the User-Agent, set `data-shell="ios"` on their wrapper and skip `PasskeyOffer`. The root layout stays static: its client `NativeShellBridge` turns on when `navigator.userAgent` has `RealtiApp/`, defines `window.__realti` and posts `chrome`. CSS under `[data-shell]` hides `[data-slot=tab-bar]` and its spacer. "Add a passkey" sends `add-passkey`, votes send `light`, and `nativeHaptic()` does nothing outside the app.
 
@@ -189,7 +190,7 @@ The app hands off on every cold start, after every native sign-in, and when the 
 - `NSPhotoLibraryUsageDescription`: "Realti opens your photo library when you choose photos of a home to add to your search."
 - `ITSAppUsesNonExemptEncryption: false`, added only after the owner answers (§ Open questions).
 
-**App gate**, in `mobile/`: `npm ci`, `typecheck` (strict), `lint` (`eslint-config-expo` plus the import rule), `test` (`jest-expo`) and `smoke:ios`. The root gate still runs when web files change.
+**App gate**, in `mobile/`: `npm ci`, `typecheck` (strict), `lint` (`eslint-config-expo` plus the import rule), `test` (`jest-expo`), `check:config`, `check:bundle` and `smoke:ios`. The root gate still runs when web files change.
 - `smoke:ios` builds a Release simulator app (no Metro) for `REALTI_SERVER=local`, runs `next start` with the E2E harness on a unique port, seeds a code with `seedSignInCode` (`tests/ui/session.ts`), and runs `smoke/shell.yaml` on the iOS 27 simulator with `-e CODE=<code>`, `MAESTRO_CLI_NO_ANALYTICS=true` and `EXPO_NO_TELEMETRY=1`. It checks the passkey button (`Passkey.isSupported()` is a legacy bridge module on RN 0.88), code sign-in to native tabs, Brief replacing Homes, the in-app browser, Account's app line, Sign out, and the unreachable view.
 - Free tools: CocoaPods through Homebrew (MIT; not installed on 2026-11-14) and the Maestro CLI 2.12.1 (Apache-2.0), which needs Java 17+; this Mac has OpenJDK 26.0.1 (GPL-2.0 with the Classpath exception). Both run as separate processes.
 

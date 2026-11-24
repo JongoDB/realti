@@ -1,6 +1,11 @@
 import * as SecureStore from 'expo-secure-store';
 import { createNativeAuth } from './client';
 import { Passkey } from 'react-native-passkey';
+import { ShellFailure } from '../shell/errors';
+import { playHaptic } from '../shell/haptics';
+import { ConfirmationRequired } from './passkeys';
+
+jest.mock('../shell/haptics', () => ({ playHaptic: jest.fn() }));
 
 jest.mock('react-native/Libraries/Settings/Settings', () => ({ __esModule: true, default: { get: jest.fn(), set: jest.fn() } }));
 jest.mock('expo-secure-store', () => {
@@ -14,7 +19,7 @@ jest.mock('expo-secure-store', () => {
     deleteItemAsync: jest.fn(async (key: string) => { values.delete(key); }),
   };
 });
-jest.mock('react-native-passkey', () => ({ Passkey: { isSupported: () => true, get: jest.fn() } }));
+jest.mock('react-native-passkey', () => ({ Passkey: { isSupported: () => true, get: jest.fn(), create: jest.fn() } }));
 jest.mock('expo-linking', () => ({ createURL: (path: string, options: { scheme: string }) => `${options.scheme}://${path}` }));
 jest.mock('expo-constants', () => {
   const actual = jest.requireActual('expo-constants');
@@ -23,6 +28,68 @@ jest.mock('expo-constants', () => {
 
 const origin = 'https://realti-beta.jondevs.com';
 describe('docs/specs/native-apps.md', () => {
+  // expoClient's nanostore schedules a one-second unmount cleanup on getSession.
+  // Flush its real lifecycle under fake time so no store timers escape the test.
+  beforeEach(() => { jest.useFakeTimers(); });
+  afterEach(async () => { await jest.runOnlyPendingTimersAsync(); jest.useRealTimers(); });
+
+  it('shows unreachable after twenty seconds with no response from the version endpoint', async () => {
+    const auth = createNativeAuth({ serverOrigin: origin, version: '0.2.0', build: '4', ios: '27', fetcher: (_url, init) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+    }) });
+    const failure = expect(auth.initialize()).rejects.toEqual(new ShellFailure('unreachable'));
+    await jest.advanceTimersByTimeAsync(20_000);
+    await failure;
+  });
+  it('classifies failed native session and handoff loads as server errors', async () => {
+    const auth = createNativeAuth({ serverOrigin: origin, version: '0.2.0', build: '4', ios: '27', fetcher: async () => new Response('{}', { status: 503, headers: { 'content-type': 'application/json' } }) });
+    await expect(auth.hasSession()).rejects.toEqual(new ShellFailure('server'));
+    await expect(auth.handoff('/')).rejects.toEqual(new ShellFailure('server'));
+  });
+  it('defers stale sessions to confirmation without opening the native passkey prompt', async () => {
+    jest.mocked(Passkey.create).mockClear();
+    const auth = createNativeAuth({ serverOrigin: origin, version: '0.2.0', build: '4', ios: '27', fetcher: async () => new Response(JSON.stringify({ code: 'SESSION_NOT_FRESH' }), { status: 403, headers: { 'content-type': 'application/json' } }) });
+    await expect(auth.registerPasskey()).rejects.toBeInstanceOf(ConfirmationRequired);
+    expect(Passkey.create).not.toHaveBeenCalled();
+  });
+
+  it('plays success only after native sign-in and error only for wrong or expired codes', async () => {
+    jest.mocked(playHaptic).mockClear();
+    let code: string | null = null;
+    const auth = createNativeAuth({ serverOrigin: origin, version: '0.2.0', build: '4', ios: '27', fetcher: async () => new Response(JSON.stringify(code ? { code } : { user: { id: 'u' } }), { status: code ? 400 : 200, headers: { 'content-type': 'application/json' } }) });
+    await auth.verifyCode('buyer@example.test', '123456');
+    code = 'INVALID_OTP'; await expect(auth.verifyCode('buyer@example.test', '000000')).rejects.toThrow();
+    code = 'OTP_EXPIRED'; await expect(auth.verifyCode('buyer@example.test', '000000')).rejects.toThrow();
+    code = 'UNKNOWN'; await expect(auth.verifyCode('buyer@example.test', '000000')).rejects.toThrow();
+    expect(jest.mocked(playHaptic).mock.calls).toEqual([['success'], ['error'], ['error']]);
+  });
+  it.each([
+    [{ nativeApi: 0, minAppBuild: 0 }, 200, 'serverUpdate'],
+    [{ nativeApi: 1, minAppBuild: 5 }, 200, 'appUpdate'],
+    [{ nativeApi: 1, minAppBuild: 0 }, 503, 'server'],
+    [{}, 200, 'unreachable'],
+  ] as const)('maps compatibility %j / %s to the native %s view', async (body, status, kind) => {
+    const auth = createNativeAuth({ serverOrigin: origin, version: '0.2.0', build: '4', ios: '27', fetcher: async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }) });
+    await expect(auth.initialize()).rejects.toEqual(new ShellFailure(kind));
+  });
+
+  it('registers a native passkey using the challenge cookie and lets the server enforce freshAge', async () => {
+    const challenge = { challenge: 'new', rp: { id: 'realti-beta.jondevs.com', name: 'Realti' }, user: { id: 'u', name: 'buyer@example.test', displayName: 'Buyer' }, pubKeyCredParams: [{ alg: -7, type: 'public-key' as const }] };
+    const credential = { id: 'credential', type: 'public-key', rawId: 'credential', response: { attestationObject: 'attestation', clientDataJSON: 'data' } };
+    jest.mocked(Passkey.create).mockResolvedValue(credential);
+    const requests: { url: string; init?: RequestInit }[] = [];
+    const auth = createNativeAuth({ serverOrigin: origin, version: '0.2.0', build: '4', ios: '27', fetcher: async (url, init) => {
+      requests.push({ url: String(url), init });
+      return String(url).endsWith('generate-register-options')
+        ? new Response(JSON.stringify(challenge), { headers: { 'content-type': 'application/json', 'set-cookie': 'better-auth-passkey=register-cookie; Max-Age=300; Path=/; HttpOnly' } })
+        : new Response(JSON.stringify({ id: 'saved' }), { headers: { 'content-type': 'application/json' } });
+    } });
+    expect(await auth.registerPasskey()).toBe(true);
+    expect(Passkey.create).toHaveBeenCalledWith(challenge);
+    expect(requests[1].url).toBe(`${origin}/api/auth/passkey/verify-registration`);
+    expect(new Headers(requests[1].init?.headers).get('cookie')).toContain('better-auth-passkey=register-cookie');
+    expect(JSON.parse(String(requests[1].init?.body))).toEqual({ response: credential });
+  });
   it('uses the real expoClient cookie transport for OTP and handoff without the iOS cookie jar', async () => {
     const requests: { url: string; init?: RequestInit }[] = [];
     const fetcher = jest.fn(async (url: string | URL | Request, init?: RequestInit) => {

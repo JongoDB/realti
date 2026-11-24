@@ -1,30 +1,76 @@
-import { useCallback, useEffect, useRef } from 'react';
-import { AppState, Linking } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Linking, Share, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openBrowserAsync } from 'expo-web-browser';
 import { WebView } from 'react-native-webview';
+import type { NavItem } from '../../../lib/native/bridge';
 import type { HandoffSource, PageNavigation } from '../auth/session';
+import { theme } from '../theme';
+import { isServerPage, navigateScript, pageScript, readPageMessage } from './bridge';
+import { ErrorView, type ShellErrorKind } from './errors';
+import { playHaptic } from './haptics';
 import { navigationPolicy, type NavigationRequest } from './navigation-policy';
+import { TabBar } from './tab-bar';
 
 type Props = {
   source: HandoffSource | { uri: string }; origin: string; version: string; build: string;
   navigation?: PageNavigation;
   login(to: string): void; incoming(url: string): void; unauthorized(): void; recordPage(path: string): void;
+  addPasskey?(): void;
+  refreshRequest?: number;
 };
-export function ShellWebView({ source, navigation, origin, version, build, login, incoming, unauthorized, recordPage }: Props) {
+export function ShellWebView({ source, navigation, origin, version, build, login, incoming, unauthorized, recordPage, addPasskey, refreshRequest }: Props) {
   const webView = useRef<WebView<unknown>>(null);
+  const insets = useSafeAreaInsets();
+  const [nav, setNav] = useState<NavItem[] | null>(null);
+  const [error, setError] = useState<ShellErrorKind | null>(null);
+  const download = useRef<string | null>(null);
   const intercepted = useRef<string | null>(null);
-  const assign = useCallback((url: string) => {
-    webView.current?.injectJavaScript(`location.assign(${JSON.stringify(url)}); true;`);
+  const loadingURL = useRef(source.uri);
+  const failedLoad = useRef(false);
+  const lastTermination = useRef<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bridgeReady = useRef(false);
+  const pendingRefresh = useRef(false);
+  const pendingNavigation = useRef<{ href: string; mode: 'replace' | 'push' } | null>(null);
+  const cancelTimer = useCallback(() => { if (timer.current !== null) clearTimeout(timer.current); timer.current = null; }, []);
+  const fail = useCallback((kind: ShellErrorKind) => {
+    cancelTimer(); failedLoad.current = true; setNav(null); setError(kind);
+  }, [cancelTimer]);
+  const beginLoad = useCallback(() => {
+    cancelTimer(); failedLoad.current = false; bridgeReady.current = false; setError(null); setNav(null);
+    timer.current = setTimeout(() => fail('unreachable'), 20_000);
+  }, [cancelTimer, fail]);
+  const retry = useCallback(() => { beginLoad(); webView.current?.reload(); }, [beginLoad]);
+  const navigatePage = useCallback((href: string, mode: 'replace' | 'push') => {
+    if (!bridgeReady.current) { pendingNavigation.current = { href, mode }; return; }
+    webView.current?.injectJavaScript(navigateScript(href, mode));
   }, []);
+  const openPage = useCallback((value: string) => {
+    const url = new URL(value);
+    navigatePage(`${url.pathname}${url.search}${url.hash}`, 'push');
+  }, [navigatePage]);
   useEffect(() => {
-    if (navigation && navigationPolicy({ url: navigation.url, isTopFrame: true }, origin).kind === 'web') assign(navigation.url);
-  }, [navigation, origin, assign]);
+    loadingURL.current = source.uri;
+    bridgeReady.current = false;
+    cancelTimer();
+    timer.current = setTimeout(() => fail('unreachable'), 20_000);
+    return cancelTimer;
+  }, [source, fail, cancelTimer]);
+  useEffect(() => {
+    if (navigation && navigationPolicy({ url: navigation.url, isTopFrame: true }, origin).kind === 'web') openPage(navigation.url);
+  }, [navigation, origin, openPage]);
+  useEffect(() => {
+    if (!refreshRequest) return;
+    if (bridgeReady.current) webView.current?.injectJavaScript(pageScript('refresh'));
+    else pendingRefresh.current = true;
+  }, [refreshRequest]);
   useEffect(() => {
     let backgroundAt: number | null = null;
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'background') backgroundAt ??= Date.now();
       if (state === 'active' && backgroundAt !== null) {
-        if (Date.now() - backgroundAt >= 10 * 60_000) webView.current?.injectJavaScript('window.__realti?.refresh(); true;');
+        if (Date.now() - backgroundAt >= 10 * 60_000) webView.current?.injectJavaScript(pageScript('refresh'));
         backgroundAt = null;
       }
     });
@@ -34,9 +80,7 @@ export function ShellWebView({ source, navigation, origin, version, build, login
   function navigate(request: NavigationRequest) {
     const decision = navigationPolicy(request, origin);
     switch (decision.kind) {
-      case 'web':
-        if (request.newWindow) assign(request.url);
-        return true;
+      case 'web': if (request.newWindow) openPage(request.url); return true;
       case 'sign-in':
         if (intercepted.current !== request.url) { intercepted.current = request.url; login(decision.to); }
         return false;
@@ -48,26 +92,65 @@ export function ShellWebView({ source, navigation, origin, version, build, login
       case 'refuse': return false;
     }
   }
-  return <WebView<unknown> ref={webView} testID="realti-web-view" style={{ flex: 1 }} source={source}
-    originWhitelist={['*']} contentInsetAdjustmentBehavior="never" cacheEnabled={false}
-    allowsBackForwardNavigationGestures pullToRefreshEnabled allowsLinkPreview={false}
-    javaScriptCanOpenWindowsAutomatically={false} applicationNameForUserAgent={`RealtiApp/${version} (${build})`}
-    onShouldStartLoadWithRequest={request => navigate(request)}
-    onOpenWindow={({ nativeEvent }) => { navigate({ url: nativeEvent.targetUrl, newWindow: true }); }}
-    onNavigationStateChange={state => {
-      try {
-        const url = new URL(state.url);
-        if (url.origin !== origin) return;
-        const decision = navigationPolicy({ url: state.url, isTopFrame: true }, origin);
-        if (decision.kind === 'sign-in' || decision.kind === 'incoming') {
-          navigate({ url: state.url, isTopFrame: true });
-          return;
-        }
-        if (!/^\/api(?:\/|$)/.test(url.pathname)) {
-          intercepted.current = null;
-          recordPage(`${url.pathname}${url.search}`);
-        }
-      } catch { /* A refused non-URL never becomes a page. */ }
-    }}
-    onHttpError={({ nativeEvent }) => { if (nativeEvent.statusCode === 401) unauthorized(); }} />;
+  return <View style={{ flex: 1, backgroundColor: theme.colors.ground }}>
+    {error && <ErrorView kind={error} action={() => {
+      if (error === 'downloads' && download.current) void Linking.openURL(download.current).catch(() => {});
+      else retry();
+    }} />}
+    <View style={{ flex: 1, display: error ? 'none' : 'flex' }}>
+      <WebView<unknown> ref={webView} testID="realti-web-view" style={{ flex: 1 }} source={source}
+        originWhitelist={['*']} contentInsetAdjustmentBehavior="never" cacheEnabled={false}
+        allowsBackForwardNavigationGestures pullToRefreshEnabled allowsLinkPreview={false}
+        javaScriptCanOpenWindowsAutomatically={false} applicationNameForUserAgent={`RealtiApp/${version} (${build})`}
+        onShouldStartLoadWithRequest={request => navigate(request)}
+        onOpenWindow={({ nativeEvent }) => { navigate({ url: nativeEvent.targetUrl, newWindow: true }); }}
+        onMessage={({ nativeEvent }) => {
+          const message = readPageMessage(nativeEvent, origin);
+          if (!message) return;
+          switch (message.type) {
+            case 'chrome':
+              bridgeReady.current = true;
+              setNav(message.nav);
+              if (pendingNavigation.current) {
+                const pending = pendingNavigation.current; pendingNavigation.current = null;
+                navigatePage(pending.href, pending.mode);
+              }
+              if (pendingRefresh.current) { pendingRefresh.current = false; webView.current?.injectJavaScript(pageScript('refresh')); }
+              break;
+            case 'haptic': void playHaptic(message.kind); break;
+            case 'share': void Share.share({ url: message.url, title: message.title }).catch(() => {}); break;
+            case 'add-passkey': addPasskey?.(); break;
+          }
+        }}
+        onLoadStart={({ nativeEvent }) => { loadingURL.current = nativeEvent.url; beginLoad(); }}
+        onLoadEnd={() => { cancelTimer(); if (!failedLoad.current) setError(null); }}
+        onError={() => fail('unreachable')}
+        onContentProcessDidTerminate={() => {
+          const now = Date.now();
+          const repeated = lastTermination.current !== null && now - lastTermination.current < 60_000;
+          lastTermination.current = now;
+          if (repeated) fail('unreachable'); else retry();
+        }}
+        onFileDownload={({ nativeEvent }) => {
+          if (!isServerPage(nativeEvent.downloadUrl, origin)) return;
+          download.current = nativeEvent.downloadUrl; fail('downloads');
+        }}
+        onNavigationStateChange={state => {
+          try {
+            const url = new URL(state.url);
+            if (!isServerPage(state.url, origin)) return;
+            loadingURL.current = state.url;
+            const decision = navigationPolicy({ url: state.url, isTopFrame: true }, origin);
+            if (decision.kind === 'sign-in' || decision.kind === 'incoming') { navigate({ url: state.url, isTopFrame: true }); return; }
+            if (!/^\/api(?:\/|$)/.test(url.pathname)) { intercepted.current = null; recordPage(`${url.pathname}${url.search}`); }
+          } catch { /* A refused non-URL never becomes a page. */ }
+        }}
+        onHttpError={({ nativeEvent }) => {
+          if (nativeEvent.url !== loadingURL.current) return;
+          if (nativeEvent.statusCode === 401) unauthorized();
+          if (nativeEvent.statusCode >= 500 && nativeEvent.statusCode <= 599) fail('server');
+        }} />
+      <TabBar nav={nav} bottomInset={insets.bottom} navigate={navigatePage} scrollTop={() => webView.current?.injectJavaScript(pageScript('scrollTop'))} />
+    </View>
+  </View>;
 }

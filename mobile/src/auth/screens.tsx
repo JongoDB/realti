@@ -6,7 +6,7 @@ import { theme } from '../theme';
 import { SignInFailure } from './session';
 
 function message(error: unknown) { return error instanceof SignInFailure ? error.message : fallbackErrorMessage; }
-function Frame({ title, children }: PropsWithChildren<{ title: string }>) {
+export function Frame({ title, children }: PropsWithChildren<{ title: string }>) {
   return <KeyboardAvoidingView style={styles.page} behavior="padding">
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
       <View style={styles.content}>
@@ -17,7 +17,7 @@ function Frame({ title, children }: PropsWithChildren<{ title: string }>) {
     </ScrollView>
   </KeyboardAvoidingView>;
 }
-function Button({ label, onPress, busy = false, disabled = false, secondary = false }: {
+export function Button({ label, onPress, busy = false, disabled = false, secondary = false }: {
   label: string; onPress(): void; busy?: boolean; disabled?: boolean; secondary?: boolean;
 }) {
   return <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy || disabled, busy }}
@@ -27,7 +27,7 @@ function Button({ label, onPress, busy = false, disabled = false, secondary = fa
     <Text style={[styles.buttonLabel, { color: secondary ? theme.colors.brand : theme.colors.surface }]}>{label}</Text>
   </Pressable>;
 }
-function ErrorText({ value }: { value: string | null | undefined }) {
+export function ErrorText({ value }: { value: string | null | undefined }) {
   return value ? <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.error}>{value}</Text> : null;
 }
 

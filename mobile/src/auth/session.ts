@@ -1,6 +1,7 @@
 import { fallbackErrorMessage } from '../../../lib/errors';
 import { incomingPath } from '../shell/incoming-url';
 import { safeCallbackPath } from '../shell/paths';
+import { ShellFailure, type ShellErrorKind } from '../shell/errors';
 
 export type HandoffSource = { uri: string; headers: Record<string, string> };
 export type PageNavigation = { url: string };
@@ -16,6 +17,7 @@ type Snapshot = {
   status: 'loading' | 'signed-out' | 'signed-in';
   source: HandoffSource | null;
   error: string | null;
+  shellError?: ShellErrorKind;
   navigation?: PageNavigation;
 };
 
@@ -25,7 +27,7 @@ export class SessionController {
   private initialization?: Promise<void>;
   private generation = 0;
   private target = '/';
-  private lastHandoff = 0;
+  private lastHandoff: number | null = null;
   private started = false;
 
   constructor(private auth: AuthGateway, private origin: string) {}
@@ -66,6 +68,13 @@ export class SessionController {
     return this.enter(path);
   };
   login = (to: string) => this.enter(safeCallbackPath(to, this.origin), true);
+  retry = () => this.enter(this.target);
+  signInAgain = async () => {
+    ++this.generation;
+    await this.auth.clear();
+    this.lastHandoff = null;
+    this.update({ status: 'signed-out', source: null, error: null });
+  };
 
   private async enter(path: string, fromLogin = false, reuseWebSession = false) {
     const generation = ++this.generation;
@@ -83,10 +92,9 @@ export class SessionController {
         this.update({ status: 'signed-in', source: previousSource, navigation: { url: new URL(this.target, this.origin).href }, error: null });
         return;
       }
-      if (fromLogin && signedIn && Date.now() - this.lastHandoff < 10_000) {
-        // 100b2 owns the dedicated handoff-loop view. Keep the retry bounded.
+      if (fromLogin && this.lastHandoff !== null && Date.now() - this.lastHandoff < 10_000) {
         await this.auth.clear();
-        throw new SignInFailure(fallbackErrorMessage);
+        throw new ShellFailure('signIn');
       }
       if (!signedIn) {
         if (reuseWebSession) this.update({ status: 'loading', source: null, error: null });
@@ -104,7 +112,7 @@ export class SessionController {
   }
   authenticated = async () => {
     const generation = ++this.generation;
-    this.update({ status: 'loading', source: null, error: null });
+    if (this.state.status !== 'signed-in') this.update({ status: 'loading', source: null, error: null });
     try { await this.finish(generation); } catch (error) { this.failed(error, generation); }
   };
   private async finish(generation: number) {
@@ -117,7 +125,8 @@ export class SessionController {
   }
   private failed(error: unknown, generation: number) {
     if (generation !== this.generation) return;
-    this.update({ status: 'signed-out', source: null, error: error instanceof SignInFailure ? error.message : fallbackErrorMessage });
+    this.update({ status: 'signed-out', source: null, error: error instanceof SignInFailure ? error.message : fallbackErrorMessage,
+      ...(error instanceof ShellFailure ? { shellError: error.kind } : {}) });
   }
   recordPage(path: string) { this.target = safeCallbackPath(path, this.origin); }
   unauthorized = async () => {
