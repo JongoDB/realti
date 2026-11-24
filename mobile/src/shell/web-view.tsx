@@ -1,0 +1,54 @@
+import { useEffect, useRef, useState } from 'react';
+import { AppState, Linking } from 'react-native';
+import { openBrowserAsync } from 'expo-web-browser';
+import { WebView } from 'react-native-webview';
+import type { HandoffSource } from '../auth/session';
+import { navigationPolicy, type NavigationRequest } from './navigation-policy';
+
+type Props = {
+  source: HandoffSource | { uri: string }; origin: string; version: string; build: string;
+  login(to: string): void; incoming(url: string): void; unauthorized(): void; recordPage(path: string): void;
+};
+export function ShellWebView({ source, origin, version, build, login, incoming, unauthorized, recordPage }: Props) {
+  const webView = useRef<WebView<unknown>>(null);
+  const [override, setOverride] = useState<{ base: Props['source']; source: { uri: string } } | null>(null);
+  const currentSource = override?.base === source ? override.source : source;
+  useEffect(() => {
+    let backgroundAt: number | null = null;
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'background') backgroundAt ??= Date.now();
+      if (state === 'active' && backgroundAt !== null) {
+        if (Date.now() - backgroundAt >= 10 * 60_000) webView.current?.injectJavaScript('window.__realti?.refresh(); true;');
+        backgroundAt = null;
+      }
+    });
+    return () => subscription.remove();
+  }, []);
+
+  function navigate(request: NavigationRequest) {
+    const decision = navigationPolicy(request, origin);
+    switch (decision.kind) {
+      case 'web':
+        if (request.newWindow) setOverride({ base: source, source: { uri: request.url } });
+        return true;
+      case 'sign-in': login(decision.to); return false;
+      case 'incoming': incoming(decision.url); return false;
+      case 'browser': void openBrowserAsync(decision.url).catch(() => {}); return false;
+      case 'system': void Linking.openURL(decision.url).catch(() => {}); return false;
+      case 'refuse': return false;
+    }
+  }
+  return <WebView<unknown> ref={webView} testID="realti-web-view" style={{ flex: 1 }} source={currentSource}
+    originWhitelist={['*']} contentInsetAdjustmentBehavior="never" cacheEnabled={false}
+    allowsBackForwardNavigationGestures pullToRefreshEnabled allowsLinkPreview={false}
+    javaScriptCanOpenWindowsAutomatically={false} applicationNameForUserAgent={`RealtiApp/${version} (${build})`}
+    onShouldStartLoadWithRequest={request => navigate(request)}
+    onOpenWindow={({ nativeEvent }) => { navigate({ url: nativeEvent.targetUrl, newWindow: true }); }}
+    onNavigationStateChange={state => {
+      try {
+        const url = new URL(state.url);
+        if (url.origin === origin && !/^\/(?:api|login)(?:\/|$)/.test(url.pathname)) recordPage(`${url.pathname}${url.search}`);
+      } catch { /* A refused non-URL never becomes a page. */ }
+    }}
+    onHttpError={({ nativeEvent }) => { if (nativeEvent.statusCode === 401) unauthorized(); }} />;
+}
