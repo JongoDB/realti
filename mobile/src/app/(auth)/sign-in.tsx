@@ -6,7 +6,7 @@ export default function SignIn() {
   const { auth, session, state, setEmail, passkeySupported } = useNativeAuth();
   const router = useRouter();
   if (state.status === 'signed-in') return <Redirect href="/" />;
-  return <SignInScreen requestEmail={auth.requestEmail} initialError={state.error} passkeySupported={passkeySupported}
+  return <SignInScreen requestEmail={email => session.whenReady(() => auth.requestEmail(email))} initialError={state.error} passkeySupported={passkeySupported}
     onSent={email => { setEmail(email); router.replace('/(auth)/check-email'); }}
-    signInWithPasskey={async () => { if (await auth.signInWithPasskey()) { await session.authenticated(); router.replace('/'); } }} />;
+    signInWithPasskey={async () => { if (await session.whenReady(auth.signInWithPasskey)) { await session.authenticated(); router.replace('/'); } }} />;
 }

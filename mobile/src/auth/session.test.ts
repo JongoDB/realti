@@ -78,4 +78,32 @@ describe('docs/specs/native-apps.md', () => {
     await first;
     expect(session.snapshot().source?.uri).toContain('invite%2Fnew');
   });
+
+  it('keeps a warm email token until the real native session has been checked', async () => {
+    const { session, gateway } = setup();
+    await session.start();
+    gateway.hasSession.mockResolvedValue(false);
+    await session.incoming(`${origin}/app/sign-in?token=valid-after-revocation`);
+    expect(gateway.verifyLink).toHaveBeenCalledWith('valid-after-revocation');
+    expect(gateway.handoff).toHaveBeenCalledTimes(2);
+    expect(session.snapshot().status).toBe('signed-in');
+  });
+
+  it('requires successful compatibility initialization before completing native authentication', async () => {
+    const { session, gateway } = setup(false);
+    gateway.initialize.mockRejectedValue(new Error('incompatible'));
+    await session.start();
+    await session.authenticated();
+    expect(gateway.handoff).not.toHaveBeenCalled();
+    expect(session.snapshot().status).toBe('signed-out');
+  });
+
+  it('blocks native sign-in requests while compatibility initialization fails', async () => {
+    const { session, gateway } = setup(false);
+    gateway.initialize.mockRejectedValue(new Error('incompatible'));
+    await session.start();
+    const send = jest.fn().mockResolvedValue(undefined);
+    await expect(session.whenReady(send)).rejects.toThrow('incompatible');
+    expect(send).not.toHaveBeenCalled();
+  });
 });

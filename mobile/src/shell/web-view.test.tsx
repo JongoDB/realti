@@ -12,6 +12,8 @@ jest.mock('react-native-webview', () => {
 const origin = 'https://realti-beta.jondevs.com';
 
 describe('docs/specs/native-apps.md', () => {
+  beforeEach(() => { jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() }); });
+  afterEach(() => { jest.restoreAllMocks(); });
   it('uses the required WebView settings and applies the policy to main-frame loads and new windows', async () => {
     const login = jest.fn();
     const incoming = jest.fn();
@@ -56,5 +58,17 @@ describe('docs/specs/native-apps.md', () => {
     await view.unmount();
     expect(remove).toHaveBeenCalled();
     listen.mockRestore();
+  });
+
+  it('intercepts client-side login history changes and handles duplicate navigation events once', async () => {
+    const login = jest.fn();
+    await render(<ShellWebView source={{ uri: `${origin}/account` }} origin={origin} version="0.2.0" build="4" login={login} incoming={jest.fn()} unauthorized={jest.fn()} recordPage={jest.fn()} />);
+    const view = screen.getByTestId('realti-web-view');
+    const url = `${origin}/login?callbackUrl=%2Fs%2Fabc`;
+    view.props.onNavigationStateChange({ url });
+    expect(login).toHaveBeenCalledWith('/s/abc');
+    view.props.onShouldStartLoadWithRequest({ url, isTopFrame: true });
+    view.props.onNavigationStateChange({ url });
+    expect(login).toHaveBeenCalledTimes(1);
   });
 });
