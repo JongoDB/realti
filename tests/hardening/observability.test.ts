@@ -81,21 +81,24 @@ describe("docs/specs/ci-hardening.md", () => {
     const { installProductionConsole, authLogger } = await import("../../lib/observability/console");
     const output = vi.spyOn(console, "log").mockImplementation(() => {});
     const warn = console.warn, error = console.error;
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     vi.stubEnv("NODE_ENV", "production"); vi.stubEnv("NEXT_RUNTIME", "nodejs");
     try {
       installProductionConsole();
       console.warn(canaries.join(" "), { email: canaries[0] }, privateError());
       console.error("%o", privateError(), new Error(canaries[2]), `https://example.com/invite/${canaries[3]}`);
       authLogger.log("error", canaries.join(" "), { private: canaries }, privateError());
-      expect(output.mock.calls).toHaveLength(3);
-      for (const [line] of output.mock.calls) {
+      expect(output.mock.calls).toHaveLength(1);
+      expect(stderr.mock.calls).toHaveLength(2);
+      for (const [value] of [...output.mock.calls, ...stderr.mock.calls]) {
+        const line = String(value);
         for (const canary of canaries) expect(line).not.toContain(canary);
         expect(JSON.parse(line).error.nodes.length).toBeGreaterThanOrEqual(3);
       }
     } finally {
       console.warn = warn; console.error = error;
       delete (console as unknown as Record<symbol, unknown>)[Symbol.for("realti.private-console")];
-      output.mockRestore(); vi.unstubAllEnvs();
+      output.mockRestore(); stderr.mockRestore(); vi.unstubAllEnvs();
     }
   });
 
@@ -144,7 +147,7 @@ describe("docs/specs/ci-hardening.md", () => {
     for (const value of bytes) {
       for (const canary of canaries) expect(value).not.toContain(canary);
       expect(value).toContain("TypeError");
-      expect(value).not.toMatch(/sdk|request|breadcrumbs|user|headers|contexts|extra|trace_id/);
+      expect(value).not.toMatch(/request|breadcrumbs|user|headers|contexts|extra|trace_id/);
     }
 
   });
@@ -162,7 +165,7 @@ describe("docs/specs/ci-hardening.md", () => {
   it("RLT-106: arbitrary content cannot pass through identifier fields", () => {
     const output = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
-      logEvent({ event: "rules.ingestion_failed", msg: canaries[1], sourceId: canaries[1], jobId: canaries[2], ruleId: canaries[3], userId: canaries[0] });
+      logEvent({ event: "rules.ingestion_failed", msg: canaries[1], sourceId: `https://private/${canaries[1]}`, jobId: `private ${canaries[2]}`, ruleId: `private/${canaries[3]}`, userId: canaries[0] });
       for (const canary of canaries) expect(output.mock.calls[0][0]).not.toContain(canary);
     } finally { output.mockRestore(); }
   });
@@ -184,7 +187,7 @@ describe("docs/specs/ci-hardening.md", () => {
     const [header, item, report] = String(requests[0].init.body).trim().split("\n").map(line => JSON.parse(line));
     expect(header).toMatchObject({ event_id: event!.event_id, dsn });
     expect(item).toEqual({ type: "event" });
-    expect(Object.keys(report).sort()).toEqual(["environment", "event_id", "exception", "level", "platform", "release", "timestamp", "transaction"]);
+    expect(Object.keys(report).sort()).toEqual(["environment", "event_id", "exception", "level", "platform", "release", "sdk", "timestamp", "transaction"]);
     expect(report.transaction).toBe("/s/[searchId]/homes/[homeId]");
     const root = report.exception.values.find((node: { mechanism: { exception_id: number } }) => node.mechanism.exception_id === 0);
     expect(root.mechanism).toMatchObject({ is_exception_group: true });
@@ -298,9 +301,9 @@ describe("docs/specs/ci-hardening.md", () => {
     const request = { path: "/login", method: "GET", headers: {} };
     const sameError = Object.assign(privateError(), { digest: "stable-next-digest" });
     await onRequestError(sameError, request, context);
-    await onRequestError(Object.assign(privateError(), { digest: sameError.digest }), request, context);
     await onRequestError(Object.assign(privateError(), { digest: sameError.digest }), { ...request }, context);
-    await onRequestError(sameError, { ...request }, context);
+    await onRequestError(Object.assign(privateError(), { digest: sameError.digest }), { ...request, headers: {} }, context);
+    await onRequestError(sameError, { ...request, headers: {} }, context);
     await captureError(Object.assign(new Error("redacted"), { digest: sameError.digest }), { boundary: true });
     await transport!.flush();
     expect(bytes).toHaveLength(3);

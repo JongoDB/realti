@@ -1,3 +1,4 @@
+import { diagnosticMessages, authMessages } from "./observability/messages";
 import type { PlanEventName } from "./plans/model";
 import { serializeError, safeCode } from "./observability/serialize";
 import { normalizeRoute } from "./observability/routes";
@@ -154,29 +155,36 @@ export function logEvent(entry: {
   runId?: string;
   deliveryId?: string;
   reason?: string;
-}) {
+}, write: (line: string) => void = line => console.log(line)) {
   try {
     const event = entry.event;
     const level = entry.level;
     const reason = entry.reason;
+    const message = entry.msg;
     if (typeof event !== "string" || !Object.hasOwn(messages, event)) return;
     const payload: Record<string, unknown> = {
       level: ["info", "warn", "error"].includes(level ?? "") ? level : "info",
-      msg: messages[event],
+      msg: typeof message === "string" && (diagnosticMessages[event]?.includes(message) || event === "auth.failed" && authMessages.has(message)) ? redactForLog(message) : messages[event],
       event: event,
     };
     const notification = event.startsWith("notification.");
     if (notification) payload.level = ["notification.failed", "notification.unknown"].includes(event) ? "warn" : "info";
     for (const key of notification ? ["runId", "deliveryId"] as const : ["userId", "searchId", "homeId", "offerIntentId", "planId", "stepId", "dealId", "mutationId"] as const) {
       const value = entry[key];
-      if (typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) payload[key] = value;
+      if (typeof value !== "string") continue;
+      const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+      const authId = key === "userId" && /^[A-Za-z0-9]{32}$/.test(value);
+      const legacyId = !["userId", "searchId", "homeId", "offerIntentId"].includes(key) && /^[0-9a-f-]{36}$/i.test(value);
+      if (uuid || authId || legacyId) payload[key] = value;
     }
     if (!notification) {
       for (const key of ["ruleId", "sourceId", "jobId"] as const) {
         const value = entry[key];
-        if (typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) payload[key] = value;
+        if (typeof value === "string" && /^[A-Za-z0-9._-]{1,200}$/.test(value)) payload[key] = value;
       }
     }
+    const contentHash = entry.contentHash;
+    if (!notification && typeof contentHash === "string" && /^[a-f0-9]{64}$/.test(contentHash)) payload.contentHash = contentHash;
     for (const key of notification ? ["count", "durationMs"] as const : ["revision", "count", "version", "ruleVersion", "durationMs", "inputTokens", "outputTokens", "costMicros"] as const) {
       const value = entry[key];
       if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) payload[key] = value;
@@ -194,7 +202,7 @@ export function logEvent(entry: {
       payload.release = releaseName();
       if (event !== "console.warn" && event !== "console.error") report = captureError(entry.error, { route, handled: true, correlationId });
     }
-    console.log(JSON.stringify(payload));
+    write(JSON.stringify(payload));
     return report;
   } catch { /* A diagnostic failure never changes application behavior. */ }
 }

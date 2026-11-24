@@ -176,9 +176,10 @@ export async function inviteMember(actorUserId: string | null, searchId: string,
         "",
       ].join("\n"),
     });
-  } catch {
+  } catch (error) {
     emailDelivered = false;
-    logEvent({
+    await logEvent({
+      error,
       level: "error",
       msg: "invite email failed",
       event: "email.failed",

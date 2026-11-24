@@ -1,8 +1,11 @@
 import { errorCodes } from "../errors";
 
 const classes = new Set(["Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "URIError", "EvalError", "AggregateError", "APIError", "MailFailure", "AbortError", "TimeoutError"]);
-const codes = new Set<string>([...errorCodes, "unknown", "transport", "timeout", "server", "concurrent", "rate_limit", "daily_quota", "monthly_quota", "configuration", "configuration_invalid", "payload_mismatch", "recipient", "schema", "suppressed", "budget", "intake_unreadable", "23505", "23514", "P0001", "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT"]);
-export const safeCode = (code: unknown): string => typeof code === "string" && codes.has(code) ? code : "unknown";
+const codes = new Set<string>([
+  // Public source-ingestion outcomes; provider response strings remain private.
+  "already_attempted", "billing_cooldown", "billing_or_job_pending", "billing_settled", "blocked_content", "budget_exhausted", "content_type", "crawl_delay", "empty_pdf", "empty_source", "ingestion_busy", "ingestion_failed", "invalid_credits", "invalid_metadata", "invalid_page_map", "invalid_provider_result", "invalid_url", "invalid_usage", "invalid_utf8", "lease_expired", "lease_lost", "live_disabled", "members_only", "preflight_timeout", "private_address", "provider_http_error", "provider_unavailable", "redirect_limit", "redirect_mismatch", "request_timeout", "reservation_not_uncertain", "response_too_large", "rights_denied", "robots_denied", "robots_unavailable", "secret_query", "source_http_error", "source_not_found", "source_too_large", "stale_source", "text_too_large", "truncated", "unregistered_url",
+  ...errorCodes, "unknown", "sent", "acknowledged", "withdrawn", "transport", "timeout", "server", "concurrent", "rate_limit", "daily_quota", "monthly_quota", "configuration", "configuration_invalid", "payload_mismatch", "recipient", "schema", "suppressed", "budget", "intake_unreadable", "23505", "23514", "P0001", "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT"]);
+export const safeCode = (code: unknown): string => typeof code === "string" && (codes.has(code) || /^[0-9A-Z]{5}$/.test(code)) ? code : "unknown";
 export type Location = { filename: string; lineno: number; colno: number };
 export type CauseNode = { id: number; type: string; code: string; message: string; stack: Location[]; cause?: number; errors?: number[] };
 export type CauseGraph = { nodes: CauseNode[]; truncated: boolean };
@@ -21,6 +24,7 @@ export function stackLocation(filename: unknown, line: unknown, column: unknown)
 function locations(stack: unknown): Location[] {
   if (typeof stack !== "string") return [];
   return stack.slice(0, 64000).split("\n").slice(0, 65).flatMap((line) => {
+    if (line.length > 1024) return [];
     // V8: at name (file:line:column); SpiderMonkey/JSC: name@file:line:column
     // and anonymous file:line:column frames. Names and message lines are discarded.
     const match = /(?:^|\(|@|\s)([^()\s]+):(\d+):(\d+)\)?$/.exec(line);
