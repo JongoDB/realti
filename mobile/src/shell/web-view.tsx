@@ -3,10 +3,10 @@ import { AppState, Linking, Share, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openBrowserAsync } from 'expo-web-browser';
 import { WebView } from 'react-native-webview';
-import type { NavItem } from '../../../lib/native/bridge';
+import { navigationSchema, type NavItem } from '../../../lib/native/bridge';
 import type { HandoffSource, PageNavigation } from '../auth/session';
 import { theme } from '../theme';
-import { isServerPage, navigateScript, pageScript, readPageMessage } from './bridge';
+import { assignScript, isServerPage, navigateScript, pageScript, readPageMessage } from './bridge';
 import { ErrorView, type ShellErrorKind } from './errors';
 import { playHaptic } from './haptics';
 import { navigationPolicy, type NavigationRequest } from './navigation-policy';
@@ -43,9 +43,16 @@ export function ShellWebView({ source, navigation, origin, version, build, login
   }, [cancelTimer, fail]);
   const retry = useCallback(() => { beginLoad(); webView.current?.reload(); }, [beginLoad]);
   const navigatePage = useCallback((href: string, mode: 'replace' | 'push') => {
+    if (!navigationSchema.safeParse([href, mode]).success) {
+      // Keep the bounded router contract intact. Full same-origin navigation
+      // still handles long incoming URLs and non-page destinations such as files.
+      const url = new URL(href, origin).href;
+      if (isServerPage(url, origin)) webView.current?.injectJavaScript(assignScript(url));
+      return;
+    }
     if (!bridgeReady.current) { pendingNavigation.current = { href, mode }; return; }
     webView.current?.injectJavaScript(navigateScript(href, mode));
-  }, []);
+  }, [origin]);
   const openPage = useCallback((value: string) => {
     const url = new URL(value);
     navigatePage(`${url.pathname}${url.search}${url.hash}`, 'push');

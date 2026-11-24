@@ -1,4 +1,4 @@
-import { navigateScript, pageScript, readPageMessage } from './bridge';
+import { assignScript, navigateScript, pageScript, readPageMessage } from './bridge';
 
 const origin = 'https://realti-beta.jondevs.com';
 const data = JSON.stringify({ version: 1, type: 'chrome', nav: null });
@@ -51,5 +51,13 @@ describe('docs/specs/native-apps.md', () => {
     Function('window', pageScript(method))({ __realti: { [method]: call } });
     expect(call).toHaveBeenCalledWith();
     expect(pageScript(method)).toContain(JSON.stringify(method));
+  });
+  it('serializes hostile full-navigation URLs without executing their contents', () => {
+    const url = `${origin}/?q="';globalThis.pwned=true;</script>\u2028`;
+    const assign = jest.fn();
+    Function('location', assignScript(url))({ assign });
+    expect(assign).toHaveBeenCalledWith(url);
+    expect(assignScript(url)).toContain(JSON.stringify(url));
+    expect((globalThis as { pwned?: boolean }).pwned).toBeUndefined();
   });
 });

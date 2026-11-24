@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { AppState, Linking, Share } from 'react-native';
 import { openBrowserAsync } from 'expo-web-browser';
 import { ShellWebView } from './web-view';
-import { navigateScript, pageScript } from './bridge';
+import { assignScript, navigateScript, pageScript } from './bridge';
 import { playHaptic } from './haptics';
 
 const mockInjectJavaScript = jest.fn();
@@ -25,6 +25,17 @@ describe('docs/specs/native-apps.md', () => {
   beforeEach(() => { mockInjectJavaScript.mockClear(); mockReload.mockClear(); jest.mocked(playHaptic).mockClear(); jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() }); });
   afterEach(() => { jest.restoreAllMocks(); });
   const props = { source: { uri: `${origin}/account` }, origin, version: '0.2.0', build: '4', login: jest.fn(), incoming: jest.fn(), unauthorized: jest.fn(), recordPage: jest.fn() };
+  it('loads accepted incoming and repeated new-window URLs beyond the bounded router contract', async () => {
+    const rendered = await render(<ShellWebView {...props} />);
+    const url = `${origin}/s/12345678-1234-1234-1234-123456789abc?q=${'a'.repeat(160)}`;
+    await act(async () => screen.getByTestId('realti-web-view').props.onMessage({ nativeEvent: { url: origin, data: '{"version":1,"type":"chrome","nav":null}' } }));
+    await rendered.rerender(<ShellWebView {...props} navigation={{ url }} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onOpenWindow({ nativeEvent: { targetUrl: url } }));
+    await act(async () => view.props.onOpenWindow({ nativeEvent: { targetUrl: url } }));
+    expect(mockInjectJavaScript.mock.calls).toEqual([[assignScript(url)], [assignScript(url)], [assignScript(url)]]);
+    expect(view.props.source).toBe(props.source);
+  });
 
   it('dispatches valid chrome, share, haptic and add-passkey messages and ignores untrusted senders', async () => {
     const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: Share.dismissedAction, activityType: undefined });
