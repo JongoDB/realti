@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { seedBuyerSession } from "./session";
 import { appOrigin } from "./env.mjs";
+import { sessionCookieSecure } from "../../lib/session-cookie";
 
 const enabled = process.env.E2E_OBSERVABILITY === "1";
 const scratch = process.env.E2E_ERROR_SCRATCH ?? join(tmpdir(), "realti-rlt106");
@@ -34,7 +35,7 @@ test.describe("docs/specs/ci-hardening.md · RLT-106 production error capture", 
       return route.continue();
     });
     const buyer = await seedBuyerSession();
-    await context.addCookies([{ name: buyer.cookieName, value: buyer.cookieValue, url: appOrigin }]);
+    await context.addCookies([{ name: buyer.cookieName, value: buyer.cookieValue, domain: new URL(appOrigin).hostname, path: "/", httpOnly: true, sameSite: "Lax", secure: sessionCookieSecure }]);
     const errors: Error[] = [];
     page.on("pageerror", error => errors.push(error));
     await page.goto("/__e2e/observability");
