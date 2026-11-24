@@ -1,0 +1,40 @@
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import type { NavItem } from '../../../lib/native/bridge';
+import { frameCopy } from '../../../lib/copy';
+import { theme } from '../theme';
+import { playHaptic } from './haptics';
+
+const symbols = { homes: 'house', offers: 'doc.text', add: 'plus', brief: 'checklist', people: 'person.2' } as const;
+export function TabBar({ nav, bottomInset, navigate, scrollTop }: {
+  nav: NavItem[] | null; bottomInset: number;
+  navigate(href: string, mode: 'replace' | 'push'): void; scrollTop(): void;
+}) {
+  if (!nav?.length) return null;
+  return <View testID="native-tab-bar" style={[styles.bar, { paddingBottom: bottomInset }]}>
+    {nav.map(item => <Pressable key={item.key} accessibilityRole="button" accessibilityState={{ selected: item.current }}
+      accessibilityLabel={item.badge ? frameCopy.waiting(item.label, item.badge) : item.label}
+      style={styles.item} onPress={() => {
+        void playHaptic('selection');
+        if (item.current) scrollTop();
+        else navigate(item.href, item.key === 'add' ? 'push' : 'replace');
+      }}>
+      <View style={[styles.icon, item.current && styles.current, item.key === 'add' && styles.add]}>
+        <SymbolView name={symbols[item.key]} size={22} tintColor={item.key === 'add' ? theme.colors.surface : item.current ? theme.colors.brand : theme.colors.muted}
+          accessible={false} />
+        {item.badge ? <View style={styles.badge}><Text style={styles.badgeLabel}>{item.badge}</Text></View> : null}
+      </View>
+      <Text style={[styles.label, { color: item.current ? theme.colors.brand : theme.colors.muted }]}>{item.label}</Text>
+    </Pressable>)}
+  </View>;
+}
+const styles = StyleSheet.create({
+  bar: { flexDirection: 'row', backgroundColor: theme.colors.surface, borderTopColor: theme.colors.line, borderTopWidth: StyleSheet.hairlineWidth },
+  item: { flex: 1, height: 60, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  icon: { width: 52, height: 30, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  current: { backgroundColor: theme.colors['brand-tint'] },
+  add: { backgroundColor: theme.colors.brand, width: 44, height: 44, borderRadius: theme.controlRadius, marginTop: -14 },
+  label: { fontSize: 11, fontWeight: '500' },
+  badge: { position: 'absolute', right: 8, top: 0, height: 16, minWidth: 16, borderRadius: 8, backgroundColor: theme.colors.no, paddingHorizontal: 4, justifyContent: 'center' },
+  badgeLabel: { fontSize: 10, textAlign: 'center', color: theme.colors.surface },
+});

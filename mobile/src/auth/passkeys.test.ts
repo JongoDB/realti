@@ -1,0 +1,40 @@
+import { beginRegistration, ConfirmationRequired, confirmRegistration } from './passkeys';
+
+describe('docs/specs/native-apps.md', () => {
+  const identity = { email: 'buyer@example.test', token: 'old-session' };
+  function setup() {
+    const steps: string[] = [];
+    const auth = {
+      registerPasskey: jest.fn(async () => { steps.push('register'); return true; }),
+      registrationIdentity: jest.fn(async () => identity),
+      verifyCode: jest.fn(async () => { steps.push('verify'); }),
+      revokePreviousSession: jest.fn(async () => { steps.push('revoke'); }),
+    };
+    const session = { authenticated: jest.fn(async () => { steps.push('handoff'); }), snapshot: () => ({ status: 'signed-in' }) };
+    return { auth, session, steps };
+  }
+  it('registers fresh sessions directly and requests confirmation only when the server requires it', async () => {
+    const { auth } = setup();
+    expect(await beginRegistration(auth)).toEqual({ kind: 'added' });
+    expect(auth.registrationIdentity).not.toHaveBeenCalled();
+    auth.registerPasskey.mockRejectedValueOnce(new ConfirmationRequired());
+    expect(await beginRegistration(auth)).toEqual({ kind: 'confirm', identity });
+    auth.registerPasskey.mockResolvedValueOnce(false);
+    expect(await beginRegistration(auth)).toEqual({ kind: 'cancelled' });
+  });
+  it('verifies the fixed email, revokes the old session, hands off, then registers', async () => {
+    const { auth, session, steps } = setup();
+    expect(await confirmRegistration(auth, session, identity, '123456')).toBe(true);
+    expect(auth.verifyCode).toHaveBeenCalledWith(identity.email, '123456');
+    expect(auth.revokePreviousSession).toHaveBeenCalledWith('old-session');
+    expect(steps).toEqual(['verify', 'revoke', 'handoff', 'register']);
+  });
+  it('leaves the old session and passkeys alone on a wrong code', async () => {
+    const { auth, session } = setup();
+    auth.verifyCode.mockRejectedValueOnce(new Error('wrong code'));
+    await expect(confirmRegistration(auth, session, identity, '000000')).rejects.toThrow('wrong code');
+    expect(auth.revokePreviousSession).not.toHaveBeenCalled();
+    expect(session.authenticated).not.toHaveBeenCalled();
+    expect(auth.registerPasskey).not.toHaveBeenCalled();
+  });
+});

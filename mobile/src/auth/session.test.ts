@@ -1,4 +1,5 @@
 import { SessionController, type AuthGateway } from './session';
+import { ShellFailure } from '../shell/errors';
 
 const origin = 'https://realti-beta.jondevs.com';
 function setup(signedIn = true) {
@@ -13,6 +14,30 @@ function setup(signedIn = true) {
 }
 
 describe('docs/specs/native-apps.md', () => {
+  it('shows the dedicated sign-in error for login within ten seconds of handoff and signs in again on request', async () => {
+    jest.useFakeTimers();
+    try {
+      const { session, gateway } = setup();
+      await session.start();
+      jest.advanceTimersByTime(9_999);
+      await session.login('/account');
+      expect(session.snapshot().shellError).toBe('signIn');
+      expect(gateway.handoff).toHaveBeenCalledTimes(1);
+      await session.signInAgain();
+      expect(session.snapshot()).toMatchObject({ status: 'signed-out', source: null });
+      expect(session.snapshot().shellError).toBeUndefined();
+    } finally { jest.useRealTimers(); }
+  });
+
+  it.each(['serverUpdate', 'appUpdate', 'server', 'unreachable'] as const)('preserves %s as a dedicated error and permits retry', async kind => {
+    const { session, gateway } = setup();
+    gateway.initialize.mockRejectedValueOnce(new ShellFailure(kind));
+    await session.start();
+    expect(session.snapshot().shellError).toBe(kind);
+    await session.retry();
+    expect(session.snapshot().status).toBe('signed-in');
+    expect(gateway.initialize).toHaveBeenCalledTimes(2);
+  });
   it('hands off on cold start and login, never per ordinary page', async () => {
     const { session, gateway } = setup();
     await session.start();

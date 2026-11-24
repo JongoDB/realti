@@ -3,3 +3,13 @@ export const nativeSignInCopy = {
   body: "Open Realti on your iPhone and type the 6-digit code from this email.",
   browser: "Sign in on this browser instead",
 };
+
+export const nativeShellCopy = {
+  offline: { title: "You're offline", body: "Realti needs a connection. It will try again when you're back online.", button: "Try again" },
+  unreachable: { title: "Couldn't reach Realti", body: "Check your connection and try again.", button: "Try again" },
+  server: { title: "Realti isn't responding", body: "Try again in a moment.", button: "Try again" },
+  serverUpdate: { title: "This app needs an update on the Realti server", body: "Try again later.", button: "Try again" },
+  appUpdate: { title: "Update Realti", body: "This version of the app no longer works. Install the latest build from TestFlight.", button: "Open TestFlight" },
+  signIn: { title: "Couldn't sign you in", body: "Sign in again to keep going.", button: "Sign in again" },
+  downloads: { title: "Downloads aren't in the app yet", body: "Open Realti in Safari to download this file.", button: "Open in Safari" },
+};
