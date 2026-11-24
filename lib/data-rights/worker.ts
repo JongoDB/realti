@@ -32,9 +32,10 @@ async function runtime(tx: Tx, authority: Authority, token?: string, generation?
   if (!current.rows[0]) throw new WorkerError(token ? "lease_lost" : "configuration");
   return Number(current.rows[0].generation);
 }
-async function claimRequest(tx: Tx, token: string, generation: number, requestId?: string): Promise<Claim | undefined> {
+async function claimRequest(tx: Tx, token: string, generation: number, requestId?: string): Promise<Claim | "inventory" | undefined> {
   const candidate = await tx.execute(sql`select id, search_id_snapshot from data_deletion_requests
     where target_kind = 'search' and state in ('pending','erasing') and purge_after <= clock_timestamp()
+      and last_error is distinct from 'inventory'
       and (lease_expires_at is null or lease_expires_at <= clock_timestamp())
       ${requestId ? sql`and id = ${requestId}::uuid` : sql``}
     order by purge_after, id limit 1`);
@@ -46,12 +47,20 @@ async function claimRequest(tx: Tx, token: string, generation: number, requestId
   // locks were waiting. Recheck under the request lock before reading its fence.
   const eligible = await tx.execute(sql`select id from data_deletion_requests where id = ${id}::uuid
     and target_kind = 'search' and state in ('pending','erasing') and purge_after <= clock_timestamp()
+    and last_error is distinct from 'inventory'
     and (lease_expires_at is null or lease_expires_at <= clock_timestamp()) for update`);
   if (!eligible.rows.length) return;
-  if (root && root.deletion_request_id !== id) throw new WorkerError("inventory");
+  if (root && root.deletion_request_id !== id) {
+    // This mismatch is discovered before a claim exists. Persist quarantine in
+    // this transaction instead of throwing and rolling its evidence back.
+    await tx.execute(sql`update data_deletion_requests set last_error = 'inventory',lease_token = null,lease_expires_at = null
+      where id = ${id}::uuid`);
+    return "inventory";
+  }
   const claimed = await tx.execute(sql`update data_deletion_requests set state = 'erasing', lease_token = ${token}::uuid,
       lease_expires_at = clock_timestamp() + interval '330 seconds', generation = ${generation}, last_error = null
     where id = ${id}::uuid and state in ('pending','erasing') and purge_after <= clock_timestamp()
+      and last_error is distinct from 'inventory'
       and (lease_expires_at is null or lease_expires_at <= clock_timestamp()) returning id, search_id_snapshot, stage, cursor`);
   if (!claimed.rows[0]) return;
   return { ...claimed.rows[0], token, generation } as Claim;
@@ -64,6 +73,14 @@ async function checkClaim(tx: Tx, claim: Claim) {
     and lease_expires_at > clock_timestamp() for update`);
   if (!check.rows.length) throw new WorkerError("lease_lost");
 }
+async function quarantineClaim(tx: Tx, claim: Claim) {
+  await lockTarget(tx,claim.search_id_snapshot);
+  const marked = await tx.execute(sql`update data_deletion_requests set last_error = 'inventory',lease_token = null,lease_expires_at = null
+    where id = ${claim.id}::uuid and state = 'erasing' and lease_token = ${claim.token}::uuid
+      and generation = ${claim.generation} and lease_expires_at > clock_timestamp() returning id`);
+  if (!marked.rows.length) throw new WorkerError("lease_lost");
+}
+
 async function page(tx: Tx, claim: Claim, stage: ErasureStage): Promise<{ count: number; cursor: string | null }> {
   const table = sql.identifier(stage.table);
   const key = stageKey(stage);
@@ -151,6 +168,7 @@ export async function runSearchErasureWorker({ db, authority, requestId, maxPage
   let generation: number | undefined;
   let claim: Claim | undefined;
   let leased = false;
+  let inventoryFound = false;
   try {
     generation = await db.transaction(async tx => {
       await setup(tx, deadline - performance.now());
@@ -164,11 +182,17 @@ export async function runSearchErasureWorker({ db, authority, requestId, maxPage
     leased = true;
     while (output.pages < pageLimit && performance.now() < deadline - 50) {
       if (!claim) {
-        claim = await db.transaction(async tx => {
+        const candidate = await db.transaction(async tx => {
           await setup(tx, deadline - performance.now());
           await runtime(tx, authority, token, generation);
           return claimRequest(tx, token, generation!, requestId);
         });
+        if (candidate === "inventory") {
+          inventoryFound = true;
+          output.pages++;
+          continue;
+        }
+        claim = candidate;
         if (!claim) {
           if (requestId) break;
           const pruned = await db.transaction(async tx => {
@@ -207,8 +231,24 @@ export async function runSearchErasureWorker({ db, authority, requestId, maxPage
         await runtime(tx, authority, token, generation);
         await save(tx, current, nextStage, processed.cursor);
         return { ...processed, stage: nextStage, final: false };
+      }).catch(async (error: unknown) => {
+        if (!(error instanceof WorkerError) || error.code !== "inventory") throw error;
+        // The failing page rolled back. Keep its fixed error under the same
+        // generation/lease checks, then let other targets make progress.
+        await db.transaction(async tx => {
+          await setup(tx,deadline-performance.now());
+          await runtime(tx,authority,token,generation);
+          await quarantineClaim(tx,current);
+          await runtime(tx,authority,token,generation);
+        });
+        return { quarantined: true as const };
       });
       output.pages++;
+      if ("quarantined" in next) {
+        inventoryFound = true;
+        claim = undefined;
+        continue;
+      }
       output.rows += next.count;
       if (next.final) { output.erased++; claim = undefined; if (requestId) break; }
       else claim = { ...current, stage: next.stage, cursor: next.cursor };
@@ -226,13 +266,14 @@ export async function runSearchErasureWorker({ db, authority, requestId, maxPage
             where id = ${claim.id}::uuid and lease_token = ${token}::uuid and generation = ${generation}
               and lease_expires_at > clock_timestamp()`);
           await tx.execute(sql`update data_rights_runtime set lease_token = null, lease_expires_at = null,
-            last_success_at = ${output.code === "ok" ? sql`clock_timestamp()` : sql`last_success_at`},
+            last_success_at = ${output.code === "ok" && !inventoryFound ? sql`clock_timestamp()` : sql`last_success_at`},
             cursor = ${claim?.id ?? null}::uuid where id = 1 and lease_token = ${token}::uuid and generation = ${generation}
             and lease_expires_at > clock_timestamp()`);
         });
       } catch { if (output.code === "ok") output.code = "lease_lost"; }
     }
   }
+  if (output.code === "ok" && inventoryFound) output.code = "inventory";
   return output;
 }
 
