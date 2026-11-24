@@ -46,7 +46,14 @@ export function serializeError(error: unknown): CauseGraph | null {
       const err = value as Record<string, unknown>;
       const name = err.name;
       const type = typeof name === "string" && classes.has(name) ? name : "Error";
-      const code = safeCode(err.code);
+      let rawCode = err.code;
+      // Better Auth APIError stores its fixed diagnostic code in body.code.
+      // Ordinary exceptions never gain access to arbitrary nested properties.
+      if (rawCode === undefined && type === "APIError") {
+        const body = err.body;
+        if (body !== null && typeof body === "object") rawCode = (body as Record<string, unknown>).code;
+      }
+      const code = safeCode(rawCode);
       const id = graph.nodes.length;
       visited.set(value, id);
       const node: CauseNode = { id, type, code, message: `${type}: ${code}`, stack: locations(err.stack) };
