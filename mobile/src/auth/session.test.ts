@@ -1,0 +1,81 @@
+import { SessionController, type AuthGateway } from './session';
+
+const origin = 'https://realti-beta.jondevs.com';
+function setup(signedIn = true) {
+  const gateway: jest.Mocked<AuthGateway> = {
+    initialize: jest.fn().mockResolvedValue(undefined),
+    hasSession: jest.fn().mockResolvedValue(signedIn),
+    handoff: jest.fn().mockImplementation(async to => ({ uri: `${origin}/api/native/handoff?to=${encodeURIComponent(to)}`, headers: { 'X-Realti-Handoff': 'once' } })),
+    clear: jest.fn().mockResolvedValue(undefined),
+    verifyLink: jest.fn().mockResolvedValue(undefined),
+  };
+  return { gateway, session: new SessionController(gateway, origin) };
+}
+
+describe('docs/specs/native-apps.md', () => {
+  it('hands off on cold start and login, never per ordinary page', async () => {
+    const { session, gateway } = setup();
+    await session.start();
+    expect(gateway.initialize).toHaveBeenCalledTimes(1);
+    expect(gateway.handoff).toHaveBeenCalledWith('/');
+    expect(session.snapshot().status).toBe('signed-in');
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 10_001);
+    await session.login('/s/abc');
+    clock.mockRestore();
+    expect(gateway.handoff).toHaveBeenLastCalledWith('/s/abc');
+  });
+
+  it('keeps an incoming invite through native sign-in and clears expired Keychain data', async () => {
+    const { session, gateway } = setup(false);
+    await session.start(`${origin}/invite/abc`);
+    expect(gateway.clear).toHaveBeenCalled();
+    expect(session.snapshot().status).toBe('signed-out');
+    expect(gateway.handoff).not.toHaveBeenCalled();
+    await session.authenticated();
+    expect(gateway.handoff).toHaveBeenCalledWith('/invite/abc');
+  });
+
+  it('opens incoming pages in the existing signed-in web view without another handoff', async () => {
+    const { session, gateway } = setup();
+    await session.start();
+    await session.incoming(`${origin}/invite/next`);
+    expect(gateway.handoff).toHaveBeenCalledTimes(1);
+    expect(session.snapshot()).toMatchObject({ status: 'signed-in', source: { uri: `${origin}/invite/next`, headers: {} } });
+    await session.incoming(`${origin}/app/sign-in?token=ignored`);
+    expect(gateway.verifyLink).not.toHaveBeenCalled();
+    expect(session.snapshot().source?.uri).toBe(`${origin}/`);
+  });
+
+  it('verifies an incoming email token only while signed out', async () => {
+    const first = setup(false);
+    await first.session.start(`${origin}/app/sign-in?token=secret`);
+    expect(first.gateway.verifyLink).toHaveBeenCalledWith('secret');
+    expect(first.gateway.handoff).toHaveBeenCalledWith('/');
+    const second = setup(true);
+    await second.session.start(`${origin}/app/sign-in?token=ignored`);
+    expect(second.gateway.verifyLink).not.toHaveBeenCalled();
+    expect(second.gateway.handoff).toHaveBeenCalledWith('/');
+  });
+
+  it('checks the native session once on a 401, then clears it if it has expired', async () => {
+    const { session, gateway } = setup();
+    await session.start();
+    gateway.hasSession.mockResolvedValue(false).mockClear();
+    await session.unauthorized();
+    expect(gateway.hasSession).toHaveBeenCalledTimes(1);
+    expect(gateway.clear).toHaveBeenCalled();
+    expect(session.snapshot()).toMatchObject({ status: 'signed-out', source: null });
+  });
+
+  it('ignores stale handoffs after a newer incoming URL', async () => {
+    const { session, gateway } = setup();
+    let finish!: (source: { uri: string; headers: Record<string, string> }) => void;
+    gateway.handoff.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const first = session.start();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await session.incoming(`${origin}/invite/new`);
+    finish({ uri: 'old', headers: {} });
+    await first;
+    expect(session.snapshot().source?.uri).toContain('invite%2Fnew');
+  });
+});

@@ -1,0 +1,119 @@
+import { fallbackErrorMessage } from '../../../lib/errors';
+import { incomingPath } from '../shell/incoming-url';
+import { safeCallbackPath } from '../shell/paths';
+
+export type HandoffSource = { uri: string; headers: Record<string, string> };
+export interface AuthGateway {
+  initialize(): Promise<void>;
+  hasSession(): Promise<boolean>;
+  handoff(to: string): Promise<HandoffSource>;
+  clear(): Promise<void>;
+  verifyLink(token: string): Promise<void>;
+}
+export class SignInFailure extends Error {}
+type Snapshot = {
+  status: 'loading' | 'signed-out' | 'signed-in';
+  source: HandoffSource | null;
+  error: string | null;
+};
+
+export class SessionController {
+  private state: Snapshot = { status: 'loading', source: null, error: null };
+  private listeners = new Set<() => void>();
+  private initialization?: Promise<void>;
+  private generation = 0;
+  private target = '/';
+  private lastHandoff = 0;
+  private started = false;
+
+  constructor(private auth: AuthGateway, private origin: string) {}
+  snapshot = () => this.state;
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
+  private update(state: Snapshot) {
+    this.state = state;
+    this.listeners.forEach(listener => listener());
+  }
+  private ready() {
+    return this.initialization ??= this.auth.initialize().catch(error => {
+      this.initialization = undefined;
+      throw error;
+    });
+  }
+  start = (url?: string) => {
+    if (this.started) return Promise.resolve();
+    this.started = true;
+    return this.enter(url ? incomingPath(url, this.origin) : '/');
+  };
+  incoming = (url: string) => {
+    this.started = true;
+    const path = incomingPath(url, this.origin);
+    if (this.state.status === 'signed-in') {
+      ++this.generation;
+      this.target = new URL(path, this.origin).pathname === '/app/sign-in' ? '/' : path;
+      this.update({ status: 'signed-in', source: { uri: new URL(this.target, this.origin).href, headers: {} }, error: null });
+      return Promise.resolve();
+    }
+    return this.enter(path);
+  };
+  login = (to: string) => this.enter(safeCallbackPath(to, this.origin), true);
+
+  private async enter(path: string, fromLogin = false) {
+    const generation = ++this.generation;
+    this.update({ status: 'loading', source: null, error: null });
+    const url = new URL(path, this.origin);
+    const link = url.pathname === '/app/sign-in';
+    this.target = link ? '/' : path;
+    try {
+      await this.ready();
+      if (generation !== this.generation) return;
+      const signedIn = await this.auth.hasSession();
+      if (generation !== this.generation) return;
+      if (fromLogin && signedIn && Date.now() - this.lastHandoff < 10_000) {
+        // 100b2 owns the dedicated handoff-loop view. Keep the retry bounded.
+        await this.auth.clear();
+        throw new SignInFailure(fallbackErrorMessage);
+      }
+      if (!signedIn) {
+        await this.auth.clear();
+        if (generation !== this.generation) return;
+        const token = link ? url.searchParams.get('token') : null;
+        if (!token) {
+          this.update({ status: 'signed-out', source: null, error: null });
+          return;
+        }
+        await this.auth.verifyLink(token);
+      }
+      await this.finish(generation);
+    } catch (error) { this.failed(error, generation); }
+  }
+  authenticated = async () => {
+    const generation = ++this.generation;
+    this.update({ status: 'loading', source: null, error: null });
+    try { await this.finish(generation); } catch (error) { this.failed(error, generation); }
+  };
+  private async finish(generation: number) {
+    const source = await this.auth.handoff(this.target);
+    if (generation !== this.generation) return;
+    this.lastHandoff = Date.now();
+    this.update({ status: 'signed-in', source, error: null });
+  }
+  private failed(error: unknown, generation: number) {
+    if (generation !== this.generation) return;
+    this.update({ status: 'signed-out', source: null, error: error instanceof SignInFailure ? error.message : fallbackErrorMessage });
+  }
+  recordPage(path: string) { this.target = safeCallbackPath(path, this.origin); }
+  unauthorized = async () => {
+    const generation = ++this.generation;
+    try {
+      if (await this.auth.hasSession()) {
+        await this.finish(generation);
+      } else {
+        await this.auth.clear();
+        if (generation === this.generation) this.update({ status: 'signed-out', source: null, error: null });
+      }
+    } catch (error) { this.failed(error, generation); }
+  };
+}
