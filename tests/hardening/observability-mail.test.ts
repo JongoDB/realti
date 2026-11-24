@@ -1,3 +1,4 @@
+import { captureLogStreams } from "../helpers/log-streams";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { resetApp, insertUser } from "../helpers/db";
@@ -37,7 +38,7 @@ describe("docs/specs/ci-hardening.md", () => {
     expect(search.ok).toBe(true); if (!search.ok) return;
     const failure = new Error("PRIVATE_INVITE", { cause: new TypeError("PRIVATE_PROVIDER") });
     vi.spyOn(mailer, "send").mockRejectedValue(failure);
-    const output = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const output = captureLogStreams();
     const bodies: string[] = [];
     const transport = initializeMonitoring(`https://${"a".repeat(32)}@o0.ingest.sentry.io/1`, async (_url, init) => { bodies.push(String(init?.body)); return new Response(); });
     expect(await inviteMember(buyer.id, search.searchId, "partner@example.com", "partner")).toMatchObject({ ok: true, emailDelivered: false });
@@ -45,7 +46,8 @@ describe("docs/specs/ci-hardening.md", () => {
     expect(bodies).toHaveLength(1);
     expect(bodies[0]).not.toContain("PRIVATE");
     expect(JSON.parse(bodies[0].trim().split("\n")[2]).exception.values).toHaveLength(3);
-    const logged = output.mock.calls.map(([line]) => JSON.parse(String(line))).find(entry => entry.event === "email.failed");
+    const logged = output.lines().map(line => JSON.parse(line)).find(entry => entry.event === "email.failed");
     expect(logged.error.nodes).toHaveLength(3);
+    expect(output.lines().join("\n")).not.toContain("PRIVATE");
   });
 });

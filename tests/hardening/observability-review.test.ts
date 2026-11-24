@@ -1,3 +1,4 @@
+import { captureLogStreams } from "../helpers/log-streams";
 import { describe, expect, it, vi } from "vitest";
 import { buildErrorEvent, createErrorTransport } from "../../lib/observability/sentry";
 
@@ -101,12 +102,13 @@ describe("docs/specs/ci-hardening.md", () => {
   });
   it("RLT-106 I1: Better Auth fixed diagnostic survives while arguments remain private", async () => {
     const { authLogger } = await import("../../lib/observability/console");
-    const output = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const streams = captureLogStreams();
+    const output = streams.stderr;
     try {
       authLogger.log("error", "Failed to verify authentication", "PRIVATE_ARGUMENT", new TypeError("PRIVATE_EXCEPTION"));
       expect(JSON.parse(String(output.mock.calls[0][0])).msg).toBe("Failed to verify authentication");
-      expect(output.mock.calls[0][0]).not.toContain("PRIVATE");
-    } finally { output.mockRestore(); }
+      expect(streams.lines().join("\n")).not.toContain("PRIVATE");
+    } finally { streams.restore(); }
   });
 });
 
