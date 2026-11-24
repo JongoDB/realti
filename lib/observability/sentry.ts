@@ -39,7 +39,7 @@ export function buildErrorEvent(error: unknown, details: { route?: string; handl
     const correlationId = details.correlationId;
     const environment = process.env.REALTI_ENVIRONMENT ?? process.env.VERCEL_ENV;
     const event: ErrorEvent = {
-      event_id: correlationId && /^[a-f0-9]{32}$/.test(correlationId) ? correlationId : crypto.randomUUID().replaceAll("-", ""),
+      event_id: typeof correlationId === "string" && /^[a-f0-9]{32}$/.test(correlationId) ? correlationId : crypto.randomUUID().replaceAll("-", ""),
       timestamp: Date.now() / 1000,
       platform: "javascript",
       level: "error",
