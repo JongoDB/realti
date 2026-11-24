@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { APIError } from "better-auth/api";
 import { logEvent } from "../../lib/log";
 import { authLogger } from "../../lib/observability/console";
 import { buildErrorEvent, createErrorTransport } from "../../lib/observability/sentry";
@@ -28,15 +29,32 @@ describe("docs/specs/ci-hardening.md · RLT-106 / RLT-153 error capture follow-u
   });
 
   it.each(missingCodes)("retains the fixed %s code in app logs, cause nodes and final error envelopes", async code => {
-    const error = code === "origin_denied" ? new IngestionError(code) : Object.assign(new Error("PRIVATE_PROVIDER_CONTENT"), { code });
+    const error = code === "origin_denied" ? new IngestionError(code) : code === "invalid_callback" ? new APIError("BAD_REQUEST", { message: "PRIVATE_PROVIDER_CONTENT", code }) : Object.assign(new Error("PRIVATE_PROVIDER_CONTENT"), { code });
+    const type = code === "invalid_callback" ? "APIError" : "Error";
     const lines: string[] = [];
     logEvent({ event: "rules.ingestion_failed", level: "error", msg: "", code, error }, line => lines.push(line));
-    expect(JSON.parse(lines[0])).toMatchObject({ code, error: { nodes: [{ code, message: `Error: ${code}` }] } });
+    expect(JSON.parse(lines[0])).toMatchObject({ code, error: { nodes: [{ code, message: `${type}: ${code}` }] } });
     const bytes: string[] = [];
     const transport = createErrorTransport(`https://${"a".repeat(32)}@o0.ingest.sentry.io/1`, async (_url, init) => { bytes.push(String(init?.body)); return new Response(); });
     await transport.send({ type: "event", event: buildErrorEvent(error) });
     const report = JSON.parse(bytes[0].trim().split("\n")[2]);
-    expect(report.exception.values[0].value).toBe(`Error: ${code}`);
+    expect(report.exception.values[0].value).toBe(`${type}: ${code}`);
     expect(lines[0] + bytes[0]).not.toContain("PRIVATE_PROVIDER_CONTENT");
   });
+
+  it.each([
+    { label: "unknown APIError body code", error: new APIError("BAD_REQUEST", { code: "PRIVATE_PROVIDER_CODE", message: "PRIVATE_CONTENT" }), type: "APIError", code: "unknown" },
+    { label: "ordinary exception body", error: Object.assign(new Error("PRIVATE_CONTENT"), { body: { code: "invalid_callback" } }), type: "Error", code: "unknown" },
+    { label: "own code before APIError body code", error: Object.assign(new APIError("BAD_REQUEST", { code: "invalid_callback", message: "PRIVATE_CONTENT" }), { code: "ECONNRESET" }), type: "APIError", code: "ECONNRESET" },
+  ])("keeps code allowlisting and precedence for $label", async ({ error, type, code }) => {
+    const lines: string[] = [];
+    logEvent({ event: "auth.failed", level: "error", msg: "", error }, line => lines.push(line));
+    expect(JSON.parse(lines[0]).error.nodes[0]).toMatchObject({ type, code, message: `${type}: ${code}` });
+    const bytes: string[] = [];
+    const transport = createErrorTransport(`https://${"a".repeat(32)}@o0.ingest.sentry.io/1`, async (_url, init) => { bytes.push(String(init?.body)); return new Response(); });
+    await transport.send({ type: "event", event: buildErrorEvent(error) });
+    expect(JSON.parse(bytes[0].trim().split("\n")[2]).exception.values[0].value).toBe(`${type}: ${code}`);
+    expect(lines[0] + bytes[0]).not.toContain("PRIVATE");
+  });
+
 });
