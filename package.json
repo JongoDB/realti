@@ -18,7 +18,8 @@
     "release:tag": "tsx scripts/release.ts tag",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:check": "drizzle-kit check"
+    "db:check": "drizzle-kit check",
+    "test:observability-proof": "node scripts/test-observability-proof.mjs"
   },
   "dependencies": {
     "@better-auth/expo": "1.7.7",

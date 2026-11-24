@@ -1,2 +1,3 @@
-// Run the same failure/retry proof in the normal development lane with DSN off.
-import "./ci-hardening-observability.spec";
+// The same failure/retry proof in the development lane, with DSN off.
+import { registerObservabilityTests } from "./observability-capture";
+registerObservabilityTests();
