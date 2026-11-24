@@ -81,6 +81,20 @@ describe("docs/specs/data-rights.md", () => {
     expect(await scheduleSearchDeletion(actor, searchId.toUpperCase(), "Home", mutation)).toEqual(scheduled);
   });
 
+  it("refuses a retried scheduling mutation after the buyer cancelled its request", async () => {
+    vi.stubEnv("TRUST_DELETION_ENABLED", "true");
+    const f = await commandFixture();
+    const actor = freshBuyer(f.people.buyer), mutation = crypto.randomUUID();
+    const scheduled = await scheduleSearchDeletion(actor, f.search.id, "Home", mutation);
+    expect(scheduled.ok).toBe(true);
+    if (!scheduled.ok) throw new Error(scheduled.code);
+    expect(await undoSearchDeletion(actor, f.search.id)).toEqual({ ok: true });
+
+    expect(await scheduleSearchDeletion(actor, f.search.id, "Home", mutation)).toEqual({ ok: false, code: "validation" });
+    expect((await f.db.select().from(searches).where(eq(searches.id, f.search.id)))[0].deletionRequestId).toBeNull();
+    expect((await f.db.execute(sql`select state from data_deletion_requests where id = ${scheduled.requestId}`)).rows).toEqual([{ state: "cancelled" }]);
+  });
+
   it("requires the current buyer, a fresh session, the exact case-sensitive name and a mutation UUID", async () => {
     vi.stubEnv("TRUST_DELETION_ENABLED", "true");
     const f = await commandFixture();

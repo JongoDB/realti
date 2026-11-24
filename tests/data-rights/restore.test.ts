@@ -173,4 +173,46 @@ describe("docs/specs/data-rights.md", () => {
     } finally { await client.close(); }
   });
 
+  it("refuses a pending ledger for a cancelled database request and leaves its search unfenced", async () => {
+    const { exportDeletionLedger,replayDeletionLedger,LedgerError } = await import("../../lib/data-rights/ledger");
+    const client = await createTestDatabase();
+    const db = drizzle(client) as unknown as AppDatabase;
+    const id = crypto.randomUUID(),searchId = crypto.randomUUID();
+    try {
+      await client.exec(`insert into "user" (id,email,email_verified,created_at,updated_at) values ('owner','owner@example.com',true,now(),now());
+        insert into data_rights_runtime (worker_origin,project_id,generation) values ('https://realti.example','fixture',1)`);
+      await client.query(`insert into searches (id,owner_user_id,name,deletion_request_id) values ($1,'owner','Home',$2)`,[searchId,id]);
+      await client.query(`insert into data_deletion_requests (id,search_id,search_id_snapshot,requester_user_id,mutation_id,copy_version,purge_after)
+        values ($1,$2,$2,'owner',gen_random_uuid(),'v1','2099-01-01T00:00:00.123456Z')`,[id,searchId]);
+      const ledger = await exportDeletionLedger(db);
+      await client.exec(`update data_deletion_requests set state='cancelled',cancelled_at=clock_timestamp(),requester_user_id=null,requester_user_id_snapshot=null;
+        update searches set deletion_request_id=null`);
+      await expect(replayDeletionLedger({ db,authority,ledger })).rejects.toBeInstanceOf(LedgerError);
+      expect((await client.query("select state,requester_user_id from data_deletion_requests")).rows).toEqual([{ state: "cancelled",requester_user_id: null }]);
+      expect((await client.query("select deletion_request_id from searches")).rows).toEqual([{ deletion_request_id: null }]);
+      expect((await client.query("select replay_cursor from data_rights_runtime")).rows).toEqual([{ replay_cursor: null }]);
+    } finally { await client.close(); }
+  });
+
+  it("refuses a ledger deadline earlier by one PostgreSQL microsecond without shortening the stored deadline", async () => {
+    const { exportDeletionLedger,replayDeletionLedger,LedgerError } = await import("../../lib/data-rights/ledger");
+    const client = await createTestDatabase();
+    const db = drizzle(client) as unknown as AppDatabase;
+    const id = crypto.randomUUID(),searchId = crypto.randomUUID();
+    try {
+      await client.exec(`insert into "user" (id,email,email_verified,created_at,updated_at) values ('owner','owner@example.com',true,now(),now());
+        insert into data_rights_runtime (worker_origin,project_id,generation) values ('https://realti.example','fixture',1)`);
+      await client.query(`insert into searches (id,owner_user_id,name,deletion_request_id) values ($1,'owner','Home',$2)`,[searchId,id]);
+      await client.query(`insert into data_deletion_requests (id,search_id,search_id_snapshot,requester_user_id,mutation_id,copy_version,purge_after)
+        values ($1,$2,$2,'owner',gen_random_uuid(),'v1','2099-01-01T00:00:00.123457Z')`,[id,searchId]);
+      const ledger = await exportDeletionLedger(db);
+      ledger.records[0].purgeAfter = "2099-01-01T00:00:00.123456Z";
+      await expect(replayDeletionLedger({ db,authority,ledger })).rejects.toBeInstanceOf(LedgerError);
+      expect((await client.query(`select state,to_char(purge_after at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cutoff from data_deletion_requests`)).rows)
+        .toEqual([{ state: "pending",cutoff: "2099-01-01T00:00:00.123457Z" }]);
+      expect((await client.query("select deletion_request_id from searches")).rows).toEqual([{ deletion_request_id: id }]);
+      expect((await client.query("select replay_cursor from data_rights_runtime")).rows).toEqual([{ replay_cursor: null }]);
+    } finally { await client.close(); }
+  });
+
 });

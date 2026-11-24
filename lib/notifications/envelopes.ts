@@ -232,25 +232,37 @@ export async function dispatchEnvelope(id: string, run: NotificationRun, deps: E
   try {
     const transport = deps.transport ?? getMailTransport();
     // The final admission commit is the provider handoff boundary. Network stays outside SQL locks.
-    const admitted = await getDb().transaction(async tx => {
-      if (!await lockSearchFence(tx, claim.envelope.userId, claim.envelope.searchId)) return false;
+    const admission = await getDb().transaction(async tx => {
+      const available = await lockSearchFence(tx, claim.envelope.userId, claim.envelope.searchId);
       const runtime = await lockMailRuntime(tx); const now = await time(tx, deps);
       const [envelope] = await tx.select().from(deliveries).where(eq(deliveries.id, id)).for("update");
-      return !!envelope && runOwns(runtime, run, now) && runtime.mailLeaseToken === claim.claimToken
+      if (available && envelope && runOwns(runtime, run, now) && runtime.mailLeaseToken === claim.claimToken
         && envelope.state === "claimed" && envelope.reason !== searchCancellationReason
         && envelope.leaseToken === claim.claimToken && envelope.runtimeGeneration === run.generation
-        && !!envelope.leaseExpiresAt && envelope.leaseExpiresAt > now;
+        && envelope.leaseExpiresAt && envelope.leaseExpiresAt > now) return "admitted";
+      // This invocation has not handed off HTTP. Release only its still-unused
+      // reservation, never a prior or uncertain provider attempt.
+      const released = await tx.delete(mailAttempts).where(and(eq(mailAttempts.id, claim.attemptId), eq(mailAttempts.outcome, "reserved"))).returning({ id: mailAttempts.id });
+      if (envelope?.leaseToken !== claim.claimToken || envelope.state !== "claimed") return "stale";
+      if (runtime.mailLeaseToken === claim.claimToken) await tx.update(runtimeTable).set({ mailLeaseToken: null, mailLeaseExpiresAt: null }).where(eq(runtimeTable.id, 1));
+      if (!available || envelope.reason === searchCancellationReason) {
+        return (await skip(tx, envelope, searchCancellationReason, now, { permanent: true, noProviderAttempt: true })).state;
+      }
+      // Losing the run or lease defers this envelope; it does not cancel its
+      // opportunity keys. Retain frozen retries whenever an attempt remains.
+      const attempts = await tx.select({ id: mailAttempts.id }).from(mailAttempts).where(eq(mailAttempts.envelopeId, id)).limit(1);
+      const resetUnusedFreeze = released.length > 0 && !attempts.length;
+      await tx.update(deliveries).set({ state: "pending", leaseToken: null, leaseExpiresAt: null,
+        attemptCount: envelope.attemptCount - released.length,
+        ...(resetUnusedFreeze ? { firstAttemptAt: null, attemptCount: 0, retryAt: null,
+          signingIssuedAt: null, signingKeyVersion: null, senderFingerprint: null,
+          recipientHash: null, hashKeyVersion: null, preferenceRevision: null, userRevision: null,
+          runtimeGeneration: null, providerId: null } : {}),
+      }).where(eq(deliveries.id, id));
+      if (resetUnusedFreeze) await tx.update(opportunities).set({ attemptedAt: null }).where(eq(opportunities.envelopeId, id));
+      return "pending";
     });
-    if (!admitted) {
-      return getDb().transaction(async tx => {
-        const runtime = await lockMailRuntime(tx);
-        await tx.delete(mailAttempts).where(and(eq(mailAttempts.id, claim.attemptId), eq(mailAttempts.outcome, "reserved")));
-        const [envelope] = await tx.select().from(deliveries).where(eq(deliveries.id, id)).for("update");
-        if (envelope?.leaseToken !== claim.claimToken) return "stale";
-        if (runtime.mailLeaseToken === claim.claimToken) await tx.update(runtimeTable).set({ mailLeaseToken: null, mailLeaseExpiresAt: null }).where(eq(runtimeTable.id, 1));
-        return (await skip(tx, envelope, searchCancellationReason, await time(tx, deps), { permanent: true, noProviderAttempt: true })).state;
-      });
-    }
+    if (admission !== "admitted") return admission;
     receipt = await dispatchTransport(transport, claim.mail);
   }
   catch (error) { failure = safeMailFailure(error); }

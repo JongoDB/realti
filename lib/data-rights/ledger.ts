@@ -84,13 +84,18 @@ async function importRecord(tx: Tx, record: Record, byId: Map<string, Record>) {
     where s.id=${record.searchIdSnapshot}::uuid for no key update of u`);
   const roots = await tx.execute(sql`select id,owner_user_id,deletion_request_id from searches where id=${record.searchIdSnapshot}::uuid for update`);
   const root = roots.rows[0];
-  const existing = await tx.execute(sql`select id,search_id_snapshot,state,stage from data_deletion_requests where id=${record.id}::uuid for update`);
+  const existing = await tx.execute(sql`select id,search_id_snapshot,state,stage,
+    purge_after = ${record.purgeAfter}::timestamptz as deadline_matches
+    from data_deletion_requests where id=${record.id}::uuid for update`);
   const old = existing.rows[0];
   if (old && old.search_id_snapshot !== record.searchIdSnapshot) throw new LedgerError();
   if (record.state === "cancelled") {
     if (old) await cancelRestoredRequest(tx,record.id,record.searchIdSnapshot);
     return;
   }
+  // A ledger cannot reverse a cancellation or replace an existing obligation's
+  // exact deadline. Compare in PostgreSQL so microseconds never pass through Date.
+  if (old && (old.state === "cancelled" || old.deadline_matches !== true)) throw new LedgerError();
   // Missing roots already satisfy database erasure. Keep any disposal manifests.
   if (!root) return;
   // UUID import order is independent of request time. Honour cancellations in
@@ -119,7 +124,7 @@ async function importRecord(tx: Tx, record: Record, byId: Map<string, Record>) {
     const updated = await tx.execute(sql`update data_deletion_requests set search_id=${record.searchIdSnapshot}::uuid,
       requester_user_id=coalesce(requester_user_id,${String(root.owner_user_id)}),
       requester_user_id_snapshot=coalesce(requester_user_id_snapshot,${String(root.owner_user_id)}),
-      purge_after=least(purge_after,${record.purgeAfter}::timestamptz),state=${resume ? "erasing" : "pending"},
+      state=${resume ? "erasing" : "pending"},
       stage=${resume ? String(old.stage) : erasureStages[0].name},cursor=${resume ? sql`cursor` : sql`null`},
       database_erased_at=null,completed_at=null,cancelled_at=null,lease_token=null,lease_expires_at=null,last_error=null
       where id=${record.id}::uuid and (lease_expires_at is null or lease_expires_at<=clock_timestamp()) returning id`);

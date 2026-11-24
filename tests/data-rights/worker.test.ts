@@ -81,7 +81,7 @@ describe("docs/specs/data-rights.md", () => {
     try {
       await f.client.query(`update data_deletion_requests set state='erasing',lease_token=gen_random_uuid(),lease_expires_at=now()-interval '1 second',generation=6,stage='unknown'`);
       expect(await runSearchErasureWorker({ db: f.db, authority })).toMatchObject({ code: "inventory", erased: 0 });
-      await f.client.query(`update data_deletion_requests set stage='manifest_photos'`);
+      await f.client.query(`update data_deletion_requests set stage='manifest_photos',last_error=null`);
       expect(await runSearchErasureWorker({ db: f.db, authority })).toMatchObject({ code: "ok", erased: 1 });
       expect((await f.db.execute(sql`select last_success_at from data_rights_runtime`)).rows[0].last_success_at).toBeTruthy();
     } finally { await f.client.close(); }
@@ -160,6 +160,32 @@ describe("docs/specs/data-rights.md", () => {
       expect((await f.client.query("select operation,count(*)::int as changes from plan_event_mutation_audit group by operation order by operation")).rows)
         .toEqual([{ operation: "DELETE",changes: 501 },{ operation: "UPDATE",changes: 500 }]);
       expect((await f.client.query("select id from plan_events")).rows).toHaveLength(0);
+    } finally { await f.client.close(); }
+  });
+
+  it.each(["invalid_stage","root_mismatch"] as const)("quarantines the oldest %s request while continuing healthy due work until an operator clears it", async failure => {
+    const f = await fixture();
+    const healthySearch = crypto.randomUUID(),healthyRequest = crypto.randomUUID();
+    try {
+      await f.client.query(`update data_deletion_requests set purge_after=now()-interval '2 days',stage=$1 where id=$2`,[failure === "invalid_stage" ? "unknown" : "adopt_output_manifests",f.requestId]);
+      if (failure === "root_mismatch") await f.client.query("update searches set deletion_request_id=gen_random_uuid() where id=$1",[f.searchId]);
+      await f.client.query("insert into searches (id,owner_user_id,name,deletion_request_id) values ($1,'owner','Healthy',$2)",[healthySearch,healthyRequest]);
+      await f.client.query(`insert into data_deletion_requests (id,search_id,search_id_snapshot,requester_user_id,mutation_id,copy_version,purge_after)
+        values ($1,$2,$2,'owner',gen_random_uuid(),'v1',now()-interval '1 day')`,[healthyRequest,healthySearch]);
+      // The first discovery still reports the fixed inventory code, but cannot
+      // starve a later valid request or disappear from the owner's status.
+      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "inventory",erased: 1 });
+      expect((await f.client.query("select id from searches")).rows).toEqual([{ id: f.searchId }]);
+      expect((await f.client.query("select last_error,lease_token,lease_expires_at from data_deletion_requests where id=$1",[f.requestId])).rows)
+        .toEqual([{ last_error: "inventory",lease_token: null,lease_expires_at: null }]);
+      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "ok",erased: 0 });
+      // Repairing its shape alone must not silently remove the quarantine.
+      await f.client.query("update searches set deletion_request_id=$1 where id=$2",[f.requestId,f.searchId]);
+      await f.client.query("update data_deletion_requests set stage='adopt_output_manifests' where id=$1",[f.requestId]);
+      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "ok",erased: 0 });
+      expect((await f.client.query("select last_error from data_deletion_requests where id=$1",[f.requestId])).rows).toEqual([{ last_error: "inventory" }]);
+      await f.client.query("update data_deletion_requests set last_error=null where id=$1",[f.requestId]);
+      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "ok",erased: 1 });
     } finally { await f.client.close(); }
   });
 

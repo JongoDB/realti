@@ -30,6 +30,8 @@ export default async function SearchLayout({
     ? await getSearchDeletionStatus(session.user.id, searchId) : null;
   if (session && status) return <SearchDeletionNotice searchId={searchId} status={status} user={session.user} fresh={isFreshSession(session.session.createdAt)} />;
   const access = session ? await requireRenderMember(session.user.id, searchId) : null;
+  // Current search pages require membership; no production Deal-only work route exists.
+  // ROOM must add generic unavailable work at its participant-scoped route boundary.
   // Without a session or a membership the page itself redirects or 404s; render it bare.
   if (!session || !access?.ok) return <div className="min-h-dvh">{children}</div>;
 

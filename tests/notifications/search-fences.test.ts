@@ -63,6 +63,93 @@ describe("docs/specs/data-rights.md: notifications", () => {
     expect(await db.select().from(mailAttempts)).toHaveLength(0);
   });
 
+  it.each(["envelope lease expired", "run lease expired", "run ownership lost"])("docs/specs/notifications.md: re-evaluates queued keys after %s before HTTP", async rejection => {
+    const db = getDb();
+    const f = await envelopeFixture(1);
+    let now = new Date();
+    const transport = { send: vi.fn(async () => ({ providerId: "synthetic" })) };
+    const deps = { evaluate: fakeEligibility(), transport, now: () => now };
+    const queued = await queueDailyEnvelope({ ...f, userId: f.owner.id }, deps);
+    const run = await selectedRuntime(now);
+    sending();
+    const original = db.transaction.bind(db);
+    let calls = 0;
+    let pacing: Date | null = null;
+    vi.spyOn(db, "transaction").mockImplementation(async (work, config) => {
+      if (++calls === 3) {
+        pacing = (await db.select().from(notificationRuntime))[0].nextAttemptAt;
+        if (rejection === "envelope lease expired") await db.update(notificationDeliveries).set({ leaseExpiresAt: new Date(now.getTime() - 1) }).where(eq(notificationDeliveries.id, queued!.id));
+        else await db.update(notificationRuntime).set(rejection === "run lease expired"
+          ? { leaseExpiresAt: new Date(now.getTime() - 1) } : { leaseToken: crypto.randomUUID() }).where(eq(notificationRuntime.id, 1));
+      }
+      return original(work, config);
+    });
+    expect(await dispatchEnvelope(queued!.id, run, deps)).toBe("pending");
+    expect(transport.send).not.toHaveBeenCalled();
+    expect(await db.select().from(mailAttempts)).toHaveLength(0);
+    expect((await db.select().from(notificationDeliveries).where(eq(notificationDeliveries.id, queued!.id)))[0]).toMatchObject({
+      state: "pending", reason: null, firstAttemptAt: null, attemptCount: 0, leaseToken: null, leaseExpiresAt: null,
+    });
+    expect((await db.select().from(notificationOpportunities).where(eq(notificationOpportunities.searchId, f.searchId)))[0]).toMatchObject({
+      state: "selected", envelopeId: queued!.id, attemptedAt: null,
+    });
+    expect((await db.select().from(notificationRuntime))[0]).toMatchObject({ nextAttemptAt: pacing, mailLeaseToken: null, mailLeaseExpiresAt: null });
+    const freshRun = await selectedRuntime(now);
+    expect(await dispatchEnvelope(queued!.id, freshRun, deps)).toBe("pending"); // Global pacing still applies.
+    expect(transport.send).not.toHaveBeenCalled();
+    now = new Date(now.getTime() + 1000);
+    expect((await queueDailyEnvelope({ ...f, userId: f.owner.id }, deps))!.id).toBe(queued!.id);
+    expect(await dispatchEnvelope(queued!.id, freshRun, deps)).toBe("accepted");
+    expect(transport.send).toHaveBeenCalledOnce();
+    expect(await db.select().from(mailAttempts)).toHaveLength(1);
+  });
+
+  it.each(["envelope lease expired", "run ownership lost"])("docs/specs/notifications.md: retains an uncertain attempt and frozen retry after %s before retry HTTP", async rejection => {
+    const db = getDb();
+    const f = await envelopeFixture(1);
+    let now = new Date();
+    const transport = { send: vi.fn(async () => ({ providerId: "synthetic" }))
+      .mockRejectedValueOnce(new MailFailure("transport")) };
+    const deps = { evaluate: fakeEligibility(), transport, now: () => now, random: () => 0 };
+    const queued = await queueDailyEnvelope({ ...f, userId: f.owner.id }, deps);
+    const run = await selectedRuntime(now);
+    sending();
+    expect(await dispatchEnvelope(queued!.id, run, deps)).toBe("pending");
+    const beforeAttempts = await db.select().from(mailAttempts);
+    const [before] = await db.select().from(notificationDeliveries).where(eq(notificationDeliveries.id, queued!.id));
+    const beforeKeys = await db.select().from(notificationOpportunities).where(eq(notificationOpportunities.searchId, f.searchId));
+    expect(beforeAttempts[0].outcome).toBe("unknown");
+    now = new Date(now.getTime() + 1000);
+    const original = db.transaction.bind(db);
+    let calls = 0;
+    vi.spyOn(db, "transaction").mockImplementation(async (work, config) => {
+      if (++calls === 3) {
+        if (rejection === "envelope lease expired") await db.update(notificationDeliveries).set({ leaseExpiresAt: new Date(now.getTime() - 1) }).where(eq(notificationDeliveries.id, queued!.id));
+        else await db.update(notificationRuntime).set({ leaseToken: crypto.randomUUID() }).where(eq(notificationRuntime.id, 1));
+      }
+      return original(work, config);
+    });
+    expect(await dispatchEnvelope(queued!.id, run, deps)).toBe("pending");
+    expect(transport.send).toHaveBeenCalledOnce();
+    expect(await db.select().from(mailAttempts)).toEqual(beforeAttempts);
+    expect(await db.select().from(notificationOpportunities).where(eq(notificationOpportunities.searchId, f.searchId))).toEqual(beforeKeys);
+    expect((await db.select().from(notificationDeliveries).where(eq(notificationDeliveries.id, queued!.id)))[0]).toMatchObject({
+      state: "pending", reason: before.reason, attemptCount: 1, firstAttemptAt: before.firstAttemptAt,
+      signingIssuedAt: before.signingIssuedAt, signingKeyVersion: before.signingKeyVersion,
+      senderFingerprint: before.senderFingerprint, recipientHash: before.recipientHash, hashKeyVersion: before.hashKeyVersion,
+      preferenceRevision: before.preferenceRevision, userRevision: before.userRevision, retryAt: before.retryAt,
+      leaseToken: null, leaseExpiresAt: null,
+    });
+    now = new Date(now.getTime() + 1000);
+    const freshRun = await selectedRuntime(now);
+    expect(await dispatchEnvelope(queued!.id, freshRun, deps)).toBe("accepted");
+    expect(transport.send).toHaveBeenCalledTimes(2);
+    const attempts = await db.select().from(mailAttempts);
+    expect(attempts).toHaveLength(2);
+    expect(attempts.find(a => a.id === beforeAttempts[0].id)).toEqual(beforeAttempts[0]);
+    expect((await db.select().from(notificationDeliveries).where(eq(notificationDeliveries.id, queued!.id)))[0].attemptCount).toBe(2);
+  });
+
   async function suspendAndUndo(f: { owner: { id: string }; searchId: string }) {
     vi.stubEnv("TRUST_DELETION_ENABLED", "true");
     const actor = { userId: f.owner.id, sessionCreatedAt: new Date() };
