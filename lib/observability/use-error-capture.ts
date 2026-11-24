@@ -4,6 +4,6 @@ import { captureError } from "./capture";
 
 export function useErrorCapture(error: unknown) {
   useEffect(() => {
-    captureError(error, { boundary: true, route: window.location.pathname });
+    void captureError(error, { boundary: true, route: window.location.pathname });
   }, [error]);
 }

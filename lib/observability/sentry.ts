@@ -1,101 +1,111 @@
-import type { BaseTransportOptions, Envelope, EventEnvelope, ErrorEvent, Event, EventHint, Options, Transport } from "@sentry/core";
-import { serializeError, isExpected, type CauseGraph } from "./serialize";
+import { appVersion, appCommit } from "../version";
+import { serializeError, isExpected } from "./serialize";
 import { normalizeRoute } from "./routes";
 import { validSentryDsn } from "./dsn";
 import { setErrorSink } from "./capture";
 
-// A transport never trusts an SDK-mutated payload. It sends the private snapshot
-// built by beforeSend, once, and discards all SDK envelope metadata.
-const approved = new Map<string, ErrorEvent>();
-const hexId = /^[a-f0-9]{32}$/i;
-function eventFromGraph(graph: CauseGraph, id: string, route?: string): ErrorEvent {
-  const release = process.env.REALTI_COMMIT;
-  return {
-    type: undefined,
-    event_id: id,
-    level: "error",
-    ...(release && /^[a-f0-9]{7,40}$/i.test(release) ? { release } : {}),
-    ...(route ? { transaction: route } : {}),
-    exception: { values: graph.nodes.map(node => ({
-      type: node.type,
-      value: node.message,
-      stacktrace: { frames: node.stack.map(location => ({ ...location })) },
-      mechanism: {
-        type: "generic",
-        handled: true,
-        data: { id: String(node.id), code: node.code, ...(node.cause !== undefined ? { cause: String(node.cause) } : {}), ...(node.errors ? { errors: node.errors.join(",") } : {}), truncated: graph.truncated },
-      },
-    })) },
-  };
-}
+export type ErrorEvent = {
+  event_id: string;
+  timestamp: number;
+  platform: "javascript";
+  level: "error";
+  release: string;
+  environment: string;
+  transaction?: string;
+  exception: { values: { type: string; value: string; stacktrace: { frames: { filename: string; lineno: number; colno: number }[] }; mechanism: { type: "generic"; handled: boolean; exception_id: number; parent_id?: number; is_exception_group?: boolean } }[] };
+};
 
-export function beforeSend(event: Event, hint: EventHint = {}): ErrorEvent | null {
+// Private snapshots are created only by the shared serializer. The transport
+// cannot emit arbitrary caller objects or properties added after scrubbing.
+const snapshots = new WeakMap<object, { id: string; json: string }>();
+export function releaseName() {
+  const version = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(appVersion) ? appVersion : "unversioned";
+  return /^[a-f0-9]{7,40}$/i.test(appCommit) ? `${version}+${appCommit}` : version;
+}
+export function buildErrorEvent(error: unknown, details: { route?: string; handled?: boolean; correlationId?: string } = {}): ErrorEvent | null {
   try {
-    if (event.type !== undefined || !hexId.test(event.event_id ?? "") || isExpected(hint.originalException)) return null;
-    const graph = serializeError(hint.originalException);
+    if (isExpected(error)) return null;
+    const graph = serializeError(error);
     if (!graph) return null;
-    const safe = eventFromGraph(graph, event.event_id!, normalizeRoute(event.transaction));
-    if (approved.size >= 256) approved.delete(approved.keys().next().value!);
-    approved.set(safe.event_id!, JSON.parse(JSON.stringify(safe)) as ErrorEvent);
-    return safe;
+    const parents = new Map<number, number>();
+    for (const node of graph.nodes) {
+      for (const child of [node.cause, ...(node.errors ?? [])]) {
+        // The log graph preserves shared/cyclic links. Sentry receives a tree,
+        // with each child linked to its first parent and the root always last.
+        if (child !== undefined && child > node.id && !parents.has(child)) parents.set(child, node.id);
+      }
+    }
+    const route = normalizeRoute(details.route);
+    const event: ErrorEvent = {
+      event_id: details.correlationId && /^[a-f0-9]{32}$/.test(details.correlationId) ? details.correlationId : crypto.randomUUID().replaceAll("-", ""),
+      timestamp: Date.now() / 1000,
+      platform: "javascript",
+      level: "error",
+      release: releaseName(),
+      environment: ["production", "preview", "development"].includes(process.env.VERCEL_ENV ?? "") ? process.env.VERCEL_ENV! : "local",
+      ...(route ? { transaction: route } : {}),
+      exception: { values: graph.nodes.toReversed().map(node => ({
+        type: node.type,
+        value: node.message,
+        stacktrace: { frames: node.stack.toReversed().map(location => ({ ...location })) },
+        mechanism: {
+          type: "generic", handled: details.handled === true, exception_id: node.id,
+          ...(parents.has(node.id) ? { parent_id: parents.get(node.id)! } : {}),
+          ...(node.errors ? { is_exception_group: true } : {}),
+        },
+      })) },
+    };
+    snapshots.set(event, { id: event.event_id, json: JSON.stringify(event) });
+    return event;
   } catch { return null; }
 }
 
-type TransportFactory = (options: BaseTransportOptions) => Transport;
-export function createErrorTransport(factory: TransportFactory): TransportFactory {
-  return options => {
-    let delegate: Transport | undefined;
-    return {
-      async send(envelope: Envelope) {
-        try {
-          // Reject the entire envelope, including a mixed event/attachment batch.
-          if (!envelope[1].length || envelope[1].some(([header]) => header.type !== "event")) return {};
-          const safeItems: EventEnvelope[1] = [];
-          for (const [, payload] of envelope[1]) {
-            const id = (payload as Event)?.event_id;
-            const safe = id && approved.get(id);
-            if (!safe) return {};
-            approved.delete(id);
-            safeItems.push([{ type: "event" }, safe]);
-          }
-          delegate ??= factory(options);
-          return await delegate.send([{ event_id: (safeItems[0][1] as Event).event_id!, sent_at: new Date().toISOString() }, safeItems]);
-        } catch { return {}; }
-      },
-      async flush(timeout) {
-        try { return delegate ? await delegate.flush(timeout) : true; } catch { return false; }
-      },
-    };
+export function createErrorTransport(dsn: string, send: typeof fetch = globalThis.fetch) {
+  if (!validSentryDsn(dsn)) throw new Error("NEXT_PUBLIC_SENTRY_DSN: invalid ingest DSN");
+  const parsed = new URL(dsn);
+  const endpoint = `${parsed.origin}/api${parsed.pathname}/envelope/`;
+  const pending = new Set<Promise<void>>();
+  async function transmit(item: unknown) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const controller = new AbortController();
+    try {
+      const candidate = item as { type?: unknown; event?: unknown } | null;
+      if (candidate?.type !== "event" || !candidate.event || typeof candidate.event !== "object") return;
+      const snapshot = snapshots.get(candidate.event);
+      if (!snapshot) return;
+      snapshots.delete(candidate.event);
+      const body = `${JSON.stringify({ event_id: snapshot.id, sent_at: new Date().toISOString(), dsn })}\n{"type":"event"}\n${snapshot.json}\n`;
+      await Promise.race([
+        send(endpoint, {
+          method: "POST", body, keepalive: true, credentials: "omit", referrerPolicy: "no-referrer", redirect: "error",
+          headers: { "Content-Type": "application/x-sentry-envelope", "X-Sentry-Auth": `Sentry sentry_version=7,sentry_key=${parsed.username}` },
+          signal: controller.signal,
+        }),
+        new Promise<void>(resolve => { timer = setTimeout(() => { controller.abort(); resolve(); }, 1500); }),
+      ]);
+    } catch { /* No retries, console output or rejected application promises. */ }
+    finally { if (timer) clearTimeout(timer); }
+  }
+  return {
+    send(item: unknown): Promise<void> {
+      // Bound in-flight memory/work during a failure storm. Losing diagnostics
+      // to quota or an unavailable service never holds up application work.
+      if (pending.size >= 32) return Promise.resolve();
+      const task = transmit(item);
+      pending.add(task);
+      void task.then(() => pending.delete(task));
+      return task;
+    },
+    async flush() { await Promise.all([...pending]); },
   };
 }
 
-export type MonitoringSdk = {
-  init(options: Options): unknown;
-  captureEvent(event: Event, hint?: EventHint): unknown;
-  transport: TransportFactory;
-};
-export async function initializeMonitoring(dsn: string | undefined, load: () => Promise<MonitoringSdk>) {
+export function initializeMonitoring(dsn: string | undefined, send?: typeof fetch) {
   if (!dsn?.trim()) return;
-  if (!validSentryDsn(dsn)) throw new Error("NEXT_PUBLIC_SENTRY_DSN: invalid ingest DSN");
-  try {
-    const sdk = await load();
-    sdk.init({
-      dsn,
-      // Removes BrowserSession / ProcessSession and all automatic breadcrumbs.
-      defaultIntegrations: false,
-      integrations: [],
-      sendDefaultPii: false,
-      maxBreadcrumbs: 0,
-      beforeBreadcrumb: () => null,
-      beforeSend,
-      beforeSendTransaction: () => null,
-      enableLogs: false,
-      enableMetrics: false,
-      sendClientReports: false,
-      transport: createErrorTransport(sdk.transport),
-    });
-    setErrorSink((error, { route }) => {
-      sdk.captureEvent({ level: "error", ...(route ? { transaction: route } : {}) }, { originalException: error });
-    });
-  } catch { /* SDK/transport failures must never affect requests or hydration. */ }
+  const transport = createErrorTransport(dsn, send);
+  setErrorSink(async (error, details) => {
+    const event = buildErrorEvent(error, details);
+    if (event) await transport.send({ type: "event", event });
+  });
+  return transport;
 }

@@ -24,13 +24,12 @@ describe("docs/specs/ci-hardening.md", () => {
       const logged = output.mock.calls.map(args => args.join(" ")).join("\n");
       for (const canary of canaries) expect(logged).not.toContain(canary);
       expect(JSON.parse(logged).error.nodes).toHaveLength(3);
-      const { createErrorTransport, beforeSend } = await import("../../lib/observability/sentry");
-      const { serializeEnvelope } = await import("@sentry/core");
+      const { createErrorTransport, buildErrorEvent } = await import("../../lib/observability/sentry");
       const bytes: string[] = [];
-      const transport = createErrorTransport(() => ({ send: async envelope => { bytes.push(String(serializeEnvelope(envelope))); return { statusCode: 200 }; }, flush: async () => true }))({ url: "https://o0.ingest.sentry.io/api/1/envelope/", recordDroppedEvent: () => {} });
-      const event = beforeSend({ event_id: "a".repeat(32), message: canaries[0], contexts: { private: { note: canaries[1] } }, breadcrumbs: [{ message: canaries[2] }], request: { url: `https://example.com/invite/${canaries[3]}?q=${canaries[4]}` } }, { originalException: error });
+      const transport = createErrorTransport(`https://${"a".repeat(32)}@o0.ingest.sentry.io/1`, async (_url, init) => { bytes.push(String(init?.body)); return new Response(null, { status: 200 }); });
+      const event = buildErrorEvent(error, { route: `/invite/${canaries[3]}?q=${canaries[4]}`, message: canaries[0], contexts: { private: { note: canaries[1] } }, breadcrumbs: [{ message: canaries[2] }], request: { url: `https://example.com/invite/${canaries[3]}?q=${canaries[4]}` } } as Parameters<typeof buildErrorEvent>[1]);
       expect(event?.exception?.values).toHaveLength(3);
-      await transport.send([{ event_id: event!.event_id!, sent_at: new Date().toISOString() }, [[{ type: "event" }, event!]]]);
+      await transport.send({ type: "event", event });
       expect(bytes).toHaveLength(1);
       for (const canary of canaries) expect(bytes[0]).not.toContain(canary);
       expect(bytes[0]).toContain("TypeError");
@@ -52,21 +51,22 @@ describe("docs/specs/ci-hardening.md", () => {
     vi.unstubAllGlobals(); vi.unstubAllEnvs();
   });
 
-  it("RLT-28: no DSN means no SDK initialization or network transport", async () => {
+  it("RLT-28: no DSN means no initialization or network transport", async () => {
     const { initializeMonitoring } = await import("../../lib/observability/sentry");
-    let loads = 0;
+    const { captureError } = await import("../../lib/observability/capture");
     const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("network forbidden"));
     try {
-      await initializeMonitoring(undefined, async () => { loads++; throw new Error("SDK must not load"); });
-      await initializeMonitoring("  ", async () => { loads++; throw new Error("SDK must not load"); });
-      expect(loads).toBe(0); expect(fetch).not.toHaveBeenCalled();
+      expect(initializeMonitoring(undefined)).toBeUndefined();
+      expect(initializeMonitoring("  ")).toBeUndefined();
+      await captureError(privateError());
+      expect(fetch).not.toHaveBeenCalled();
     } finally { fetch.mockRestore(); }
   });
 
   it("RLT-28: malformed DSNs fail by name without their value and official ingest hosts pass", async () => {
     const { parseEnv } = await import("../../lib/env-schema");
     const base = { DATABASE_URL: "postgresql://fixture:fixture@localhost:1/test", AUTH_SECRET: "fixture", BETTER_AUTH_URL: "http://localhost:3338" };
-    for (const dsn of ["https://PRIVATE_DSN_CANARY@evil.example/1", "https://key:PRIVATE_DSN_CANARY@o0.ingest.sentry.io/1", "https://key@o0.ingest.sentry.io/1?PRIVATE_DSN_CANARY", "http://key@o0.ingest.sentry.io/1", "https://key@o0.ingest.sentry.io:123/1", "https://key@ingest.sentry.io/1", "https://key@o0.ingest.sentry.io/path/1"]) {
+    for (const dsn of ["https://PRIVATE_DSN_CANARY@evil.example/1", "https://key:PRIVATE_DSN_CANARY@o0.ingest.sentry.io/1", "https://key@o0.ingest.sentry.io/1?PRIVATE_DSN_CANARY", "http://key@o0.ingest.sentry.io/1", "https://key@o0.ingest.sentry.io:123/1", "https://key@ingest.sentry.io/1", "https://key@o0.ingest.sentry.io/path/1", `http://${"a".repeat(32)}@127.0.0.1:55106/1`]) {
       try { parseEnv({ ...base, NEXT_PUBLIC_SENTRY_DSN: dsn }); expect.fail("must reject DSN"); }
       catch (error) { expect(String(error)).toContain("NEXT_PUBLIC_SENTRY_DSN"); expect(String(error)).not.toContain("PRIVATE_DSN_CANARY"); }
     }
@@ -110,30 +110,24 @@ describe("docs/specs/ci-hardening.md", () => {
   });
 
   it("RLT-106: transport refuses every non-error envelope and scrubbing failures", async () => {
-    const { beforeSend, createErrorTransport } = await import("../../lib/observability/sentry");
+    const { buildErrorEvent, createErrorTransport } = await import("../../lib/observability/sentry");
     let sends = 0;
-    const transport = createErrorTransport(() => ({ send: async () => { sends++; return {}; }, flush: async () => true }))({ url: "https://o0.ingest.sentry.io/api/1/envelope/", recordDroppedEvent: () => {} });
+    const transport = createErrorTransport(`https://${"a".repeat(32)}@o0.ingest.sentry.io/1`, async () => { sends++; return new Response(); });
     for (const type of ["attachment", "session", "sessions", "transaction", "profile", "profile_chunk", "replay_event", "replay_recording", "feedback", "user_report", "log", "metric", "client_report", "span"]) {
-      await transport.send([{}, [[{ type }, { private: canaries }]]] as unknown as import("@sentry/core").Envelope);
+      await transport.send({ type, event: buildErrorEvent(privateError()), private: canaries });
     }
+    await transport.send({ type: "event", event: { message: canaries[0] } });
     const poison = new Error(canaries[0]); Object.defineProperty(poison, "cause", { get() { throw new Error(canaries[1]); } });
-    expect(beforeSend({ event_id: "b".repeat(32) }, { originalException: poison })).toBeNull();
-    expect(beforeSend({ event_id: "b".repeat(32), type: "transaction" }, { originalException: privateError() })).toBeNull();
+    expect(buildErrorEvent(poison)).toBeNull();
     expect(sends).toBe(0);
   });
 
-  it("RLT-106: server render, action and caught operational failures reach real SDK envelopes once per digest", async () => {
-    const sdk = await import("@sentry/nextjs");
-    const { serializeEnvelope } = await import("@sentry/core");
+  it("RLT-106: server render, action and caught operational failures reach final envelopes once per digest", async () => {
     const { initializeMonitoring } = await import("../../lib/observability/sentry");
     const { onRequestError } = await import("../../instrumentation");
     const { captureError } = await import("../../lib/observability/capture");
     const bytes: string[] = [];
-    await initializeMonitoring(`https://${"a".repeat(32)}@o0.ingest.sentry.io/1`, async () => ({
-      init: options => sdk.init({ ...options, skipOpenTelemetrySetup: true, registerEsmLoaderHooks: false }),
-      captureEvent: sdk.captureEvent,
-      transport: () => ({ send: async envelope => { bytes.push(String(serializeEnvelope(envelope))); return { statusCode: 200 }; }, flush: async () => true }),
-    }));
+    const transport = initializeMonitoring(`https://${"a".repeat(32)}@o0.ingest.sentry.io/1`, async (_url, init) => { bytes.push(String(init?.body)); return new Response(); });
     for (const routeType of ["render", "action", "route"] as const) {
       const error = Object.assign(privateError(), { digest: `106-${routeType}` });
       await onRequestError(error, { path: `/invite/${canaries[3]}`, method: "POST", headers: { cookie: canaries[0] } }, { routerKind: "App Router", routePath: "/s/[searchId]/homes/[homeId]", routeType, renderSource: "react-server-components", revalidateReason: undefined });
@@ -143,24 +137,17 @@ describe("docs/specs/ci-hardening.md", () => {
     const output = vi.spyOn(console, "log").mockImplementation(() => {});
     try { logEvent({ event: "email.failed", msg: canaries[0], error: privateError() }); }
     finally { output.mockRestore(); }
-    await sdk.flush(2000);
+    await transport!.flush();
     expect(bytes).toHaveLength(4);
     for (const value of bytes) {
       for (const canary of canaries) expect(value).not.toContain(canary);
       expect(value).toContain("TypeError");
       expect(value).not.toMatch(/sdk|request|breadcrumbs|user|headers|contexts|extra|trace_id/);
     }
-    await sdk.close(2000);
+
   });
 
-  it("RLT-106: failures before browser SDK loading completes are retained", async () => {
-    const { enableCaptureQueue, setErrorSink, captureError } = await import("../../lib/observability/capture");
-    enableCaptureQueue();
-    captureError(privateError());
-    const captured: unknown[] = [];
-    setErrorSink(error => captured.push(error));
-    expect(captured).toHaveLength(1);
-  });
+
 });
 
 describe("docs/specs/ci-hardening.md", () => {
@@ -176,5 +163,109 @@ describe("docs/specs/ci-hardening.md", () => {
       logEvent({ event: "rules.ingestion_failed", msg: canaries[1], sourceId: canaries[1], jobId: canaries[2], ruleId: canaries[3], userId: canaries[0] });
       for (const canary of canaries) expect(output.mock.calls[0][0]).not.toContain(canary);
     } finally { output.mockRestore(); }
+  });
+});
+
+describe("docs/specs/ci-hardening.md", () => {
+  it("RLT-106: first-party transport authenticates by header, strips mutated fields and links exceptions", async () => {
+    const { createErrorTransport, buildErrorEvent } = await import("../../lib/observability/sentry");
+    const requests: { url: string; init: RequestInit }[] = [];
+    const dsn = `https://${"a".repeat(32)}@o0.ingest.de.sentry.io/42`;
+    const transport = createErrorTransport(dsn, async (url, init) => { requests.push({ url: String(url), init: init! }); return new Response(null, { status: 429 }); });
+    const event = buildErrorEvent(privateError(), { route: `/s/id/homes/other?q=${canaries[0]}` });
+    Object.assign(event!, { user: { email: canaries[0] }, breadcrumbs: [{ message: canaries[1] }], extra: { note: canaries[2] } });
+    await transport.send({ type: "event", event });
+    expect(requests).toHaveLength(1);
+    expect(requests[0].url).toBe("https://o0.ingest.de.sentry.io/api/42/envelope/");
+    expect(requests[0].init).toMatchObject({ method: "POST", keepalive: true, credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
+    expect(new Headers(requests[0].init.headers).get("X-Sentry-Auth")).toBe(`Sentry sentry_version=7,sentry_key=${"a".repeat(32)}`);
+    const [header, item, report] = String(requests[0].init.body).trim().split("\n").map(line => JSON.parse(line));
+    expect(header).toMatchObject({ event_id: event!.event_id, dsn });
+    expect(item).toEqual({ type: "event" });
+    expect(Object.keys(report).sort()).toEqual(["environment", "event_id", "exception", "level", "platform", "release", "timestamp", "transaction"]);
+    expect(report.transaction).toBe("/s/[searchId]/homes/[homeId]");
+    const root = report.exception.values.find((node: { mechanism: { exception_id: number } }) => node.mechanism.exception_id === 0);
+    expect(root.mechanism).toMatchObject({ is_exception_group: true });
+    expect(report.exception.values.filter((node: { mechanism: { parent_id?: number } }) => node.mechanism.parent_id === 0)).toHaveLength(2);
+    for (const canary of canaries) expect(String(requests[0].init.body)).not.toContain(canary);
+  });
+
+  it("RLT-106: timeout and thrown transport failures drop reports without escaping into commands", async () => {
+    const { createErrorTransport, buildErrorEvent } = await import("../../lib/observability/sentry");
+    const transport = createErrorTransport(`https://${"a".repeat(32)}@o0.ingest.sentry.io/1`, async () => { throw new Error(canaries[0]); });
+    await expect(transport.send({ type: "event", event: buildErrorEvent(privateError()) })).resolves.toBeUndefined();
+    const hanging = createErrorTransport(`https://${"a".repeat(32)}@o0.ingest.sentry.io/1`, () => new Promise(() => {}));
+    vi.useFakeTimers();
+    try {
+      const sent = hanging.send({ type: "event", event: buildErrorEvent(privateError()) });
+      await vi.advanceTimersByTimeAsync(2000);
+      await expect(sent).resolves.toBeUndefined();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("RLT-106: V8, SpiderMonkey and JavaScriptCore stacks retain only bundled locations and correct columns", async () => {
+    const { serializeError } = await import("../../lib/observability/serialize");
+    const error = new Error(canaries[0]);
+    error.stack = `Error: ${canaries[0]}\n    at f (/Users/${canaries[5]}/app/.next/server/chunks/ssr/[root-of-the-server]__ab12cd34._.js:10:3)\nf@https://example.com/_next/static/chunks/abcdef1234567890.js:20:4\nhttps://example.com/_next/static/chunks/abcdef1234567890.js:30:5\n    at f (https://example.com/_next/static/chunks/${canaries[5]}.js:40:6)\n    at f (https://example.com/_next/static/chunks/abcdef1234567890.js?token=${canaries[3]}:50:7)`;
+    const graph = serializeError(error);
+    expect(graph?.nodes[0].stack).toEqual([
+      { filename: ".next/server/chunks/ssr/[root-of-the-server]__ab12cd34._.js", lineno: 10, colno: 3 },
+      { filename: "_next/static/chunks/abcdef1234567890.js", lineno: 20, colno: 4 },
+      { filename: "_next/static/chunks/abcdef1234567890.js", lineno: 30, colno: 5 },
+      { filename: "_next/static/chunks/abcdef1234567890.js", lineno: 50, colno: 7 },
+    ]);
+    for (const canary of canaries) expect(JSON.stringify(graph)).not.toContain(canary);
+  });
+});
+
+describe("docs/specs/ci-hardening.md", () => {
+  it("RLT-106: caught blob failures keep causes, correlate log and report, and finish sending before returning", async () => {
+    const { initializeMonitoring } = await import("../../lib/observability/sentry");
+    const { bestEffortDelete } = await import("../../lib/photos/complete");
+    const { createMemoryBlobStore, setBlobStoreForTests } = await import("../../lib/photos/blob-store");
+    const bytes: string[] = [];
+    let finish!: () => void;
+    initializeMonitoring(`https://${"a".repeat(32)}@o0.ingest.sentry.io/1`, async (_url, init) => { await new Promise<void>(resolve => { finish = resolve; }); bytes.push(String(init?.body)); return new Response(); });
+    setBlobStoreForTests({ ...createMemoryBlobStore(), async delete() { throw privateError(); } });
+    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      let returned = false;
+      const operation = bestEffortDelete("PRIVATE_DOCUMENT_CANARY").then(() => { returned = true; });
+      await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+      expect(returned).toBe(false);
+      finish(); await operation;
+      expect(bytes).toHaveLength(1);
+      const logged = JSON.parse(output.mock.calls[0][0]);
+      const report = JSON.parse(bytes[0].trim().split("\n")[2]);
+      expect(logged.correlationId).toBe(report.event_id);
+      expect(logged.release).toBe(report.release);
+      expect(logged.error.nodes).toHaveLength(3);
+    } finally { output.mockRestore(); setBlobStoreForTests(null); }
+  });
+
+  it("RLT-106: primitive throws use a fixed diagnostic without copying their value", async () => {
+    const { buildErrorEvent } = await import("../../lib/observability/sentry");
+    const event = buildErrorEvent(canaries.join(" "));
+    expect(event?.exception.values).toHaveLength(1);
+    expect(event?.exception.values[0]).toMatchObject({ type: "Error", value: "Error: unknown" });
+    for (const canary of canaries) expect(JSON.stringify(event)).not.toContain(canary);
+  });
+
+  it("RLT-106: build-time console diagnostics are never patched", async () => {
+    const { installProductionConsole } = await import("../../lib/observability/console");
+    const warn = console.warn, error = console.error;
+    vi.stubEnv("NODE_ENV", "production"); vi.stubEnv("NEXT_RUNTIME", "nodejs"); vi.stubEnv("NEXT_PHASE", "phase-production-build");
+    try { installProductionConsole(); expect(console.warn).toBe(warn); expect(console.error).toBe(error); }
+    finally { vi.unstubAllEnvs(); }
+  });
+});
+
+
+describe("docs/specs/ci-hardening.md", () => {
+  it("RLT-106: installed Next base64url bundle hashes retain actionable locations", async () => {
+    const { serializeError } = await import("../../lib/observability/serialize");
+    const error = new Error();
+    error.stack = "Error: private\n    at f (/app/.next/server/chunks/ssr/[root-of-the-server]__13xyiyfliprn5._.js:8:2)\n    at f (http://localhost:3338/_next/static/chunks/03-x4d3qh0qfc.js:10:3)";
+    expect(serializeError(error)?.nodes[0].stack).toHaveLength(2);
   });
 });

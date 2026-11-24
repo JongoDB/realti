@@ -117,7 +117,7 @@ export async function deliverMagicLink(input: {
         text: signInText(safeMagicLink({ ...input, appLink: input.metadata?.client === "app" }), code),
       });
     } catch (error) {
-      logEvent({
+      await logEvent({
         error,
         level: "error",
         msg: "magic link email failed",
@@ -133,6 +133,6 @@ export async function deliverMagicLink(input: {
   }));
   } catch (error) {
     if (!(error instanceof MailFailure)) throw error;
-    logEvent({ error, level: "error", msg: "magic link email failed", event: "email.failed" });
+    await logEvent({ error, level: "error", msg: "magic link email failed", event: "email.failed" });
   }
 }

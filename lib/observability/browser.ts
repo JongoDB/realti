@@ -1,18 +1,13 @@
 import { initializeMonitoring } from "./sentry";
-import { captureError, enableCaptureQueue } from "./capture";
+import { captureError } from "./capture";
 
-export function installBrowserCapture() {
-  enableCaptureQueue();
-  window.addEventListener("error", event => captureError(event.error, { route: window.location.pathname }));
-  window.addEventListener("unhandledrejection", event => captureError(event.reason, { route: window.location.pathname }));
-}
-export async function initializeBrowserMonitoring(dsn: string | undefined) {
-  await initializeMonitoring(dsn, async () => {
-    const sdk = await import("@sentry/nextjs");
-    return {
-      init: options => sdk.init({ ...options }),
-      captureEvent: sdk.captureEvent,
-      transport: sdk.makeFetchTransport,
-    };
-  });
+const installed = Symbol.for("realti.private-browser-errors");
+export function initializeBrowserMonitoring(dsn: string | undefined) {
+  if (!dsn?.trim()) return;
+  const target = window as Window & { [installed]?: boolean };
+  if (target[installed]) return;
+  initializeMonitoring(dsn);
+  target[installed] = true;
+  window.addEventListener("error", event => { void captureError(event.error, { route: window.location.pathname }); });
+  window.addEventListener("unhandledrejection", event => { void captureError(event.reason, { route: window.location.pathname }); });
 }

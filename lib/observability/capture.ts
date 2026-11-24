@@ -1,26 +1,17 @@
 import { isExpected } from "./serialize";
 import { normalizeRoute } from "./routes";
 
-type Details = { route?: string; boundary?: boolean };
-type Sink = (error: unknown, details: { route?: string }) => void;
+type Details = { route?: string; boundary?: boolean; handled?: boolean; correlationId?: string };
+type Sink = (error: unknown, details: { route?: string; handled?: boolean; correlationId?: string }) => void | Promise<void>;
 const key = Symbol.for("realti.private-error-capture");
-type CaptureState = { sink?: Sink; seen: WeakSet<object>; digests: Set<string>; queue?: [unknown, Details][] };
+type CaptureState = { sink?: Sink; seen: WeakSet<object>; digests: Set<string> };
 const state = ((globalThis as typeof globalThis & { [key]?: CaptureState })[key] ??= { seen: new WeakSet(), digests: new Set() });
-export function enableCaptureQueue() { if (!state.sink) state.queue ??= []; }
-export function setErrorSink(sink: Sink) {
-  state.sink = sink;
-  const pending = state.queue ?? [];
-  state.queue = undefined;
-  for (const [error, details] of pending) captureError(error, details);
-}
+export function setErrorSink(sink: Sink) { state.sink = sink; }
 
-export function captureError(error: unknown, details: Details = {}) {
+export async function captureError(error: unknown, details: Details = {}) {
   try {
     if (isExpected(error)) return;
-    if (!state.sink) {
-      if (state.queue && state.queue.length < 32) state.queue.push([error, details]);
-      return;
-    }
+    if (!state.sink) return;
     if (typeof error === "object" && error !== null) {
       const digest = (error as { digest?: unknown }).digest;
       // A digest in a client boundary is a server report. Never send its
@@ -33,6 +24,6 @@ export function captureError(error: unknown, details: Details = {}) {
       if (state.seen.has(error)) return;
       state.seen.add(error);
     }
-    state.sink(error, { route: normalizeRoute(details.route) });
+    await state.sink(error, { route: normalizeRoute(details.route), handled: details.handled, correlationId: details.correlationId });
   } catch { /* Quota, transport and serialization failures are non-fatal. */ }
 }

@@ -229,7 +229,7 @@ async function deliver(
       await getMailer().send({ kind: "offer", to, subject: mail.subject, text: mail.text });
     } catch (error) {
       emailDelivered = false;
-      logEvent({
+      await logEvent({
         level: "error",
         msg: "offer email failed",
         error,

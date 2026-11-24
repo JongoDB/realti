@@ -11,13 +11,16 @@ const canaries = ["HOUSEHOLD_EMAIL_CANARY@example.com", "PRIVATE_NOTE_CANARY", "
 function checkEnvelope(bytes: string) {
   for (const canary of canaries) expect(bytes).not.toContain(canary);
   const [header, item, event] = bytes.trim().split("\n").map(line => JSON.parse(line));
-  expect(Object.keys(header).sort()).toEqual(["event_id", "sent_at"]);
+  expect(Object.keys(header).sort()).toEqual(["dsn", "event_id", "sent_at"]);
   expect(item).toEqual({ type: "event" });
   expect(Object.keys(event).sort()).toEqual(expect.arrayContaining(["event_id", "exception", "level"]));
-  expect(Object.keys(event).every(key => ["event_id", "exception", "level", "release", "transaction"].includes(key))).toBe(true);
+  expect(Object.keys(event).every(key => ["event_id", "timestamp", "platform", "level", "release", "environment", "transaction", "exception"].includes(key))).toBe(true);
   expect(event.exception.values.length).toBeGreaterThanOrEqual(3);
+  expect(event.exception.values.some((node: { stacktrace: { frames: unknown[] } }) => node.stacktrace.frames.length > 0)).toBe(true);
   expect(event.exception.values.some((node: { type: string }) => node.type === "TypeError")).toBe(true);
-  expect(event.exception.values[0].mechanism.data).toMatchObject({ cause: "1", errors: "1,2" });
+  const root = event.exception.values.find((node: { mechanism: { exception_id: number } }) => node.mechanism.exception_id === 0);
+  expect(root.mechanism).toMatchObject({ is_exception_group: true });
+  expect(event.exception.values.filter((node: { mechanism: { parent_id?: number } }) => node.mechanism.parent_id === 0)).toHaveLength(2);
 }
 
 test.describe("docs/specs/ci-hardening.md · RLT-106 production error capture", () => {
@@ -34,30 +37,35 @@ test.describe("docs/specs/ci-hardening.md · RLT-106 production error capture", 
     await context.addCookies([{ name: buyer.cookieName, value: buyer.cookieValue, url: appOrigin }]);
     const errors: Error[] = [];
     page.on("pageerror", error => errors.push(error));
-    await page.goto("/_e2e/observability");
+    await page.goto("/__e2e/observability");
     await expect(page.getByRole("button", { name: "Browser throw" })).toBeVisible();
-    if (enabled) await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { __rlt106Ready?: boolean }).__rlt106Ready))).toBe(true);
     for (const label of ["Browser throw", "Browser rejection", "Boundary failure"]) {
       await page.getByRole("button", { name: label }).click();
       if (label === "Boundary failure") await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
     }
-    if (enabled) {
-      await expect.poll(() => page.evaluate(() => (window as unknown as { __rlt106Envelopes?: string[] }).__rlt106Envelopes?.length ?? 0)).toBe(3);
-      const browser = await page.evaluate(() => (window as unknown as { __rlt106Envelopes: string[] }).__rlt106Envelopes);
-      await mkdir(scratch, { recursive: true });
-      for (const [index, bytes] of browser.entries()) { checkEnvelope(bytes); await writeFile(join(scratch, `browser-${index}.envelope`), bytes); }
-    }
-    await page.goto("/_e2e/observability");
+    await page.goto("/__e2e/observability");
     await page.getByRole("button", { name: "Caught operation" }).click();
     await expect(page.getByText("Operation preserved")).toBeVisible();
     await page.getByRole("button", { name: "Action failure" }).click();
     await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
-    await page.goto("/_e2e/observability?failure=server");
+    await page.goto("/__e2e/observability?failure=server");
     await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
     if (enabled) {
-      await expect.poll(async () => (await readFile(join(scratch, "server.envelopes.jsonl"), "utf8")).trim().split("\n").length).toBe(3);
-      const lines = (await readFile(join(scratch, "server.envelopes.jsonl"), "utf8")).trim().split("\n");
-      for (const line of lines) checkEnvelope(JSON.parse(line));
+      const records = async () => (await readFile(join(scratch, "envelopes.jsonl"), "utf8")).trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
+      await expect.poll(async () => (await records()).length).toBe(6);
+      const captured = await records();
+      expect(captured.filter(record => record.browser)).toHaveLength(3);
+      expect(captured.filter(record => !record.browser)).toHaveLength(3);
+      await mkdir(scratch, { recursive: true });
+      for (const [index, record] of captured.entries()) {
+        checkEnvelope(record.body);
+        expect(record.url).toBe("/api/1/envelope/");
+        expect(record.auth).toBe(`Sentry sentry_version=7,sentry_key=${"a".repeat(32)}`);
+        await writeFile(join(scratch, `${record.browser ? "browser" : "server"}-${index}.envelope`), record.body);
+      }
+      const stdout = await readFile(join(scratch, "server-output.log"), "utf8");
+      for (const canary of canaries) expect(stdout).not.toContain(canary);
+      expect(stdout).toContain("AggregateError");
     }
     expect(monitoringRequests).toEqual([]);
     expect(errors.length).toBeGreaterThanOrEqual(2);
