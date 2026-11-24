@@ -491,7 +491,7 @@ describe("docs/specs/shared-search.md", () => {
     const completed = await completePhoto(buyerId, searchId, homeId, prepared.storageKey);
     expect(completed.ok).toBe(true);
     const cleanup = vi.spyOn(store, "deleteMany").mockRejectedValue(new Error("blob down"));
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     expect(await deleteHome(buyerId, searchId, homeId)).toEqual({ ok: true, homeId });
     expect(await getHome(buyerId, searchId, homeId)).toEqual({ ok: false, code: "not_found" });
     const photoRows = await getDb().select().from(photos).where(eq(photos.homeId, homeId));

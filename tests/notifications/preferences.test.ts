@@ -84,7 +84,7 @@ describe("docs/specs/notifications.md", () => {
   it("GET renders unavailable copy when preference lookup fails", async () => {
     const token = signUnsubscribe({ preferenceId: crypto.randomUUID(), kinds: "both", issuedAt: new Date() });
     const lookup = vi.spyOn(preferences, "preferenceExists").mockRejectedValueOnce(new Error("PRIVATE_DATABASE_CANARY"));
-    const logs = vi.spyOn(console, "log").mockImplementation(() => {});
+    const logs = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       const result = await GET(new Request("http://localhost:3000/api/email/unsubscribe/synthetic"), { params: Promise.resolve({ token }) });
       expect(result.status).toBe(200);
