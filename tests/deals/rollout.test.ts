@@ -1,3 +1,4 @@
+import { localNodeEnv } from "../helpers/local-node-env.mjs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { spawnSync } from "node:child_process";
@@ -31,11 +32,11 @@ describe("docs/specs/deal-model.md", () => {
       const file = `scripts/${script}.ts`;
       const result = spawnSync(process.execPath, [file], {
         encoding: "utf8",
-        env: {
+        env: localNodeEnv({
           ...process.env,
           DATABASE_URL:
             "postgresql://reviewer:never-log-this-password@invalid.invalid/never-connect",
-        },
+        }),
       });
       expect(result.status).toBe(0);
       expect(result.stdout).toContain("DRY RUN: no connection or writes");
@@ -48,7 +49,7 @@ describe("docs/specs/deal-model.md", () => {
       void _ignored;
       const missing = spawnSync(process.execPath, [file, "--apply"], {
         encoding: "utf8",
-        env,
+        env: localNodeEnv(env),
       });
       expect(missing.status).not.toBe(0);
       expect(missing.stderr).toContain(
@@ -56,7 +57,7 @@ describe("docs/specs/deal-model.md", () => {
       );
       const wrong = spawnSync(process.execPath, [file, "--typo"], {
         encoding: "utf8",
-        env,
+        env: localNodeEnv(env),
       });
       expect(wrong.status).not.toBe(0);
       expect(wrong.stderr).toContain("Usage:");
@@ -78,7 +79,7 @@ describe("docs/specs/deal-model.md", () => {
         symlinkSync(resolve(`scripts/${script}.ts`), link);
         const dry = spawnSync(process.execPath, [link], {
           encoding: "utf8",
-          env,
+          env: localNodeEnv(env),
         });
         expect(dry.status).toBe(0);
         expect(dry.stdout).toContain("DRY RUN: no connection or writes");
@@ -87,7 +88,7 @@ describe("docs/specs/deal-model.md", () => {
         );
         const apply = spawnSync(process.execPath, [link, "--apply"], {
           encoding: "utf8",
-          env,
+          env: localNodeEnv(env),
         });
         expect(apply.status).not.toBe(0);
         expect(apply.stderr).toContain(

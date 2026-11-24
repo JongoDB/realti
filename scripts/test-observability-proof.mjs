@@ -1,3 +1,4 @@
+import { localNodeEnv } from "../tests/helpers/local-node-env.mjs";
 import { execFileSync, spawn } from "node:child_process";
 
 // The fake collector binds only loopback. lsof avoids another worktree's service;
@@ -13,7 +14,7 @@ for (let candidate = 55000; candidate <= 55999; candidate++) {
 if (!port) throw new Error("RLT-106: no free local fake-ingest port");
 const child = spawn(process.execPath, ["node_modules/@playwright/test/cli.js", "test", "ci-hardening-observability.spec.ts"], {
   stdio: "inherit",
-  env: { ...process.env, E2E_APP_PORT: process.env.E2E_APP_PORT ?? "3338", E2E_DB_PORT: process.env.E2E_DB_PORT ?? "54358", E2E_NEXT: "start", NODE_ENV: "production", E2E_AUTH_LIMITS: "on", E2E_OBSERVABILITY_PROOF: "1", E2E_OBSERVABILITY: "1", E2E_INGEST_PORT: String(port) },
+  env: localNodeEnv({ ...process.env, E2E_APP_PORT: process.env.E2E_APP_PORT ?? "3338", E2E_DB_PORT: process.env.E2E_DB_PORT ?? "54358", E2E_NEXT: "start", NODE_ENV: "production", E2E_AUTH_LIMITS: "on", E2E_OBSERVABILITY_PROOF: "1", E2E_OBSERVABILITY: "1", E2E_INGEST_PORT: String(port) }),
 });
 child.on("error", error => { console.error(error); process.exitCode = 1; });
 child.on("exit", code => { process.exitCode = code ?? 1; });

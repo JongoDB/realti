@@ -1,3 +1,4 @@
+import { localNodeEnv } from "../helpers/local-node-env.mjs";
 import { execFile } from "node:child_process";
 import { mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -232,7 +233,7 @@ describe("docs/specs/property-facts.md — additive schema and owner apply", () 
   });
 
   it("CLI defaults to dry-run without credentials or a connection and prints only new DDL", async () => {
-    const result = await run(process.execPath, [scriptPath], { env: { ...process.env, DATABASE_URL: "" } });
+    const result = await run(process.execPath, [scriptPath], { env: localNodeEnv({ ...process.env, DATABASE_URL: "" }) });
     expect(result.stdout).toContain("DRY RUN");
     expect(result.stdout).toContain("Target host: <not set>; database: <not set>");
     expect(result.stdout).toContain('CREATE TABLE "property_fact_sources"');
@@ -240,7 +241,7 @@ describe("docs/specs/property-facts.md — additive schema and owner apply", () 
   });
 
   it("CLI redacts credentials and reports pg's effective target including host overrides", async () => {
-    const result = await run(process.execPath, [scriptPath], { env: { ...process.env, DATABASE_URL: "postgresql://private-user:private-password@not-a-real-host/effective-db?host=effective-host&dbname=ignored-by-pg" } });
+    const result = await run(process.execPath, [scriptPath], { env: localNodeEnv({ ...process.env, DATABASE_URL: "postgresql://private-user:private-password@not-a-real-host/effective-db?host=effective-host&dbname=ignored-by-pg" }) });
     expect(result.stdout).toContain('Target host: "effective-host"; database: "effective-db"');
     expect(result.stdout).toContain("DRY RUN");
     for (const secret of ["private-user", "private-password", "postgresql://", "not-a-real-host"]) expect(result.stdout + result.stderr).not.toContain(secret);
@@ -250,7 +251,7 @@ describe("docs/specs/property-facts.md — additive schema and owner apply", () 
     for (const [args, url] of [
       [["--apply"], ""], [["--migrate"], ""], [["--apply", "--apply"], ""], [[], "https://user:private-password@example.com/db"],
     ] as [string[], string][]) {
-      await expect(run(process.execPath, [scriptPath, ...args], { env: { ...process.env, DATABASE_URL: url } })).rejects.toMatchObject({ code: 1 });
+      await expect(run(process.execPath, [scriptPath, ...args], { env: localNodeEnv({ ...process.env, DATABASE_URL: url }) })).rejects.toMatchObject({ code: 1 });
     }
   });
 
@@ -259,9 +260,9 @@ describe("docs/specs/property-facts.md — additive schema and owner apply", () 
     try {
       const link = resolve(dir, "apply.ts");
       await symlink(scriptPath, link);
-      const result = await run(process.execPath, [link], { env: { ...process.env, DATABASE_URL: "" } });
+      const result = await run(process.execPath, [link], { env: localNodeEnv({ ...process.env, DATABASE_URL: "" }) });
       expect(result.stdout).toContain("DRY RUN");
-      await expect(run(process.execPath, [link, "--apply"], { env: { ...process.env, DATABASE_URL: "" } })).rejects.toMatchObject({ code: 1 });
+      await expect(run(process.execPath, [link, "--apply"], { env: localNodeEnv({ ...process.env, DATABASE_URL: "" }) })).rejects.toMatchObject({ code: 1 });
     } finally { await rm(dir, { recursive: true, force: true }); }
   });
 });

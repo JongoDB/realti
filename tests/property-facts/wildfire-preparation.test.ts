@@ -1,3 +1,4 @@
+import { localNodeEnv } from "../helpers/local-node-env.mjs";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -99,7 +100,7 @@ describe("docs/specs/property-facts.md — offline USFS preparation command", ()
       const fieldsFile = join(rawDir, "WRC_V2_SummaryTableFieldDescriptions.csv");
       const out = join(root, "reduced.json"), manifest = join(root, "reduced.manifest.json");
       const command = [resolve("node_modules/tsx/dist/cli.mjs"), resolve("scripts/property-facts/prepare-wildfire.ts"), "--input", countyFile, "--fields", fieldsFile, "--out", out, "--fetched-at", fetchedAt];
-      const execute = () => promisify(execFile)(process.execPath, command, { cwd: root, timeout: 20000 });
+      const execute = () => promisify(execFile)(process.execPath, command, { cwd: root, env: localNodeEnv(), timeout: 20000 });
       const writeInputs = async () => {
         await writeFile(countyFile, Buffer.from(input.csv, "latin1"));
         await writeFile(fieldsFile, input.fieldsCsv);

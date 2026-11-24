@@ -1,3 +1,4 @@
+import { localNodeEnv } from "../helpers/local-node-env.mjs";
 // Opt-in actual PostgreSQL 17, isolated in a disposable local Docker container.
 // Requires a cached postgres:17 image; never pulls or reads DATABASE_URL.
 // RLT104_POSTGRES=1 npx vitest run tests/state-rules/storage.pg.test.ts
@@ -132,7 +133,7 @@ describe.skipIf(process.env.RLT104_POSTGRES !== "1")(
         ["--import", "tsx", link, path, "--apply", "--imported-by", actorId],
         {
           encoding: "utf8",
-          env: { ...process.env, DATABASE_URL: cluster.url },
+          env: localNodeEnv({ ...process.env, DATABASE_URL: cluster.url }),
         },
       );
       expect(output).toContain('"mode": "apply"');
