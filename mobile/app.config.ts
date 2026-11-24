@@ -1,0 +1,42 @@
+import type { ExpoConfig } from 'expo/config';
+import { version } from '../package.json';
+import { serverConfig } from './src/config/servers';
+
+const server = serverConfig(process.env.REALTI_SERVER, process.env.REALTI_LOCAL_PORT);
+const host = new URL(server.serverOrigin).host;
+
+const config: ExpoConfig = {
+  name: 'Realti', slug: 'realti', scheme: 'realti', version,
+  orientation: 'portrait', platforms: ['ios'],
+  plugins: ['expo-router', 'expo-secure-store'],
+  extra: server,
+  ios: {
+    bundleIdentifier: 'com.jongodb.realti', supportsTablet: false,
+    buildNumber: process.env.REALTI_BUILD_NUMBER ?? '1',
+    appleTeamId: process.env.APPLE_TEAM_ID,
+    associatedDomains: [`applinks:${host}`, `webcredentials:${host}`],
+    infoPlist: {
+      NSCameraUsageDescription: 'Realti uses the camera when you take a photo of a home to add to your search.',
+      NSPhotoLibraryUsageDescription: 'Realti opens your photo library when you choose photos of a home to add to your search.',
+      ...(server.server === 'local' ? { NSAppTransportSecurity: { NSAllowsLocalNetworking: true } } : {}),
+    },
+    privacyManifests: {
+      NSPrivacyTracking: false, NSPrivacyTrackingDomains: [],
+      NSPrivacyCollectedDataTypes: [
+        'EmailAddress', 'Name', 'UserID', 'PhotosorVideos', 'OtherUserContent', 'OtherFinancialInfo', 'CrashData',
+      ].map(type => ({
+        NSPrivacyCollectedDataType: `NSPrivacyCollectedDataType${type}`,
+        NSPrivacyCollectedDataTypeLinked: true,
+        NSPrivacyCollectedDataTypeTracking: false,
+        NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+      })),
+      NSPrivacyAccessedAPITypes: [
+        { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryUserDefaults', NSPrivacyAccessedAPITypeReasons: ['CA92.1'] },
+        { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryFileTimestamp', NSPrivacyAccessedAPITypeReasons: ['C617.1'] },
+        { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryDiskSpace', NSPrivacyAccessedAPITypeReasons: ['E174.1'] },
+        { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategorySystemBootTime', NSPrivacyAccessedAPITypeReasons: ['35F9.1'] },
+      ],
+    },
+  },
+};
+export default config;

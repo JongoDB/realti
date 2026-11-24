@@ -31,3 +31,6 @@ test-results/
 # Browser automation output
 .playwright-mcp/
 *.tsbuildinfo
+mobile/ios/
+mobile/android/
+mobile/.expo/
