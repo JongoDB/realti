@@ -69,4 +69,32 @@ describe("docs/specs/data-rights.md — private operational CLI counts",() => {
     expect(output.mock.calls.flat().join("\n")).toContain("quarantined: 2");
     expect(output.mock.calls.flat().join("\n")).not.toMatch(/private-|secret-canary/);
   });
+
+  it("refuses verification when quarantine appears after the worker's final snapshot",async () => {
+    await db.exec("update data_deletion_requests set last_error=null");
+    const output = vi.spyOn(console,"log").mockImplementation(() => {});
+    const path = join(directory,"ledger.json");
+    await writeFile(path,JSON.stringify({ version: 1,exportedAt: new Date().toISOString(),records: [] }));
+    let injectAfterCommit = false;
+    let injected = false;
+    query.mockImplementation(async (statement: string | { text: string },parameters?: unknown[]) => {
+      const text = typeof statement === "string" ? statement : statement.text;
+      const result = await db.query(text,parameters);
+      // A second operator changes another request once the worker releases its
+      // runtime lease. The CLI's later count must overrule its stale OK result.
+      if (/update data_rights_runtime set lease_token = null, lease_expires_at = null/i.test(text)) injectAfterCommit=true;
+      if (/^commit$/i.test(text.trim()) && injectAfterCommit && !injected) {
+        await db.exec("update data_deletion_requests set last_error='inventory' where state='pending'");
+        injected=true;
+      }
+      return result;
+    });
+    let rejected: unknown;
+    try { await replayErasuresCli(["--apply",`--input=${path}`],env); }
+    catch (error) { rejected=error; }
+    expect(injected).toBe(true);
+    expect(output.mock.calls.flat().join("\n")).toContain("quarantined: 1");
+    expect(rejected).toMatchObject({ message: expect.stringContaining("Replay unfinished") });
+    expect(output.mock.calls.flat().join("\n")).not.toContain("Replay verified");
+  });
 });
