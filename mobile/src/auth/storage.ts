@@ -10,6 +10,12 @@ export const storage = {
 };
 
 export async function clearSession() {
+  // A missing base key makes all chunk/recovery values unreadable to expoClient.
+  // Reserve the exhaustive wipe for install/server changes, not every sign-out.
+  await Promise.all(['realti_cookie', 'realti_session_data'].map(key => SecureStore.deleteItemAsync(key, options)));
+}
+
+async function wipeInstall() {
   // @better-auth/expo 1.7.7 uses at most 100 chunks, with legacy keys and two
   // recovery slots. Delete every possible key, including interrupted writes.
   const keys = ['realti_cookie', 'realti_session_data'].flatMap(key => [
@@ -21,7 +27,7 @@ export async function clearSession() {
 
 export async function initializeInstall(origin: string) {
   if (Settings.get('realti.installServer') === origin) return;
-  await clearSession();
+  await wipeInstall();
   await SecureStore.deleteItemAsync('realti.passkeyOffer', options);
   // UserDefaults is removed at uninstall; Keychain is not. Write only after the
   // wipe succeeds so a locked Keychain cannot resurrect an old session later.

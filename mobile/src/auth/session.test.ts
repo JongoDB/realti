@@ -38,12 +38,20 @@ describe('docs/specs/native-apps.md', () => {
   it('opens incoming pages in the existing signed-in web view without another handoff', async () => {
     const { session, gateway } = setup();
     await session.start();
+    const source = session.snapshot().source;
     await session.incoming(`${origin}/invite/next`);
     expect(gateway.handoff).toHaveBeenCalledTimes(1);
-    expect(session.snapshot()).toMatchObject({ status: 'signed-in', source: { uri: `${origin}/invite/next`, headers: {} } });
+    expect(session.snapshot()).toMatchObject({ status: 'signed-in', navigation: { url: `${origin}/invite/next` } });
+    expect(session.snapshot().source).toBe(source);
+    const first = session.snapshot().navigation;
+    session.recordPage('/account');
+    await session.incoming(`${origin}/invite/next`);
+    expect(session.snapshot().navigation).not.toBe(first);
+    expect(session.snapshot().source).toBe(source);
     await session.incoming(`${origin}/app/sign-in?token=ignored`);
     expect(gateway.verifyLink).not.toHaveBeenCalled();
-    expect(session.snapshot().source?.uri).toBe(`${origin}/`);
+    expect(session.snapshot().navigation?.url).toBe(`${origin}/`);
+    expect(session.snapshot().source).toBe(source);
   });
 
   it('verifies an incoming email token only while signed out', async () => {

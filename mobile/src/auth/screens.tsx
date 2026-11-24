@@ -37,10 +37,12 @@ export function SignInScreen({ requestEmail, onSent, passkeySupported, signInWit
 }) {
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [initialErrorDismissed, setInitialErrorDismissed] = useState(false);
   const [busy, setBusy] = useState<'email' | 'passkey' | null>(null);
   const pending = useRef(false);
   async function run(kind: 'email' | 'passkey') {
     if (pending.current) return;
+    setInitialErrorDismissed(true);
     const normalized = email.trim();
     if (kind === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) { setError(errorMessage('validation')); return; }
     pending.current = true; setBusy(kind); setError(null);
@@ -54,12 +56,12 @@ export function SignInScreen({ requestEmail, onSent, passkeySupported, signInWit
     <Text style={styles.body}>{signInCopy.lede}</Text>
     <View style={styles.field}>
       <Text style={styles.label}>{signInCopy.email}</Text>
-      <TextInput accessibilityLabel={signInCopy.email} style={styles.input} value={email} onChangeText={setEmail}
+      <TextInput accessibilityLabel={signInCopy.email} style={styles.input} value={email} onChangeText={value => { setEmail(value); setError(null); setInitialErrorDismissed(true); }}
         placeholder={signInCopy.emailPlaceholder} placeholderTextColor={theme.colors.muted}
         textContentType="emailAddress" autoComplete="email" autoCapitalize="none" autoCorrect={false}
         keyboardType="email-address" returnKeyType="send" editable={!busy} onSubmitEditing={() => void run('email')} />
     </View>
-    <ErrorText value={error ?? initialError} />
+    <ErrorText value={error ?? (initialErrorDismissed ? null : initialError)} />
     <Button label={signInCopy.submit} busy={busy === 'email'} disabled={busy !== null} onPress={() => void run('email')} />
     {passkeySupported && <>
       <View style={styles.divider}><View style={styles.line} /><Text style={styles.body}>{signInCopy.or}</Text><View style={styles.line} /></View>

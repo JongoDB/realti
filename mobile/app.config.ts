@@ -1,6 +1,6 @@
 import type { ExpoConfig } from 'expo/config';
 import { version } from '../package.json';
-import { serverConfig } from './src/config/servers';
+import { serverConfig } from './src/config/servers.ts';
 
 const server = serverConfig(process.env.REALTI_SERVER, process.env.REALTI_LOCAL_PORT);
 const host = new URL(server.serverOrigin).host;
