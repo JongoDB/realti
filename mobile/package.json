@@ -10,6 +10,8 @@
     "start": "expo start",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
+    "check:config": "EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 node scripts/check-config.mjs",
+    "check:bundle": "EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 node scripts/check-bundle.mjs",
     "test": "NODE_ENV=test jest"
   },
   "dependencies": {

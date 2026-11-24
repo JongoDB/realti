@@ -3,6 +3,18 @@ import { CheckEmailScreen, SignInScreen } from './screens';
 import { SignInFailure } from './session';
 
 describe('docs/specs/native-apps.md', () => {
+  it('clears an initial link error on input', async () => {
+    await render(<SignInScreen initialError="That link expired. Send a new one." requestEmail={jest.fn()} onSent={jest.fn()} passkeySupported={false} signInWithPasskey={jest.fn()} />);
+    expect(screen.getByText('That link expired. Send a new one.')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Email'), 'buyer@example.test');
+    expect(screen.queryByText('That link expired. Send a new one.')).toBeNull();
+  });
+
+  it('clears an initial error on a cancelled passkey attempt', async () => {
+    await render(<SignInScreen initialError="Something went wrong. Try again." requestEmail={jest.fn()} onSent={jest.fn()} passkeySupported signInWithPasskey={jest.fn().mockResolvedValue(undefined)} />);
+    await fireEvent.press(screen.getByText('Sign in with a passkey'));
+    expect(screen.queryByText('Something went wrong. Try again.')).toBeNull();
+  });
   it('emails a sign-in link and shows passkey sign-in only when supported', async () => {
     const email = jest.fn().mockResolvedValue(undefined);
     const sent = jest.fn();

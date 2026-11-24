@@ -13,6 +13,18 @@ describe('docs/specs/native-apps.md', () => {
   const options = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
   beforeEach(() => jest.clearAllMocks());
 
+  it('clears only the two base keys on ordinary sign-out', async () => {
+    await clearSession();
+    expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it('still wipes orphaned recovery chunks once at install or server change', async () => {
+    jest.mocked(Settings.get).mockReturnValue(undefined);
+    await initializeInstall('https://realti-beta.jondevs.com');
+    expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith('realti_cookie.1.99', options);
+    expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith('realti_session_data.99', options);
+  });
+
   it('sets the device-only Keychain class on every sync and async SecureStore call', async () => {
     storage.getItem('realti_cookie');
     storage.setItem('realti_cookie', '{}');

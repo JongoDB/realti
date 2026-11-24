@@ -3,6 +3,7 @@ import { incomingPath } from '../shell/incoming-url';
 import { safeCallbackPath } from '../shell/paths';
 
 export type HandoffSource = { uri: string; headers: Record<string, string> };
+export type PageNavigation = { url: string };
 export interface AuthGateway {
   initialize(): Promise<void>;
   hasSession(): Promise<boolean>;
@@ -15,6 +16,7 @@ type Snapshot = {
   status: 'loading' | 'signed-out' | 'signed-in';
   source: HandoffSource | null;
   error: string | null;
+  navigation?: PageNavigation;
 };
 
 export class SessionController {
@@ -58,7 +60,7 @@ export class SessionController {
       if (new URL(path, this.origin).pathname === '/app/sign-in') return this.enter(path, false, true);
       ++this.generation;
       this.target = path;
-      this.update({ status: 'signed-in', source: { uri: new URL(this.target, this.origin).href, headers: {} }, error: null });
+      this.update({ status: 'signed-in', source: this.state.source, navigation: { url: new URL(this.target, this.origin).href }, error: null });
       return Promise.resolve();
     }
     return this.enter(path);
@@ -67,7 +69,8 @@ export class SessionController {
 
   private async enter(path: string, fromLogin = false, reuseWebSession = false) {
     const generation = ++this.generation;
-    this.update({ status: 'loading', source: null, error: null });
+    const previousSource = this.state.source;
+    if (!reuseWebSession) this.update({ status: 'loading', source: null, error: null });
     const url = new URL(path, this.origin);
     const link = url.pathname === '/app/sign-in';
     this.target = link ? '/' : path;
@@ -76,8 +79,8 @@ export class SessionController {
       if (generation !== this.generation) return;
       const signedIn = await this.auth.hasSession();
       if (generation !== this.generation) return;
-      if (signedIn && reuseWebSession) {
-        this.update({ status: 'signed-in', source: { uri: new URL(this.target, this.origin).href, headers: {} }, error: null });
+      if (signedIn && reuseWebSession && previousSource) {
+        this.update({ status: 'signed-in', source: previousSource, navigation: { url: new URL(this.target, this.origin).href }, error: null });
         return;
       }
       if (fromLogin && signedIn && Date.now() - this.lastHandoff < 10_000) {
@@ -86,6 +89,7 @@ export class SessionController {
         throw new SignInFailure(fallbackErrorMessage);
       }
       if (!signedIn) {
+        if (reuseWebSession) this.update({ status: 'loading', source: null, error: null });
         await this.auth.clear();
         if (generation !== this.generation) return;
         const token = link ? url.searchParams.get('token') : null;

@@ -3,16 +3,20 @@ import { AppState, Linking } from 'react-native';
 import { openBrowserAsync } from 'expo-web-browser';
 import { ShellWebView } from './web-view';
 
+const mockInjectJavaScript = jest.fn();
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn().mockResolvedValue({ type: 'cancel' }) }));
 jest.mock('react-native-webview', () => {
   const React = jest.requireActual('react');
   const { View } = jest.requireActual('react-native');
-  return { WebView: React.forwardRef(function MockWebView(props: object, ref: unknown) { return <View {...props} ref={ref} />; }) };
+  return { WebView: React.forwardRef(function MockWebView(props: object, ref: unknown) {
+    React.useImperativeHandle(ref, () => ({ injectJavaScript: mockInjectJavaScript }));
+    return <View {...props} />;
+  }) };
 });
 const origin = 'https://realti-beta.jondevs.com';
 
 describe('docs/specs/native-apps.md', () => {
-  beforeEach(() => { jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() }); });
+  beforeEach(() => { mockInjectJavaScript.mockClear(); jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() }); });
   afterEach(() => { jest.restoreAllMocks(); });
   it('uses the required WebView settings and applies the policy to main-frame loads and new windows', async () => {
     const login = jest.fn();
@@ -35,8 +39,37 @@ describe('docs/specs/native-apps.md', () => {
     expect(openBrowserAsync).toHaveBeenCalledWith('https://example.test/home');
     expect(view.props.onShouldStartLoadWithRequest({ url: 'https://iframe.test/', isTopFrame: false })).toBe(false);
     await act(async () => view.props.onOpenWindow({ nativeEvent: { targetUrl: `${origin}/account` } }));
-    expect(screen.getByTestId('realti-web-view').props.source).toEqual({ uri: `${origin}/account` });
+    expect(mockInjectJavaScript).toHaveBeenCalledWith(`location.assign(${JSON.stringify(`${origin}/account`)}); true;`);
+    expect(screen.getByTestId('realti-web-view').props.source).toBe(source);
     expect(openBrowserAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('injects navigation every time the same new-window URL is opened, without changing the handoff source', async () => {
+    const source = { uri: `${origin}/api/native/handoff?to=%2F`, headers: { 'X-Realti-Handoff': 'once' } };
+    await render(<ShellWebView source={source} origin={origin} version="0.2.0" build="4" login={jest.fn()} incoming={jest.fn()} unauthorized={jest.fn()} recordPage={jest.fn()} />);
+    const url = `${origin}/account?note="quoted"&name=O'Brien`;
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onOpenWindow({ nativeEvent: { targetUrl: url } }));
+    view.props.onNavigationStateChange({ url: `${origin}/` });
+    await act(async () => view.props.onOpenWindow({ nativeEvent: { targetUrl: url } }));
+    expect(mockInjectJavaScript.mock.calls).toEqual([
+      [`location.assign(${JSON.stringify(url)}); true;`],
+      [`location.assign(${JSON.stringify(url)}); true;`],
+    ]);
+    expect(screen.getByTestId('realti-web-view').props.source).toBe(source);
+  });
+
+  it('drives the ref for repeated warm incoming URLs while retaining the same source', async () => {
+    const source = { uri: `${origin}/api/native/handoff?to=%2F`, headers: { 'X-Realti-Handoff': 'once' } };
+    const props = { source, origin, version: '0.2.0', build: '4', login: jest.fn(), incoming: jest.fn(), unauthorized: jest.fn(), recordPage: jest.fn() };
+    const rendered = await render(<ShellWebView {...props} />);
+    const url = `${origin}/invite/again`;
+    await rendered.rerender(<ShellWebView {...props} navigation={{ url }} />);
+    screen.getByTestId('realti-web-view').props.onNavigationStateChange({ url: `${origin}/account` });
+    await rendered.rerender(<ShellWebView {...props} navigation={{ url }} />);
+    expect(mockInjectJavaScript).toHaveBeenCalledTimes(2);
+    expect(mockInjectJavaScript).toHaveBeenLastCalledWith(`location.assign(${JSON.stringify(url)}); true;`);
+    expect(screen.getByTestId('realti-web-view').props.source).toBe(source);
   });
 
   it('uses the system app for mail links and rechecks the session on a 401', async () => {

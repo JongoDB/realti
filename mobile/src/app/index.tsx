@@ -18,7 +18,7 @@ export default function Shell() {
   }, [incoming, router, session]);
   if (state.status === 'loading') return <View style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator color={theme.colors.brand} /></View>;
   if (state.status === 'signed-out' || !state.source) return <Redirect href="/(auth)/sign-in" />;
-  return <ShellWebView {...buildConfig} source={state.source} origin={buildConfig.serverOrigin}
+  return <ShellWebView {...buildConfig} source={state.source} navigation={state.navigation} origin={buildConfig.serverOrigin}
     login={session.login} incoming={session.incoming} unauthorized={session.unauthorized}
     recordPage={path => session.recordPage(path)} />;
 }
