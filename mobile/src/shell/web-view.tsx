@@ -11,6 +11,7 @@ type Props = {
 };
 export function ShellWebView({ source, origin, version, build, login, incoming, unauthorized, recordPage }: Props) {
   const webView = useRef<WebView<unknown>>(null);
+  const intercepted = useRef<string | null>(null);
   const [override, setOverride] = useState<{ base: Props['source']; source: { uri: string } } | null>(null);
   const currentSource = override?.base === source ? override.source : source;
   useEffect(() => {
@@ -31,8 +32,12 @@ export function ShellWebView({ source, origin, version, build, login, incoming, 
       case 'web':
         if (request.newWindow) setOverride({ base: source, source: { uri: request.url } });
         return true;
-      case 'sign-in': login(decision.to); return false;
-      case 'incoming': incoming(decision.url); return false;
+      case 'sign-in':
+        if (intercepted.current !== request.url) { intercepted.current = request.url; login(decision.to); }
+        return false;
+      case 'incoming':
+        if (intercepted.current !== request.url) { intercepted.current = request.url; incoming(decision.url); }
+        return false;
       case 'browser': void openBrowserAsync(decision.url).catch(() => {}); return false;
       case 'system': void Linking.openURL(decision.url).catch(() => {}); return false;
       case 'refuse': return false;
@@ -47,7 +52,16 @@ export function ShellWebView({ source, origin, version, build, login, incoming, 
     onNavigationStateChange={state => {
       try {
         const url = new URL(state.url);
-        if (url.origin === origin && !/^\/(?:api|login)(?:\/|$)/.test(url.pathname)) recordPage(`${url.pathname}${url.search}`);
+        if (url.origin !== origin) return;
+        const decision = navigationPolicy({ url: state.url, isTopFrame: true }, origin);
+        if (decision.kind === 'sign-in' || decision.kind === 'incoming') {
+          navigate({ url: state.url, isTopFrame: true });
+          return;
+        }
+        if (!/^\/api(?:\/|$)/.test(url.pathname)) {
+          intercepted.current = null;
+          recordPage(`${url.pathname}${url.search}`);
+        }
       } catch { /* A refused non-URL never becomes a page. */ }
     }}
     onHttpError={({ nativeEvent }) => { if (nativeEvent.statusCode === 401) unauthorized(); }} />;

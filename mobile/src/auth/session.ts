@@ -42,6 +42,10 @@ export class SessionController {
       throw error;
     });
   }
+  async whenReady<T>(operation: () => Promise<T>): Promise<T> {
+    await this.ready();
+    return operation();
+  }
   start = (url?: string) => {
     if (this.started) return Promise.resolve();
     this.started = true;
@@ -51,8 +55,9 @@ export class SessionController {
     this.started = true;
     const path = incomingPath(url, this.origin);
     if (this.state.status === 'signed-in') {
+      if (new URL(path, this.origin).pathname === '/app/sign-in') return this.enter(path, false, true);
       ++this.generation;
-      this.target = new URL(path, this.origin).pathname === '/app/sign-in' ? '/' : path;
+      this.target = path;
       this.update({ status: 'signed-in', source: { uri: new URL(this.target, this.origin).href, headers: {} }, error: null });
       return Promise.resolve();
     }
@@ -60,7 +65,7 @@ export class SessionController {
   };
   login = (to: string) => this.enter(safeCallbackPath(to, this.origin), true);
 
-  private async enter(path: string, fromLogin = false) {
+  private async enter(path: string, fromLogin = false, reuseWebSession = false) {
     const generation = ++this.generation;
     this.update({ status: 'loading', source: null, error: null });
     const url = new URL(path, this.origin);
@@ -71,6 +76,10 @@ export class SessionController {
       if (generation !== this.generation) return;
       const signedIn = await this.auth.hasSession();
       if (generation !== this.generation) return;
+      if (signedIn && reuseWebSession) {
+        this.update({ status: 'signed-in', source: { uri: new URL(this.target, this.origin).href, headers: {} }, error: null });
+        return;
+      }
       if (fromLogin && signedIn && Date.now() - this.lastHandoff < 10_000) {
         // 100b2 owns the dedicated handoff-loop view. Keep the retry bounded.
         await this.auth.clear();
@@ -95,6 +104,8 @@ export class SessionController {
     try { await this.finish(generation); } catch (error) { this.failed(error, generation); }
   };
   private async finish(generation: number) {
+    await this.ready();
+    if (generation !== this.generation) return;
     const source = await this.auth.handoff(this.target);
     if (generation !== this.generation) return;
     this.lastHandoff = Date.now();
