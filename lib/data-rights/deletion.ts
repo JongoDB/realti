@@ -59,8 +59,9 @@ export async function scheduleSearchDeletion(actor: DeletionActor | null, search
       from data_deletion_requests where mutation_id = ${mutationId}::uuid for update`);
     if (previous.rows.length) {
       const request = previous.rows[0] as Request;
-      if (request.state === "cancelled") return denied("validation");
-      return request.search_id_snapshot === searchId.toLowerCase() ? scheduled(request) : denied("validation");
+      if (request.search_id_snapshot !== searchId.toLowerCase()) return denied("validation");
+      if (request.state === "cancelled") return denied("undone");
+      return scheduled(request);
     }
     if (target.search.deletionRequestId) {
       const active = await tx.execute(sql`select *, clock_timestamp() < purge_after as before_deadline

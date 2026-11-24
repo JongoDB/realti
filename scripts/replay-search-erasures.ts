@@ -2,6 +2,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "../lib/db/schema";
+import { countQuarantinedRequests } from "../lib/data-rights/operations";
 import { parseDeletionLedger, replayDeletionLedger } from "../lib/data-rights/ledger";
 import { isMain, targetClient } from "./state-pack-script";
 import { SchemaScriptError, schemaScriptFailed } from "./schema-script-errors";
@@ -25,6 +26,8 @@ export async function replayErasuresCli(args: string[], env: Readonly<Record<str
     const selected = await client.query<{ worker_origin: string; project_id: string }>("select worker_origin,project_id from data_rights_runtime where id=1");
     if (!selected.rows[0]?.worker_origin || !selected.rows[0]?.project_id) throw new SchemaScriptError("Owner must configure the restored runtime before replay");
     const outcome = await replayDeletionLedger({ db: drizzle(client, { schema }), ledger, authority: { origin: selected.rows[0].worker_origin, projectId: selected.rows[0].project_id } });
+    const quarantined = await countQuarantinedRequests(client);
+    console.log(`Replay summary: ${outcome.erased} database targets erased; quarantined: ${quarantined}.`);
     if (outcome.code !== "ok") throw new SchemaScriptError("Replay unfinished; keep traffic disabled and resume the same bounded replay after owner review");
     console.log(`Replay verified: ${outcome.erased} database targets erased; pending deadlines remain fenced. External cleanup and backup reconciliation remain required.`);
   } finally { await client.end(); }

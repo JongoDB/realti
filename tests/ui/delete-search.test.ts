@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
-import { dataRightsCopy, deletionTimestamp } from "../../lib/copy/data-rights";
+import { dataRightsCopy, deletionError, deletionTimestamp } from "../../lib/copy/data-rights";
 import { searchTileActions } from "../../lib/tile-actions";
 import { redirectsHome } from "../../lib/searches/switcher-types";
 
@@ -16,6 +16,9 @@ describe("docs/specs/search-management.md · RLT-140 search deletion UI", () => 
   });
   it("keeps a sole scheduled owned search on the list", () => {
     expect(redirectsHome([{ searchId: "id", name: "name", role: "buyer", owned: true, deletionRequestId: "request" }])).toBe(false);
+  });
+  it("explains that retrying a cancelled deletion needs a new request", () => {
+    expect(deletionError("undone")).toBe("This deletion was undone. Start again if you still want to delete this search.");
   });
   it("uses approved search copy without the deferred export sentence", () => {
     expect(dataRightsCopy.body).toBe("This removes this household's homes, Plan, deal history, comments, notes and documents for everyone. Access is suspended now. You have 7 days to undo.");

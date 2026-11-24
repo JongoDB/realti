@@ -25,6 +25,7 @@ export const dataRightsCopy = {
     not_found: "That isn't available anymore. It may have been removed.",
     forbidden: "Only the buyer can delete this search or undo its deletion.",
     validation: "Check the search name and try again.",
+    undone: "This deletion was undone. Start again if you still want to delete this search.",
     deletion_too_late: "The undo deadline has passed. Access remains suspended.",
     unauthenticated: "Sign in again to continue.",
   },

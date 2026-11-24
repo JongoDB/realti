@@ -88,6 +88,8 @@ describe("docs/specs/data-rights.md", () => {
   });
   it("rejects work from an earlier runtime generation after a claim commits", async () => {
     const f = await fixture();
+    await f.client.exec(`insert into data_deletion_requests (search_id_snapshot,mutation_id,copy_version,purge_after,last_error)
+      values (gen_random_uuid(),gen_random_uuid(),'v1',now(),'inventory')`);
     const transaction = f.db.transaction.bind(f.db);
     let commits = 0;
     const intercepted = vi.spyOn(f.db,"transaction").mockImplementation(async (...args) => {
@@ -96,9 +98,9 @@ describe("docs/specs/data-rights.md", () => {
       return value;
     });
     try {
-      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "lease_lost",pages: 0,erased: 0 });
+      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "lease_lost",pages: 0,erased: 0,quarantined: 0 });
       expect((await f.client.query("select id from searches")).rows).toHaveLength(1);
-      expect((await f.client.query("select state,generation from data_deletion_requests")).rows).toEqual([{ state: "erasing",generation: 7 }]);
+      expect((await f.client.query("select state,generation from data_deletion_requests where id=$1",[f.requestId])).rows).toEqual([{ state: "erasing",generation: 7 }]);
     } finally { intercepted.mockRestore(); await f.client.close(); }
   });
 
@@ -172,21 +174,59 @@ describe("docs/specs/data-rights.md", () => {
       await f.client.query("insert into searches (id,owner_user_id,name,deletion_request_id) values ($1,'owner','Healthy',$2)",[healthySearch,healthyRequest]);
       await f.client.query(`insert into data_deletion_requests (id,search_id,search_id_snapshot,requester_user_id,mutation_id,copy_version,purge_after)
         values ($1,$2,$2,'owner',gen_random_uuid(),'v1',now()-interval '1 day')`,[healthyRequest,healthySearch]);
-      // The first discovery still reports the fixed inventory code, but cannot
-      // starve a later valid request or disappear from the owner's status.
-      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "inventory",erased: 1 });
+      // The first discovery and every later run report the persistent count.
+      // Healthy processing still advances the global heartbeat.
+      await f.client.exec("update data_rights_runtime set last_success_at='2020-01-01T00:00:00Z'");
+      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "inventory",erased: 1,quarantined: 1 });
+      expect((await f.client.query<{ advanced: boolean }>("select last_success_at>'2020-01-01T00:00:00Z'::timestamptz as advanced from data_rights_runtime")).rows[0].advanced).toBe(true);
       expect((await f.client.query("select id from searches")).rows).toEqual([{ id: f.searchId }]);
       expect((await f.client.query("select last_error,lease_token,lease_expires_at from data_deletion_requests where id=$1",[f.requestId])).rows)
         .toEqual([{ last_error: "inventory",lease_token: null,lease_expires_at: null }]);
-      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "ok",erased: 0 });
+      await f.client.exec("update data_rights_runtime set last_success_at='2020-01-01T00:00:00Z'");
+      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "inventory",erased: 0,quarantined: 1 });
+      expect((await f.client.query<{ advanced: boolean }>("select last_success_at>'2020-01-01T00:00:00Z'::timestamptz as advanced from data_rights_runtime")).rows[0].advanced).toBe(true);
       // Repairing its shape alone must not silently remove the quarantine.
       await f.client.query("update searches set deletion_request_id=$1 where id=$2",[f.requestId,f.searchId]);
       await f.client.query("update data_deletion_requests set stage='adopt_output_manifests' where id=$1",[f.requestId]);
-      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "ok",erased: 0 });
+      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "inventory",erased: 0,quarantined: 1 });
       expect((await f.client.query("select last_error from data_deletion_requests where id=$1",[f.requestId])).rows).toEqual([{ last_error: "inventory" }]);
       await f.client.query("update data_deletion_requests set last_error=null where id=$1",[f.requestId]);
-      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "ok",erased: 1 });
+      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "ok",erased: 1,quarantined: 0 });
     } finally { await f.client.close(); }
+  });
+
+  it("retains a verified quarantine count when another request fails without advancing the heartbeat", async () => {
+    const f = await fixture();
+    const otherSearch = crypto.randomUUID(),otherRequest = crypto.randomUUID();
+    try {
+      await f.client.exec(`update data_deletion_requests set last_error='inventory';
+        update data_rights_runtime set last_success_at='2020-01-01T00:00:00Z'`);
+      await f.client.query("insert into searches (id,owner_user_id,name,deletion_request_id) values ($1,'owner','Other',$2)",[otherSearch,otherRequest]);
+      await f.client.query(`insert into data_deletion_requests (id,search_id,search_id_snapshot,mutation_id,copy_version,purge_after)
+        values ($1,$2,$2,gen_random_uuid(),'database-failure-control',now()-interval '1 day')`,[otherRequest,otherSearch]);
+      await f.client.exec(`create function fail_other_claim() returns trigger language plpgsql as $$
+        begin if old.copy_version='database-failure-control' and new.state='erasing' then raise exception 'fixture failure'; end if; return new; end $$;
+        create trigger fail_other_claim before update on data_deletion_requests for each row execute function fail_other_claim()`);
+      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "inventory",erased: 0,quarantined: 1 });
+      expect((await f.client.query<{ unchanged: boolean }>("select last_success_at='2020-01-01T00:00:00Z'::timestamptz as unchanged from data_rights_runtime")).rows[0].unchanged).toBe(true);
+    } finally { await f.client.close(); }
+  });
+
+  it("does not claim a verified count after losing the request lease even if the runtime lease remains valid", async () => {
+    const f = await fixture();
+    await f.client.exec(`insert into data_deletion_requests (search_id_snapshot,mutation_id,copy_version,purge_after,last_error)
+      values (gen_random_uuid(),gen_random_uuid(),'v1',now(),'inventory')`);
+    const transaction = f.db.transaction.bind(f.db);
+    let commits = 0;
+    const intercept = vi.spyOn(f.db,"transaction").mockImplementation(async (...args) => {
+      const value = await transaction(...args);
+      if (++commits === 2) await f.client.query("update data_deletion_requests set lease_token=gen_random_uuid() where id=$1",[f.requestId]);
+      return value;
+    });
+    try {
+      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "lease_lost",quarantined: 0,erased: 0 });
+      expect((await f.client.query("select last_success_at from data_rights_runtime")).rows).toEqual([{ last_success_at: null }]);
+    } finally { intercept.mockRestore(); await f.client.close(); }
   });
 
 });

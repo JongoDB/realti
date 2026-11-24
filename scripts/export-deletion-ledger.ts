@@ -2,6 +2,7 @@
 import { open } from "node:fs/promises";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "../lib/db/schema";
+import { countQuarantinedRequests } from "../lib/data-rights/operations";
 import { exportDeletionLedger } from "../lib/data-rights/ledger";
 import { isMain, targetClient } from "./state-pack-script";
 import { SchemaScriptError, schemaScriptFailed } from "./schema-script-errors";
@@ -20,9 +21,10 @@ export async function exportLedgerCli(args: string[], env: Readonly<Record<strin
   await client.connect();
   try {
     const ledger = await exportDeletionLedger(drizzle(client, { schema }));
+    const quarantined = await countQuarantinedRequests(client);
     const file = await open(output, "wx", 0o600);
     try { await file.writeFile(JSON.stringify(ledger) + "\n"); await file.sync(); } finally { await file.close(); }
-    console.log(`Deletion ledger preserved: ${ledger.records.length} records. Keep traffic disabled through restore and replay verification.`);
+    console.log(`Deletion ledger preserved: ${ledger.records.length} records; quarantined: ${quarantined}. Keep traffic disabled through restore and replay verification.`);
   } finally { await client.end(); }
 }
 if (isMain(import.meta.url)) exportLedgerCli(process.argv.slice(2)).catch(schemaScriptFailed);
