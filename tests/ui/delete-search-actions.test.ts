@@ -32,7 +32,7 @@ describe("docs/specs/data-rights.md · search deletion action boundary", () => {
     expect(f.schedule).toHaveBeenCalledWith(null, searchId, "name", mutationId);
     expect(f.revalidatePath).not.toHaveBeenCalled();
   });
-  it.each(["reauth_required", "confirmation_mismatch", "not_found", "forbidden", "validation", "deletion_disabled"])("keeps %s visible without refresh", async code => {
+  it.each(["reauth_required", "confirmation_mismatch", "not_found", "forbidden", "validation", "deletion_disabled", "undone"])("keeps %s visible without refresh", async code => {
     f.schedule.mockResolvedValue({ ok: false, code });
     expect(await scheduleSearchDeletionAction(searchId, "name", mutationId)).toEqual({ ok: false, code });
     expect(f.revalidatePath).not.toHaveBeenCalled();

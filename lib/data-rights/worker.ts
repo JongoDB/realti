@@ -1,14 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { isPgUuid } from "./uuid";
+import { countQuarantinedRequests } from "./operations";
 import { getDb, type AppDatabase } from "../db/client";
 import { erasureStages, stageKey, type ErasureStage } from "./erasure";
 
 type Tx = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
 type Authority = { origin: string; projectId: string };
 type Claim = { id: string; search_id_snapshot: string; stage: string; cursor: string | null; token: string; generation: number };
-export type WorkerResult = { code: "ok" | "disabled" | "configuration" | "busy" | "database" | "lease_lost" | "inventory"; pages: number; rows: number; erased: number };
-const result = (code: WorkerResult["code"]): WorkerResult => ({ code, pages: 0, rows: 0, erased: 0 });
+export type WorkerResult = { code: "ok" | "disabled" | "configuration" | "busy" | "database" | "lease_lost" | "inventory"; pages: number; rows: number; erased: number; quarantined: number };
+const result = (code: WorkerResult["code"]): WorkerResult => ({ code, pages: 0, rows: 0, erased: 0, quarantined: 0 });
 class WorkerError extends Error { constructor(readonly code: WorkerResult["code"]) { super(code); } }
 
 async function setup(tx: Tx, remaining: number) {
@@ -168,7 +169,7 @@ export async function runSearchErasureWorker({ db, authority, requestId, maxPage
   let generation: number | undefined;
   let claim: Claim | undefined;
   let leased = false;
-  let inventoryFound = false;
+  let summaryVerified = false;
   try {
     generation = await db.transaction(async tx => {
       await setup(tx, deadline - performance.now());
@@ -188,7 +189,6 @@ export async function runSearchErasureWorker({ db, authority, requestId, maxPage
           return claimRequest(tx, token, generation!, requestId);
         });
         if (candidate === "inventory") {
-          inventoryFound = true;
           output.pages++;
           continue;
         }
@@ -245,7 +245,6 @@ export async function runSearchErasureWorker({ db, authority, requestId, maxPage
       });
       output.pages++;
       if ("quarantined" in next) {
-        inventoryFound = true;
         claim = undefined;
         continue;
       }
@@ -258,22 +257,33 @@ export async function runSearchErasureWorker({ db, authority, requestId, maxPage
   } finally {
     if (leased) {
       try {
-        await db.transaction(async tx => {
+        const quarantined = await db.transaction(async tx => {
           await setup(tx, 2000);
           await runtime(tx, authority, token, generation);
-          if (claim) await tx.execute(sql`update data_deletion_requests set lease_token = null, lease_expires_at = null,
-            last_error = ${output.code === "ok" ? null : output.code === "inventory" ? "inventory" : "database"}
-            where id = ${claim.id}::uuid and lease_token = ${token}::uuid and generation = ${generation}
-              and lease_expires_at > clock_timestamp()`);
-          await tx.execute(sql`update data_rights_runtime set lease_token = null, lease_expires_at = null,
-            last_success_at = ${output.code === "ok" && !inventoryFound ? sql`clock_timestamp()` : sql`last_success_at`},
+          if (claim) {
+            const released = await tx.execute(sql`update data_deletion_requests set lease_token = null, lease_expires_at = null,
+              last_error = ${output.code === "ok" ? null : output.code === "inventory" ? "inventory" : "database"}
+              where id = ${claim.id}::uuid and state = 'erasing' and lease_token = ${token}::uuid and generation = ${generation}
+                and lease_expires_at > clock_timestamp() returning id`);
+            if (!released.rows.length) throw new WorkerError("lease_lost");
+          }
+          const count = await countQuarantinedRequests(tx);
+          const finalized = await tx.execute(sql`update data_rights_runtime set lease_token = null, lease_expires_at = null,
+            last_success_at = ${output.code === "ok" ? sql`clock_timestamp()` : sql`last_success_at`},
             cursor = ${claim?.id ?? null}::uuid where id = 1 and lease_token = ${token}::uuid and generation = ${generation}
-            and lease_expires_at > clock_timestamp()`);
+            and lease_expires_at > clock_timestamp() returning id`);
+          if (!finalized.rows.length) throw new WorkerError("lease_lost");
+          return count;
         });
-      } catch { if (output.code === "ok") output.code = "lease_lost"; }
+        output.quarantined = quarantined;
+        summaryVerified = true;
+      } catch (error) {
+        if (error instanceof WorkerError) output.code = error.code;
+        else if (output.code === "ok") output.code = "database";
+      }
     }
   }
-  if (output.code === "ok" && inventoryFound) output.code = "inventory";
+  if (summaryVerified && output.quarantined>0) output.code = "inventory";
   return output;
 }
 

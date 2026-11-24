@@ -1,5 +1,6 @@
 // Owner-run 0021 only. No env files, backfills, seeds or migration history.
 import { readFileSync } from "node:fs";
+import { countQuarantinedRequests } from "../lib/data-rights/operations";
 import type { RulesConnection } from "../lib/state-rules/persistence";
 import expectedShape from "./data-rights-schema-shape.json";
 import { isMain, targetClient } from "./state-pack-script";
@@ -72,6 +73,6 @@ export async function applySchemaCli(args: string[], env: Readonly<Record<string
   if (!env.DATABASE_URL?.trim()) throw new SchemaScriptError("--apply requires an explicit DATABASE_URL; no .env is loaded");
   const client = targetClient(env.DATABASE_URL, "realti-rlt140-schema")!;
   await client.connect();
-  try { console.log(await applyDataRightsSchema(client)); } finally { await client.end(); }
+  try { console.log(`${await applyDataRightsSchema(client)}; quarantined: ${await countQuarantinedRequests(client)}`); } finally { await client.end(); }
 }
 if (isMain(import.meta.url)) applySchemaCli(process.argv.slice(2)).catch(schemaScriptFailed);

@@ -1,9 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { logEvent } from "../../lib/log";
 import { runDataRightsWorker } from "../../lib/data-rights/worker";
 import { GET, HEAD, maxDuration, runtime } from "../../app/api/cron/data-rights/route";
+vi.mock("../../lib/log", async importOriginal => {
+  const actual = await importOriginal<typeof import("../../lib/log")>();
+  return { ...actual,logEvent: vi.fn(actual.logEvent) };
+});
 vi.mock("../../lib/data-rights/worker", () => ({ runDataRightsWorker: vi.fn() }));
 describe("docs/specs/data-rights.md", () => {
-  beforeEach(() => { vi.mocked(runDataRightsWorker).mockReset(); process.env.CRON_SECRET = "synthetic-secret"; });
+  beforeEach(() => { vi.mocked(runDataRightsWorker).mockReset(); process.env.CRON_SECRET = "synthetic-secret"; vi.mocked(logEvent).mockClear(); });
+  afterEach(() => vi.restoreAllMocks());
   it("constant-time bearer verification denies unauthorized work and passive HEAD cannot erase", async () => {
     expect((await GET(new Request("https://realti.example/api/cron/data-rights"))).status).toBe(401);
     expect(HEAD().status).toBe(405);
@@ -12,13 +18,38 @@ describe("docs/specs/data-rights.md", () => {
   });
   it("gates selection through the worker and returns only fixed errors and counts", async () => {
     const request = () => new Request("https://realti.example/api/cron/data-rights", { headers: { authorization: "Bearer synthetic-secret" } });
-    vi.mocked(runDataRightsWorker).mockResolvedValueOnce({ code: "ok", pages: 3, rows: 100, erased: 1 });
+    vi.mocked(runDataRightsWorker).mockResolvedValueOnce({ code: "ok", pages: 3, rows: 100, erased: 1,quarantined: 0 });
     const success = await GET(request());
-    expect(await success.json()).toEqual({ code: "ok", pages: 3, rows: 100, erased: 1 });
+    expect(await success.json()).toEqual({ code: "ok", pages: 3, rows: 100, erased: 1,quarantined: 0 });
     expect(success.headers.get("cache-control")).toBe("no-store");
     expect(runDataRightsWorker).toHaveBeenCalledWith({ origin: "https://realti.example" });
     vi.mocked(runDataRightsWorker).mockRejectedValueOnce(new Error("private-locator-canary"));
     const failure = await GET(request());
     expect(failure.status).toBe(503); expect(await failure.json()).toEqual({ code: "retry" });
   });
+  it("returns and awaits one private fixed inventory diagnostic on every quarantined cron run", async () => {
+    const request = () => new Request("https://realti.example/api/cron/data-rights",{ headers: { authorization: "Bearer synthetic-secret" } });
+    const write = vi.spyOn(console,"log").mockImplementation(() => {});
+    const actual = await vi.importActual<typeof import("../../lib/log")>("../../lib/log");
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release=resolve; });
+    vi.mocked(logEvent).mockImplementationOnce(async (...args) => { await held; await actual.logEvent(...args); });
+    vi.mocked(runDataRightsWorker).mockResolvedValue({ code: "inventory",pages: 2,rows: 100,erased: 1,quarantined: 1 });
+    let settled = false;
+    const response = GET(request()).then(value => { settled=true; return value; });
+    try {
+      await vi.waitFor(() => expect(logEvent).toHaveBeenCalledTimes(1));
+      expect(settled).toBe(false);
+    } finally { release(); }
+    expect((await response).status).toBe(503);
+    expect(await (await response).json()).toEqual({ code: "inventory",quarantined: 1 });
+    expect(logEvent).toHaveBeenCalledWith({ level: "error",event: "data_rights.failed",code: "inventory",count: 1,msg: "Data rights inventory quarantined" });
+    expect(write.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([
+      { level: "error",event: "data_rights.failed",code: "inventory",count: 1,msg: "Data rights inventory quarantined" },
+    ]);
+    expect(await (await GET(request())).json()).toEqual({ code: "inventory",quarantined: 1 });
+    expect(logEvent).toHaveBeenCalledTimes(2);
+    expect(write).toHaveBeenCalledTimes(2);
+  });
+
 });

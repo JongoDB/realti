@@ -63,6 +63,57 @@ describe("docs/specs/data-rights.md: notifications", () => {
     expect(await db.select().from(mailAttempts)).toHaveLength(0);
   });
 
+  it("permanently cancels claimed keys on a bare search fence, including after the fence is cleared", async () => {
+    const db = getDb();
+    const f = await envelopeFixture(1);
+    let now = new Date();
+    const transport = { send: vi.fn(async () => ({ providerId: "synthetic" })) };
+    const deps = { evaluate: fakeEligibility(), transport, now: () => now };
+    const queued = await queueDailyEnvelope({ ...f, userId: f.owner.id }, deps);
+    const run = await selectedRuntime(now);
+    sending();
+    const original = db.transaction.bind(db);
+    let calls = 0;
+    vi.spyOn(db, "transaction").mockImplementation(async (work, config) => {
+      if (++calls === 3) {
+        // The real claim committed, but no Schedule cancellation helper ran.
+        expect((await db.select().from(notificationDeliveries).where(eq(notificationDeliveries.id, queued!.id)))[0])
+          .toMatchObject({ state: "claimed", reason: null, firstAttemptAt: now, attemptCount: 1 });
+        expect(await db.select().from(mailAttempts)).toMatchObject([{ envelopeId: queued!.id, outcome: "reserved" }]);
+        await fence(f.searchId); // Simulate a ledger re-fence before provider admission.
+      }
+      return original(work, config);
+    });
+    const result = await dispatchEnvelope(queued!.id, run, deps);
+    expect(transport.send).not.toHaveBeenCalled();
+    expect(await db.select().from(mailAttempts)).toHaveLength(0);
+    expect(result).toBe("skipped");
+    const [cancelledKey] = await db.select().from(notificationOpportunities).where(eq(notificationOpportunities.searchId, f.searchId));
+    expect(cancelledKey).toMatchObject({ state: "skipped", envelopeId: null });
+    expect((await db.select().from(notificationDeliveries).where(eq(notificationDeliveries.id, queued!.id)))[0])
+      .toMatchObject({ state: "skipped", reason: "ineligible", firstAttemptAt: null, attemptCount: 0, leaseToken: null, leaseExpiresAt: null });
+
+    await db.update(searches).set({ deletionRequestId: null }).where(eq(searches.id, f.searchId));
+    now = new Date(now.getTime() + 1000); // Preserve the global provider pacing interval.
+    expect(await dispatchEnvelope(queued!.id, run, deps)).toBe("skipped");
+    expect(await queueDailyEnvelope({ ...f, userId: f.owner.id }, deps)).toBeNull();
+    expect(transport.send).not.toHaveBeenCalled();
+    expect(await db.select().from(mailAttempts)).toHaveLength(0);
+
+    // No actual provider attempt froze the day: a genuinely new key is eligible.
+    const tomorrow = new Date(new Date(f.batchOn + "T00:00:00Z").getTime() + 86_400_000).toISOString().slice(0, 10);
+    const [step] = await db.update(steps).set({ dueOn: tomorrow }).where(eq(steps.id, f.opportunities[0].stepId)).returning();
+    const next = { ...f.opportunities[0], dueOn: tomorrow, lead: 1 as const,
+      expiresAt: new Date(new Date(tomorrow + "T00:00:00Z").getTime() + 86_400_000),
+      fingerprint: createHash("sha256").update(JSON.stringify([step.id, step.dueOn, step.status])).digest("hex") };
+    const fresh = await queueDailyEnvelope({ ...f, userId: f.owner.id, opportunities: [next] }, deps);
+    expect(fresh!.id).toBe(queued!.id);
+    expect(await dispatchEnvelope(fresh!.id, run, deps)).toBe("accepted");
+    expect(transport.send).toHaveBeenCalledOnce();
+    expect(await db.select().from(mailAttempts)).toMatchObject([{ envelopeId: fresh!.id, outcome: "accepted" }]);
+    expect((await db.select().from(notificationOpportunities).where(eq(notificationOpportunities.id, cancelledKey.id)))[0]).toEqual(cancelledKey);
+  });
+
   it.each(["envelope lease expired", "run lease expired", "run ownership lost"])("docs/specs/notifications.md: re-evaluates queued keys after %s before HTTP", async rejection => {
     const db = getDb();
     const f = await envelopeFixture(1);
