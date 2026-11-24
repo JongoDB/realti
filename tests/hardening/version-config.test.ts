@@ -24,7 +24,7 @@ describe("docs/specs/ci-hardening.md · RLT-28 version/config integration", () =
     deployed();
     const { default: config } = await import("../../next.config");
     expect(calls).toEqual(["version", "validation"]);
-    expect(config.env).toEqual({ REALTI_VERSION: version, REALTI_COMMIT: "abc1234" });
+    expect(config.env).toEqual({ REALTI_VERSION: version, REALTI_COMMIT: "abc1234", REALTI_ENVIRONMENT: "preview" });
   });
 
   it("still rejects invalid core env after version generation", async () => {

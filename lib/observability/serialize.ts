@@ -1,7 +1,7 @@
 import { errorCodes } from "../errors";
 
 const classes = new Set(["Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "URIError", "EvalError", "AggregateError", "APIError", "MailFailure", "AbortError", "TimeoutError"]);
-const codes = new Set<string>([...errorCodes, "unknown", "transport", "timeout", "server", "concurrent", "rate_limit", "daily_quota", "monthly_quota", "configuration", "configuration_invalid", "payload_mismatch", "recipient", "schema", "suppressed", "budget", "intake_unreadable", "23505", "23514", "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT"]);
+const codes = new Set<string>([...errorCodes, "unknown", "transport", "timeout", "server", "concurrent", "rate_limit", "daily_quota", "monthly_quota", "configuration", "configuration_invalid", "payload_mismatch", "recipient", "schema", "suppressed", "budget", "intake_unreadable", "23505", "23514", "P0001", "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT"]);
 export const safeCode = (code: unknown): string => typeof code === "string" && codes.has(code) ? code : "unknown";
 export type Location = { filename: string; lineno: number; colno: number };
 export type CauseNode = { id: number; type: string; code: string; message: string; stack: Location[]; cause?: number; errors?: number[] };
@@ -38,7 +38,8 @@ export function serializeError(error: unknown): CauseGraph | null {
       if (visited.has(value)) return visited.get(value);
       if (depth > 8 || graph.nodes.length >= 32) { graph.truncated = true; return undefined; }
       const err = value as Record<string, unknown>;
-      const type = typeof err.name === "string" && classes.has(err.name) ? err.name : "Error";
+      const name = err.name;
+      const type = typeof name === "string" && classes.has(name) ? name : "Error";
       const code = safeCode(err.code);
       const id = graph.nodes.length;
       visited.set(value, id);
