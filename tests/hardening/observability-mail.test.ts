@@ -13,7 +13,7 @@ describe("docs/specs/ci-hardening.md", () => {
   it("RLT-106 I2: failed-mail cleanup commits before waiting for the diagnostic transport", async () => {
     const { db, mailer } = await resetApp();
     mailer.failNext = true;
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     let finish!: () => void;
     setErrorSink(() => { committed = false; return new Promise<void>(resolve => { finish = resolve; }); });
     const transaction = db.transaction.bind(db);
@@ -37,7 +37,7 @@ describe("docs/specs/ci-hardening.md", () => {
     expect(search.ok).toBe(true); if (!search.ok) return;
     const failure = new Error("PRIVATE_INVITE", { cause: new TypeError("PRIVATE_PROVIDER") });
     vi.spyOn(mailer, "send").mockRejectedValue(failure);
-    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    const output = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     const bodies: string[] = [];
     const transport = initializeMonitoring(`https://${"a".repeat(32)}@o0.ingest.sentry.io/1`, async (_url, init) => { bodies.push(String(init?.body)); return new Response(); });
     expect(await inviteMember(buyer.id, search.searchId, "partner@example.com", "partner")).toMatchObject({ ok: true, emailDelivered: false });
@@ -45,7 +45,7 @@ describe("docs/specs/ci-hardening.md", () => {
     expect(bodies).toHaveLength(1);
     expect(bodies[0]).not.toContain("PRIVATE");
     expect(JSON.parse(bodies[0].trim().split("\n")[2]).exception.values).toHaveLength(3);
-    const logged = output.mock.calls.map(([line]) => JSON.parse(line)).find(entry => entry.event === "email.failed");
+    const logged = output.mock.calls.map(([line]) => JSON.parse(String(line))).find(entry => entry.event === "email.failed");
     expect(logged.error.nodes).toHaveLength(3);
   });
 });

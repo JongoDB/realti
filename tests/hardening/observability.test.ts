@@ -19,7 +19,7 @@ function privateError() {
 
 describe("docs/specs/ci-hardening.md", () => {
   it("RLT-106: nested private canaries are absent from production app logs and error envelopes while cause nodes remain", async () => {
-    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    const output = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       const error = privateError();
       logEvent({ event: "email.failed", level: "error", msg: canaries.join(" "), error, email: canaries[0], code: canaries[2], route: `/invite/${canaries[3]}?q=${canaries[4]}` } as Parameters<typeof logEvent>[0]);
@@ -88,8 +88,8 @@ describe("docs/specs/ci-hardening.md", () => {
       console.warn(canaries.join(" "), { email: canaries[0] }, privateError());
       console.error("%o", privateError(), new Error(canaries[2]), `https://example.com/invite/${canaries[3]}`);
       authLogger.log("error", canaries.join(" "), { private: canaries }, privateError());
-      expect(output.mock.calls).toHaveLength(1);
-      expect(stderr.mock.calls).toHaveLength(2);
+      expect(output.mock.calls).toHaveLength(0);
+      expect(stderr.mock.calls).toHaveLength(3);
       for (const [value] of [...output.mock.calls, ...stderr.mock.calls]) {
         const line = String(value);
         for (const canary of canaries) expect(line).not.toContain(canary);
@@ -232,7 +232,7 @@ describe("docs/specs/ci-hardening.md", () => {
     let finish!: () => void;
     initializeMonitoring(`https://${"a".repeat(32)}@o0.ingest.sentry.io/1`, async (_url, init) => { await new Promise<void>(resolve => { finish = resolve; }); bytes.push(String(init?.body)); return new Response(); });
     setBlobStoreForTests({ ...createMemoryBlobStore(), async delete() { throw privateError(); } });
-    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    const output = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       let returned = false;
       const operation = bestEffortDelete("PRIVATE_DOCUMENT_CANARY").then(() => { returned = true; });
@@ -240,7 +240,7 @@ describe("docs/specs/ci-hardening.md", () => {
       expect(returned).toBe(false);
       finish(); await operation;
       expect(bytes).toHaveLength(1);
-      const logged = JSON.parse(output.mock.calls[0][0]);
+      const logged = JSON.parse(String(output.mock.calls[0][0]));
       const report = JSON.parse(bytes[0].trim().split("\n")[2]);
       expect(logged.correlationId).toBe(report.event_id);
       expect(logged.release).toBe(report.release);
@@ -319,12 +319,12 @@ describe("docs/specs/ci-hardening.md", () => {
   it("RLT-106: Better Auth errors in its first argument preserve nested causes", async () => {
     const { createLogger } = await import("@better-auth/core/env");
     const { authLogger } = await import("../../lib/observability/console");
-    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    const output = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       const logger = createLogger(authLogger);
       // Better Auth itself passes Error here despite its public string typing.
       Reflect.apply(logger.error, logger, [privateError()]);
-      const logged = JSON.parse(output.mock.calls[0][0]);
+      const logged = JSON.parse(String(output.mock.calls[0][0]));
       expect(logged.error.nodes).toHaveLength(3);
       for (const canary of canaries) expect(output.mock.calls[0][0]).not.toContain(canary);
     } finally { output.mockRestore(); }
@@ -333,7 +333,7 @@ describe("docs/specs/ci-hardening.md", () => {
 
 describe("docs/specs/ci-hardening.md", () => {
   it("RLT-106: app-log getters cannot replace validated event, level or reason fields", () => {
-    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    const output = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     let events = 0, levels = 0, reasons = 0;
     try {
       logEvent({ msg: "", get event() { return (++events < 3 ? "email.failed" : "PRIVATE_EVENT_CANARY") as "email.failed"; }, get level() { return (++levels < 3 ? "error" : "PRIVATE_LEVEL_CANARY") as "error"; }, get reason() { return ++reasons < 3 ? "transport" : "PRIVATE_REASON_CANARY"; } });

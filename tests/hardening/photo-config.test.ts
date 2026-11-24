@@ -25,12 +25,12 @@ describe("docs/specs/ci-hardening.md · RLT-28 photo route configuration", () =>
 
   it("returns 500 and logs only a fixed code for configuration failure", async () => {
     vi.stubEnv("BETTER_AUTH_URL", "private-config-canary");
-    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    const output = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     const response = await POST(request());
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ ok: false, code: "configuration_invalid" });
     expect(output.mock.calls).toHaveLength(1);
-    expect(JSON.parse(output.mock.calls[0][0])).toMatchObject({ level: "error", code: "configuration_invalid" });
+    expect(JSON.parse(String(output.mock.calls[0][0]))).toMatchObject({ level: "error", code: "configuration_invalid" });
     expect(JSON.stringify(output.mock.calls)).not.toContain("private-config-canary");
   });
 });

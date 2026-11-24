@@ -149,6 +149,7 @@ export const ingestionCodes = [
   "lease_lost",
   "live_disabled",
   "members_only",
+  "origin_denied",
   "preflight_timeout",
   "private_address",
   "provider_http_error",

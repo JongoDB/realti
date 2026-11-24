@@ -157,7 +157,7 @@ export function logEvent(entry: {
   runId?: string;
   deliveryId?: string;
   reason?: string;
-}, write: (line: string) => void = line => console.log(line)) {
+}, write?: (line: string) => void) {
   try {
     const event = entry.event;
     const level = entry.level;
@@ -204,7 +204,10 @@ export function logEvent(entry: {
       payload.release = releaseName();
       if (event !== "console.warn" && event !== "console.error") report = captureError(entry.error, { route, handled: true, correlationId });
     }
-    write(JSON.stringify(payload));
+    const line = JSON.stringify(payload);
+    if (write) write(line);
+    else if (payload.level === "warn" || payload.level === "error") process.stderr.write(`${line}\n`);
+    else console.log(line);
     return report;
   } catch { /* A diagnostic failure never changes application behavior. */ }
 }
