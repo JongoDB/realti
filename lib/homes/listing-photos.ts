@@ -10,7 +10,9 @@ import { getDb } from "../db/client";
 import { homes } from "../db/schema";
 import { acceptListingPhotoUrls } from "../listings/image-url";
 import type { Source } from "../listings/parse-url";
-import { readListing } from "../listings/read-listing";
+import { parseListingUrl } from "../listings/parse-url";
+import { isListingLimitFailure, readForMember } from "../listings/read-for-member";
+import type { ListingLimitFailure } from "../rate-limits";
 import { logEvent } from "../log";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,7 +23,10 @@ export const listingSources = ["zillow", "redfin", "realtor"] as const;
 // How many homes one run reads, one after another, so a run stays inside one request.
 export const listingPhotosPerRun = 12;
 
-export type RefreshPhotosResult = { ok: true; found: boolean } | { ok: false; code: "unauthenticated" | "not_found" | "forbidden" };
+export type RefreshPhotosResult =
+  | { ok: true; found: boolean; attempted: boolean }
+  | { ok: false; code: "unauthenticated" | "not_found" | "forbidden" }
+  | ListingLimitFailure;
 
 // Reads one home's listing once (the identified agent, the usual allowlists). When the page is this
 // home's, it stores the gallery, and the cover when the gallery has photos; a page with none stores
@@ -42,11 +47,13 @@ export async function refreshListingPhotos(
     .where(and(eq(homes.id, homeId), eq(homes.searchId, searchId)));
   if (!row) return { ok: false, code: "not_found" };
   const source = row.source as Source;
-  if (source === "other") return { ok: true, found: false };
+  const parsed = parseListingUrl(row.sourceUrl);
+  if (source === "other" || !parsed.ok || parsed.source === "other") return { ok: true, found: false, attempted: false };
 
-  const read = await readListing(row.sourceUrl, fetchImpl);
+  const read = await readForMember(access, { kind: "listing", url: row.sourceUrl }, fetchImpl);
+  if (isListingLimitFailure(read)) return read;
   // A refused page whose address came from the link carries a notice and no page to read.
-  if (!read.ok || !read.fetched || !read.matched || read.notice) return { ok: true, found: false };
+  if (!read.ok || !read.fetched || !read.matched || read.notice) return { ok: true, found: false, attempted: true };
   const gallery = acceptListingPhotoUrls(read.photoUrls, source) ?? [];
 
   return getDb().transaction(async tx => {
@@ -56,7 +63,7 @@ export async function refreshListingPhotos(
       .set(gallery.length > 0 ? { listingPhotoUrls: gallery, imageUrl: gallery[0] } : { listingPhotoUrls: gallery })
       .where(and(eq(homes.id, row.id), eq(homes.searchId, searchId)));
     logEvent({ msg: "listing photos stored", event: "home.updated", userId: access.userId, searchId, homeId: row.id });
-    return { ok: true, found: gallery.length > 0 };
+    return { ok: true, found: gallery.length > 0, attempted: true };
   });
 }
 

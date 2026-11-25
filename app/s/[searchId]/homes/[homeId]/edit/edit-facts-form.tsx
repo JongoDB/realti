@@ -6,7 +6,7 @@ import { startTransition, useActionState, useEffect, useMemo, useRef, useState, 
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toaster";
 import { listingSiteName } from "@/lib/copy";
-import { addCopy } from "@/lib/copy/add";
+import { addCopy, listingLimitMessage } from "@/lib/copy/add";
 import { errorMessage } from "@/lib/errors";
 import type { Source } from "@/lib/listings/parse-url";
 import { cn } from "@/lib/utils";
@@ -39,7 +39,7 @@ type Read =
   | { kind: "reading"; site: string }
   | { kind: "read"; site: string; notice?: string }
   | { kind: "refused"; message: string }
-  | { kind: "failed"; code: string };
+  | { kind: "failed"; code: string; retryAfter?: number };
 
 // Edit facts (docs/specs/ui-overhaul.md § Sub-pages): the add page's rows for a saved home, the
 // pasted link read-only, Read this listing again, and Save home.
@@ -103,7 +103,7 @@ export function EditFactsForm({
     }
     if (seq !== readSeq.current) return;
     if (!result.ok) {
-      setRead({ kind: "failed", code: result.code });
+      setRead({ kind: "failed", code: result.code, ...("retryAfter" in result ? { retryAfter: result.retryAfter } : {}) });
       return;
     }
     if (!result.fetched) {
@@ -126,8 +126,14 @@ export function EditFactsForm({
   }
 
   let line: LinkLine = null;
-  if (read.kind === "failed") line = { kind: "error", text: errorMessage(read.code) };
-  else if (read.kind === "refused") line = { kind: "notice", text: read.message };
+  if (read.kind === "failed") {
+    line = {
+      kind: "error",
+      text: read.code === "listing_read_rate" || read.code === "limit_unavailable"
+        ? listingLimitMessage({ code: read.code, retryAfter: read.retryAfter })
+        : errorMessage(read.code),
+    };
+  } else if (read.kind === "refused") line = { kind: "notice", text: read.message };
   else if (read.kind === "read") {
     line = read.notice ? { kind: "notice", text: read.notice } : { kind: "read", text: addCopy.read(read.site) };
   }

@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { endSession, getSession, requestMagicLink, signInWithCode, type SignInCodeError } from "@/lib/auth";
 import { acceptInvite, loadInvite, normalizeInviteToken } from "@/lib/invites";
 import { logEvent } from "@/lib/log";
+import type { AuthLimitFailure } from "@/lib/auth-limits";
 
 function invitePath(token: string) {
   const normalized = normalizeInviteToken(token);
@@ -19,19 +20,22 @@ export async function signOutOfInviteAction(formData: FormData) {
   redirect(path ?? "/login");
 }
 
-export async function sendInviteMagicLinkAction(formData: FormData) {
+export type SendInviteLinkResult = AuthLimitFailure | { ok: false; code: "validation" | "no_access" };
+
+export async function sendInviteMagicLinkAction(formData: FormData): Promise<SendInviteLinkResult> {
   const token = String(formData.get("token") ?? "");
   const path = invitePath(token);
   if (!path) redirect("/login");
   const invite = await loadInvite(token);
   if (invite.state !== "open") redirect(path);
   const origin = getEnv().BETTER_AUTH_URL;
-  await requestMagicLink({
+  const result = await requestMagicLink({
     email: invite.email,
     callbackUrl: path,
     origin,
     headers: await headers(),
   });
+  if (!result.ok) return result;
   redirect(`${path}?sent=1`);
 }
 
@@ -41,7 +45,7 @@ export async function sendInviteMagicLinkAction(formData: FormData) {
 export async function verifyInviteCodeAction(
   token: string,
   code: string,
-): Promise<{ ok: false; code: SignInCodeError | null }> {
+): Promise<{ ok: false; code: SignInCodeError | null; retryAfter?: number }> {
   const path = invitePath(String(token));
   if (!path) redirect("/login");
   const invite = await loadInvite(String(token));

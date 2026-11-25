@@ -15,6 +15,8 @@ import type * as homeCommands from "./homes/commands";
 import type * as importList from "./homes/import-list";
 import type * as invites from "./invites";
 import { homeCap, maxPhotoBytes } from "./limits";
+import { signInCopy } from "./copy/rest";
+import { listingLimitMessage } from "./copy/add";
 import type * as parseUrl from "./listings/parse-url";
 import type * as readListing from "./listings/read-listing";
 import type * as members from "./members";
@@ -68,6 +70,10 @@ export const errorCodes = [
   "passkey_unknown",
   "passkey_failed",
   "no_access",
+  "auth_rate",
+  "email_rate",
+  "listing_read_rate",
+  "limit_unavailable",
 ] as const;
 
 export type ErrorCode = (typeof errorCodes)[number];
@@ -77,6 +83,10 @@ export const fallbackErrorMessage = "Something went wrong. Try again.";
 // Voice: say what happened and what to do next, in one or two sentences.
 // No codes, no apologies, no blame.
 const messages: Record<ErrorCode, string> = {
+  auth_rate: signInCopy.authRate(60),
+  email_rate: signInCopy.emailRate(60),
+  listing_read_rate: listingLimitMessage({ code: "listing_read_rate", retryAfter: 60 }),
+  limit_unavailable: signInCopy.limitUnavailable,
   validation: "Check the highlighted fields and try again.",
   not_found: "That isn't available anymore. It may have been removed.",
   unauthenticated: "Sign in to keep going.",
@@ -125,8 +135,12 @@ export function isErrorCode(code: string): code is ErrorCode {
   return (errorCodes as readonly string[]).includes(code);
 }
 
-export function errorMessage(code: string | null | undefined): string {
+export function errorMessage(code: string | null | undefined, retryAfter?: number): string {
   if (!code || !isErrorCode(code)) return fallbackErrorMessage;
+  const seconds = Number.isFinite(retryAfter) && retryAfter! > 0 ? retryAfter! : 60;
+  if (code === "auth_rate") return signInCopy.authRate(seconds);
+  if (code === "email_rate") return signInCopy.emailRate(seconds);
+  if (code === "listing_read_rate") return listingLimitMessage({ code, retryAfter: seconds });
   return messages[code] || fallbackErrorMessage;
 }
 

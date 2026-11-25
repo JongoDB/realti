@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { e2eListingFetch, e2eListings } from "../../app/s/[searchId]/homes/e2e-listing-fetch";
-import { readListing } from "../../lib/listings/read-listing";
+import { readListing } from "./read-fixture";
 
 // The listing pages the Playwright dev server reads instead of the listing sites
 // (tests/ui/add-home.spec.ts), checked against the real read.

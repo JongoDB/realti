@@ -1,4 +1,6 @@
 // Owner-run RLT-30 additive step only. No env files, history replay, seeds or backfills.
+// Preview: DATABASE_URL="<explicit URL>" node --import tsx scripts/apply-rate-limits-schema.ts
+// Apply: DATABASE_URL="<explicit URL>" node --import tsx scripts/apply-rate-limits-schema.ts --apply
 import { readFileSync } from "node:fs";
 import type { RulesConnection } from "../lib/state-rules/persistence";
 import { dataRightsSchemaShape } from "./apply-data-rights-schema";

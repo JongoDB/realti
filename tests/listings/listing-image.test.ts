@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { extractListing } from "../../lib/listings/extract";
 import { acceptListingImageUrl } from "../../lib/listings/image-url";
-import { readListing } from "../../lib/listings/read-listing";
+import { readListing } from "./read-fixture";
 
 const hagueUrl = "https://www.zillow.com/homedetails/227-S-Hague-Ave-Columbus-OH-43204/33848330_zpid/";
 const hinesUrl = "https://www.redfin.com/OH/Columbus/3548-Hines-Rd-43230/home/79705266";

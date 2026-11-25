@@ -205,13 +205,15 @@ export function dropRead(facts: Facts): Facts {
 // Add home: a typed fact wins over the read one, as before.
 export function applyRead(facts: Facts, incoming: Partial<FactValues>, uncertain: ReadonlySet<FactName>): Facts {
   const values = { ...facts.values };
-  const read = new Set<FactName>();
+  // A repeated read of the same link keeps ownership of earlier read values.
+  // Changing the link calls dropRead before this helper is used again.
+  const read = new Set(facts.read);
   for (const [name, value] of Object.entries(incoming) as [FactName, string][]) {
     if (values[name].trim()) continue;
     values[name] = value;
     read.add(name);
   }
-  return { values, read, uncertain: new Set([...uncertain].filter((name) => read.has(name))) };
+  return { values, read, uncertain: new Set([...facts.uncertain, ...uncertain].filter((name) => read.has(name))) };
 }
 
 // Edit facts: reading the listing again replaces what it found and keeps everything else.

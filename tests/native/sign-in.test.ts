@@ -20,13 +20,17 @@ describe("docs/specs/native-apps.md", () => {
   });
   it("shares the pure email code error mapping", () => {
     expect(["INVALID_OTP", "OTP_EXPIRED", "TOO_MANY_ATTEMPTS", "OTHER"].map(signInCodeError)).toEqual(["code_invalid", "code_expired", "code_expired", null]);
+    expect(["auth_rate", "email_rate", "limit_unavailable"].map(signInCodeError)).toEqual(["auth_rate", "email_rate", "limit_unavailable"]);
   });
   it("emails app links with the same code, allowlist and cap", async () => {
     const send = (email: string) => POST(new Request(`${origin}/api/native/sign-in/email`, { method: "POST", headers: { "X-Realti-App": "0.2.0/1", "content-type": "application/json", "x-forwarded-host": "evil.example" }, body: JSON.stringify({ email }) }));
     expect(await (await send("bad")).json()).toEqual({ ok: false, code: "validation" });
     process.env.SIGNUP_ALLOWLIST = "bea@example.com";
     expect(await (await send("pat@example.com")).json()).toEqual({ ok: false, code: "no_access" });
-    for (let i = 0; i < 6; i++) expect(await (await send("BEA@example.com")).json()).toEqual({ ok: true, code: "check_email" });
+    for (let i = 0; i < 5; i++) expect(await (await send("BEA@example.com")).json()).toEqual({ ok: true, code: "check_email" });
+    const capped = await send("BEA@example.com");
+    expect(capped.status).toBe(429);
+    expect(await capped.json()).toMatchObject({ ok: false, code: "email_rate", retryAfter: expect.any(Number) });
     expect(mailer.sent).toHaveLength(5);
     const link = new URL(mailer.sent[0]!.text.match(/https?:\/\/\S+/)![0]);
     expect(link.origin).toBe(origin);

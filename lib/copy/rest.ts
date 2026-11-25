@@ -276,6 +276,10 @@ const linkErrors = {
 } as const;
 
 export const signInCopy = {
+  authRate: (retryAfter: number) => `Too many sign-in attempts. Try again in ${Math.max(1, Math.ceil(retryAfter / 60))} minutes.`,
+  emailRate: (retryAfter: number) => `You’ve requested five sign-in emails in an hour. Use the latest email or try again in ${Math.max(1, Math.ceil(retryAfter / 60))} minutes.`,
+  limitUnavailable: "We couldn’t check the limit. Try again in a few minutes.",
+  rateBack: "Back to sign in",
   title: "Sign in to Realti",
   lede: "We'll email you a link and a code. There's no password.",
   email: "Email",

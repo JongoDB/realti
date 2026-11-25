@@ -4,14 +4,13 @@ import { getEnv } from "@/lib/env";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { requestMagicLink, signInWithCode, type SignInCodeError } from "@/lib/auth";
+import type { AuthLimitFailure } from "@/lib/auth-limits";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
 import { logEvent } from "@/lib/log";
 
-export type SignInResult = { ok: true; email: string } | { ok: false; code: "validation" | "no_access"; email: string };
+export type SignInResult = { ok: true; email: string } | { ok: false; code: "validation" | "no_access" | AuthLimitFailure["code"]; email: string; retryAfter?: number };
 
-// Email me a sign-in link. A valid address ends on "Check your email", whether or not the cap let a
-// link go out, unless the allowlist keeps it out: then it says no_access
-// (docs/specs/sign-in-and-account.md § Sign in). A bad or refused address keeps what was typed.
+// Refusals retain the typed address on the initiating form (docs/specs/ci-hardening.md RLT-30).
 export async function signInAction(_previous: SignInResult | null, formData: FormData): Promise<SignInResult> {
   const origin = getEnv().BETTER_AUTH_URL;
   const typed = String(formData.get("email") ?? "");
@@ -23,12 +22,12 @@ export async function signInAction(_previous: SignInResult | null, formData: For
     headers: await headers(),
     errorToLogin: true,
   });
-  if (!result.ok) return { ok: false, code: result.code, email: typed };
+  if (!result.ok) return { ...result, email: typed };
   return { ok: true, email: typed.trim().toLowerCase() };
 }
 
 // null is a failure that isn't the code's fault; the form shows the generic sentence for it.
-export type CodeResult = { ok: false; code: SignInCodeError | null };
+export type CodeResult = { ok: false; code: SignInCodeError | null; retryAfter?: number };
 
 // Sign in with the code from the email, on this device (docs/specs/sign-in-and-account.md
 // § Entering the code). Success goes to the accepted callback with the session cookie set; a

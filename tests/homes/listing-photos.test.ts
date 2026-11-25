@@ -131,7 +131,7 @@ describe("docs/specs/listing-gallery.md § Backfill", () => {
       const before = await rowOf(homeId);
       expect(before).toMatchObject({ imageUrl: null, listingPhotoUrls: null });
 
-      expect(await refreshListingPhotos(buyerId, searchId, homeId, matchingFetch)).toEqual({ ok: true, found: true });
+      expect(await refreshListingPhotos(buyerId, searchId, homeId, matchingFetch)).toEqual({ ok: true, found: true, attempted: true });
       expect(matchingFetch).toHaveBeenCalledTimes(1);
       const after = await rowOf(homeId);
       expect(after.listingPhotoUrls).toEqual(galleryFor(7));
@@ -152,7 +152,7 @@ describe("docs/specs/listing-gallery.md § Backfill", () => {
         new Response(listingPage(hrefOf(input), ["https://images.example.com/house.jpg"]), { status: 200 }),
       );
       for (const fetchImpl of [noPhoto, offCdn]) {
-        expect(await refreshListingPhotos(buyerId, searchId, homeId, fetchImpl)).toEqual({ ok: true, found: false });
+        expect(await refreshListingPhotos(buyerId, searchId, homeId, fetchImpl)).toEqual({ ok: true, found: false, attempted: true });
         expect(fetchImpl).toHaveBeenCalledTimes(1);
         expect(await rowOf(homeId)).toEqual({ ...before, listingPhotoUrls: [] });
       }
@@ -166,7 +166,7 @@ describe("docs/specs/listing-gallery.md § Backfill", () => {
         new Response(listingPage(hrefOf(input), galleryFor(99), "99 Oak St"), { status: 200 }),
       );
       for (const fetchImpl of [refused, otherHome]) {
-        expect(await refreshListingPhotos(buyerId, searchId, homeId, fetchImpl)).toEqual({ ok: true, found: false });
+        expect(await refreshListingPhotos(buyerId, searchId, homeId, fetchImpl)).toEqual({ ok: true, found: false, attempted: true });
         expect(fetchImpl).toHaveBeenCalledTimes(1);
       }
       expect(await rowOf(homeId)).toEqual(before);
@@ -185,7 +185,7 @@ describe("docs/specs/listing-gallery.md § Backfill", () => {
 
     it("leaves a plain link alone: there is no listing site to read", async () => {
       const homeId = await saved("https://example.com/listing/plain");
-      expect(await refreshListingPhotos(buyerId, searchId, homeId, matchingFetch)).toEqual({ ok: true, found: false });
+      expect(await refreshListingPhotos(buyerId, searchId, homeId, matchingFetch)).toEqual({ ok: true, found: false, attempted: false });
       expect(matchingFetch).not.toHaveBeenCalled();
       expect((await rowOf(homeId)).listingPhotoUrls).toBeNull();
     });
@@ -285,12 +285,12 @@ describe("docs/specs/listing-gallery.md § Backfill copy", () => {
   });
 
   it("says what it found, and to try again later when a listing site held some back", () => {
-    expect(listCopy.photos.found(4, 4)).toBe("Found photos for 4 homes.");
-    expect(listCopy.photos.found(1, 1)).toBe("Found photos for 1 home.");
-    expect(listCopy.photos.found(0, 2)).toBe(
+    expect(listCopy.photos.found(4, 4, undefined)).toBe("Found photos for 4 homes.");
+    expect(listCopy.photos.found(1, 1, undefined)).toBe("Found photos for 1 home.");
+    expect(listCopy.photos.found(0, 2, undefined)).toBe(
       "Found photos for 0 of 2 homes. Listing sites limit how often Realti can read them, so try again in a few minutes.",
     );
-    expect(listCopy.photos.found(1, 3)).toBe(
+    expect(listCopy.photos.found(1, 3, undefined)).toBe(
       "Found photos for 1 of 3 homes. Listing sites limit how often Realti can read them, so try again in a few minutes.",
     );
   });

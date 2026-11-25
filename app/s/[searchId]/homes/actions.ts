@@ -23,7 +23,8 @@ import {
 import { deleteHome, deleteHomes, saveHome, updateHome, type HomeFactsInput } from "@/lib/homes/commands";
 import { importHomes } from "@/lib/homes/import-list";
 import { homesMissingListingPhotos, listingPhotosPerRun, refreshListingPhotos } from "@/lib/homes/listing-photos";
-import { readListing } from "@/lib/listings/read-listing";
+import { isListingLimitFailure, readForMember } from "@/lib/listings/read-for-member";
+import type { ListingLimitFailure } from "@/lib/rate-limits";
 import { homeRemovalAfter } from "@/lib/photos/remove-home-files";
 import { completePhoto, deletePhoto } from "@/lib/photos/complete";
 import type { HomeFormState, ImportFormState } from "./form-state";
@@ -238,11 +239,11 @@ export async function previewListingAction(searchId: string, url: string) {
   if (!session) return { ok: false as const, code: "unauthenticated" as const };
   const access = await requireMember(session.user.id, searchId);
   if (!access.ok) return access;
-  return readListing(url, await listingFetch());
+  return readForMember(access, { kind: "listing", url }, await listingFetch());
 }
 
 export type ListingPhotosResult =
-  | { ok: true; found: number; tried: number }
+  | { ok: true; found: number; tried: number; limit?: ListingLimitFailure }
   | { ok: false; code: "unauthenticated" | "not_found" | "forbidden" };
 
 // The list's Get listing photos (docs/specs/listing-gallery.md § Backfill): reads up to 12 homes
@@ -257,13 +258,22 @@ export async function fetchListingPhotosAction(searchId: string): Promise<Listin
   const ids = await homesMissingListingPhotos(searchId, listingPhotosPerRun);
   const fetchImpl = await listingFetch();
   let found = 0;
+  let tried = 0;
+  let limit: ListingLimitFailure | undefined;
   for (const homeId of ids) {
     const result = await refreshListingPhotos(session.user.id, searchId, homeId, fetchImpl);
-    if (!result.ok) return result;
+    if (!result.ok) {
+      if (isListingLimitFailure(result)) {
+        limit = result;
+        break;
+      }
+      return result;
+    }
+    if (result.attempted) tried += 1;
     if (result.found) found += 1;
   }
   revalidatePath(`/s/${searchId}`);
-  return { ok: true, found, tried: ids.length };
+  return { ok: true, found, tried, ...(limit ? { limit } : {}) };
 }
 
 // Results go back to the bulk sheet (useActionState), so a bad paste keeps its text. Success

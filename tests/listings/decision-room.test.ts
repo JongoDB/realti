@@ -5,7 +5,7 @@ import { FactRows } from "../../app/s/[searchId]/homes/fact-fields";
 import { emptyFacts } from "../../app/s/[searchId]/homes/fact-values";
 import { addressFromListingUrl, postalFromListingUrl } from "../../lib/listings/address-match";
 import { extractListing } from "../../lib/listings/extract";
-import { readListing } from "../../lib/listings/read-listing";
+import { readListing } from "./read-fixture";
 
 function page(body: string) {
   return `<!doctype html><html><head></head><body>${body}</body></html>`;
