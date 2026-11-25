@@ -129,9 +129,9 @@ export class SessionController {
       await this.finish(generation);
     } catch (error) { this.failed(error, generation); }
   }
-  authenticated = (): Promise<void> => {
+  authenticated = (purpose: 'sign-in' | 'confirmation' = 'sign-in'): Promise<void> => {
     if (this.authentication) return this.authentication;
-    this.awaitingSignInCommit = true;
+    this.awaitingSignInCommit = purpose === 'sign-in';
     const generation = ++this.generation;
     if (this.state.status !== 'signed-in') this.update({ status: 'loading', source: null, error: null });
     // Reconnects and old-web-view auth callbacks reuse this handoff rather than

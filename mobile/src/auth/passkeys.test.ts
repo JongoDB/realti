@@ -1,9 +1,11 @@
 import { beginRegistration, ConfirmationRequired, confirmRegistration } from './passkeys';
 import { SessionController, type HandoffSource } from './session';
+import { playHaptic } from '../shell/haptics';
 
 jest.mock('../shell/haptics', () => ({ playHaptic: jest.fn() }));
 
 describe('docs/specs/native-apps.md', () => {
+  beforeEach(() => { jest.mocked(playHaptic).mockClear(); });
   const identity = { email: 'buyer@example.test', token: 'old-session' };
   function setup() {
     const steps: string[] = [];
@@ -47,6 +49,28 @@ describe('docs/specs/native-apps.md', () => {
     expect(auth.revokePreviousSession).not.toHaveBeenCalled();
     expect(session.authenticated).not.toHaveBeenCalled();
     expect(auth.registerPasskey).not.toHaveBeenCalled();
+  });
+  it.each([true, false])('keeps confirmation and passkey registration silent when added is %s', async added => {
+    const { auth } = setup();
+    const origin = 'https://realti-beta.jondevs.com';
+    const session = new SessionController({
+      initialize: async () => {}, hasSession: async () => true, clear: async () => {}, verifyLink: async () => {},
+      handoff: async () => ({ uri: `${origin}/api/native/handoff`, headers: { 'X-Realti-Handoff': 'once' } }),
+    }, origin);
+    await session.start();
+    auth.registerPasskey.mockImplementationOnce(async () => {
+      // The replacement web session may commit before the native passkey prompt finishes.
+      session.pageCommitted(session.snapshot().source!);
+      expect(playHaptic).not.toHaveBeenCalled();
+      return added;
+    });
+    expect(await confirmRegistration(auth, session, identity, '123456')).toBe(added);
+    session.pageCommitted(session.snapshot().source!);
+    expect(playHaptic).not.toHaveBeenCalled();
+    // A later real sign-in still gets its one success haptic.
+    await session.authenticated();
+    session.pageCommitted(session.snapshot().source!);
+    expect(jest.mocked(playHaptic).mock.calls).toEqual([['success']]);
   });
   it('coalesces reconnect with the confirmation handoff instead of clearing the new credentials', async () => {
     const { auth } = setup();
