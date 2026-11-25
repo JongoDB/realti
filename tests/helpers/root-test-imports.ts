@@ -14,8 +14,22 @@ function sourceFiles(directory: string): string[] {
 export function mobileTestImports(root: string): string[] {
   const mobile = resolve(root, "mobile");
   return sourceFiles(resolve(root, "tests")).flatMap(file => {
-    const dependencies = ts.preProcessFile(readFileSync(file, "utf8"), true, true).importedFiles;
-    return dependencies.flatMap(({ fileName }) => {
+    const text = readFileSync(file, "utf8");
+    const dependencies = ts.preProcessFile(text, true, true).importedFiles.map(({ fileName }) => fileName);
+    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+    function scanLoaders(node: ts.Node) {
+      if (ts.isCallExpression(node)) {
+        const loader = node.expression;
+        const loadsModule = loader.kind === ts.SyntaxKind.ImportKeyword ||
+          ts.isIdentifier(loader) && loader.text === "require" ||
+          ts.isPropertyAccessExpression(loader) && ["importActual", "importMock", "require"].includes(loader.name.text);
+        const argument = node.arguments[0];
+        if (loadsModule && argument && (ts.isStringLiteral(argument) || ts.isNoSubstitutionTemplateLiteral(argument))) dependencies.push(argument.text);
+      }
+      ts.forEachChild(node, scanLoaders);
+    }
+    scanLoaders(source);
+    return [...new Set(dependencies)].flatMap(fileName => {
       const name = fileName.replaceAll("\\", "/");
       let target: string;
       if (name.startsWith("@/")) target = resolve(root, name.slice(2));
