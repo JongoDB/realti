@@ -55,5 +55,15 @@ describe("docs/specs/native-apps.md", () => {
       expect(pageMessageSchema.safeParse(share(invalid)).success).toBe(false);
     }
   });
+  it.each([
+    `${href}/..%2F..%2Fapi%2Fversion`, `${href}/..%2f..%2fapi%2fversion`,
+    `${href}/..%5C..%5Capi%5Cversion`, `${href}/a%2Eb`, `${href}/a%2eb`,
+    `${href}/..%252F..%252Fapi`, `${href}/a%252Eb`,
+  ])('rejects encoded path separators and dots: %s', path => {
+    expect(navigationSchema.safeParse([path, 'push']).success).toBe(false);
+  });
+  it('allows encoded separators and dots in query values', () => {
+    expect(navigationSchema.safeParse([`${href}?q=Main%20St%2E&from=%2Faccount`, 'push']).success).toBe(true);
+  });
 
 });

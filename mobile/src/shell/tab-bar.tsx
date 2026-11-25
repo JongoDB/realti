@@ -15,9 +15,8 @@ export function TabBar({ nav, bottomInset, navigate, scrollTop }: {
   const renderItem = (item: NavItem) => <Pressable key={item.key} accessibilityRole="button" accessibilityState={{ selected: item.current }}
       accessibilityLabel={item.badge ? frameCopy.waiting(item.label, item.badge) : item.label}
       style={styles.item} onPress={() => {
-        void playHaptic('selection');
         if (item.current) scrollTop();
-        else navigate(item.href, item.key === 'add' ? 'push' : 'replace');
+        else { void playHaptic('selection'); navigate(item.href, item.key === 'add' ? 'push' : 'replace'); }
       }}>
       <View style={[styles.icon, item.current && styles.current, item.key === 'add' && styles.add]}>
         <SymbolView name={symbols[item.key]} size={22} tintColor={item.key === 'add' ? theme.colors.surface : item.current ? theme.colors.brand : theme.colors.muted}

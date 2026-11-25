@@ -24,7 +24,112 @@ const origin = 'https://realti-beta.jondevs.com';
 describe('docs/specs/native-apps.md', () => {
   beforeEach(() => { mockInjectJavaScript.mockClear(); mockReload.mockClear(); jest.mocked(playHaptic).mockClear(); jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() }); });
   afterEach(() => { jest.restoreAllMocks(); });
-  const props = { source: { uri: `${origin}/account` }, origin, version: '0.2.0', build: '4', login: jest.fn(), incoming: jest.fn(), unauthorized: jest.fn(), recordPage: jest.fn() };
+  const props = { source: { uri: `${origin}/account` }, origin, version: '0.2.0', build: '4', login: jest.fn(), incoming: jest.fn(), unauthorized: jest.fn(), recordPage: jest.fn(), retryHandoff: jest.fn(), committed: jest.fn() };
+  const root = '/s/12345678-1234-1234-1234-123456789abc';
+  const chrome = JSON.stringify({ version: 1, type: 'chrome', nav: [{ key: 'homes', label: 'Homes', href: root, current: true }] });
+
+  it.each(['#confirmation-one', '#'])('keeps tabs and bridge readiness for same-document fragment %s', async fragment => {
+    const url = `${origin}${root}/plan/intake`;
+    const rendered = await render(<ShellWebView {...props} source={{ uri: url }} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onMessage({ nativeEvent: { url, data: chrome } }));
+    await act(async () => view.props.onLoadEnd());
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: `${url}${fragment}`, navigationType: 'other' } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${url}${fragment}` }));
+    await act(async () => view.props.onLoadEnd());
+    expect(screen.getByRole('button', { name: 'Homes', selected: true })).toBeTruthy();
+    await rendered.rerender(<ShellWebView {...props} source={view.props.source} navigation={{ url: `${origin}/invite/next` }} />);
+    await act(async () => view.props.onOpenWindow({ nativeEvent: { targetUrl: `${origin}/account` } }));
+    expect(mockInjectJavaScript.mock.calls).toEqual([[navigateScript('/invite/next', 'push')], [navigateScript('/account', 'push')]]);
+  });
+
+  it('does not restart the twenty-second timer for a fragment while a document is loading', async () => {
+    jest.useFakeTimers();
+    const rendered = await render(<ShellWebView {...props} />);
+    try {
+      const view = screen.getByTestId('realti-web-view');
+      await act(async () => jest.advanceTimersByTime(10_000));
+      await act(async () => view.props.onLoadStart({ nativeEvent: { url: `${origin}/account#devices`, navigationType: 'other' } }));
+      await act(async () => jest.advanceTimersByTime(9_999));
+      expect(screen.queryByText("Couldn't reach Realti")).toBeNull();
+      await act(async () => jest.advanceTimersByTime(1));
+      expect(screen.getByText("Couldn't reach Realti")).toBeTruthy();
+    } finally { await rendered.unmount(); jest.useRealTimers(); }
+  });
+
+  it.each([
+    ['/another-page', 'other'], ['/account?section=devices#x', 'other'], ['/account#devices', 'reload'], ['/account#devices', 'formsubmit'],
+  ])('clears chrome and waits for the new bridge for %s / %s', async (path, navigationType) => {
+    await render(<ShellWebView {...props} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onMessage({ nativeEvent: { url: props.source.uri, data: chrome } }));
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: `${origin}${path}`, navigationType } }));
+    expect(screen.queryByRole('button', { name: 'Homes' })).toBeNull();
+    await act(async () => view.props.onOpenWindow({ nativeEvent: { targetUrl: `${origin}/account` } }));
+    expect(mockInjectJavaScript).not.toHaveBeenCalled();
+    await act(async () => view.props.onMessage({ nativeEvent: { url: `${origin}${path}`, data: chrome } }));
+    expect(mockInjectJavaScript).toHaveBeenCalledWith(navigateScript('/account', 'push'));
+  });
+
+  it('requests a fresh handoff instead of replaying the used token when its first load fails', async () => {
+    const retryHandoff = jest.fn();
+    const source = { uri: `${origin}/api/native/handoff?to=%2Faccount`, headers: { 'X-Realti-Handoff': 'used' } };
+    await render(<ShellWebView {...props} source={source} retryHandoff={retryHandoff} />);
+    await act(async () => screen.getByTestId('realti-web-view').props.onError({ nativeEvent: { url: source.uri } }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(retryHandoff).toHaveBeenCalledTimes(1);
+    expect(mockReload).not.toHaveBeenCalled();
+  });
+  it('reports a committed handoff only once an allowed destination page successfully loads', async () => {
+    const committed = jest.fn();
+    const source = { uri: `${origin}/api/native/handoff?to=%2Faccount`, headers: { 'X-Realti-Handoff': 'once' } };
+    await render(<ShellWebView {...props} source={source} committed={committed} />);
+    const view = screen.getByTestId('realti-web-view');
+    for (const url of [source.uri, `${origin}/login`, `${origin}/app/sign-in?token=x`, 'https://other.test/']) {
+      await act(async () => view.props.onLoadEnd({ nativeEvent: { url } }));
+    }
+    expect(committed).not.toHaveBeenCalled();
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}/account` } }));
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}/account#passkeys` } }));
+    expect(committed).toHaveBeenCalledTimes(1);
+  });
+  it('does not report a failed handoff as committed when onLoadEnd follows onError', async () => {
+    const committed = jest.fn();
+    const source = { uri: `${origin}/api/native/handoff?to=%2Faccount`, headers: { 'X-Realti-Handoff': 'used' } };
+    await render(<ShellWebView {...props} source={source} committed={committed} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onError({ nativeEvent: { url: source.uri } }));
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}/account` } }));
+    expect(committed).not.toHaveBeenCalled();
+  });
+
+  it('reloads the current page normally once a handoff has committed', async () => {
+    const retryHandoff = jest.fn();
+    const source = { uri: `${origin}/api/native/handoff?to=%2Faccount`, headers: { 'X-Realti-Handoff': 'used' } };
+    await render(<ShellWebView {...props} source={source} retryHandoff={retryHandoff} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}/account` } }));
+    await act(async () => view.props.onError({ nativeEvent: { url: `${origin}/account` } }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(mockReload).toHaveBeenCalledTimes(1);
+    expect(retryHandoff).not.toHaveBeenCalled();
+  });
+
+  it('returns from downloads to the existing page with its tabs and bridge intact', async () => {
+    await render(<ShellWebView {...props} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onMessage({ nativeEvent: { url: props.source.uri, data: chrome } }));
+    await act(async () => view.props.onLoadEnd());
+    await act(async () => view.props.onFileDownload({ nativeEvent: { downloadUrl: `${origin}/download` } }));
+    await act(async () => view.props.onLoadEnd());
+    expect(screen.getByText("Downloads aren't in the app yet")).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Homes' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('button', { name: 'Homes', selected: true })).toBeTruthy();
+    await act(async () => view.props.onOpenWindow({ nativeEvent: { targetUrl: `${origin}/account` } }));
+    expect(mockInjectJavaScript).toHaveBeenCalledWith(navigateScript('/account', 'push'));
+    expect(mockReload).not.toHaveBeenCalled();
+  });
   it('loads accepted incoming and repeated new-window URLs beyond the bounded router contract', async () => {
     const rendered = await render(<ShellWebView {...props} />);
     const url = `${origin}/s/12345678-1234-1234-1234-123456789abc?q=${'a'.repeat(160)}`;
@@ -127,7 +232,7 @@ describe('docs/specs/native-apps.md', () => {
     const login = jest.fn();
     const incoming = jest.fn();
     const source = { uri: `${origin}/api/native/handoff?to=%2F`, headers: { 'X-Realti-Handoff': 'one' } };
-    await render(<ShellWebView source={source} origin={origin} version="0.2.0" build="4" login={login} incoming={incoming} unauthorized={jest.fn()} recordPage={jest.fn()} />);
+    await render(<ShellWebView retryHandoff={jest.fn()} committed={jest.fn()} source={source} origin={origin} version="0.2.0" build="4" login={login} incoming={incoming} unauthorized={jest.fn()} recordPage={jest.fn()} />);
     const view = screen.getByTestId('realti-web-view');
     await act(async () => view.props.onMessage({ nativeEvent: { url: origin, data: '{"version":1,"type":"chrome","nav":null}' } }));
     expect(view.props).toMatchObject({
@@ -152,7 +257,7 @@ describe('docs/specs/native-apps.md', () => {
 
   it('injects navigation every time the same new-window URL is opened, without changing the handoff source', async () => {
     const source = { uri: `${origin}/api/native/handoff?to=%2F`, headers: { 'X-Realti-Handoff': 'once' } };
-    await render(<ShellWebView source={source} origin={origin} version="0.2.0" build="4" login={jest.fn()} incoming={jest.fn()} unauthorized={jest.fn()} recordPage={jest.fn()} />);
+    await render(<ShellWebView retryHandoff={jest.fn()} committed={jest.fn()} source={source} origin={origin} version="0.2.0" build="4" login={jest.fn()} incoming={jest.fn()} unauthorized={jest.fn()} recordPage={jest.fn()} />);
     const url = `${origin}/account?note="quoted"&name=O'Brien`;
     const view = screen.getByTestId('realti-web-view');
     await act(async () => view.props.onMessage({ nativeEvent: { url: origin, data: '{"version":1,"type":"chrome","nav":null}' } }));
@@ -168,7 +273,7 @@ describe('docs/specs/native-apps.md', () => {
 
   it('drives the ref for repeated warm incoming URLs while retaining the same source', async () => {
     const source = { uri: `${origin}/api/native/handoff?to=%2F`, headers: { 'X-Realti-Handoff': 'once' } };
-    const props = { source, origin, version: '0.2.0', build: '4', login: jest.fn(), incoming: jest.fn(), unauthorized: jest.fn(), recordPage: jest.fn() };
+    const props = { source, origin, version: '0.2.0', build: '4', login: jest.fn(), incoming: jest.fn(), unauthorized: jest.fn(), recordPage: jest.fn(), retryHandoff: jest.fn(), committed: jest.fn() };
     const rendered = await render(<ShellWebView {...props} />);
     await act(async () => screen.getByTestId('realti-web-view').props.onMessage({ nativeEvent: { url: origin, data: '{"version":1,"type":"chrome","nav":null}' } }));
     const url = `${origin}/invite/again`;
@@ -183,7 +288,7 @@ describe('docs/specs/native-apps.md', () => {
   it('uses the system app for mail links and rechecks the session on a 401', async () => {
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     const unauthorized = jest.fn();
-    await render(<ShellWebView source={{ uri: `${origin}/` }} origin={origin} version="0.2.0" build="4" login={jest.fn()} incoming={jest.fn()} unauthorized={unauthorized} recordPage={jest.fn()} />);
+    await render(<ShellWebView retryHandoff={jest.fn()} committed={jest.fn()} source={{ uri: `${origin}/` }} origin={origin} version="0.2.0" build="4" login={jest.fn()} incoming={jest.fn()} unauthorized={unauthorized} recordPage={jest.fn()} />);
     const view = screen.getByTestId('realti-web-view');
     await act(async () => view.props.onMessage({ nativeEvent: { url: origin, data: '{"version":1,"type":"chrome","nav":null}' } }));
     expect(view.props.onShouldStartLoadWithRequest({ url: 'mailto:a@example.test', isTopFrame: true })).toBe(false);
@@ -196,7 +301,7 @@ describe('docs/specs/native-apps.md', () => {
   it('removes its app-state listener when unmounted', async () => {
     const remove = jest.fn();
     const listen = jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove });
-    const view = await render(<ShellWebView source={{ uri: `${origin}/` }} origin={origin} version="0.2.0" build="4" login={jest.fn()} incoming={jest.fn()} unauthorized={jest.fn()} recordPage={jest.fn()} />);
+    const view = await render(<ShellWebView retryHandoff={jest.fn()} committed={jest.fn()} source={{ uri: `${origin}/` }} origin={origin} version="0.2.0" build="4" login={jest.fn()} incoming={jest.fn()} unauthorized={jest.fn()} recordPage={jest.fn()} />);
     await view.unmount();
     expect(remove).toHaveBeenCalled();
     listen.mockRestore();
@@ -204,7 +309,7 @@ describe('docs/specs/native-apps.md', () => {
 
   it('intercepts client-side login history changes and handles duplicate navigation events once', async () => {
     const login = jest.fn();
-    await render(<ShellWebView source={{ uri: `${origin}/account` }} origin={origin} version="0.2.0" build="4" login={login} incoming={jest.fn()} unauthorized={jest.fn()} recordPage={jest.fn()} />);
+    await render(<ShellWebView retryHandoff={jest.fn()} committed={jest.fn()} source={{ uri: `${origin}/account` }} origin={origin} version="0.2.0" build="4" login={login} incoming={jest.fn()} unauthorized={jest.fn()} recordPage={jest.fn()} />);
     const view = screen.getByTestId('realti-web-view');
     await act(async () => view.props.onMessage({ nativeEvent: { url: origin, data: '{"version":1,"type":"chrome","nav":null}' } }));
     const url = `${origin}/login?callbackUrl=%2Fs%2Fabc`;

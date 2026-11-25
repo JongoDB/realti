@@ -26,7 +26,7 @@ describe('docs/specs/native-apps.md', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Homes' }));
     expect(scrollTop).toHaveBeenCalledTimes(1);
     expect(go).toHaveBeenCalledTimes(2);
-    expect(playHaptic).toHaveBeenCalledTimes(3);
+    expect(playHaptic).toHaveBeenCalledTimes(2);
     await view.rerender(<TabBar nav={nav.filter(item => item.key !== 'offers')} bottomInset={0} navigate={go} scrollTop={scrollTop} />);
     expect(screen.queryByRole('button', { name: 'Offers, 2 waiting' })).toBeNull();
     expect(screen.getAllByRole('button')).toHaveLength(4);

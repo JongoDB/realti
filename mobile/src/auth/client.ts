@@ -64,7 +64,6 @@ export function createNativeAuth(options: Options) {
       if (result.error || result.data?.ok === false) {
         throw new SignInFailure(signInCopy.linkError(result.error?.code ?? result.data?.code ?? 'unknown') ?? fallbackErrorMessage);
       }
-      void playHaptic('success');
     },
     async requestEmail(email: string) {
       const result = await client.$fetch<{ ok: boolean; code: string }, { code?: string }>(`${origin}/api/native/sign-in/email`, { method: 'POST', body: { email } });
@@ -82,7 +81,6 @@ export function createNativeAuth(options: Options) {
         if (code === 'code_invalid' || code === 'code_expired') void playHaptic('error');
         throw new SignInFailure(errorMessage(code));
       }
-      void playHaptic('success');
     },
     async registrationIdentity(): Promise<RegistrationIdentity> {
       const result = await client.getSession({ query: { disableCookieCache: true } });
@@ -125,7 +123,6 @@ export function createNativeAuth(options: Options) {
           const unknown = result.error.code === 'PASSKEY_NOT_FOUND';
           throw new SignInFailure(errorMessage(unknown ? 'passkey_unknown' : 'passkey_failed'));
         }
-        void playHaptic('success');
         return true;
       } catch (error) {
         const kind = typeof error === 'object' && error !== null && 'error' in error ? error.error : null;

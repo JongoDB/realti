@@ -1,5 +1,8 @@
 import { SessionController, type AuthGateway } from './session';
 import { ShellFailure } from '../shell/errors';
+import { playHaptic } from '../shell/haptics';
+
+jest.mock('../shell/haptics', () => ({ playHaptic: jest.fn() }));
 
 const origin = 'https://realti-beta.jondevs.com';
 function setup(signedIn = true) {
@@ -14,6 +17,60 @@ function setup(signedIn = true) {
 }
 
 describe('docs/specs/native-apps.md', () => {
+  beforeEach(() => { jest.mocked(playHaptic).mockClear(); });
+  it('plays success once only after a native sign-in handoff succeeds', async () => {
+    const { session, gateway } = setup(false);
+    await session.start();
+    let finish!: (source: { uri: string; headers: Record<string, string> }) => void;
+    gateway.handoff.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const signingIn = session.authenticated();
+    const reconnect = session.retry();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(playHaptic).not.toHaveBeenCalled();
+    finish({ uri: `${origin}/api/native/handoff`, headers: { 'X-Realti-Handoff': 'fresh' } });
+    await Promise.all([signingIn, reconnect]);
+    expect(playHaptic).not.toHaveBeenCalled();
+    session.pageCommitted(session.snapshot().source!);
+    session.pageCommitted(session.snapshot().source!);
+    expect(jest.mocked(playHaptic).mock.calls).toEqual([['success']]);
+  });
+  it('plays no success for a failed handoff, cold session restore or cookie recovery', async () => {
+    const first = setup();
+    await first.session.start();
+    await first.session.retry();
+    await first.session.unauthorized();
+    expect(playHaptic).not.toHaveBeenCalled();
+    first.gateway.handoff.mockRejectedValueOnce(new Error('unreachable'));
+    await first.session.authenticated();
+    expect(playHaptic).not.toHaveBeenCalled();
+  });
+  it('renews a failed handoff token and waits for the current source to commit before sign-in feedback', async () => {
+    const { session, gateway } = setup(false);
+    await session.start();
+    gateway.hasSession.mockResolvedValue(true);
+    gateway.handoff.mockResolvedValueOnce({ uri: `${origin}/api/native/handoff?to=%2F`, headers: { 'X-Realti-Handoff': 'used' } })
+      .mockResolvedValueOnce({ uri: `${origin}/api/native/handoff?to=%2F`, headers: { 'X-Realti-Handoff': 'fresh' } });
+    await session.authenticated();
+    const first = session.snapshot().source!;
+    await session.retry();
+    const renewed = session.snapshot().source!;
+    expect(renewed.headers['X-Realti-Handoff']).toBe('fresh');
+    expect(gateway.handoff).toHaveBeenCalledTimes(2);
+    session.pageCommitted(first);
+    expect(playHaptic).not.toHaveBeenCalled();
+    session.pageCommitted(renewed);
+    expect(jest.mocked(playHaptic).mock.calls).toEqual([['success']]);
+  });
+  it('plays success after an email-link sign-in, but not when a signed-in app ignores the token', async () => {
+    const signedOut = setup(false);
+    await signedOut.session.start(`${origin}/app/sign-in?token=valid`);
+    expect(playHaptic).not.toHaveBeenCalled();
+    signedOut.session.pageCommitted(signedOut.session.snapshot().source!);
+    expect(jest.mocked(playHaptic).mock.calls).toEqual([['success']]);
+    jest.mocked(playHaptic).mockClear();
+    await setup(true).session.start(`${origin}/app/sign-in?token=ignored`);
+    expect(playHaptic).not.toHaveBeenCalled();
+  });
   it('returns to native sign-in for a real sign-out immediately after handoff', async () => {
     const { session, gateway } = setup();
     await session.start();

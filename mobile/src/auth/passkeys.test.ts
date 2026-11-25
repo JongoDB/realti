@@ -1,6 +1,8 @@
 import { beginRegistration, ConfirmationRequired, confirmRegistration } from './passkeys';
 import { SessionController, type HandoffSource } from './session';
 
+jest.mock('../shell/haptics', () => ({ playHaptic: jest.fn() }));
+
 describe('docs/specs/native-apps.md', () => {
   const identity = { email: 'buyer@example.test', token: 'old-session' };
   function setup() {

@@ -39,6 +39,7 @@ export const navigationSchema = z.tuple([
     try {
       const url = new URL(href, "https://native.invalid");
       const path = decodeURIComponent(url.pathname);
+      if (/%(?:2f|5c|2e)/i.test(url.pathname) || /%(?:2f|5c|2e)/i.test(path)) return false;
       return url.origin === "https://native.invalid" && href === `${url.pathname}${url.search}${url.hash}` &&
         !path.startsWith("//") && !/[\\\u0000-\u001f]/.test(path) && !/^\/(?:api|_next)(?:\/|$)/i.test(path);
     } catch { return false; }

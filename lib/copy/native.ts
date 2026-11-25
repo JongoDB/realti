@@ -11,5 +11,5 @@ export const nativeShellCopy = {
   serverUpdate: { title: "This app needs an update on the Realti server", body: "Try again later.", button: "Try again" },
   appUpdate: { title: "Update Realti", body: "This version of the app no longer works. Install the latest build from TestFlight.", button: "Open TestFlight" },
   signIn: { title: "Couldn't sign you in", body: "Sign in again to keep going.", button: "Sign in again" },
-  downloads: { title: "Downloads aren't in the app yet", body: "Open Realti in Safari to download this file.", button: "Open in Safari" },
+  downloads: { title: "Downloads aren't in the app yet", body: "Open Realti in Safari to download this file.", button: "Open in Safari", back: "Back" },
 };
