@@ -25,13 +25,15 @@ The runner builds a Release simulator app with ad-hoc identity `-`, starts the p
 Next.js E2E harness backed by PGlite, and runs Maestro with analytics disabled.
 It uses no certificate, provisioning profile or Apple authentication; effective
 build settings must show the simulator SDK, ad-hoc identity and empty team/profile
-settings. The embedded entitlements are checked and saved in the evidence.
+settings. The binary’s `__TEXT,__entitlements` plist is decoded, checked and
+saved in the evidence, preserving Xcode’s default simulator layout.
 It creates one iOS 27 simulator and deletes that simulator during cleanup.
 Evidence, including command logs, Maestro output, screenshots and a receipt,
 is written under the ignored `.smoke-evidence/` directory.
 
 The sign-in prelude requests an email before the runner seeds its code. The
-main flow verifies native navigation, two consecutive taps on Plan intake's
+main flow verifies that the session survives an app relaunch, native navigation,
+two consecutive taps on Plan intake's
 same-fragment confirmation link, a browser showing a local fixture, Account
 and sign-out. A final flow runs after the harness stops to verify the
 unreachable view. No listing, mail or other provider service is called.

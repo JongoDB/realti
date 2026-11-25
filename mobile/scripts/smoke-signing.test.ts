@@ -114,6 +114,31 @@ describe('docs/specs/native-apps.md — row 100b3 bounded simulator signing', ()
     });
   });
 
+  describe('Mach-O entitlement section', () => {
+    const xml = plist(identifiers + groups);
+    function dump(arch: string) {
+      const bytes = Buffer.from(xml);
+      const rows = [];
+      for (let i = 0; i < bytes.length; i += 16) {
+        const words = [];
+        for (let j = i; j < Math.min(i + 16, bytes.length);) {
+          const width = arch === 'arm64' && j + 4 <= bytes.length ? 4 : 1;
+          const word = Buffer.from(bytes.subarray(j, j + width));
+          words.push((width === 4 ? word.reverse() : word).toString('hex'));
+          j += width;
+        }
+        rows.push((0x1000 + i).toString(16) + '\t' + words.join(' '));
+      }
+      return rows.join('\n');
+    }
+    it.each(['arm64', 'x86_64'])('decodes the actual otool %s section format into a plist', arch => {
+      expect(verify('decodeSimulatorEntitlements', dump(arch), arch)).toEqual({ value: xml });
+    });
+    it.each(['', 'header only', '00001000 zzzzzzzz', '00001000 123456', '00001000 00'])('rejects a missing, malformed or non-plist section: %p', raw => {
+      expect(verify('decodeSimulatorEntitlements', raw, 'arm64').error).toMatch(/Simulator entitlements/);
+    });
+  });
+
   describe('signed entitlements', () => {
     it('returns parsed entitlements with the exact application ID and a matching Keychain group', () => {
       const xml = plist(identifiers + groups + '<key>com.apple.developer.associated-domains</key><array><string>applinks:localhost:3340</string></array><key>get-task-allow</key><false/>');
