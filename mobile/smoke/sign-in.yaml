@@ -12,8 +12,8 @@ appId: com.jongodb.realti
     id: sign-in-email
 - inputText: ${EMAIL}
 - assertVisible: ${EMAIL}
-- hideKeyboard
-- tapOn: Email me a sign-in link
+# The input's Send action submits the request exactly once.
+- pressKey: Enter
 - extendedWaitUntil:
     visible: Check your email
     timeout: 30000
