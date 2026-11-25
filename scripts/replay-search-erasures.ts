@@ -28,7 +28,17 @@ export async function replayErasuresCli(args: string[], env: Readonly<Record<str
     const outcome = await replayDeletionLedger({ db: drizzle(client, { schema }), ledger, authority: { origin: selected.rows[0].worker_origin, projectId: selected.rows[0].project_id } });
     const quarantined = await countQuarantinedRequests(client);
     console.log(`Replay summary: ${outcome.erased} database targets erased; quarantined: ${quarantined}.`);
-    if (outcome.code !== "ok" || quarantined>0) throw new SchemaScriptError("Replay unfinished; keep traffic disabled and resume the same bounded replay after owner review");
+    if (quarantined>0) console.log([
+      "Inventory quarantine repair (manual owner steps):",
+      "1. Inspect quarantined requests:",
+      "select id, stage, search_id_snapshot from data_deletion_requests where last_error='inventory' and state in ('pending','erasing');",
+      "2. Repair the cause: unknown stage, search.deletion_request_id not pointing to the request, or unregistered table rows.",
+      "3. Clear the inventory error for one inspected request:",
+      "update data_deletion_requests set last_error=null where id=$1 and last_error='inventory';",
+      "Bind $1 to exactly one inspected request. These SQL statements are printed only; replay does not execute them.",
+      "4. Rerun the same command with the same ledger.",
+    ].join("\n"));
+    if (outcome.code !== "ok" || quarantined>0) throw new SchemaScriptError("Replay unfinished; keep traffic disabled. Rerun the same command with the same ledger after owner review.");
     console.log(`Replay verified: ${outcome.erased} database targets erased; pending deadlines remain fenced. External cleanup and backup reconciliation remain required.`);
   } finally { await client.end(); }
 }

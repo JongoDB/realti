@@ -195,7 +195,7 @@ describe("docs/specs/data-rights.md", () => {
     } finally { await f.client.close(); }
   });
 
-  it("retains a verified quarantine count when another request fails without advancing the heartbeat", async () => {
+  it("preserves a database error and the quarantine count without advancing the heartbeat", async () => {
     const f = await fixture();
     const otherSearch = crypto.randomUUID(),otherRequest = crypto.randomUUID();
     try {
@@ -207,7 +207,7 @@ describe("docs/specs/data-rights.md", () => {
       await f.client.exec(`create function fail_other_claim() returns trigger language plpgsql as $$
         begin if old.copy_version='database-failure-control' and new.state='erasing' then raise exception 'fixture failure'; end if; return new; end $$;
         create trigger fail_other_claim before update on data_deletion_requests for each row execute function fail_other_claim()`);
-      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "inventory",erased: 0,quarantined: 1 });
+      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "database",erased: 0,quarantined: 1 });
       expect((await f.client.query<{ unchanged: boolean }>("select last_success_at='2020-01-01T00:00:00Z'::timestamptz as unchanged from data_rights_runtime")).rows[0].unchanged).toBe(true);
     } finally { await f.client.close(); }
   });

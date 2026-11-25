@@ -1,4 +1,4 @@
-import { mkdtemp,readFile,rm,writeFile } from "node:fs/promises";
+import { mkdtemp,readFile,readdir,rm,writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
@@ -39,11 +39,13 @@ describe("docs/specs/data-rights.md — private operational CLI counts",() => {
 
   it("keeps every default preview offline, without querying quarantine counts",async () => {
     vi.spyOn(console,"log").mockImplementation(() => {});
+    const before = await readdir(directory);
     await applySchemaCli([],env);
     await exportLedgerCli([],env);
-    await replayErasuresCli([],env);
+    await replayErasuresCli([`--input=${join(directory,"missing-ledger.json")}`],env);
     expect(connect).not.toHaveBeenCalled();
     expect(query).not.toHaveBeenCalled();
+    expect(await readdir(directory)).toEqual(before);
   });
   it("prints the global operational count after explicit schema apply",async () => {
     const output = vi.spyOn(console,"log").mockImplementation(() => {});
@@ -61,13 +63,49 @@ describe("docs/specs/data-rights.md — private operational CLI counts",() => {
     expect(Object.keys(JSON.parse(bytes)).sort()).toEqual(["exportedAt","records","version"]);
     expect(bytes).not.toMatch(/quarantined|private-|secret-canary/);
   });
-  it("prints a safe count summary before rejecting an unfinished replay",async () => {
+  it("prints fixed manual quarantine repair steps and rerun wording without clearing or exposing requests",async () => {
+    const output = vi.spyOn(console,"log").mockImplementation(() => {});
+    const path = join(directory,"ledger.json");
+    const bytes = JSON.stringify({ version: 1,exportedAt: new Date().toISOString(),records: [] });
+    await writeFile(path,bytes);
+    const before = (await db.query<{ id: string; search_id_snapshot: string; state: string; last_error: string }>("select id,search_id_snapshot,state,last_error from data_deletion_requests order by id")).rows;
+    await expect(replayErasuresCli(["--apply",`--input=${path}`],env)).rejects.toThrow("Replay unfinished; keep traffic disabled. Rerun the same command with the same ledger after owner review.");
+    expect(output.mock.calls.flat()).toEqual([
+      "Replay summary: 0 database targets erased; quarantined: 2.",
+      [
+        "Inventory quarantine repair (manual owner steps):",
+        "1. Inspect quarantined requests:",
+        "select id, stage, search_id_snapshot from data_deletion_requests where last_error='inventory' and state in ('pending','erasing');",
+        "2. Repair the cause: unknown stage, search.deletion_request_id not pointing to the request, or unregistered table rows.",
+        "3. Clear the inventory error for one inspected request:",
+        "update data_deletion_requests set last_error=null where id=$1 and last_error='inventory';",
+        "Bind $1 to exactly one inspected request. These SQL statements are printed only; replay does not execute them.",
+        "4. Rerun the same command with the same ledger.",
+      ].join("\n"),
+    ]);
+    const printed = output.mock.calls.flat().join("\n");
+    expect(printed).not.toMatch(/private-|secret-canary|resume/i);
+    for (const row of before) {
+      expect(printed).not.toContain(row.id);
+      expect(printed).not.toContain(row.search_id_snapshot);
+    }
+    const executed = query.mock.calls.map(([statement]) => typeof statement === "string" ? statement : statement.text);
+    expect(executed.some(text => /update\s+(?:public\.)?data_deletion_requests\b[\s\S]*\bset\b[\s\S]*\blast_error\s*=\s*null/i.test(text))).toBe(false);
+    expect((await db.query("select id,search_id_snapshot,state,last_error from data_deletion_requests order by id")).rows).toEqual(before);
+    expect(await readFile(path,"utf8")).toBe(bytes);
+  });
+
+  it("uses rerun wording for a nonquarantine processing failure without printing repair SQL",async () => {
+    await db.exec(`update data_deletion_requests set last_error=null;
+      create function fail_replay_worker_claim() returns trigger language plpgsql as $$
+        begin if new.lease_token is not null then raise exception 'fixture worker failure'; end if; return new; end $$;
+      create trigger fail_replay_worker_claim before update on data_rights_runtime for each row execute function fail_replay_worker_claim()`);
     const output = vi.spyOn(console,"log").mockImplementation(() => {});
     const path = join(directory,"ledger.json");
     await writeFile(path,JSON.stringify({ version: 1,exportedAt: new Date().toISOString(),records: [] }));
-    await expect(replayErasuresCli(["--apply",`--input=${path}`],env)).rejects.toThrow("Replay unfinished");
-    expect(output.mock.calls.flat().join("\n")).toContain("quarantined: 2");
-    expect(output.mock.calls.flat().join("\n")).not.toMatch(/private-|secret-canary/);
+    await expect(replayErasuresCli(["--apply",`--input=${path}`],env)).rejects.toThrow("Replay unfinished; keep traffic disabled. Rerun the same command with the same ledger after owner review.");
+    expect(output.mock.calls.flat()).toEqual(["Replay summary: 0 database targets erased; quarantined: 0."]);
+    expect(output.mock.calls.flat().join("\n")).not.toMatch(/resume|update data_deletion_requests|fixture worker failure/i);
   });
 
   it("refuses verification when quarantine appears after the worker's final snapshot",async () => {
@@ -93,6 +131,9 @@ describe("docs/specs/data-rights.md — private operational CLI counts",() => {
     try { await replayErasuresCli(["--apply",`--input=${path}`],env); }
     catch (error) { rejected=error; }
     expect(injected).toBe(true);
+    expect((await db.query("select replay_ledger_hash,replay_cursor,replay_generation from data_rights_runtime")).rows).toEqual([
+      { replay_ledger_hash: null,replay_cursor: null,replay_generation: null },
+    ]);
     expect(output.mock.calls.flat().join("\n")).toContain("quarantined: 1");
     expect(rejected).toMatchObject({ message: expect.stringContaining("Replay unfinished") });
     expect(output.mock.calls.flat().join("\n")).not.toContain("Replay verified");

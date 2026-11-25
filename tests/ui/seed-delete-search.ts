@@ -41,3 +41,19 @@ export async function fenceDeleteSearch(searchId: string, buyerId: string, optio
   await getDb().update(searches).set({ deletionRequestId: id }).where(eq(searches.id, searchId));
   return id;
 }
+
+// The root stays available after Undo, but its cancelled mutation remains a receipt.
+export async function seedCancelledDeletion(searchId: string) {
+  const mutationId = randomUUID();
+  await getDb().execute(sql`insert into data_deletion_requests
+    (id,target_kind,search_id,search_id_snapshot,mutation_id,requested_at,purge_after,copy_version,state,cancelled_at)
+    values (${randomUUID()}::uuid,'search',${searchId}::uuid,${searchId}::uuid,${mutationId}::uuid,
+      now() - interval '1 hour', now() + interval '167 hours', 'search-deletion-v1','cancelled',now())`);
+  return mutationId;
+}
+
+export async function deletionMutations(searchId: string) {
+  const result = await getDb().execute(sql`select mutation_id, state from data_deletion_requests
+    where search_id_snapshot = ${searchId}::uuid order by requested_at, id`);
+  return result.rows.map(row => ({ mutationId: String(row.mutation_id), state: String(row.state) }));
+}
