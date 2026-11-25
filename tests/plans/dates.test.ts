@@ -12,6 +12,7 @@ import { resetApp } from "../helpers/db";
 import { changesFixture, mutation } from "./changes-fixtures";
 import { transitionStep, updateStep } from "@/lib/steps/commands";
 import { readPlanChanges, reviewPlanChange } from "@/lib/plans/review";
+import { generatePlan } from "@/lib/plans/generation";
 
 type Fixture = Awaited<ReturnType<typeof changesFixture>>;
 async function anchor(f: Fixture, on = "2026-11-02") {
@@ -62,6 +63,77 @@ describe("docs/specs/plan.md — exact-pin date confirmation", () => {
     expect(result).toMatchObject({ ok: false, code: "stale_proposal", proposal: { on: "2026-11-08" } });
     expect((await f.db.select().from(steps).where(eq(steps.id, f.step.id)))[0].dueOn).toBeNull();
     expect(await confirmStepDate(f.people.buyer, f.search.id, f.step.id, options(await prepared(f)))).toMatchObject({ ok: true, on: "2026-11-08" });
+  });
+  it("does not open date review or reconfirm when the household saves the same confirmed anchor again", async () => {
+    const f = await changesFixture();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-25T15:00:00Z"));
+    await anchor(f);
+    const result = await confirmStepDate(f.people.buyer, f.search.id, f.step.id, options(await prepared(f)));
+    expect(result).toMatchObject({ ok: true, on: "2026-11-07" });
+    const [before] = await f.db.select().from(steps).where(eq(steps.id, f.step.id));
+    const [accepted] = await f.db.select().from(planStepOrigins).where(eq(planStepOrigins.stepId, f.step.id));
+    const history = await f.db.select().from(planEvents).where(eq(planEvents.stepId, f.step.id));
+    vi.setSystemTime(new Date("2026-11-25T16:00:00Z"));
+    await anchor(f);
+    const review = await readPlanChanges(f.people.buyer, f.search.id);
+    expect(review.ok).toBe(true);
+    if (!review.ok) throw new Error("Repeated anchor review failed");
+    expect(review.changes.some(change => change.stepId === f.step.id)).toBe(false);
+    expect(await confirmStepDate(f.people.buyer, f.search.id, f.step.id, options(await prepared(f)))).toEqual(result);
+    expect((await f.db.select().from(steps).where(eq(steps.id, f.step.id)))[0]).toEqual(before);
+    expect((await f.db.select().from(planStepOrigins).where(eq(planStepOrigins.stepId, f.step.id)))[0]).toEqual(accepted);
+    expect(await f.db.select().from(planEvents).where(eq(planEvents.stepId, f.step.id))).toEqual(history);
+  });
+  it("does not rewrite origins or emit an event when a public Refresh crosses property midnight with unchanged evidence", async () => {
+    const f = await changesFixture();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-25T04:59:59Z"));
+    await anchor(f);
+    const before = { origins: await f.db.select().from(planStepOrigins), events: await f.db.select().from(planEvents), steps: await f.db.select().from(steps) };
+    vi.setSystemTime(new Date("2026-11-25T05:00:01Z"));
+    expect(await generatePlan(f.people.buyer, f.search.id, mutation(), "refresh")).toMatchObject({ ok: true });
+    expect({ origins: await f.db.select().from(planStepOrigins), events: await f.db.select().from(planEvents), steps: await f.db.select().from(steps) }).toEqual(before);
+  });
+  it("confirms a proposal prepared before property midnight when its actual evidence remains unchanged", async () => {
+    const f = await changesFixture();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-25T04:59:59Z"));
+    await anchor(f);
+    const input = options(await prepared(f));
+    vi.setSystemTime(new Date("2026-11-25T05:00:01Z"));
+    expect(await confirmStepDate(f.people.buyer, f.search.id, f.step.id, input)).toMatchObject({ ok: true, on: "2026-11-07" });
+  });
+  it("still requires replacement when property midnight selects a different rule pin", async () => {
+    const f = await changesFixture();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-25T04:59:59Z"));
+    const old = f.pack();
+    f.setPack({ ...old, rules: [...old.rules, { ...old.rules[0], version: 2, effectiveFrom: "2026-11-25" }] });
+    await anchor(f);
+    const original = await prepared(f);
+    vi.setSystemTime(new Date("2026-11-25T05:00:01Z"));
+    const current = await prepared(f);
+    expect(current.expectedProposalHash).not.toBe(original.expectedProposalHash);
+    expect(await confirmStepDate(f.people.buyer, f.search.id, f.step.id, options(current))).toEqual({ ok: false, code: "date_review_required" });
+    const review = await readPlanChanges(f.people.buyer, f.search.id);
+    expect(review.ok).toBe(true);
+    if (!review.ok) throw new Error("Changed-pin midnight review failed");
+    expect(review.changes.find(change => change.stepId === f.step.id)).toMatchObject({ choices: ["keep", "replace"], proposed: { source: { ruleVersion: "2" } } });
+    expect((await f.db.select().from(steps).where(eq(steps.id, f.step.id)))[0]).toMatchObject({ sourceRuleVersion: "1", dueOn: null });
+  });
+  it("rejects a pre-midnight confirmation when the exact pinned rule has expired at property midnight", async () => {
+    const f = await changesFixture();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-25T04:59:59Z"));
+    const old = f.pack();
+    f.setPack({ ...old, rules: [{ ...old.rules[0], effectiveTo: "2026-11-25" }] });
+    await anchor(f);
+    const input = options(await prepared(f));
+    const before = { steps: await f.db.select().from(steps), origins: await f.db.select().from(planStepOrigins), events: await f.db.select().from(planEvents) };
+    vi.setSystemTime(new Date("2026-11-25T05:00:01Z"));
+    expect(await confirmStepDate(f.people.buyer, f.search.id, f.step.id, input)).toEqual({ ok: false, code: "date_ineligible" });
+    expect({ steps: await f.db.select().from(steps), origins: await f.db.select().from(planStepOrigins), events: await f.db.select().from(planEvents) }).toEqual(before);
   });
   it("binds confirmation to the exact source pin so a later source edit cannot inherit its confirmed label", async () => {
     const f = await changesFixture(); await anchor(f);

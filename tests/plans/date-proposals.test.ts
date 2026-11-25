@@ -28,7 +28,7 @@ describe("docs/specs/plan.md — date proposals and material review identity", (
     expect(row.generatedFields).not.toHaveProperty("dateProposal");
     const later = candidate({ ...value, now: new Date("2026-11-13T12:00:00Z") });
     expect(later.reviewHash).toBe(row.reviewHash);
-    expect(later.dateProposal!.inputHash).not.toBe(row.dateProposal!.inputHash);
+    expect(later.dateProposal!.inputHash).toBe(row.dateProposal!.inputHash);
     expect(dateReviewHash(later.dateProposal)).toBe(dateReviewHash(row.dateProposal));
     value.facts.intake!.homes[value.home!.id][addressKey(value.home!)]["events.contractEffective"].value = { on: "2026-11-03", at: null, zone: null };
     expect(candidate(value)).toMatchObject({ reviewHash: row.reviewHash, dateProposal: { on: "2026-11-08" } });
@@ -43,6 +43,36 @@ describe("docs/specs/plan.md — date proposals and material review identity", (
     expect(proposePlan(value).candidates.some(row => row.originKind === "gap" && row.generatedFields.fullText.includes("time zone"))).toBe(true);
     delete value.facts.intake!.homes[value.home!.id][addressKey(value.home!)]["events.contractEffective"];
     expect(candidate(value).dateProposal).toMatchObject({ on: null });
+  });
+  it("compares actual date evidence and pin while ignoring only input recording timestamps", () => {
+    const original = candidate(input()).dateProposal!;
+    const repeated = structuredClone(original);
+    repeated.convention.inputs["events.contractEffective"].asOf = "2026-11-13T12:00:00Z";
+    expect(dateReviewHash(repeated)).toBe(dateReviewHash(original));
+    expect(repeated.convention.inputs["events.contractEffective"].asOf).toBe("2026-11-13T12:00:00Z");
+    const changedPin = { ...repeated, ruleVersion: "2" };
+    expect(dateReviewHash(changedPin)).not.toBe(dateReviewHash(original));
+    const changedCutoff = structuredClone(repeated);
+    changedCutoff.convention.period.cutoff = "17:00:00";
+    expect(dateReviewHash(changedCutoff)).not.toBe(dateReviewHash(original));
+    const changedProvenance = structuredClone(repeated);
+    changedProvenance.convention.inputs["events.contractEffective"].provenance = "professional_confirmed";
+    expect(dateReviewHash(changedProvenance)).not.toBe(dateReviewHash(original));
+    const changedInstant = structuredClone(repeated);
+    changedInstant.convention.inputs["events.contractEffective"].value = { on: "2026-11-02", at: "2026-11-02T15:00:00Z", zone: "America/New_York" };
+    expect(dateReviewHash(changedInstant)).not.toBe(dateReviewHash(original));
+  });
+  it("keeps the full guard stable for repeated evidence while rejecting changed values and provenance", () => {
+    const value = input(), original = candidate(value).dateProposal!;
+    const fact = value.facts.intake!.homes[value.home!.id][addressKey(value.home!)]["events.contractEffective"];
+    fact.asOf = "2026-11-13T12:00:00Z";
+    expect(candidate(value).dateProposal!.inputHash).toBe(original.inputHash);
+    fact.value = { on: "2026-11-03", at: null, zone: null };
+    expect(candidate(value).dateProposal!.inputHash).not.toBe(original.inputHash);
+    fact.value = { on: "2026-11-02", at: null, zone: null };
+    fact.provenance = "professional_confirmed";
+    fact.professionalConfirmation = { role: "agent", confirmedOn: "2026-11-12" };
+    expect(candidate(value).dateProposal!.inputHash).not.toBe(original.inputHash);
   });
   it("ignores unrelated pack noise in material identity but keeps eligibility checks real", () => {
     const value = input(), before = candidate(value);

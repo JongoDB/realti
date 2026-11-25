@@ -39,6 +39,7 @@ export async function syncPlan(tx: DomainTx, ctx: Context, event: { parentEventI
   const semanticKeys = proposalChanges.map(change => change.semanticKey);
   const hashes = proposalChanges.map(change => change.inputHash);
   const versions: (number | null)[] = proposalChanges.map(change => change.version);
+  let createdCount = 0;
   for (const candidate of proposal.candidates) {
     if (!candidate.materialize || candidate.phase !== "pre_offer") continue;
     if (graph.blocked.has(candidateIdentity(candidate))) continue;
@@ -61,6 +62,7 @@ export async function syncPlan(tx: DomainTx, ctx: Context, event: { parentEventI
       dateProposal: candidate.dateProposal,
     }).returning();
     origins.push(origin); stepIds.push(step.id); semanticKeys.push(candidate.semanticKey); hashes.push(candidate.inputHash);
+    createdCount++;
     versions.push(candidate.originKind === "rule" && candidate.originVersion ? Number(candidate.originVersion) : null);
   }
   if (!stepIds.length) return;
@@ -70,7 +72,7 @@ export async function syncPlan(tx: DomainTx, ctx: Context, event: { parentEventI
     parentEventId: event.parentEventId ?? null, mutationId: event.parentEventId ? null : event.mutationId ?? null,
     payload: { command: event.command, contextKey: proposal.candidates.find(candidate => candidate.originKind !== "national")?.contextKey ?? "household", semanticKey: "generation", semanticKeys, stepIds, hashes, versions, revision, ...(proposalChanges.length ? { fields: ["dateProposal"] } : {}), ...(!event.parentEventId ? { result: { ok: true as const, revision } } : {}) },
   });
-  return { msg: "plan steps generated", event: "plan.steps_generated", planId: ctx.plan.id, count: stepIds.length, revision };
+  return { msg: "plan steps generated", event: "plan.steps_generated", planId: ctx.plan.id, count: createdCount, refreshedCount: proposalChanges.length, revision };
 }
 
 // Build and Refresh intentionally share explicit, additive synchronization.

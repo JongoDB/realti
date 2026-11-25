@@ -6,10 +6,9 @@ import { planEvents, planStepOrigins, steps } from "../db/schema";
 import { stepAccess, stepActionPermission, stepWriteAccess } from "../deals/access";
 import { denied, type Context, type Step } from "../deals/context";
 import { addressKey } from "../jurisdictions/model";
-import { canonicalJson } from "../state-rules/model";
 import { currentStepVersion, nextStepUpdatedAt, withStepEvents } from "../steps/events";
 import type { DomainTx } from "./commands";
-import { calculateDateProposal, dateReviewHash } from "./date-proposals";
+import { calculateDateProposal, dateReviewHash, sameDateProposal } from "./date-proposals";
 import { readStepDateState, readStepDateStates, stepDateDerivation, stepDateSource } from "./date-state";
 import { readGenerationInput } from "./evidence";
 import { intakeSchema, type StepDateResult } from "./model";
@@ -124,7 +123,7 @@ export async function syncDateProposals(tx: DomainTx, ctx: Context, input: Gener
     const pin = exactPin(step, origin);
     if (!pin) continue;
     const calculation = calculateDateProposal(input, pin);
-    if (!calculation.eligible || canonicalJson(origin.dateProposal) === canonicalJson(calculation.proposal)) continue;
+    if (!calculation.eligible || sameDateProposal(origin.dateProposal, calculation.proposal)) continue;
     const updated = await tx.update(planStepOrigins).set({ dateProposal: calculation.proposal, updatedAt: new Date() })
       .where(and(eq(planStepOrigins.stepId, step.id), eq(planStepOrigins.planId, ctx.plan.id))).returning({ stepId: planStepOrigins.stepId });
     if (!updated.length) continue;

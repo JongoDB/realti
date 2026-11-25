@@ -144,6 +144,7 @@ export function logEvent(entry: {
   mutationId?: string;
   revision?: number;
   count?: number;
+  refreshedCount?: number;
   version?: number;
   ruleId?: string;
   ruleVersion?: number;
@@ -187,7 +188,7 @@ export function logEvent(entry: {
     }
     const contentHash = entry.contentHash;
     if (!notification && typeof contentHash === "string" && /^[a-f0-9]{64}$/.test(contentHash)) payload.contentHash = contentHash;
-    for (const key of notification ? ["count", "durationMs"] as const : ["revision", "count", "version", "ruleVersion", "durationMs", "inputTokens", "outputTokens", "costMicros"] as const) {
+    for (const key of notification ? ["count", "durationMs"] as const : ["revision", "count", "refreshedCount", "version", "ruleVersion", "durationMs", "inputTokens", "outputTokens", "costMicros"] as const) {
       const value = entry[key];
       if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) payload[key] = value;
     }
