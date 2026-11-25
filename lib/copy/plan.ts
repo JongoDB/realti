@@ -25,6 +25,7 @@ export const planCopy = {
   keepDate: "Keep existing date",
   keepFollowUp: "Keep for follow-up",
   earlier: "Move to earlier work",
+  keepEarlier: "Keep in Earlier work",
   remove: "Remove from Plan",
   generatedRemoval: "Use Remove from Plan for a generated step.",
   assignmentNotCarried: "Not carried over",
