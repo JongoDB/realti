@@ -4,6 +4,7 @@ import { homes, memberships, planEvents, planStepOrigins, searches, steps } from
 import { readStepCompletion } from "@/lib/plans/completion";
 import { transitionStep, updateStep } from "@/lib/steps/commands";
 import { resetApp } from "../helpers/db";
+import { captureLogStreams } from "../helpers/log-streams";
 import { changesFixture, mutation } from "./changes-fixtures";
 
 async function version(f: Awaited<ReturnType<typeof changesFixture>>) {
@@ -27,18 +28,22 @@ describe("docs/specs/plan.md — current authorization before receipts, receipts
     else await f.db.update(planStepOrigins).set(state === "superseded" ? { supersededAt: new Date() } : state === "dismissed" ? { dismissedAt: new Date() } : { earlierAt: new Date() }).where(eq(planStepOrigins.stepId, f.step.id));
     const before = await f.db.select().from(steps).where(eq(steps.id, f.step.id));
     const beforeEvents = await f.db.select().from(planEvents);
-    const log = vi.spyOn(console, "log");
-    expect(await updateStep(f.people.partner, f.search.id, f.step.id, { title: "Household edit" }, edit)).toMatchObject({ ok: true });
-    expect(await transitionStep(f.people.partner, f.search.id, f.step.id, "complete", completion)).toEqual(completed);
-    expect(await updateStep(f.people.buyer, f.search.id, f.step.id, {}, edit)).toEqual({ ok: false, code: "validation" });
-    expect(await transitionStep(f.people.buyer, f.search.id, f.step.id, "complete", completion)).toEqual({ ok: false, code: "validation" });
-    expect(await transitionStep(f.people.partner, f.search.id, f.step.id, "start", completion)).toEqual({ ok: false, code: "validation" });
-    expect(await updateStep(f.people.partner, f.search.id, f.step.id, {}, { mutationId: completion.mutationId, expectedVersion: "stale" })).toEqual({ ok: false, code: "validation" });
-    expect(await updateStep(f.people.partner, f.search.id, f.step.id, { title: "New edit" }, { ...mutation(), expectedVersion: "stale" })).toEqual({ ok: false, code: "step_read_only" });
-    expect(await transitionStep(f.people.partner, f.search.id, f.step.id, "reopen", mutation())).toEqual({ ok: false, code: "step_read_only" });
-    expect(log).not.toHaveBeenCalled();
-    expect(await f.db.select().from(steps).where(eq(steps.id, f.step.id))).toEqual(before);
-    expect(await f.db.select().from(planEvents)).toEqual(beforeEvents);
+    const logged = captureLogStreams();
+    try {
+      expect(await updateStep(f.people.partner, f.search.id, f.step.id, { title: "Household edit" }, edit)).toMatchObject({ ok: true });
+      expect(await transitionStep(f.people.partner, f.search.id, f.step.id, "complete", completion)).toEqual(completed);
+      expect(await updateStep(f.people.buyer, f.search.id, f.step.id, {}, edit)).toEqual({ ok: false, code: "validation" });
+      expect(await transitionStep(f.people.buyer, f.search.id, f.step.id, "complete", completion)).toEqual({ ok: false, code: "validation" });
+      expect(await transitionStep(f.people.partner, f.search.id, f.step.id, "start", completion)).toEqual({ ok: false, code: "validation" });
+      expect(await updateStep(f.people.partner, f.search.id, f.step.id, {}, { mutationId: completion.mutationId, expectedVersion: "stale" })).toEqual({ ok: false, code: "validation" });
+      expect(await updateStep(f.people.partner, f.search.id, f.step.id, { title: "New edit" }, { ...mutation(), expectedVersion: "stale" })).toEqual({ ok: false, code: "step_read_only" });
+      expect(await transitionStep(f.people.partner, f.search.id, f.step.id, "reopen", mutation())).toEqual({ ok: false, code: "step_read_only" });
+      expect(logged.stdout).not.toHaveBeenCalled();
+      expect(logged.stderr).not.toHaveBeenCalled();
+      expect(logged.lines()).toEqual([]);
+      expect(await f.db.select().from(steps).where(eq(steps.id, f.step.id))).toEqual(before);
+      expect(await f.db.select().from(planEvents)).toEqual(beforeEvents);
+    } finally { logged.restore(); }
   });
 
   it.each(["fenced", "revoked"])("never exposes an old receipt to a currently %s actor", async state => {
