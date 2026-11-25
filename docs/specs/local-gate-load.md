@@ -2,7 +2,7 @@
 
 ## Problem and evidence
 
-The November 12–13 UI failures involved the passkey success toast, navigation to Search settings and a fake-clock pause. Their five-second assertions must stay unchanged. Fresh isolated runs on main, with `NODE_USE_SYSTEM_CA` and `NODE_ENV` unset, passed all listed UI cases with default timeouts; the bounded proof reached load 562.87. No raw historical UI failure or cold-compilation correlation was recovered. #59 (RLT-152) removed a roughly ten-second inherited certificate-store stall from Node children and is the probable explanation for those older UI timeouts.
+The November 12–13 UI failures involved the passkey success toast, navigation to Search settings and a fake-clock pause. The five-second toast and URL assertions must stay unchanged. Fresh isolated runs on main, with `NODE_USE_SYSTEM_CA` and `NODE_ENV` unset, passed all listed UI cases with default timeouts; the bounded proof reached load 562.87. No raw historical UI failure or cold-compilation correlation was recovered. #59 (RLT-152) removed a roughly ten-second inherited certificate-store stall from Node children and is the probable explanation for those older toast and navigation timeouts.
 
 The serializer's adversarial-stack test did fail at 144.408 ms against a 100 ms wall-clock assertion. The serializer already rejects overlong stack lines before regex matching. Test that work bound directly instead of measuring scheduler latency.
 
@@ -15,7 +15,7 @@ The serializer's adversarial-stack test did fail at 144.408 ms against a 100 ms 
 - Any CPU proof uses at most eight owned burners, at most ten minutes in aggregate, records load, and reaps every owned process. No unrelated processes are stopped.
 - PGlite setup-hook timeouts (RLT-112), product behavior, schema, dependencies and deployment are outside this change.
 
-The owner settled this narrower scope in review on 2026-11-25 after the isolated UI passes. The controlled clock change is conditional on a demonstrated race.
+The owner settled this narrower scope in review on 2026-11-25 after the isolated UI passes. A controlled real-browser probe demonstrated the clock race: after one second of injected clock progress, the previous setup rejected its pause as being in the past. Explicit installation before a controlled pause point survived the same progress, paused at the exact target and preserved advancing timers.
 
 ## PR plan
 

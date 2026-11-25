@@ -9,6 +9,7 @@ import pa from "../../data/property-facts/registrations/PA.json";
 import { createSearch } from "../../lib/searches/create-search";
 import { appOrigin } from "./env.mjs";
 import { seedRichHousehold } from "./session";
+import { setupClock } from "./clock";
 
 async function openFamily(page: Page, publicAddress = false) {
   const rich = await seedRichHousehold();
@@ -172,8 +173,7 @@ test.describe("docs/specs/property-facts.md — RLT-54", () => {
 
   test("six polls stop at 35 seconds, unresolved rows stop checking and Check again refreshes", async ({ page }) => {
     const { path, rich } = await openFamily(page, true);
-    await page.clock.install();
-    await page.clock.pauseAt(new Date());
+    await setupClock(page.clock);
     const attempts = await fixturePolls(page, () => ({ ok: true, value: pending }));
     await page.goto(path);
     await pendingLease(rich.homes.dogwood);
@@ -203,8 +203,7 @@ test.describe("docs/specs/property-facts.md — RLT-54", () => {
 
   test("committed terminal facts arrive without refresh and unmount cancels remaining polls", async ({ page }) => {
     const { path, rich } = await openFamily(page, true);
-    await page.clock.install();
-    await page.clock.pauseAt(new Date());
+    await setupClock(page.clock);
     const terminal: PropertyFactsDTO = { ...pending, checking: false, groups: [{ ...pending.groups[0], rows: [{ ...pending.groups[0].rows[0], state: "ready", value: "X", asOf: "2007-01-17", checkedAt: "2026-11-12T00:30:00.000Z", area: "Address location from US Census Geocoder; confirm with the source." }] }] };
     const attempts = await fixturePolls(page, () => ({ ok: true, value: terminal }));
     await page.goto(path);
@@ -232,8 +231,7 @@ test.describe("docs/specs/property-facts.md — RLT-54", () => {
 
   test("real read-only polling reveals committed PGlite facts while a detail callback respects the pending lease", async ({ page }) => {
     const { path, rich } = await openFamily(page, true);
-    await page.clock.install();
-    await page.clock.pauseAt(new Date());
+    await setupClock(page.clock);
     await page.goto(path);
     const scope = await pendingLease(rich.homes.dogwood);
     const [pendingRow] = await getDb().select().from(propertyFactSources).where(scope);
@@ -272,8 +270,7 @@ test.describe("docs/specs/property-facts.md — RLT-54", () => {
 
   test("real polling rechecks family membership and removes the panel's facts when access is revoked", async ({ page }) => {
     const { path, rich } = await openFamily(page, true);
-    await page.clock.install();
-    await page.clock.pauseAt(new Date());
+    await setupClock(page.clock);
     await page.goto(path);
     await pendingLease(rich.homes.dogwood);
     await page.reload();
