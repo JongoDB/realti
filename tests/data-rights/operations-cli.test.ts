@@ -2,11 +2,14 @@ import { mkdtemp,readFile,readdir,rm,writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
+import { drizzle } from "drizzle-orm/pglite";
+import type { AppDatabase } from "../../lib/db/client";
+import { erasureStages } from "../../lib/data-rights/erasure";
 import { createTestDatabase } from "../helpers/db-snapshot.mjs";
 import { applySchemaCli } from "../../scripts/apply-data-rights-schema";
 import { exportLedgerCli } from "../../scripts/export-deletion-ledger";
 import { replayErasuresCli } from "../../scripts/replay-search-erasures";
-import { parseDeletionLedger } from "../../lib/data-rights/ledger";
+import { exportDeletionLedger,parseDeletionLedger } from "../../lib/data-rights/ledger";
 
 const boundary = vi.hoisted(() => ({ client: undefined as unknown }));
 vi.mock("../../scripts/state-pack-script",async importOriginal => {
@@ -76,10 +79,14 @@ describe("docs/specs/data-rights.md — private operational CLI counts",() => {
         "Inventory quarantine repair (manual owner steps):",
         "1. Inspect quarantined requests:",
         "select id, stage, search_id_snapshot from data_deletion_requests where last_error='inventory' and state in ('pending','erasing');",
-        "2. Repair the cause: unknown stage, search.deletion_request_id not pointing to the request, or unregistered table rows.",
-        "3. Clear the inventory error for one inspected request:",
+        "2. Repair the cause: unknown stage, searches.deletion_request_id not pointing to the request, or unregistered table rows.",
+        "Unknown stage only: restart from the first erasure stage and clear its cursor while retaining inventory:",
+        `update data_deletion_requests set stage='${erasureStages[0].name}', cursor=null where id=$1 and last_error='inventory';`,
+        "Never change stage without clearing cursor in the same update.",
+        "3. After repairing the cause, clear the inventory error for one inspected request:",
         "update data_deletion_requests set last_error=null where id=$1 and last_error='inventory';",
         "Bind $1 to exactly one inspected request. These SQL statements are printed only; replay does not execute them.",
+        "psql 16+: omit the final semicolon, then use \\bind <id> followed by \\g; or replace $1 with the inspected request's quoted ID.",
         "4. Rerun the same command with the same ledger.",
       ].join("\n"),
     ]);
@@ -138,4 +145,52 @@ describe("docs/specs/data-rights.md — private operational CLI counts",() => {
     expect(rejected).toMatchObject({ message: expect.stringContaining("Replay unfinished") });
     expect(output.mock.calls.flat().join("\n")).not.toContain("Replay verified");
   });
+  it("repairs an unknown stage and stale cursor with the printed SQL before rerunning the same ledger and manifesting every photo",async () => {
+    expect(erasureStages[0].name).toBe("adopt_output_manifests");
+    await db.exec("delete from data_deletion_requests");
+    const searchId = crypto.randomUUID(),requestId = crypto.randomUUID(),homeId = crypto.randomUUID();
+    const staleCursor = "ffffffff-ffff-ffff-ffff-ffffffffffff";
+    await db.query("insert into searches (id,owner_user_id,name,deletion_request_id) values ($1,'private-owner-canary','private-name-canary',$2)",[searchId,requestId]);
+    await db.query(`insert into homes (id,search_id,saved_by_user_id,source,source_url,canonical_url)
+      values ($1,$2,'private-owner-canary','other','https://example.com','https://example.com')`,[homeId,searchId]);
+    const locators = ["homes/photo-a","homes/photo-b","homes/unpublished-converted"];
+    for (let n=0;n<2;n++) await db.query(`insert into photos (id,home_id,storage_key,content_type,byte_size,position,uploaded_by_user_id)
+      values ($1,$2,$3,'image/webp',1,$4,'private-owner-canary')`,[crypto.randomUUID(),homeId,locators[n],n]);
+    // This pre-PUT locator must be adopted by the very first stage. A stale high
+    // cursor would skip it even if later photo stages happened to start fresh.
+    await db.query(`insert into data_rights_cleanup_objects (search_id_snapshot,provider_kind,object_id,locator,earliest_safe_delete)
+      values ($1,'photo',gen_random_uuid(),$2,now())`,[searchId,locators[2]]);
+    await db.query(`insert into data_deletion_requests (id,search_id,search_id_snapshot,requester_user_id,mutation_id,copy_version,
+      requested_at,purge_after,state,stage,cursor)
+      values ($1,$2,$2,'private-owner-canary',gen_random_uuid(),'v1',now()-interval '8 days',now()-interval '1 day','erasing','unknown-stage',$3)`,[requestId,searchId,staleCursor]);
+    const ledger = await exportDeletionLedger(drizzle(db) as unknown as AppDatabase);
+    const bytes = JSON.stringify(ledger),path = join(directory,"same-ledger.json");
+    await writeFile(path,bytes);
+    const args = ["--apply",`--input=${path}`];
+    const output = vi.spyOn(console,"log").mockImplementation(() => {});
+    await expect(replayErasuresCli(args,env)).rejects.toThrow("Replay unfinished");
+    expect((await db.query("select stage,cursor,last_error from data_deletion_requests where id=$1",[requestId])).rows)
+      .toEqual([{ stage: "unknown-stage",cursor: staleCursor,last_error: "inventory" }]);
+    const instructions = output.mock.calls.flat().map(String).join("\n");
+    expect(instructions).not.toContain(requestId);
+    const repairSql = instructions.split("\n").filter(line => line.startsWith("update data_deletion_requests "));
+    expect(repairSql).toHaveLength(2);
+    // The owner restarts the unknown stage first, retaining quarantine until
+    // repair is inspected, then clears it with the separate printed statement.
+    await db.query(repairSql[0],[requestId]);
+    expect((await db.query("select stage,cursor,last_error from data_deletion_requests where id=$1",[requestId])).rows)
+      .toEqual([{ stage: erasureStages[0].name,cursor: null,last_error: "inventory" }]);
+    await db.query(repairSql[1],[requestId]);
+    expect((await db.query("select stage,cursor,last_error from data_deletion_requests where id=$1",[requestId])).rows)
+      .toEqual([{ stage: erasureStages[0].name,cursor: null,last_error: null }]);
+    output.mockClear();
+    await replayErasuresCli(args,env);
+    expect(output.mock.calls.flat().join("\n")).toContain("Replay verified");
+    expect((await db.query("select locator from data_rights_cleanup_objects where request_id=$1 order by locator",[requestId])).rows)
+      .toEqual(locators.map(locator => ({ locator })));
+    expect((await db.query("select id from searches where id=$1",[searchId])).rows).toHaveLength(0);
+    expect((await db.query("select state from data_deletion_requests where id=$1",[requestId])).rows).toEqual([{ state: "cleanup_pending" }]);
+    expect(await readFile(path,"utf8")).toBe(bytes);
+  });
+
 });

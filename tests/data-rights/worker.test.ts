@@ -81,7 +81,7 @@ describe("docs/specs/data-rights.md", () => {
     try {
       await f.client.query(`update data_deletion_requests set state='erasing',lease_token=gen_random_uuid(),lease_expires_at=now()-interval '1 second',generation=6,stage='unknown'`);
       expect(await runSearchErasureWorker({ db: f.db, authority })).toMatchObject({ code: "inventory", erased: 0 });
-      await f.client.query(`update data_deletion_requests set stage='manifest_photos',last_error=null`);
+      await f.client.query(`update data_deletion_requests set stage='adopt_output_manifests',cursor=null,last_error=null`);
       expect(await runSearchErasureWorker({ db: f.db, authority })).toMatchObject({ code: "ok", erased: 1 });
       expect((await f.db.execute(sql`select last_success_at from data_rights_runtime`)).rows[0].last_success_at).toBeTruthy();
     } finally { await f.client.close(); }
@@ -187,7 +187,7 @@ describe("docs/specs/data-rights.md", () => {
       expect((await f.client.query<{ advanced: boolean }>("select last_success_at>'2020-01-01T00:00:00Z'::timestamptz as advanced from data_rights_runtime")).rows[0].advanced).toBe(true);
       // Repairing its shape alone must not silently remove the quarantine.
       await f.client.query("update searches set deletion_request_id=$1 where id=$2",[f.requestId,f.searchId]);
-      await f.client.query("update data_deletion_requests set stage='adopt_output_manifests' where id=$1",[f.requestId]);
+      await f.client.query("update data_deletion_requests set stage='adopt_output_manifests',cursor=null where id=$1",[f.requestId]);
       expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "inventory",erased: 0,quarantined: 1 });
       expect((await f.client.query("select last_error from data_deletion_requests where id=$1",[f.requestId])).rows).toEqual([{ last_error: "inventory" }]);
       await f.client.query("update data_deletion_requests set last_error=null where id=$1",[f.requestId]);
