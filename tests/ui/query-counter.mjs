@@ -21,7 +21,7 @@ function state() {
   if (!globalThis[key]) {
     const file = process.env.E2E_QUERY_COUNTER_FILE;
     if (!file) throw new Error("missing_query_counter_file");
-    const entry = { counts: empty(), background: new AsyncLocalStorage() };
+    const entry = { counts: empty(), failPhotoRead: false, background: new AsyncLocalStorage() };
     globalThis[key] = entry;
     // A separate loopback listener, with no public Next route or SQL of its own.
     const server = createServer(async (req, res) => {
@@ -48,7 +48,11 @@ function state() {
         } catch { res.writeHead(400).end(); }
         return;
       }
-      if (req.method === "POST" && req.url === "/reset") entry.counts = empty();
+      if (req.method === "POST" && req.url === "/fail-photo-read") {
+        entry.failPhotoRead = true;
+        res.writeHead(204).end(); return;
+      }
+      if (req.method === "POST" && req.url === "/reset") { entry.counts = empty(); entry.failPhotoRead = false; }
       else if (req.method !== "GET" || req.url !== "/counts") { res.writeHead(404).end(); return; }
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify(entry.counts));
@@ -71,7 +75,12 @@ function state() {
 }
 export const queryLogger = {
   logQuery(query) {
-    const counts = state().counts;
+    const entry = state();
+    if (entry.failPhotoRead && /\bfrom "photos"/i.test(query)) {
+      entry.failPhotoRead = false;
+      throw new Error("synthetic_photo_read_failure");
+    }
+    const counts = entry.counts;
     const select = /^\s*(select|with)\b/i.test(query);
     const write = /^\s*(insert|update|delete)\b/i.test(query);
     if (!select && !write) return; // Identical transaction-bookkeeping exclusion on parent/candidate.

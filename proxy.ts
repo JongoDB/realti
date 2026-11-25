@@ -11,7 +11,7 @@ function hasSessionCookie(request: NextRequest) {
   return Boolean(value);
 }
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   if (pathname === "/invite" || pathname.startsWith("/invite/")) return NextResponse.next();
   if (pathname === "/login" || pathname.startsWith("/login/")) return NextResponse.next();

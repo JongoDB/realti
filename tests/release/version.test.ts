@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { middleware } from "../../middleware";
+import { proxy } from "../../proxy";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -26,7 +26,7 @@ describe("docs/specs/native-apps.md", () => {
     expect(response.headers.get("content-type")).toContain("application/json");
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await response.json()).toEqual({ appVersion: "0.2.0", appCommit: commit, nativeApi: 1, minAppBuild: 0 });
-    const allowed = middleware(new NextRequest("http://localhost:3000/api/version"));
+    const allowed = proxy(new NextRequest("http://localhost:3000/api/version"));
     expect(allowed.headers.get("location")).toBeNull();
     expect(allowed.headers.get("x-middleware-next")).toBe("1");
   });
