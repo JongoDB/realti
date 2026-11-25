@@ -296,6 +296,29 @@ describe('docs/specs/native-apps.md', () => {
     } finally { jest.useRealTimers(); }
   });
 
+  it('refreshes only for requests made after this shell instance mounted', async () => {
+    const rendered = await render(<ShellWebView key="first" {...props} refreshRequest={2} />);
+    let view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onMessage({ nativeEvent: { url: props.source.uri, data: chrome } }));
+    expect(mockInjectJavaScript).not.toHaveBeenCalled();
+    await rendered.rerender(<ShellWebView key="first" {...props} refreshRequest={3} />);
+    expect(mockInjectJavaScript).toHaveBeenCalledTimes(1);
+    expect(mockInjectJavaScript).toHaveBeenLastCalledWith(pageScript('refresh'));
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: `${origin}/another-page` } }));
+    await rendered.rerender(<ShellWebView key="first" {...props} refreshRequest={4} />);
+    expect(mockInjectJavaScript).toHaveBeenCalledTimes(1);
+    view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onMessage({ nativeEvent: { url: `${origin}/another-page`, data: chrome } }));
+    expect(mockInjectJavaScript).toHaveBeenCalledTimes(2);
+    await rendered.rerender(<ShellWebView key="second" {...props} refreshRequest={4} />);
+    view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onMessage({ nativeEvent: { url: props.source.uri, data: chrome } }));
+    expect(mockInjectJavaScript).toHaveBeenCalledTimes(2);
+    await rendered.rerender(<ShellWebView key="second" {...props} refreshRequest={5} />);
+    expect(mockInjectJavaScript).toHaveBeenCalledTimes(3);
+    expect(mockInjectJavaScript).toHaveBeenLastCalledWith(pageScript('refresh'));
+  });
+
   it('refreshes after at least ten minutes in the background and resets after each activation', async () => {
     jest.useFakeTimers();
     try {

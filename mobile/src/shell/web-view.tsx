@@ -45,6 +45,7 @@ export function ShellWebView({ source, navigation, origin, version, build, login
   const bridgeReady = useRef(false);
   const documentChrome = useRef<{ nav: NavItem[] | null; url: string } | null>(null);
   const pendingRefresh = useRef(false);
+  const previousRefreshRequest = useRef(refreshRequest);
   const pendingNavigation = useRef<{ href: string; mode: 'replace' | 'push' } | null>(null);
   const cancelTimer = useCallback(() => { if (timer.current !== null) clearTimeout(timer.current); timer.current = null; }, []);
   const fail = useCallback((kind: ShellErrorKind) => {
@@ -99,6 +100,8 @@ export function ShellWebView({ source, navigation, origin, version, build, login
     if (navigation && navigationPolicy({ url: navigation.url, isTopFrame: true }, origin).kind === 'web') openPage(navigation.url);
   }, [navigation, origin, openPage]);
   useEffect(() => {
+    if (refreshRequest === previousRefreshRequest.current) return;
+    previousRefreshRequest.current = refreshRequest;
     if (!refreshRequest) return;
     if (bridgeReady.current) webView.current?.injectJavaScript(pageScript('refresh'));
     else pendingRefresh.current = true;
