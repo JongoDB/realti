@@ -42,6 +42,33 @@ export const user = pgTable("user", {
   updatedAt: timestamp("updated_at", { mode: "date" }).notNull(),
 });
 
+// App-owned limiter storage, separate from Better Auth's schema models.
+export const authRateLimits = pgTable(
+  "auth_rate_limits",
+  {
+    keyHash: text("key_hash").primaryKey(),
+    count: integer("count").notNull(),
+    lastAcceptedAt: timestamp("last_accepted_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [index("auth_rate_limits_expires_at_idx").on(table.expiresAt)],
+);
+
+export const requestLimitEvents = pgTable(
+  "request_limit_events",
+  {
+    id: uuid("id").primaryKey(),
+    scope: text("scope").notNull(),
+    subjectKey: text("subject_key").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("request_limit_events_scope_subject_created_idx").on(table.scope, table.subjectKey, table.createdAt),
+    // Cleanup spans all subjects within a scope, so its timestamp needs a separate prefix.
+    index("request_limit_events_retention_idx").on(table.scope, table.createdAt),
+  ],
+);
+
 export const session = pgTable(
   "session",
   {

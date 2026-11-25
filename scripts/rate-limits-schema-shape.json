@@ -1,0 +1,145 @@
+{
+  "relations": [
+    {
+      "table_name": "auth_rate_limits",
+      "kind": "r",
+      "persistence": "p",
+      "row_security": false,
+      "force_row_security": false
+    },
+    {
+      "table_name": "request_limit_events",
+      "kind": "r",
+      "persistence": "p",
+      "row_security": false,
+      "force_row_security": false
+    }
+  ],
+  "columns": [
+    {
+      "table_name": "auth_rate_limits",
+      "column_name": "key_hash",
+      "type": "text",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "auth_rate_limits",
+      "column_name": "count",
+      "type": "integer",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "auth_rate_limits",
+      "column_name": "last_accepted_at",
+      "type": "timestamp with time zone",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "auth_rate_limits",
+      "column_name": "expires_at",
+      "type": "timestamp with time zone",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "request_limit_events",
+      "column_name": "id",
+      "type": "uuid",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "request_limit_events",
+      "column_name": "scope",
+      "type": "text",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "request_limit_events",
+      "column_name": "subject_key",
+      "type": "text",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "request_limit_events",
+      "column_name": "created_at",
+      "type": "timestamp with time zone",
+      "required": true,
+      "default_value": "now()",
+      "identity": "",
+      "generated": ""
+    }
+  ],
+  "constraints": [
+    {
+      "table_name": "auth_rate_limits",
+      "name": "auth_rate_limits_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (key_hash)",
+      "validated": true
+    },
+    {
+      "table_name": "request_limit_events",
+      "name": "request_limit_events_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (id)",
+      "validated": true
+    }
+  ],
+  "indexes": [
+    {
+      "table_name": "auth_rate_limits",
+      "name": "auth_rate_limits_expires_at_idx",
+      "definition": "CREATE INDEX auth_rate_limits_expires_at_idx ON public.auth_rate_limits USING btree (expires_at)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "auth_rate_limits",
+      "name": "auth_rate_limits_pkey",
+      "definition": "CREATE UNIQUE INDEX auth_rate_limits_pkey ON public.auth_rate_limits USING btree (key_hash)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "request_limit_events",
+      "name": "request_limit_events_pkey",
+      "definition": "CREATE UNIQUE INDEX request_limit_events_pkey ON public.request_limit_events USING btree (id)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "request_limit_events",
+      "name": "request_limit_events_retention_idx",
+      "definition": "CREATE INDEX request_limit_events_retention_idx ON public.request_limit_events USING btree (scope, created_at)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "request_limit_events",
+      "name": "request_limit_events_scope_subject_created_idx",
+      "definition": "CREATE INDEX request_limit_events_scope_subject_created_idx ON public.request_limit_events USING btree (scope, subject_key, created_at)",
+      "valid": true,
+      "ready": true
+    }
+  ]
+}
