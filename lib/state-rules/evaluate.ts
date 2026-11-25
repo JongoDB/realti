@@ -5,6 +5,12 @@ import { evaluateCondition, evaluateScope, factValue, missingQuestion } from "./
 import { askRoleLabel, canonicalJson, dateSchema, feeSchema, ruleContentHash, topics, validateFacts, nationalFacts, type Facts, type Rule, type StatePack } from "./model";
 
 export type RuleCheck = { ruleId: string; version: number; contentHash: string; result: "pass" | "mismatch" | "insufficient_evidence" };
+export type RulePin = { ruleId: string; version: number };
+export function ruleUsable(rule: Rule, date: string, checks: RuleCheck[]) {
+  return !(rule.effectiveTo !== null && rule.effectiveTo <= date)
+    && !["needs-re-check", "retired"].includes(rule.status)
+    && checks.filter(check => check.ruleId === rule.ruleId && check.version === rule.version && check.contentHash === ruleContentHash(rule)).at(-1)?.result === "pass";
+}
 export const notice = "AI can make mistakes · Not legal advice · Verify with your agent, attorney, or title company.";
 export function calculateFee(pack: StatePack, raw: Extract<Rule["effect"], { kind: "fee" }>, facts: Facts) {
   const fee = feeSchema.parse(raw); validateFacts(pack, facts);
@@ -74,7 +80,21 @@ export function createRuleEngine(input: StatePack | StatePack[], checks: RuleChe
   }
   // Stable IDs accumulate across releases; dropping a JSON row is not deletion.
   for (const pack of states.values()) pack.rules = [...versions.values()].filter(rule => rule.scope.state === pack.state);
-  return { evaluateRules(facts: Facts, asOfDate: string): Evaluation {
+  return { evaluatePinnedPeriod(pin: RulePin, facts: Facts, asOfDate: string) {
+    dateSchema.parse(asOfDate);
+    const rule = versions.get(`${pin.ruleId}:${pin.version}`);
+    const pack = rule && states.get(rule.scope.state);
+    const blocked = (missing: string[] = [], questions: string[] = []) => ({ ok: false as const, code: "ineligible" as const, missing, questions });
+    if (!rule || !pack) return { ok: false as const, code: "not_found" as const, missing: [], questions: [] };
+    validateFacts(pack, facts);
+    const scope = evaluateScope(rule.scope, facts);
+    const condition = evaluateCondition(pack, rule.appliesWhen, facts);
+    const date = rule.effectiveAt === "as_of" ? asOfDate : (factValue(facts, rule.effectiveAt.eventKey) as { on: string } | undefined)?.on;
+    const missing = [...new Set([...scope.missing, ...condition.missing, ...(!date && rule.effectiveAt !== "as_of" ? [rule.effectiveAt.eventKey] : [])])];
+    if (scope.value !== true || condition.value !== true || !date) return blocked(missing, missing.map(key => missingQuestion(pack, key)));
+    if (rule.effect.kind !== "period" || rule.effectiveFrom === null || rule.effectiveFrom > date || !ruleUsable(rule, date, checks)) return blocked();
+    return { ok: true as const, rule, pack, calculation: calculatePeriod(pack, rule.effect, facts) };
+  }, evaluateRules(facts: Facts, asOfDate: string): Evaluation {
     dateSchema.parse(asOfDate);
     const state = factValue(facts, "home.state");
     const pack = typeof state === "string" ? states.get(state) : undefined;
@@ -112,9 +132,7 @@ export function createRuleEngine(input: StatePack | StatePack[], checks: RuleChe
       const scope = evaluateScope(selected.scope, facts);
       if (scope.value === false) continue;
       if (scope.value === "unknown") { unknown(selected, scope.missing); continue; }
-      const usable = !(selected.effectiveTo !== null && selected.effectiveTo <= date)
-        && !["needs-re-check", "retired"].includes(selected.status)
-        && checks.filter(check => check.ruleId === selected.ruleId && check.version === selected.version && check.contentHash === ruleContentHash(selected)).at(-1)?.result === "pass";
+      const usable = ruleUsable(selected, date, checks);
       const explanatoryOnly = selected.effectiveFrom === null;
       const operativeDateKnown = !explanatoryOnly || !["period", "fee", "tax"].includes(selected.effect.kind);
       if (usable && operativeDateKnown) currentRules.push(selected);

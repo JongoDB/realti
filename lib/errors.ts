@@ -22,6 +22,9 @@ import type * as offersRead from "./offers/read";
 import type * as offerTransitions from "./offers/transition";
 import type * as photos from "./photos/complete";
 import type * as createSearch from "./searches/create-search";
+import type * as planDates from "./plans/dates";
+import type * as planReview from "./plans/review";
+import { completionCopy, planCopy } from "./copy/plan";
 
 export const errorCodes = [
   "validation",
@@ -30,6 +33,14 @@ export const errorCodes = [
   "forbidden",
   "illegal_transition",
   "stale_step",
+  "step_read_only",
+  "generated_step_requires_removal",
+  "intake_unreadable",
+  "date_ineligible",
+  "date_review_required",
+  "date_unresolved",
+  "stale_proposal",
+  "stale_review",
   "immutable",
   "invalid_url",
   "https_required",
@@ -71,6 +82,14 @@ const messages: Record<ErrorCode, string> = {
   unauthenticated: "Sign in to keep going.",
   forbidden: "Your role in this search can't do that.",
   stale_step: "This step changed. Reload before saving.",
+  step_read_only: completionCopy.readOnly,
+  generated_step_requires_removal: planCopy.generatedRemoval,
+  intake_unreadable: planCopy.unreadable,
+  date_ineligible: planCopy.dateIneligible,
+  date_review_required: planCopy.dateReviewRequired,
+  date_unresolved: planCopy.dateUnresolved,
+  stale_proposal: planCopy.dateProposalStale,
+  stale_review: planCopy.reviewStale,
   illegal_transition: "That request already changed. Refresh to see where it stands.",
   immutable: "This request can't be edited anymore.",
   invalid_url: "That doesn't look like a link. Copy the full address from your browser and paste it again.",
@@ -143,7 +162,9 @@ export type CommandCode =
   | ModuleCodes<typeof createSearch>
   | ModuleCodes<typeof dealCommands>
   | ModuleCodes<typeof stepCommands>
-  | ModuleCodes<typeof documentCommands>;
+  | ModuleCodes<typeof documentCommands>
+  | ModuleCodes<typeof planDates>
+  | ModuleCodes<typeof planReview>;
 
 // true when every code in C has a message or is a success code; otherwise names the rest.
 export type CodesCovered<C> = [Exclude<C, ErrorCode | SuccessCode>] extends [never]
