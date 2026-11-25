@@ -1,6 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { dealCopy } from "../copy/deals";
-import { documents, documentGrants, stepDocuments, steps, plans } from "../db/schema";
+import { documents, documentGrants, stepDocuments, steps, plans, planStepOrigins } from "../db/schema";
+import { stepReadOnlyReason } from "../plans/lifecycle";
 import { type DomainTx } from "../plans/commands";
 import { isHousehold, isLightRole } from "../roles";
 import { type Context, type Step, type StaleSearches, denied, effectiveAssignment, planContext, stepVisible, uuidPattern } from "./context";
@@ -39,6 +40,9 @@ export async function projectStep(tx: DomainTx, ctx: Context, step: Step) {
   };
   if (isHousehold(ctx.role)) return projected;
   const { assignedUserId, createdByUserId, completedByUserId, ...safe } = projected;
+  if (safe.countingConvention) {
+    safe.countingConvention = Object.fromEntries(Object.entries(safe.countingConvention).filter(([key]) => key !== "inputs"));
+  }
   const person = (id: string | null, role?: string) => {
     if (!id) return null;
     const known = ctx.people.get(id);
@@ -54,14 +58,33 @@ export function projectDocument(ctx: Context, document: typeof documents.$inferS
   return { ...safe, uploadedBy: uploadedByUserId ? { name: uploader?.name ?? "Participant", role: uploader?.role ?? null } : null };
 }
 
-// Reuse an already-authorized Step/context when projecting mutation hints.
-export async function stepMutationAccess(tx: DomainTx, ctx: Context, step: Step, action: StepAction, assignment?: string | null) {
+// Current role and assignment authority precede receipts and lifecycle state.
+export async function stepActionPermission(tx: DomainTx, ctx: Context, step: Step, action: StepAction, assignment?: string | null) {
   if (action === "read") return { ok: true as const };
   if (!isHousehold(ctx.role)) {
     if (action === "edit" || action === "delete" || (assignment === undefined ? await effectiveAssignment(tx, ctx, step) : assignment) !== ctx.actor) return denied("forbidden");
   }
+  return { ok: true as const };
+}
+
+// State checks run after receipt replay for commands, and immediately for direct
+// access checks. A generated delete always requires removal after authorization.
+export async function stepWriteAccess(tx: DomainTx, ctx: Context, step: Step, action: StepAction) {
+  if (action === "read") return { ok: true as const };
+  if (action === "delete") {
+    const [origin] = await tx.select({ stepId: planStepOrigins.stepId }).from(planStepOrigins)
+      .where(and(eq(planStepOrigins.stepId, step.id), eq(planStepOrigins.planId, ctx.plan.id)));
+    if (origin) return denied("generated_step_requires_removal");
+  }
+  if (await stepReadOnlyReason(tx, ctx, step)) return denied("step_read_only");
   if (ctx.deal?.status === "terminated") return denied("illegal_transition");
   return { ok: true as const };
+}
+
+// Reuse one authorized context for mutation hints and direct guard calls.
+export async function stepMutationAccess(tx: DomainTx, ctx: Context, step: Step, action: StepAction, assignment?: string | null) {
+  const permission = await stepActionPermission(tx, ctx, step, action, assignment);
+  return permission.ok ? stepWriteAccess(tx, ctx, step, action) : permission;
 }
 
 export async function stepAccess(tx: DomainTx, actor: string | null, searchId: string, stepId: string, action: StepAction, stale?: StaleSearches) {
