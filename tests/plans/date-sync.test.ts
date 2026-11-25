@@ -8,6 +8,7 @@ import { saveIntake } from "@/lib/plans/intake";
 import { hash } from "@/lib/plans/proposals";
 import { readPlanChanges } from "@/lib/plans/review";
 import { resetApp } from "../helpers/db";
+import { captureLogStreams } from "../helpers/log-streams";
 import { changesFixture, mutation } from "./changes-fixtures";
 
 async function saveAnchor(f: Awaited<ReturnType<typeof changesFixture>>, on: string) {
@@ -35,29 +36,56 @@ describe("docs/specs/plan.md — public generation date integration", () => {
     expect(review.changes.some(change => change.stepId === f.step.id)).toBe(false);
   });
 
-  it("records an actor-bound Refresh receipt when only proposal freshness changes, without daily review churn", async () => {
+  it("keeps an unchanged proposal and its history byte-identical across a calendar day", async () => {
     const f = await changesFixture();
     await saveAnchor(f, "2026-11-02");
     const [before] = await f.db.select().from(planStepOrigins).where(eq(planStepOrigins.stepId, f.step.id));
+    const events = await f.db.select().from(planEvents);
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + 86400000);
-    const input = mutation();
-    const result = await generatePlan(f.people.buyer, f.search.id, input, "refresh");
-    expect(result.ok).toBe(true);
-    const [after] = await f.db.select().from(planStepOrigins).where(eq(planStepOrigins.stepId, f.step.id));
-    expect(after.dateProposal?.on).toBe("2026-11-07");
-    expect(after.dateProposal?.inputHash).not.toBe(before.dateProposal?.inputHash);
-    const receipts = await f.db.select().from(planEvents).where(eq(planEvents.mutationId, input.mutationId));
-    expect(receipts).toHaveLength(1);
-    expect(receipts[0]).toMatchObject({ actorUserId: f.people.buyer, payload: { command: "refresh", result, stepIds: [f.step.id], fields: ["dateProposal"] } });
-    expect(await generatePlan(f.people.partner, f.search.id, input, "refresh")).toEqual({ ok: false, code: "validation" });
-    expect(await generatePlan(f.people.buyer, f.search.id, { ...input, expectedRevision: 999 }, "refresh")).toEqual(result);
-    const events = await f.db.select().from(planEvents);
-    expect(await generatePlan(f.people.buyer, f.search.id, mutation(), "refresh")).toMatchObject({ ok: true });
-    expect(await f.db.select().from(planEvents)).toEqual(events);
+    const logs = captureLogStreams();
+    try {
+      expect(await generatePlan(f.people.buyer, f.search.id, mutation(), "refresh")).toMatchObject({ ok: true });
+      expect((await f.db.select().from(planStepOrigins).where(eq(planStepOrigins.stepId, f.step.id)))[0]).toEqual(before);
+      expect(await f.db.select().from(planEvents)).toEqual(events);
+      expect(logs.lines()).toEqual([]);
+    } finally { logs.restore(); }
     const review = await readPlanChanges(f.people.buyer, f.search.id);
     if (!review.ok) throw new Error("Fixture review failed");
     expect(review.changes.some(change => change.stepId === f.step.id)).toBe(false);
+  });
+
+  it("records a refreshed-proposal receipt without claiming a new Step was created", async () => {
+    const f = await changesFixture();
+    await saveAnchor(f, "2026-11-02");
+    const [before] = await f.db.select().from(planStepOrigins).where(eq(planStepOrigins.stepId, f.step.id));
+    const [step] = await f.db.select().from(steps).where(eq(steps.id, f.step.id));
+    const pack = f.pack(), verifiedAt = new Date().toISOString();
+    f.setPack({ ...pack, rules: pack.rules.map(rule => ({ ...rule, status: "Confirmed", lastVerifiedAt: verifiedAt,
+      reviewer: { userId: "fixture-reviewer", displayName: "Fixture reviewer", confirmedAt: verifiedAt, basis: "Synthetic checked evidence" },
+    })) });
+    const logs = captureLogStreams();
+    try {
+      const input = mutation();
+      const result = await generatePlan(f.people.buyer, f.search.id, input, "refresh");
+      expect(result.ok).toBe(true);
+      const [after] = await f.db.select().from(planStepOrigins).where(eq(planStepOrigins.stepId, f.step.id));
+      expect(after.dateProposal?.on).toBe("2026-11-07");
+      expect(after.dateProposal?.inputHash).not.toBe(before.dateProposal?.inputHash);
+      const receipts = await f.db.select().from(planEvents).where(eq(planEvents.mutationId, input.mutationId));
+      expect(receipts).toHaveLength(1);
+      expect(receipts[0]).toMatchObject({ actorUserId: f.people.buyer, payload: { command: "refresh", result, stepIds: [f.step.id], fields: ["dateProposal"] } });
+      const diagnostics = logs.lines().map(line => JSON.parse(line)).filter(line => line.event === "plan.steps_generated");
+      expect(diagnostics).toHaveLength(1);
+      expect(diagnostics[0]).toMatchObject({ count: 0, refreshedCount: 1 });
+      const events = await f.db.select().from(planEvents), lines = logs.lines();
+      expect(await generatePlan(f.people.partner, f.search.id, input, "refresh")).toEqual({ ok: false, code: "validation" });
+      expect(await generatePlan(f.people.buyer, f.search.id, { ...input, expectedRevision: 999 }, "refresh")).toEqual(result);
+      expect(await generatePlan(f.people.buyer, f.search.id, mutation(), "refresh")).toMatchObject({ ok: true });
+      expect(await f.db.select().from(planEvents)).toEqual(events);
+      expect(logs.lines()).toEqual(lines);
+      expect((await f.db.select().from(steps).where(eq(steps.id, f.step.id)))[0]).toEqual(step);
+    } finally { logs.restore(); }
   });
 
   it("intake preserves a confirmed Step and accepted derivation while changed anchors open review", async () => {
