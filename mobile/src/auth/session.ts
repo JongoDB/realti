@@ -2,6 +2,7 @@ import { fallbackErrorMessage } from '../../../lib/errors';
 import { incomingPath } from '../shell/incoming-url';
 import { safeCallbackPath } from '../shell/paths';
 import { ShellFailure, type ShellErrorKind } from '../shell/errors';
+import { playHaptic } from '../shell/haptics';
 
 export type HandoffSource = { uri: string; headers: Record<string, string> };
 export type PageNavigation = { url: string };
@@ -32,6 +33,7 @@ export class SessionController {
   private generation = 0;
   private target = '/';
   private lastHandoff: number | null = null;
+  private awaitingSignInCommit = false;
   private started = false;
 
   constructor(private auth: AuthGateway, private origin: string) {}
@@ -76,11 +78,17 @@ export class SessionController {
   retry = () => this.authentication ?? this.enter(this.target);
   signInAgain = async () => {
     ++this.generation;
+    this.awaitingSignInCommit = false;
     try { await this.auth.clear(); }
     finally {
       this.lastHandoff = null;
       this.update({ status: 'signed-out', source: null, error: null });
     }
+  };
+  pageCommitted = (source: HandoffSource) => {
+    if (!this.awaitingSignInCommit || this.state.status !== 'signed-in' || this.state.source !== source) return;
+    this.awaitingSignInCommit = false;
+    void playHaptic('success');
   };
 
   private async enter(path: string, fromLogin = false, reuseWebSession = false) {
@@ -100,10 +108,12 @@ export class SessionController {
         return;
       }
       if (fromLogin && signedIn && this.lastHandoff !== null && Date.now() - this.lastHandoff < 10_000) {
+        this.awaitingSignInCommit = false;
         await this.auth.clear();
         throw new ShellFailure('signIn');
       }
       if (!signedIn) {
+        this.awaitingSignInCommit = false;
         if (reuseWebSession) this.update({ status: 'loading', source: null, error: null });
         await this.auth.clear();
         if (generation !== this.generation) return;
@@ -113,12 +123,14 @@ export class SessionController {
           return;
         }
         await this.auth.verifyLink(token);
+        this.awaitingSignInCommit = true;
       }
       await this.finish(generation);
     } catch (error) { this.failed(error, generation); }
   }
   authenticated = (): Promise<void> => {
     if (this.authentication) return this.authentication;
+    this.awaitingSignInCommit = true;
     const generation = ++this.generation;
     if (this.state.status !== 'signed-in') this.update({ status: 'loading', source: null, error: null });
     // Reconnects and old-web-view auth callbacks reuse this handoff rather than
@@ -150,6 +162,7 @@ export class SessionController {
       if (await this.auth.hasSession()) {
         await this.finish(generation);
       } else {
+        this.awaitingSignInCommit = false;
         await this.auth.clear();
         if (generation === this.generation) this.update({ status: 'signed-out', source: null, error: null });
       }

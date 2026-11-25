@@ -5,6 +5,13 @@ import { appOrigin } from "./env.mjs";
 import { seedAccount } from "./seed-account";
 
 test.describe("docs/specs/native-apps.md", () => {
+  test("denies framing on native handoff, version and page responses for the bridge sender rule", async ({ request }) => {
+    for (const [path, status] of [['/api/native/handoff?to=%2F', 303], ['/api/version', 200], ['/login', 200]] as const) {
+      const response = await request.get(path, { maxRedirects: 0, headers: path.startsWith('/api/native/') ? { 'X-Realti-App': `${version}/4` } : undefined });
+      expect(response.status(), path).toBe(status);
+      expect(response.headers()['x-frame-options'], path).toBe('DENY');
+    }
+  });
   test("version is available before sign-in without caching", async ({ request }) => {
     const response = await request.get("/api/version");
     expect(response.status()).toBe(200);

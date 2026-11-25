@@ -47,6 +47,8 @@ export default function Shell() {
   if (state.status === 'signed-out' || !state.source) return <Redirect href="/(auth)/sign-in" />;
   return <><ShellWebView {...buildConfig} source={state.source} navigation={state.navigation} origin={buildConfig.serverOrigin}
     addPasskey={() => void addPasskey()} refreshRequest={refreshRequest}
+    retryHandoff={session.retry}
+    committed={() => { if (state.source) session.pageCommitted(state.source); }}
     login={session.login} incoming={session.incoming} unauthorized={session.unauthorized}
     recordPage={path => session.recordPage(path)} />
     {confirmation && <ConfirmPasskeySheet email={confirmation.email} close={() => setConfirmation(null)}

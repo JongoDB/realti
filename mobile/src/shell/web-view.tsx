@@ -18,8 +18,18 @@ type Props = {
   login(to: string): void; incoming(url: string): void; unauthorized(): void; recordPage(path: string): void;
   addPasskey?(): void;
   refreshRequest?: number;
+  retryHandoff(): void;
+  committed(): void;
 };
-export function ShellWebView({ source, navigation, origin, version, build, login, incoming, unauthorized, recordPage, addPasskey, refreshRequest }: Props) {
+function isFragmentChange(previous: string, next: string) {
+  try {
+    const before = new URL(previous); const after = new URL(next);
+    const changed = before.href !== after.href;
+    before.hash = ''; after.hash = '';
+    return changed && before.href === after.href;
+  } catch { return false; }
+}
+export function ShellWebView({ source, navigation, origin, version, build, login, incoming, unauthorized, recordPage, addPasskey, refreshRequest, retryHandoff, committed }: Props) {
   const webView = useRef<WebView<unknown>>(null);
   const insets = useSafeAreaInsets();
   const [nav, setNav] = useState<NavItem[] | null>(null);
@@ -28,6 +38,7 @@ export function ShellWebView({ source, navigation, origin, version, build, login
   const intercepted = useRef<string | null>(null);
   const loadingURL = useRef(source.uri);
   const failedLoad = useRef(false);
+  const hasCommittedPage = useRef(false);
   const lastTermination = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bridgeReady = useRef(false);
@@ -38,10 +49,15 @@ export function ShellWebView({ source, navigation, origin, version, build, login
     cancelTimer(); failedLoad.current = true; setNav(null); setError(kind);
   }, [cancelTimer]);
   const beginLoad = useCallback(() => {
-    cancelTimer(); failedLoad.current = false; bridgeReady.current = false; setError(null); setNav(null);
+    cancelTimer(); download.current = null; failedLoad.current = false; bridgeReady.current = false; setError(null); setNav(null);
     timer.current = setTimeout(() => fail('unreachable'), 20_000);
   }, [cancelTimer, fail]);
-  const retry = useCallback(() => { beginLoad(); webView.current?.reload(); }, [beginLoad]);
+  const retry = useCallback(() => {
+    if (!hasCommittedPage.current && 'headers' in source && source.headers['X-Realti-Handoff']) {
+      cancelTimer(); retryHandoff(); return;
+    }
+    beginLoad(); webView.current?.reload();
+  }, [source, retryHandoff, beginLoad, cancelTimer]);
   const navigatePage = useCallback((href: string, mode: 'replace' | 'push') => {
     if (!navigationSchema.safeParse([href, mode]).success) {
       // Keep the bounded router contract intact. Full same-origin navigation
@@ -59,6 +75,8 @@ export function ShellWebView({ source, navigation, origin, version, build, login
   }, [navigatePage]);
   useEffect(() => {
     loadingURL.current = source.uri;
+    download.current = null;
+    hasCommittedPage.current = false;
     bridgeReady.current = false;
     cancelTimer();
     timer.current = setTimeout(() => fail('unreachable'), 20_000);
@@ -103,7 +121,7 @@ export function ShellWebView({ source, navigation, origin, version, build, login
     {error && <ErrorView kind={error} action={() => {
       if (error === 'downloads' && download.current) void Linking.openURL(download.current).catch(() => {});
       else retry();
-    }} />}
+    }} back={error === 'downloads' ? () => { download.current = null; setError(null); } : undefined} />}
     <View style={{ flex: 1, display: error ? 'none' : 'flex' }}>
       <WebView<unknown> ref={webView} testID="realti-web-view" style={{ flex: 1 }} source={source}
         originWhitelist={['*']} contentInsetAdjustmentBehavior="never" cacheEnabled={false}
@@ -129,8 +147,22 @@ export function ShellWebView({ source, navigation, origin, version, build, login
             case 'add-passkey': addPasskey?.(); break;
           }
         }}
-        onLoadStart={({ nativeEvent }) => { loadingURL.current = nativeEvent.url; beginLoad(); }}
-        onLoadEnd={() => { cancelTimer(); if (!failedLoad.current) setError(null); }}
+        onLoadStart={({ nativeEvent }) => {
+          const fragment = isFragmentChange(loadingURL.current, nativeEvent.url);
+          loadingURL.current = nativeEvent.url;
+          if (fragment && nativeEvent.navigationType !== 'reload' && nativeEvent.navigationType !== 'formsubmit') return;
+          beginLoad();
+        }}
+        onLoadEnd={event => {
+          cancelTimer();
+          if (!failedLoad.current && download.current === null) {
+            const url = event?.nativeEvent.url ?? loadingURL.current;
+            if (!hasCommittedPage.current && isServerPage(url, origin) && !/^\/api(?:\/|$)/.test(new URL(url).pathname) && navigationPolicy({ url, isTopFrame: true }, origin).kind === 'web') {
+              hasCommittedPage.current = true; committed();
+            }
+            setError(null);
+          }
+        }}
         onError={() => fail('unreachable')}
         onContentProcessDidTerminate={() => {
           const now = Date.now();
@@ -140,7 +172,7 @@ export function ShellWebView({ source, navigation, origin, version, build, login
         }}
         onFileDownload={({ nativeEvent }) => {
           if (!isServerPage(nativeEvent.downloadUrl, origin)) return;
-          download.current = nativeEvent.downloadUrl; fail('downloads');
+          download.current = nativeEvent.downloadUrl; cancelTimer(); setError('downloads');
         }}
         onNavigationStateChange={state => {
           try {

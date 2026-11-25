@@ -61,7 +61,7 @@ describe('docs/specs/native-apps.md', () => {
     expect(Passkey.create).not.toHaveBeenCalled();
   });
 
-  it('plays success only after native sign-in and error only for wrong or expired codes', async () => {
+  it('leaves success feedback to the completed handoff and plays error only for wrong or expired codes', async () => {
     jest.mocked(playHaptic).mockClear();
     let code: string | null = null;
     const auth = createNativeAuth({ serverOrigin: origin, version: '0.2.0', build: '4', ios: '27', fetcher: async () => new Response(JSON.stringify(code ? { code } : { user: { id: 'u' } }), { status: code ? 400 : 200, headers: { 'content-type': 'application/json' } }) });
@@ -69,7 +69,7 @@ describe('docs/specs/native-apps.md', () => {
     code = 'INVALID_OTP'; await expect(auth.verifyCode('buyer@example.test', '000000')).rejects.toThrow();
     code = 'OTP_EXPIRED'; await expect(auth.verifyCode('buyer@example.test', '000000')).rejects.toThrow();
     code = 'UNKNOWN'; await expect(auth.verifyCode('buyer@example.test', '000000')).rejects.toThrow();
-    expect(jest.mocked(playHaptic).mock.calls).toEqual([['success'], ['error'], ['error']]);
+    expect(jest.mocked(playHaptic).mock.calls).toEqual([['error'], ['error']]);
   });
   it.each([
     [{ nativeApi: 0, minAppBuild: 0 }, 200, 'serverUpdate'],
