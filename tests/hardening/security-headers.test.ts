@@ -10,6 +10,7 @@ async function configuredPolicy(mode: "production" | "development", dsn = "", lo
   vi.stubEnv("E2E_OBSERVABILITY", local && dsn ? "1" : undefined);
   vi.resetModules();
   const { default: config } = await import("../../next.config");
+  expect(config.images?.contentSecurityPolicy).toBe("script-src 'none'; frame-src 'none'; sandbox; frame-ancestors 'none';");
   const rules = await config.headers!();
   const rule = rules.find(rule => rule.source === "/(.*)")!;
   expect(rules.flatMap(rule => rule.headers.filter(header => /^(?:content-security-policy|strict-transport-security)$/i.test(header.key)))).toHaveLength(2);

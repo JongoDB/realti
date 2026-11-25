@@ -53,6 +53,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  images: { contentSecurityPolicy: "script-src 'none'; frame-src 'none'; sandbox; frame-ancestors 'none';" },
   env: { ...versionEnv, REALTI_ENVIRONMENT: ["production", "preview", "development"].includes(process.env.VERCEL_ENV ?? "") ? process.env.VERCEL_ENV! : "local" },
   // The dev "N" badge covers the phone tab bar's Homes tab in e2e runs and screenshots. Compile
   // and runtime errors still show.

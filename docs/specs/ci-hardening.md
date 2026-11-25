@@ -140,6 +140,10 @@ Rename root `middleware.ts` → `proxy.ts` and named export `middleware` → `pr
 
 Add headers through the existing `next.config.ts` `/(.*)` rule, including responses outside Proxy’s matcher. All **application responses** carry CSP and `Strict-Transport-Security: max-age=31536000`: HTML, RSC, static/public assets, images, API success/errors, redirects, 404 and 500 responses. Browsers ignore HSTS on HTTP loopback. Do not add `includeSubDomains` or `preload`, which would make commitments about unrelated hosts. Preserve the three existing headers and verify there is one effective value per header. Hosting-generated responses outside the Next app are outside this control; the owner’s smoke check verifies the deployed app responses.
 
+Next’s automatic trailing-slash and repeated-slash canonical redirects are framework-generated before config headers and are outside this control; the owner’s response smoke check skips them. **Claude settled this in review on 2026-11-25, under the owner's standing instruction to work autonomously; the owner can reverse it.**
+
+Optimized-image responses keep Next’s own stricter image policy with `frame-ancestors 'none'` added, instead of the page CSP. **Claude settled this in review on 2026-11-25, under the owner's standing instruction to work autonomously; the owner can reverse it.**
+
 **Choose the installed guide’s static, without-nonces CSP for this increment.** This ensures error documents and static assets work with one policy and avoids forcing all routes into dynamic rendering just for headers. It permits inline framework scripts/styles; that is a deliberate remaining XSS limitation, not a claim of strict nonce-based script isolation. A nonce policy would require dynamic HTML everywhere and coordinated fallback/error-page treatment; experimental SRI is not selected. See the installed [CSP guide → Without Nonces / Static vs Dynamic Rendering](../../node_modules/next/dist/docs/01-app/02-guides/content-security-policy.md) and [headers reference](../../node_modules/next/dist/docs/01-app/03-api-reference/05-config/01-next-config-js/headers.md).
 
 Production policy, whitespace normalized:
