@@ -15,6 +15,11 @@ describe("docs/specs/native-apps.md · RLT-155 web import boundary", () => {
     expect(results.flatMap(result => result.messages).some(message => message.ruleId === "no-restricted-imports" && message.severity === 2)).toBe(true);
   });
 
+  it("blocks a dynamic mobile import through a web module", async () => {
+    const results = await eslint.lintText('export const load = () => import("../mobile/src/shell/paths");', { filePath: resolve(root, "lib/import-fixture.ts") });
+    expect(results.flatMap(result => result.messages).some(message => message.ruleId === "no-restricted-syntax" && message.severity === 2)).toBe(true);
+  });
+
   it("allows the pure shared native module", async () => {
     const results = await eslint.lintText('export { safeCallbackPath } from "./native/callback-path";', { filePath: resolve(root, "lib/import-fixture.ts") });
     expect(results.flatMap(result => result.messages).filter(message => message.severity === 2)).toEqual([]);
