@@ -193,7 +193,9 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
     expect(prelude).toContainEqual({ assertVisible: 'Sign in with a passkey' });
     expect(prelude).toContainEqual({ tapOn: { id: 'sign-in-email' } });
     expect(prelude).toContainEqual({ assertVisible: '${EMAIL}' });
-    expect(prelude).toContainEqual({ tapOn: 'Email me a sign-in link' });
+    expect(prelude).toContainEqual({ pressKey: 'Enter' });
+    expect(prelude).not.toContainEqual('hideKeyboard');
+    expect(prelude).not.toContainEqual({ tapOn: 'Email me a sign-in link' });
     const shell = flow('shell');
     expect(shell).toContainEqual({ tapOn: { id: 'sign-in-code' } });
     expect(shell).toContainEqual({ inputText: '${CODE}' });
