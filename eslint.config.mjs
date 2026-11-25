@@ -14,6 +14,10 @@ const eslintConfig = defineConfig([
           message: "Web/server code must not depend on the mobile install; import shared lib/native modules instead.",
         }],
       }],
+      "no-restricted-syntax": ["error", {
+        selector: "ImportExpression[source.value=/^(.*\\/)?mobile(\\/|$)/]",
+        message: "Web/server code must not depend on the mobile install; import shared lib/native modules instead.",
+      }],
     },
   },
   globalIgnores(["mobile/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "coverage/**", "playwright-report/**", "test-results/**"]),
