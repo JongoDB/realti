@@ -19,7 +19,7 @@ type Props = {
   addPasskey?(): void;
   refreshRequest?: number;
   retryHandoff(): void;
-  committed(): void;
+  committed(source: Props['source']): void;
 };
 function isFragmentChange(previous: string, next: string) {
   try {
@@ -39,9 +39,11 @@ export function ShellWebView({ source, navigation, origin, version, build, login
   const loadingURL = useRef(source.uri);
   const failedLoad = useRef(false);
   const hasCommittedPage = useRef(false);
+  const handoffStarted = useRef(false);
   const lastTermination = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bridgeReady = useRef(false);
+  const documentChrome = useRef<{ nav: NavItem[] | null; url: string } | null>(null);
   const pendingRefresh = useRef(false);
   const pendingNavigation = useRef<{ href: string; mode: 'replace' | 'push' } | null>(null);
   const cancelTimer = useCallback(() => { if (timer.current !== null) clearTimeout(timer.current); timer.current = null; }, []);
@@ -73,10 +75,21 @@ export function ShellWebView({ source, navigation, origin, version, build, login
     const url = new URL(value);
     navigatePage(`${url.pathname}${url.search}${url.hash}`, 'push');
   }, [navigatePage]);
+  const activateBridge = useCallback((items: NavItem[] | null) => {
+    bridgeReady.current = true;
+    setNav(items);
+    if (pendingNavigation.current) {
+      const pending = pendingNavigation.current; pendingNavigation.current = null;
+      navigatePage(pending.href, pending.mode);
+    }
+    if (pendingRefresh.current) { pendingRefresh.current = false; webView.current?.injectJavaScript(pageScript('refresh')); }
+  }, [navigatePage]);
   useEffect(() => {
     loadingURL.current = source.uri;
     download.current = null;
     hasCommittedPage.current = false;
+    handoffStarted.current = false;
+    documentChrome.current = null;
     bridgeReady.current = false;
     cancelTimer();
     timer.current = setTimeout(() => fail('unreachable'), 20_000);
@@ -121,7 +134,13 @@ export function ShellWebView({ source, navigation, origin, version, build, login
     {error && <ErrorView kind={error} action={() => {
       if (error === 'downloads' && download.current) void Linking.openURL(download.current).catch(() => {});
       else retry();
-    }} back={error === 'downloads' ? () => { download.current = null; setError(null); } : undefined} />}
+    }} back={error === 'downloads' ? () => {
+      download.current = null; setError(null);
+      if (documentChrome.current) {
+        loadingURL.current = documentChrome.current.url;
+        activateBridge(documentChrome.current.nav);
+      }
+    } : undefined} />}
     <View style={{ flex: 1, display: error ? 'none' : 'flex' }}>
       <WebView<unknown> ref={webView} testID="realti-web-view" style={{ flex: 1 }} source={source}
         originWhitelist={['*']} contentInsetAdjustmentBehavior="never" cacheEnabled={false}
@@ -134,13 +153,8 @@ export function ShellWebView({ source, navigation, origin, version, build, login
           if (!message) return;
           switch (message.type) {
             case 'chrome':
-              bridgeReady.current = true;
-              setNav(message.nav);
-              if (pendingNavigation.current) {
-                const pending = pendingNavigation.current; pendingNavigation.current = null;
-                navigatePage(pending.href, pending.mode);
-              }
-              if (pendingRefresh.current) { pendingRefresh.current = false; webView.current?.injectJavaScript(pageScript('refresh')); }
+              documentChrome.current = { nav: message.nav, url: nativeEvent.url };
+              activateBridge(message.nav);
               break;
             case 'haptic': void playHaptic(message.kind); break;
             case 'share': void Share.share({ url: message.url, title: message.title }).catch(() => {}); break;
@@ -148,6 +162,7 @@ export function ShellWebView({ source, navigation, origin, version, build, login
           }
         }}
         onLoadStart={({ nativeEvent }) => {
+          if (nativeEvent.url === source.uri) handoffStarted.current = true;
           const fragment = isFragmentChange(loadingURL.current, nativeEvent.url);
           loadingURL.current = nativeEvent.url;
           if (fragment && nativeEvent.navigationType !== 'reload' && nativeEvent.navigationType !== 'formsubmit') return;
@@ -157,8 +172,8 @@ export function ShellWebView({ source, navigation, origin, version, build, login
           cancelTimer();
           if (!failedLoad.current && download.current === null) {
             const url = event?.nativeEvent.url ?? loadingURL.current;
-            if (!hasCommittedPage.current && isServerPage(url, origin) && !/^\/api(?:\/|$)/.test(new URL(url).pathname) && navigationPolicy({ url, isTopFrame: true }, origin).kind === 'web') {
-              hasCommittedPage.current = true; committed();
+            if (!hasCommittedPage.current && (!('headers' in source) || handoffStarted.current) && isServerPage(url, origin) && !/^\/api(?:\/|$)/.test(new URL(url).pathname) && navigationPolicy({ url, isTopFrame: true }, origin).kind === 'web') {
+              hasCommittedPage.current = true; committed(source);
             }
             setError(null);
           }

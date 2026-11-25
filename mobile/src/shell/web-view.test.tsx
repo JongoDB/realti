@@ -85,6 +85,7 @@ describe('docs/specs/native-apps.md', () => {
     const source = { uri: `${origin}/api/native/handoff?to=%2Faccount`, headers: { 'X-Realti-Handoff': 'once' } };
     await render(<ShellWebView {...props} source={source} committed={committed} />);
     const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: source.uri } }));
     for (const url of [source.uri, `${origin}/login`, `${origin}/app/sign-in?token=x`, 'https://other.test/']) {
       await act(async () => view.props.onLoadEnd({ nativeEvent: { url } }));
     }
@@ -93,6 +94,23 @@ describe('docs/specs/native-apps.md', () => {
     await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}/account#passkeys` } }));
     expect(committed).toHaveBeenCalledTimes(1);
   });
+  it('does not acknowledge a replacement handoff from a late history event on the retained document', async () => {
+    const committed = jest.fn();
+    const rendered = await render(<ShellWebView {...props} committed={committed} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: props.source.uri } }));
+    committed.mockClear();
+    const source = { uri: `${origin}/api/native/handoff?to=%2Faccount`, headers: { 'X-Realti-Handoff': 'new' } };
+    await rendered.rerender(<ShellWebView {...props} source={source} committed={committed} />);
+    const replacement = screen.getByTestId('realti-web-view');
+    await act(async () => replacement.props.onLoadEnd({ nativeEvent: { url: `${origin}/account#old-history` } }));
+    expect(committed).not.toHaveBeenCalled();
+    await act(async () => replacement.props.onLoadStart({ nativeEvent: { url: source.uri, navigationType: 'other' } }));
+    await act(async () => replacement.props.onLoadStart({ nativeEvent: { url: `${origin}/account`, navigationType: 'other' } }));
+    await act(async () => replacement.props.onLoadEnd({ nativeEvent: { url: `${origin}/account` } }));
+    expect(committed).toHaveBeenCalledTimes(1);
+  });
+
   it('does not report a failed handoff as committed when onLoadEnd follows onError', async () => {
     const committed = jest.fn();
     const source = { uri: `${origin}/api/native/handoff?to=%2Faccount`, headers: { 'X-Realti-Handoff': 'used' } };
@@ -108,6 +126,7 @@ describe('docs/specs/native-apps.md', () => {
     const source = { uri: `${origin}/api/native/handoff?to=%2Faccount`, headers: { 'X-Realti-Handoff': 'used' } };
     await render(<ShellWebView {...props} source={source} retryHandoff={retryHandoff} />);
     const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: source.uri } }));
     await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}/account` } }));
     await act(async () => view.props.onError({ nativeEvent: { url: `${origin}/account` } }));
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
@@ -128,6 +147,23 @@ describe('docs/specs/native-apps.md', () => {
     expect(screen.getByRole('button', { name: 'Homes', selected: true })).toBeTruthy();
     await act(async () => view.props.onOpenWindow({ nativeEvent: { targetUrl: `${origin}/account` } }));
     expect(mockInjectJavaScript).toHaveBeenCalledWith(navigateScript('/account', 'push'));
+    expect(mockReload).not.toHaveBeenCalled();
+  });
+  it('restores document chrome and queued navigation when a provisional page load becomes a download', async () => {
+    await render(<ShellWebView {...props} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onMessage({ nativeEvent: { url: props.source.uri, data: chrome } }));
+    await act(async () => view.props.onLoadEnd());
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: `${origin}/download`, navigationType: 'click' } }));
+    await act(async () => view.props.onFileDownload({ nativeEvent: { downloadUrl: `${origin}/download` } }));
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: props.source.uri } }));
+    await act(async () => view.props.onOpenWindow({ nativeEvent: { targetUrl: `${origin}/invite/next` } }));
+    expect(mockInjectJavaScript).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('button', { name: 'Homes', selected: true })).toBeTruthy();
+    expect(mockInjectJavaScript).toHaveBeenCalledWith(navigateScript('/invite/next', 'push'));
+    await act(async () => view.props.onOpenWindow({ nativeEvent: { targetUrl: `${origin}/account` } }));
+    expect(mockInjectJavaScript).toHaveBeenLastCalledWith(navigateScript('/account', 'push'));
     expect(mockReload).not.toHaveBeenCalled();
   });
   it('loads accepted incoming and repeated new-window URLs beyond the bounded router contract', async () => {
