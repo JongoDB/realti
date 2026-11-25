@@ -98,7 +98,7 @@ describe("docs/specs/sign-in-and-account.md", () => {
       const fifth = mailedCode(mailer);
       expect(await codeRows("buyer@example.com")).toHaveLength(5);
       expect(await requestMagicLink({ email: "buyer@example.com", origin, callbackUrl: "/" }))
-        .toMatchObject({ ok: false, code: "email_rate", retryAfter: expect.any(Number) });
+        .toEqual({ ok: true, code: "check_email" });
       expect(mailer.sent).toHaveLength(5);
       expect(await codeRows("buyer@example.com")).toHaveLength(5);
       // The capped request didn't replace the newest code, so the last email's code still works.

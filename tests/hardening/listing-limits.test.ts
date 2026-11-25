@@ -187,6 +187,6 @@ describe("docs/specs/ci-hardening.md · RLT-30 listing limits", () => {
   });
 
   it.each([[0, 1], [1, 1], [60, 1], [61, 2], [3601, 61]])("rounds %i retry seconds up to %i minutes with a one-minute minimum", (retryAfter, minutes) => {
-    expect(listingLimitMessage({ code: "listing_read_rate", retryAfter })).toBe(`You’ve reached your listing-read limit. Try again in ${minutes} minutes, or add the home’s facts yourself.`);
+    expect(listingLimitMessage({ code: "listing_read_rate", retryAfter })).toBe(`You’ve reached your listing-read limit. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}, or add the home’s facts yourself.`);
   });
 });

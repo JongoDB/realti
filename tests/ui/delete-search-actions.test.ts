@@ -58,6 +58,17 @@ describe("docs/specs/data-rights.md · search deletion action boundary", () => {
     f.requestMagicLink.mockResolvedValue({ ok: false, code: "no_access" });
     expect(await sendDeletionConfirmCodeAction(searchId)).toEqual({ ok: false, code: "no_access" });
   });
+  it.each([
+    { ok: false, code: "auth_rate", retryAfter: 61 },
+    { ok: false, code: "limit_unavailable" },
+  ])("preserves $code feedback and retry metadata for deletion confirmation (docs/specs/ci-hardening.md RLT-30)", async failure => {
+    f.requestMagicLink.mockResolvedValue(failure);
+    f.confirm.mockResolvedValue(failure);
+    expect(await sendDeletionConfirmCodeAction(searchId)).toEqual(failure);
+    expect(await confirmDeletionCodeAction(searchId, "123456")).toEqual(failure);
+    expect(f.confirm).toHaveBeenCalledWith(expect.any(Headers), "123456");
+    expect(f.schedule).not.toHaveBeenCalled();
+  });
   it("code transport failure preserves the existing CodeForm fallback", async () => {
     f.confirm.mockRejectedValueOnce(new Error("fixture transport"));
     expect(await confirmDeletionCodeAction(searchId, "482913")).toEqual({ ok: false, code: null });

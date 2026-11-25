@@ -133,9 +133,7 @@ describe("docs/specs/notifications.md · docs/specs/ci-hardening.md RLT-30 · re
       // A competing successful delivery commits while holding the existing cap lock.
       await holder.query("insert into email_dispatches(kind,email) values ('magic_link',$1)", [email]);
       await release(holder);
-      expect(await settled).toMatchObject([{ status: "rejected", reason: {
-        statusCode: 429, body: { code: "email_rate", retryAfter: expect.any(Number) },
-      } }]);
+      expect(await settled).toEqual([{ status: "fulfilled", value: undefined }]);
       expect(await getDb().select().from(schema.mailAttempts)).toHaveLength(0);
       expect(await getDb().select().from(schema.emailDispatches)).toHaveLength(5);
       expect(memory.sent).toHaveLength(0);

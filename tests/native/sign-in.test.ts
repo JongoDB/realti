@@ -29,8 +29,8 @@ describe("docs/specs/native-apps.md", () => {
     expect(await (await send("pat@example.com")).json()).toEqual({ ok: false, code: "no_access" });
     for (let i = 0; i < 5; i++) expect(await (await send("BEA@example.com")).json()).toEqual({ ok: true, code: "check_email" });
     const capped = await send("BEA@example.com");
-    expect(capped.status).toBe(429);
-    expect(await capped.json()).toMatchObject({ ok: false, code: "email_rate", retryAfter: expect.any(Number) });
+    expect(capped.status).toBe(200);
+    expect(await capped.json()).toEqual({ ok: true, code: "check_email" });
     expect(mailer.sent).toHaveLength(5);
     const link = new URL(mailer.sent[0]!.text.match(/https?:\/\/\S+/)![0]);
     expect(link.origin).toBe(origin);

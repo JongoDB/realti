@@ -35,7 +35,7 @@ describe("docs/specs/notifications.md · docs/specs/ci-hardening.md RLT-30 — r
     await expect(deliverMagicLink({ email: "broken@example.com", url: "https://example.com/sign-in", token: "synthetic" })).rejects.toThrow("MAIL_HASH_KEY");
     await db.insert(emailDispatches).values(Array.from({ length: 5 }, () => ({ kind: "magic_link", email: "limited@example.com" })));
     await expect(deliverMagicLink({ email: "limited@example.com", url: "https://example.com/sign-in", token: "synthetic" }))
-      .rejects.toMatchObject({ statusCode: 429, body: { code: "email_rate", retryAfter: expect.any(Number) } });
+      .resolves.toBeUndefined();
     expect(await db.select().from(mailAttempts)).toHaveLength(0);
     expect(mailer.sent).toHaveLength(0);
   });

@@ -21,7 +21,7 @@ describe("docs/specs/shared-search.md", () => {
     await resetApp();
   });
 
-  it("refuses the sixth magic link with email_rate (docs/specs/ci-hardening.md RLT-30)", async () => {
+  it("silently caps the sixth delivery and returns check_email (docs/specs/ci-hardening.md RLT-30 decision)", async () => {
     const { mailer } = await resetApp();
     const email = "buyer@example.com";
     for (let n = 0; n < 5; n += 1) {
@@ -32,7 +32,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(await dispatchCount(email)).toBe(5);
 
     const sixth = await requestMagicLink({ email, origin, callbackUrl: "/" });
-    expect(sixth).toMatchObject({ ok: false, code: "email_rate", retryAfter: expect.any(Number) });
+    expect(sixth).toEqual({ ok: true, code: "check_email" });
     expect(mailer.sent).toHaveLength(5);
     expect(await dispatchCount(email)).toBe(5);
   });
@@ -43,8 +43,7 @@ describe("docs/specs/shared-search.md", () => {
     const results = await Promise.all(
       Array.from({ length: 6 }, () => requestMagicLink({ email, origin, callbackUrl: "/" })),
     );
-    expect(results.filter(result => result.ok)).toHaveLength(5);
-    expect(results.filter(result => !result.ok)).toEqual([{ ok: false, code: "email_rate", retryAfter: expect.any(Number) }]);
+    expect(results.every(result => result.ok && result.code === "check_email")).toBe(true);
     expect(mailer.sent).toHaveLength(5);
     expect(await dispatchCount(email)).toBe(5);
   });

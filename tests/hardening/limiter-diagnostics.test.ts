@@ -21,8 +21,9 @@ describe("docs/specs/ci-hardening.md · RLT-30 limit feedback and diagnostics", 
   });
   it("uses ceiling minutes, at least one, for stable limit codes", () => {
     expect(errorMessage("auth_rate", 61)).toBe("Too many sign-in attempts. Try again in 2 minutes.");
-    expect(errorMessage("email_rate", 0)).toBe("You’ve requested five sign-in emails in an hour. Use the latest email or try again in 1 minutes.");
-    expect(errorMessage("listing_read_rate", 1)).toBe("You’ve reached your listing-read limit. Try again in 1 minutes, or add the home’s facts yourself.");
+    expect(errorMessage("auth_rate", 1)).toBe("Too many sign-in attempts. Try again in 1 minute.");
+    expect(errorMessage("email_rate", 0)).toBe("You’ve requested five sign-in emails in an hour. Use the latest email or try again in 1 minute.");
+    expect(errorMessage("listing_read_rate", 1)).toBe("You’ve reached your listing-read limit. Try again in 1 minute, or add the home’s facts yourself.");
     expect(errorMessage("limit_unavailable")).toBe("We couldn’t check the limit. Try again in a few minutes.");
   });
 });

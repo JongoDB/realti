@@ -231,4 +231,39 @@ describe("docs/specs/ci-hardening.md · RLT-30 persistent limits", () => {
       }
     } finally { await client.query("rollback"); client.release(); }
   });
+
+  it.each(["HTTP", "listing"])("bounds a held %s advisory lock and fails closed without a reservation", async kind => {
+    const key = "192.0.2.160|/get-session";
+    let lockKey = "request-limit:listing_read:opaque-member";
+    if (kind === "HTTP") {
+      await createLimitStore(drizzle(pool, { schema }), "test-auth-secret").consume(key, { max: 100, window: 3600 });
+      lockKey = `auth-http-limit:${(await pool.query("select key_hash from auth_rate_limits")).rows[0].key_hash}`;
+    }
+    const holder = await pool.connect();
+    const consumer = await pool.connect();
+    const holderPid = (await holder.query("select pg_backend_pid() as pid")).rows[0].pid;
+    const consumerPid = (await consumer.query("select pg_backend_pid() as pid")).rows[0].pid;
+    const defaults = (await consumer.query("select current_setting('lock_timeout') as lock, current_setting('statement_timeout') as statement")).rows;
+    await holder.query("begin");
+    await holder.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [lockKey]);
+    const store = createLimitStore(drizzle(consumer, { schema }), "test-auth-secret");
+    const pending = kind === "HTTP" ? store.consume(key, { max: 100, window: 3600 }) : store.reserve("listing_read", "opaque-member");
+    const settled = Promise.allSettled([pending]);
+    try {
+      await vi.waitFor(async () => {
+        expect((await pool.query("select pg_blocking_pids($1) as blockers", [consumerPid])).rows[0].blockers).toContain(holderPid);
+      }, { timeout: 5000, interval: 10 });
+      expect(await settled).toMatchObject([{ status: "rejected", reason: {
+        code: "limit_unavailable", cause: { cause: { code: "55P03" } },
+      } }]);
+      // Timeouts belong to limiter transactions, never the pool/session defaults.
+      expect((await consumer.query("select current_setting('lock_timeout') as lock, current_setting('statement_timeout') as statement")).rows).toEqual(defaults);
+      expect((await pool.query("select count(*)::int as n from request_limit_events")).rows[0].n).toBe(0);
+      if (kind === "HTTP") expect((await pool.query("select count from auth_rate_limits")).rows).toEqual([{ count: 1 }]);
+    } finally {
+      await holder.query("rollback");
+      await settled;
+      holder.release(); consumer.release();
+    }
+  });
 });

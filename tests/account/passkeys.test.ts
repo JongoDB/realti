@@ -216,11 +216,11 @@ describe("docs/specs/sign-in-and-account.md: Account page › Passkeys", () => {
     expect(message?.text).toMatch(/Or enter this code: \d{6}\n/);
   });
 
-  it("returns a capped confirmation send without invalidating its existing code (docs/specs/ci-hardening.md RLT-30)", async () => {
+  it("keeps a capped confirmation send silent without invalidating its code (docs/specs/ci-hardening.md RLT-30 decision)", async () => {
     // The sign-in fixture already sent the first email to this address.
     for (let n = 0; n < 4; n++) expect(await sendConfirmCodeAction()).toEqual({ ok: true });
     const code = mailedCode(mailer);
-    expect(await sendConfirmCodeAction()).toMatchObject({ ok: false, code: "email_rate", retryAfter: expect.any(Number) });
+    expect(await sendConfirmCodeAction()).toEqual({ ok: true });
     expect(await redirectPath(() => confirmWithCodeAction(code))).toBe("/account");
   });
 
