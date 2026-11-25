@@ -15,7 +15,7 @@ const eslintConfig = defineConfig([
         }],
       }],
       "no-restricted-syntax": ["error", {
-        selector: "ImportExpression[source.value=/^(.*\\/)?mobile(\\/|$)/]",
+        selector: "ImportExpression[source.value=/^(.*\\/)?mobile(\\/|$)/], ImportExpression > TemplateLiteral[expressions.length=0] > TemplateElement[value.raw=/^(.*\\/)?mobile(\\/|$)/]",
         message: "Web/server code must not depend on the mobile install; import shared lib/native modules instead.",
       }],
     },
