@@ -16,11 +16,9 @@ import { intakeSchema, readIntake, type PlanCommand } from "./model";
 import { proposePlan } from "./proposals";
 import { currentPlanHomeId } from "./context-home";
 import { generationEvidence, privateUseForSearch, readGenerationInput } from "./evidence";
+import { candidateIdentity, replacementGraph } from "./replacement-graph";
+import { syncDateProposals, type DateProposalChange } from "./dates";
 export { generationEvidence, privateUseForSearch, loadGenerationEvidence } from "./evidence";
-
-async function proposalsInContext(tx: DomainTx, ctx: Context) {
-  return proposePlan(await readGenerationInput(tx, ctx));
-}
 
 // The first generated event is the durable build marker; Step deletion never
 // turns a previously built Plan into an unbuilt one.
@@ -30,12 +28,20 @@ export async function hasBuiltPlan(tx: DomainTx, planId: string) {
 
 // Internal command primitive: caller holds CORE's Plan-first lock. This function
 // writes only Steps/origins/events, never facts, and never runs from a render.
-export async function syncPlan(tx: DomainTx, ctx: Context, event: { parentEventId?: string; mutationId?: string; createdAt?: Date; command?: PlanCommand } = {}) {
-  const proposal = await proposalsInContext(tx, ctx);
+export async function syncPlan(tx: DomainTx, ctx: Context, event: { parentEventId?: string; mutationId?: string; createdAt?: Date; command?: PlanCommand } = {}): Promise<Parameters<typeof logEvent>[0] | undefined> {
+  const input = await readGenerationInput(tx, ctx);
+  const proposal = proposePlan(input);
+  const graph = replacementGraph(proposal.candidates);
   const origins = await tx.select().from(planStepOrigins).where(eq(planStepOrigins.planId, ctx.plan.id));
-  const stepIds: string[] = [], semanticKeys: string[] = [], hashes: string[] = [], versions: (number | null)[] = [];
+  const proposalChanges: DateProposalChange[] = [];
+  await syncDateProposals(tx, ctx, input, origins, change => { proposalChanges.push(change); });
+  const stepIds = proposalChanges.map(change => change.stepId);
+  const semanticKeys = proposalChanges.map(change => change.semanticKey);
+  const hashes = proposalChanges.map(change => change.inputHash);
+  const versions: (number | null)[] = proposalChanges.map(change => change.version);
   for (const candidate of proposal.candidates) {
     if (!candidate.materialize || candidate.phase !== "pre_offer") continue;
+    if (graph.blocked.has(candidateIdentity(candidate))) continue;
     // All history/tombstones reserve identity. Review/archives belong to 45b.
     if (origins.some(origin => origin.contextKey === candidate.contextKey && origin.semanticKey === candidate.semanticKey)) continue;
     // An explicit replacement is held for review; never create it beside its predecessor.
@@ -52,6 +58,7 @@ export async function syncPlan(tx: DomainTx, ctx: Context, event: { parentEventI
       stepId: step.id, planId: ctx.plan.id, contextKey: candidate.contextKey,
       originKind: candidate.originKind, semanticKey: candidate.semanticKey, originVersion: candidate.originVersion,
       phase: candidate.phase, inputHash: candidate.inputHash, generatedFields: candidate.generatedFields,
+      dateProposal: candidate.dateProposal,
     }).returning();
     origins.push(origin); stepIds.push(step.id); semanticKeys.push(candidate.semanticKey); hashes.push(candidate.inputHash);
     versions.push(candidate.originKind === "rule" && candidate.originVersion ? Number(candidate.originVersion) : null);
@@ -61,14 +68,15 @@ export async function syncPlan(tx: DomainTx, ctx: Context, event: { parentEventI
   await tx.insert(planEvents).values({
     planId: ctx.plan.id, actorUserId: ctx.actor, actorRole: ctx.role, event: "plan.steps_generated", createdAt: event.createdAt ?? new Date(),
     parentEventId: event.parentEventId ?? null, mutationId: event.parentEventId ? null : event.mutationId ?? null,
-    payload: { command: event.command, contextKey: proposal.candidates.find(candidate => candidate.originKind !== "national")?.contextKey ?? "household", semanticKey: "generation", semanticKeys, stepIds, hashes, versions, revision, ...(!event.parentEventId ? { result: { ok: true as const, revision } } : {}) },
+    payload: { command: event.command, contextKey: proposal.candidates.find(candidate => candidate.originKind !== "national")?.contextKey ?? "household", semanticKey: "generation", semanticKeys, stepIds, hashes, versions, revision, ...(proposalChanges.length ? { fields: ["dateProposal"] } : {}), ...(!event.parentEventId ? { result: { ok: true as const, revision } } : {}) },
   });
-  logEvent({ msg: "plan steps generated", event: "plan.steps_generated", planId: ctx.plan.id, count: stepIds.length, revision });
+  return { msg: "plan steps generated", event: "plan.steps_generated", planId: ctx.plan.id, count: stepIds.length, revision };
 }
 
 // Build and Refresh intentionally share explicit, additive synchronization.
 export async function generatePlan(actor: string | null, searchId: string, input: unknown, mode: "build" | "refresh" = "build") {
-  return withHouseholdContext(actor, searchId, async (tx, ctx) => {
+  let diagnostic: Parameters<typeof logEvent>[0] | undefined;
+  const result = await withHouseholdContext(actor, searchId, async (tx, ctx) => {
     if (!isHousehold(ctx.role)) return denied("forbidden");
     const identity = z.object({ mutationId: z.uuid() }).safeParse(input);
     if (!identity.success) return denied("validation");
@@ -84,9 +92,11 @@ export async function generatePlan(actor: string | null, searchId: string, input
     const revision = readIntake(ctx.plan.facts).revision;
     if (parsed.data.expectedRevision !== undefined && parsed.data.expectedRevision !== revision) return { ok: false as const, code: "stale_revision" as const };
     if (mode === "refresh" && !await hasBuiltPlan(tx, ctx.plan.id)) return { ok: true as const, revision };
-    await syncPlan(tx, ctx, { mutationId: parsed.data.mutationId, command: mode });
+    diagnostic = await syncPlan(tx, ctx, { mutationId: parsed.data.mutationId, command: mode });
     return { ok: true as const, revision };
   });
+  if (diagnostic) await logEvent(diagnostic);
+  return result;
 }
 
 // In-memory preview only. No CORE ensure/reconciliation and no Step identities,
@@ -114,6 +124,7 @@ export async function readPlanPreview(actor: string | null, searchId: string, ho
     return { ok: true as const, built: plan ? await hasBuiltPlan(tx, plan.id) : false, steps: proposal.candidates.filter(candidate => candidate.phase === "pre_offer").map(project),
       later: [...proposal.candidates.filter(candidate => candidate.phase !== "pre_offer").map(project), { ...homesteadPreview, notice: proposal.notice }],
       guidance: proposal.guidance, notice: proposal.notice, refreshNotice: access.role === "agent" ? planCopy.householdRefresh : null,
+      reviewGaps: replacementGraph(proposal.candidates).gaps.length ? [planCopy.ambiguousReplacement] : [],
       context: home ? { id: home.id, address: home.addressLine } : null,
     };
   });

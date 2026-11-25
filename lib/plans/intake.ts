@@ -36,7 +36,9 @@ export function intakeWithinLimit(intake: Intake) {
 }
 
 async function writeIntake(actor: string | null, searchId: string, input: unknown, mode: "save" | "report" | "legacy" | "context") {
-  return withHouseholdContext(actor, searchId, async (tx, ctx) => {
+  const diagnostics: Parameters<typeof logEvent>[0][] = [];
+  const generated = (entry: Awaited<ReturnType<typeof syncPlan>>) => { if (entry) diagnostics.push(entry); };
+  const result = await withHouseholdContext(actor, searchId, async (tx, ctx) => {
     if (!isHousehold(ctx.role)) return denied("forbidden");
     // Authorize and take CORE's Plan-first lock before replay or stale checks.
     const identity = z.object({ mutationId: z.uuid() }).safeParse(input);
@@ -54,7 +56,7 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
     if (ctx.plan.facts.intake !== undefined) {
       const stored = intakeSchema.safeParse(ctx.plan.facts.intake);
       if (!stored.success) {
-        logEvent({ level: "error", msg: "saved intake unreadable", event: "plan.failed", code: "intake_unreadable", planId: ctx.plan.id });
+        diagnostics.push({ level: "error", msg: "saved intake unreadable", event: "plan.failed", code: "intake_unreadable", planId: ctx.plan.id });
         return failure("intake_unreadable");
       }
       intake = stored.data;
@@ -152,7 +154,7 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
     }
     if (patch.expectedRevision !== undefined && patch.expectedRevision !== intake.revision) return failure("stale_revision");
     if (changes.length === 0) {
-      if (mode === "context") await syncPlan(tx, ctx, { mutationId: patch.mutationId, command: mode });
+      if (mode === "context") generated(await syncPlan(tx, ctx, { mutationId: patch.mutationId, command: mode }));
       return { ok: true as const, revision: intake.revision };
     }
     intake.revision++;
@@ -166,10 +168,12 @@ async function writeIntake(actor: string | null, searchId: string, input: unknow
       payload: { command: mode, contextKey, semanticKey: "intake", changes, revision: intake.revision, result },
     }).returning();
     if (mode === "context" || await hasBuiltPlan(tx, ctx.plan.id)) {
-      await syncPlan(tx, { ...ctx, plan: { ...ctx.plan, facts } }, { parentEventId: event.id, createdAt: event.createdAt, command: mode });
+      generated(await syncPlan(tx, { ...ctx, plan: { ...ctx.plan, facts } }, { parentEventId: event.id, createdAt: event.createdAt, command: mode }));
     }
     return result;
   });
+  for (const entry of diagnostics) await logEvent(entry);
+  return result;
 }
 
 export async function saveIntake(actor: string | null, searchId: string, input: unknown) { return writeIntake(actor, searchId, input, "save"); }
