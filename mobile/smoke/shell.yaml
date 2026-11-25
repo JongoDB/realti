@@ -102,6 +102,8 @@ appId: com.jongodb.realti
       text: property time zone
       index: 0
     direction: DOWN
+    # The initial long-page scroll exhausted 20 s under load with the label visible.
+    timeout: 60000
 # Intake is outside the five primary routes, so the page marks every tab unselected.
 - repeat:
     times: 2
