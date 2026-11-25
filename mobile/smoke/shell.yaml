@@ -10,12 +10,25 @@ appId: com.jongodb.realti
       id: native-tab-bar
     timeout: 30000
 - assertVisible:
-    text: Homes
+    id: native-tab-homes
     selected: true
 - assertVisible: Offers
 - assertVisible: Add home
 - assertVisible: Brief
 - assertVisible: People
+- assertVisible: Homes
+- assertVisible:
+    id: native-tab-offers
+    selected: false
+- assertVisible:
+    id: native-tab-add
+    selected: false
+- assertVisible:
+    id: native-tab-brief
+    selected: false
+- assertVisible:
+    id: native-tab-people
+    selected: false
 - takeScreenshot: native-homes
 # A fresh process must recover the native session from SecureStore without signing in again.
 - stopApp
@@ -26,21 +39,19 @@ appId: com.jongodb.realti
       id: native-tab-bar
     timeout: 30000
 - assertVisible:
-    text: Homes
+    id: native-tab-homes
     selected: true
 - takeScreenshot: session-after-relaunch
 - tapOn:
-    text: Brief
-    childOf:
-      id: native-tab-bar
+    id: native-tab-brief
 - extendedWaitUntil:
     visible: What the household needs. Every home is scored against these rules.
     timeout: 15000
 - assertVisible:
-    text: Brief
+    id: native-tab-brief
     selected: true
 - assertVisible:
-    text: Homes
+    id: native-tab-homes
     selected: false
 # A back gesture must not restore Homes after the native tab's replace navigation.
 - swipe:
@@ -50,9 +61,7 @@ appId: com.jongodb.realti
 - assertVisible: What the household needs. Every home is scored against these rules.
 - takeScreenshot: brief-replaces-homes
 - tapOn:
-    text: Homes
-    childOf:
-      id: native-tab-bar
+    id: native-tab-homes
 - tapOn: Your account, Bea
 - tapOn: Search settings
 - scrollUntilVisible:
@@ -116,13 +125,14 @@ appId: com.jongodb.realti
           id: native-tab-bar
       - assertVisible: Homes
       - assertVisible: Brief
+      - assertVisible:
+          id: native-tab-homes
+          selected: true
 - assertVisible:
     id: native-tab-bar
 - takeScreenshot: same-fragment-second-tap
 - tapOn:
-    text: Homes
-    childOf:
-      id: native-tab-bar
+    id: native-tab-homes
 - tapOn: Your account, Bea
 - tapOn: Account
 - extendedWaitUntil:
