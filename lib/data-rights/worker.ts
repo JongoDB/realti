@@ -8,8 +8,9 @@ import { erasureStages, stageKey, type ErasureStage } from "./erasure";
 type Tx = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
 type Authority = { origin: string; projectId: string };
 type Claim = { id: string; search_id_snapshot: string; stage: string; cursor: string | null; token: string; generation: number };
-export type WorkerResult = { code: "ok" | "disabled" | "configuration" | "busy" | "database" | "lease_lost" | "inventory"; pages: number; rows: number; erased: number; quarantined: number };
-const result = (code: WorkerResult["code"]): WorkerResult => ({ code, pages: 0, rows: 0, erased: 0, quarantined: 0 });
+export type WorkerResult = { code: "ok" | "disabled" | "configuration" | "busy" | "database" | "lease_lost" | "inventory"; pages: number; rows: number; erased: number; quarantined: number | null };
+// A count becomes known only after the leased finalization commits.
+const result = (code: WorkerResult["code"]): WorkerResult => ({ code, pages: 0, rows: 0, erased: 0, quarantined: null });
 class WorkerError extends Error { constructor(readonly code: WorkerResult["code"]) { super(code); } }
 
 async function setup(tx: Tx, remaining: number) {
@@ -283,7 +284,7 @@ export async function runSearchErasureWorker({ db, authority, requestId, maxPage
       }
     }
   }
-  if (summaryVerified && output.code === "ok" && output.quarantined>0) output.code = "inventory";
+  if (summaryVerified && output.code === "ok" && output.quarantined !== null && output.quarantined>0) output.code = "inventory";
   return output;
 }
 

@@ -63,4 +63,28 @@ describe("docs/specs/data-rights.md", () => {
     expect(await response.json()).toEqual({ code: "retry",quarantined: 2 });
   });
 
+  it("reports an unknown count when database failure precedes any lease", async () => {
+    const actual = await vi.importActual<typeof import("../../lib/data-rights/worker")>("../../lib/data-rights/worker");
+    const { createTestDatabase } = await import("../helpers/db-snapshot.mjs");
+    const { drizzle } = await import("drizzle-orm/pglite");
+    const client = await createTestDatabase();
+    try {
+      await client.exec("drop table data_rights_runtime");
+      vi.mocked(runDataRightsWorker).mockResolvedValueOnce(await actual.runSearchErasureWorker({
+        db: drizzle(client) as unknown as import("../../lib/db/client").AppDatabase,
+        authority: { origin: "https://realti.example",projectId: "fixture" },
+      }));
+      const response = await GET(new Request("https://realti.example/api/cron/data-rights",{ headers: { authorization: "Bearer synthetic-secret" } }));
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ code: "retry",quarantined: null });
+    } finally { await client.close(); }
+  });
+
+  it("preserves an unverified count after lease loss", async () => {
+    vi.mocked(runDataRightsWorker).mockResolvedValueOnce({ code: "lease_lost",pages: 0,rows: 0,erased: 0,quarantined: null });
+    const response = await GET(new Request("https://realti.example/api/cron/data-rights",{ headers: { authorization: "Bearer synthetic-secret" } }));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ code: "retry",quarantined: null });
+  });
+
 });
