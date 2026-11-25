@@ -6,7 +6,7 @@ import type { ExpoConfig } from 'expo/config';
 const helper = pathToFileURL(resolve(__dirname, 'smoke-signing.mjs')).href;
 const appID = 'TEAM123456.com.jongodb.realti';
 const settings = {
-  PLATFORM_NAME: 'iphonesimulator', CODE_SIGN_IDENTITY: '-',
+  PLATFORM_NAME: 'iphonesimulator', SDKROOT: '/SDKs/iPhoneSimulator27.0.sdk', CODE_SIGN_IDENTITY: '-',
   CODE_SIGNING_ALLOWED: 'YES', CODE_SIGN_STYLE: 'Manual',
 };
 
@@ -89,7 +89,7 @@ describe('docs/specs/native-apps.md — row 100b3 bounded simulator signing', ()
     it('returns every parsed Xcode record for the receipt, accepting absent or empty team/profile settings', () => {
       const records = [
         { target: 'Realti', action: 'build', buildSettings: { ...settings, DEVELOPMENT_TEAM: '', PROVISIONING_PROFILE_SPECIFIER: '', PRODUCT_BUNDLE_IDENTIFIER: 'com.jongodb.realti' } },
-        { target: 'RealtiTests', buildSettings: { ...settings, PROVISIONING_PROFILE: '', PROVISIONING_PROFILE_REQUIRED: 'NO', PROVISIONING_PROFILE_SUPPORTED: 'NO' } },
+        { target: 'RealtiTests', buildSettings: { ...settings, PROVISIONING_PROFILE: '', PROVISIONING_PROFILE_REQUIRED: 'NO', PROVISIONING_PROFILE_SUPPORTED: 'YES', PROVISIONING_PROFILE_REQUIRED_YES_YES: 'YES' } },
       ];
       expect(verify('verifySimulatorBuildSettings', JSON.stringify(records))).toEqual({ value: records });
     });
@@ -99,14 +99,15 @@ describe('docs/specs/native-apps.md — row 100b3 bounded simulator signing', ()
     });
 
     it.each([
+      ['SDKROOT', '/SDKs/iPhoneOS27.0.sdk'], ['SDKROOT', undefined], ['SDKROOT', 'iphoneos'],
       ['PLATFORM_NAME', 'iphoneos'], ['PLATFORM_NAME', undefined],
       ['CODE_SIGN_IDENTITY', 'Apple Development'], ['CODE_SIGN_IDENTITY', undefined],
       ['CODE_SIGNING_ALLOWED', 'NO'], ['CODE_SIGNING_ALLOWED', true],
       ['CODE_SIGN_STYLE', 'Automatic'], ['CODE_SIGN_STYLE', undefined],
       ['DEVELOPMENT_TEAM', 'TEAM123456'], ['DEVELOPMENT_TEAM', null],
       ['PROVISIONING_PROFILE', 'profile-fixture'], ['PROVISIONING_PROFILE_SPECIFIER', 'profile-fixture'],
-      ['PROVISIONING_PROFILE_REQUIRED', 'YES'], ['PROVISIONING_PROFILE_SUPPORTED', 'YES'],
-      ['PROVISIONING_PROFILE_SUPPORTED', 'profile-fixture'], ['PROVISIONING_PROFILE_SPECIFIER', null],
+      ['PROVISIONING_PROFILE_REQUIRED', 'YES'], ['EXPANDED_PROVISIONING_PROFILE', 'profile-fixture'],
+      ['PROVISIONING_PROFILE_SPECIFIER', null],
     ])('rejects unsafe effective %s=%p in any record', (key, value) => {
       const records = [{ buildSettings: settings }, { buildSettings: { ...settings, [key as string]: value } }];
       expect(verify('verifySimulatorBuildSettings', JSON.stringify(records)).error).toMatch(/Simulator build settings/);

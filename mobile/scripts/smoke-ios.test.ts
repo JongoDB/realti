@@ -43,7 +43,7 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
         run: async (command,args,options) => {
           record('run',command,args,options);
           if (command === 'xcodebuild' && args.includes('-showBuildSettings')) return JSON.stringify([{target:'Realti',buildSettings:{
-            PLATFORM_NAME: fail === 'bad-sdk' ? 'iphoneos' : 'iphonesimulator',
+            PLATFORM_NAME: 'iphonesimulator',
             SDKROOT: fail === 'bad-sdk' ? '/SDKs/iPhoneOS27.0.sdk' : '/SDKs/iPhoneSimulator27.0.sdk',
             CODE_SIGN_IDENTITY: fail === 'bad-identity' ? 'Apple Development' : '-', CODE_SIGNING_ALLOWED:'YES', CODE_SIGN_STYLE:'Manual',
             DEVELOPMENT_TEAM: fail === 'bad-team' ? 'FORBIDDEN' : '', PROVISIONING_PROFILE_SPECIFIER: fail === 'bad-profile' ? 'FORBIDDEN' : '',
