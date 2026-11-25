@@ -9,7 +9,8 @@ import { toRulesFacts } from "../state-rules/intake-adapter";
 import { askRoleLabel, canonicalJson, nationalFacts, ruleContentHash, topics, topicPhases, type Facts, type Rule, type StatePack } from "../state-rules/model";
 import { propertyZone } from "../state-rules/periods";
 import { homesteadPreview, nationalTemplates, templateVerifiedOn } from "./templates";
-import type { GeneratedFields, Phase } from "./origins";
+import type { DateProposal, GeneratedFields, Phase } from "./origins";
+import { calculateDateProposal, relevantRuleFacts } from "./date-proposals";
 
 export const hash = (value: unknown) => createHash("sha256").update(canonicalJson(value)).digest("hex");
 export const stepTitle = (text: string) => Array.from(text).length <= 200 ? text : Array.from(text).slice(0, 199).join("") + "…";
@@ -20,6 +21,8 @@ export type Candidate = {
   originVersion: string | null; phase: Phase; inputHash: string; generatedFields: GeneratedFields;
   replacesRuleIds: string[];
   materialize: boolean;
+  dateProposal: DateProposal | null;
+  reviewHash: string;
 };
 export type GenerationInput = { facts: PlanFacts; home: typeof homes.$inferSelect | null; packs: StatePack[]; checks: RuleCheck[]; privateUse: boolean; now: Date };
 function referencedFacts(rule: Rule, facts: Facts, pack: Pick<StatePack, "facts">) {
@@ -66,7 +69,8 @@ export function proposePlan(input: GenerationInput) {
       source: { ...manualSource, url: template.url, quote: template.quote }, templateVerifiedOn,
       inputReferences: template.id === "preapproval" ? ["household.financing"] : [],
     };
-    candidates.push({ contextKey: "household", originKind: "national", semanticKey: template.id, originVersion: template.version, phase: "pre_offer", inputHash: hash({ template, asOf, facts: template.id === "preapproval" ? facts["household.financing"] : null }), generatedFields, replacesRuleIds: [], materialize: true });
+    const reviewHash = hash({ template });
+    candidates.push({ contextKey: "household", originKind: "national", semanticKey: template.id, originVersion: template.version, phase: "pre_offer", inputHash: hash({ template, asOf, facts: template.id === "preapproval" ? facts["household.financing"] : null }), generatedFields: { ...generatedFields, reviewHash }, replacesRuleIds: [], materialize: true, reviewHash, dateProposal: null });
   }
   // The national intake question remains pre-offer even when a later rule has
   // the same missing input. Other causes remain in evaluation.unknown.
@@ -88,8 +92,21 @@ export function proposePlan(input: GenerationInput) {
       { kind: pin.source_kind, url: pin.source_url, quote: pin.source_quote, locator: pin.source_locator, ruleId: pin.source_rule_key, ruleVersion: pin.source_rule_version }, rule.statement);
     generatedFields.inputReferences = Object.keys(relevant);
     generatedFields.requiredDocumentCode = rule.effect.kind === "task" ? rule.effect.requiredDocumentCode : null;
+    const dateKeys = new Set(rule.effect.kind === "period" ? [rule.effect.anchor,
+      ...("anchorChoice" in rule.effect ? rule.effect.anchorChoice?.events ?? [] : []),
+      ...("offset" in rule.effect && typeof rule.effect.offset.days !== "number" ? [rule.effect.offset.days.fact] : []),
+    ] : []);
+    const reviewHash = hash({ context, rule: ruleContentHash(rule), status: rule.status,
+      checks: input.checks.filter(check => check.ruleId === rule.ruleId && check.version === rule.version),
+      // Applicability/selection facts matter; arithmetic anchors and term values
+      // live in the independent date proposal, never the material review key.
+      facts: Object.fromEntries(Object.entries(relevantRuleFacts({ ...rule, effect: { kind: "task", label: "", requiredDocumentCode: null } }, facts, declarationContext)).filter(([key]) => !dateKeys.has(key))),
+    });
+    generatedFields.reviewHash = reviewHash;
+    const date = rule.effect.kind === "period" ? calculateDateProposal(input, { ruleId: rule.ruleId, version: rule.version }) : null;
+    if (date?.eligible) for (const text of date.questions) gaps.push({ text, ruleId: rule.ruleId, topic: rule.topic, askRole: text.includes("time zone") ? "title" : rule.askRole });
     candidates.push({ contextKey: context, originKind: "rule", semanticKey: rule.ruleId, originVersion: String(rule.version), phase: rule.phase,
-      inputHash: hash({ ...evidence, rule: ruleContentHash(rule), status: rule.status, facts: relevant }), generatedFields, replacesRuleIds: rule.replacesRuleIds, materialize: Boolean(input.home && factValue(facts, "home.state")) });
+      inputHash: hash({ ...evidence, rule: ruleContentHash(rule), status: rule.status, facts: relevant }), generatedFields, replacesRuleIds: rule.replacesRuleIds, materialize: Boolean(input.home && factValue(facts, "home.state")), reviewHash, dateProposal: date?.eligible ? date.proposal : null });
   }
   const gapTexts = new Set<string>();
   for (const gap of gaps) {
@@ -105,8 +122,9 @@ export function proposePlan(input: GenerationInput) {
     const generatedFields = fields(gap.text, planCopy.gapReason(askRoleLabel(gap.askRole)), "buyer", "general", gap.topic ? topics.indexOf(gap.topic as typeof topics[number]) : topics.length, gap.askRole);
     generatedFields.inputReferences = Object.keys(gapFacts);
     const nationalFinancing = gap.text === financingQuestion && financing === undefined;
+    const reviewHash = hash({ context: nationalFinancing ? "household" : context, gap, phase });
     candidates.push({ contextKey: nationalFinancing ? "household" : context, originKind: "gap", semanticKey: `gap:${createHash("sha256").update(gap.text).digest("hex")}`, originVersion: null, phase,
-      inputHash: hash({ ...(nationalFinancing ? { context: "household", asOf } : evidence), gap, facts: gapFacts }), generatedFields, replacesRuleIds: [], materialize: nationalFinancing || Boolean(input.home && factValue(facts, "home.state")) });
+      inputHash: hash({ ...(nationalFinancing ? { context: "household", asOf } : evidence), gap, facts: gapFacts }), generatedFields: { ...generatedFields, reviewHash }, replacesRuleIds: [], materialize: nationalFinancing || Boolean(input.home && factValue(facts, "home.state")), reviewHash, dateProposal: null });
   }
   return { candidates, later: [...candidates.filter(candidate => candidate.phase !== "pre_offer"), homesteadPreview], evaluation, asOf, asOfZone: zone ?? "UTC", notice,
     guidance: !input.home || !facts["home.state"] ? planCopy.noLocation : !pack ? planCopy.noGuidance : !permitted ? planCopy.guideNotReady : null };

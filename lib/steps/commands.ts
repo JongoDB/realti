@@ -122,6 +122,9 @@ export async function updateStep(actor: string | null, searchId: string, stepId:
     }
     if (assignment.length) events.push({ event: "step.assignment_changed", payload: { fields: assignment, oldAssignment: { role: access.step.ownerRole, userId: access.step.assignedUserId }, newAssignment: { role: step.ownerRole, userId: step.assignedUserId } } });
     if (dates.length) events.push({ event: "step.date_changed", payload: { fields: dates, oldDate: access.step.dueOn, newDate: step.dueOn,
+      // An explicit household override can keep the civil date while clearing
+      // its rule derivation; changed field names alone cannot express that intent.
+      ...(origin && Object.hasOwn(changes, "dueOn") ? { manualDateIntent: true } : {}),
       oldDerivation: { countsFromKey: access.step.countsFromKey, countsFromOn: access.step.countsFromOn, periodDays: access.step.periodDays, dayBasis: access.step.dayBasis, countingConvention: access.step.countingConvention },
       newDerivation: { countsFromKey: step.countsFromKey, countsFromOn: step.countsFromOn, periodDays: step.periodDays, dayBasis: step.dayBasis, countingConvention: step.countingConvention },
     } });

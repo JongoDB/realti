@@ -18,6 +18,23 @@ export const planCopy = {
   stale: "This Plan changed. Copy any answers you want to keep, then reload.",
   contextStale: "This home's address changed. Copy any answers you want to keep, then reload.",
   invalid: "Check your answers and try again.",
+  changesTitle: "Review Plan changes",
+  keepStep: "Keep existing step",
+  replaceStep: "Replace with proposed step",
+  confirmNewDate: "Confirm new date",
+  keepDate: "Keep existing date",
+  keepFollowUp: "Keep for follow-up",
+  earlier: "Move to earlier work",
+  remove: "Remove from Plan",
+  generatedRemoval: "Use Remove from Plan for a generated step.",
+  assignmentNotCarried: "Not carried over",
+  assignmentUnavailable: "This assignment is no longer valid for the proposed step.",
+  ambiguousReplacement: "Replacement not on file · Ask your agent or attorney to review these changes.",
+  reviewStale: "This proposed change is out of date. Reload before reviewing it.",
+  dateIneligible: "This date can't be confirmed from the current source. Review the Plan and ask your agent or attorney.",
+  dateUnresolved: "Confirm the missing information before confirming this date.",
+  dateReviewRequired: "The inputs for this confirmed date changed. Review the Plan change before confirming another date.",
+  dateProposalStale: "This proposed date changed. Review the new calculation before confirming it.",
 };
 
 export const completionCopy = {

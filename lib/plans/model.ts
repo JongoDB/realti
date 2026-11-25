@@ -42,7 +42,10 @@ export const planEventNames = [
 export type PlanEventName = typeof planEventNames[number];
 export type IntakeResult = { ok: true; revision: number };
 export type FactChange = { key: string; scope: string; provenance: FactValue["provenance"] | null; reported: boolean; removed?: true };
-export type PlanCommand = "build" | "refresh" | "save" | "report" | "legacy" | "context";
+export type PlanCommand = "build" | "refresh" | "save" | "report" | "legacy" | "context" | "review" | "adopt" | "remove" | "confirm_date";
+export type PlanChangeChoice = "keep" | "replace" | "earlier" | "remove" | "keep_date";
+export type PlanChangeResult = { ok: true; stepId: string; successorStepId: string | null; choice: PlanChangeChoice; notices?: string[] };
+export type StepDateResult = { ok: true; stepId: string; on: string; confirmedAt: string };
 export type StepSourceReference = { kind: string; url: string | null; documentId: string | null; ruleKey: string | null; ruleVersion: string | null };
 export type PlanEventPayload = {
   command?: PlanCommand;
@@ -53,7 +56,7 @@ export type PlanEventPayload = {
   result?: IntakeResult;
   stepIds?: string[];
   semanticKeys?: string[];
-  choice?: "keep" | "replace" | "earlier" | "remove";
+  choice?: PlanChangeChoice;
   fields?: string[];
   oldDate?: string | null;
   newDate?: string | null;
@@ -62,6 +65,10 @@ export type PlanEventPayload = {
   hashes?: string[];
   versions?: (number | null)[];
   commandResult?: { ok: true; stepId: string; status: string; completedAt: string | null; completedByUserId: string | null; completedActorErased: boolean; updatedAt: string };
+  reviewResult?: PlanChangeResult;
+  dateResult?: StepDateResult;
+  manualDateSourceEventId?: string;
+  manualDateIntent?: true;
   sharing?: { shared: true; participantId: string };
   oldDerivation?: Record<string, unknown>;
   newDerivation?: Record<string, unknown>;

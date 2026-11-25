@@ -13,6 +13,7 @@ export type GeneratedFields = {
   askRole: Rule["askRole"] | null;
   order: number;
   requiredDocumentCode: string | null;
+  reviewHash?: string;
 };
-// Reserved for RLT-45b. Generation never writes operative Step dates.
+// Generation stores proposals here, never operative Step dates.
 export type DateProposal = { on: string | null; convention: CountingConvention; inputHash: string; ruleVersion: string };
