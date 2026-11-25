@@ -6,8 +6,10 @@ import { createServer as httpServer } from 'node:http';
 import { createServer as socketServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { verifySimulatorBuildSettings, verifySimulatorEntitlements } from './smoke-signing.mjs';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
+const bundle = 'com.jongodb.realti';
 const udidPattern = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 
 function localPort(value, fallback, name) {
@@ -20,6 +22,7 @@ function localPort(value, fallback, name) {
 
 function configuration(source) {
   if (source.REALTI_SERVER && source.REALTI_SERVER !== 'local') throw new Error('smoke:ios requires REALTI_SERVER=local');
+  if (!/^[A-Z0-9]{10}$/.test(source.APPLE_TEAM_ID ?? '')) throw new Error('smoke:ios requires the public APPLE_TEAM_ID prefix');
   const app = localPort(source.E2E_APP_PORT ?? source.REALTI_LOCAL_PORT, '3340', 'E2E_APP_PORT');
   const local = localPort(source.REALTI_LOCAL_PORT, app, 'REALTI_LOCAL_PORT');
   const db = localPort(source.E2E_DB_PORT, '54360', 'E2E_DB_PORT');
@@ -29,7 +32,7 @@ function configuration(source) {
   for (const key of ['PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'JAVA_HOME', 'DEVELOPER_DIR']) {
     if (source[key] !== undefined) env[key] = source[key];
   }
-  return { ...env, REALTI_SERVER: 'local', REALTI_LOCAL_PORT: app, REALTI_BUILD_NUMBER: '1',
+  return { ...env, APPLE_TEAM_ID: source.APPLE_TEAM_ID, REALTI_SMOKE: '1', REALTI_SERVER: 'local', REALTI_LOCAL_PORT: app, REALTI_BUILD_NUMBER: '1',
     E2E_APP_PORT: app, E2E_DB_PORT: db, E2E_NEXT: 'start', E2E: '1',
     EXPO_NO_DOTENV: '1', EXPO_OFFLINE: '1', EXPO_NO_TELEMETRY: '1',
     NEXT_TELEMETRY_DISABLED: '1', MAESTRO_CLI_NO_ANALYTICS: 'true', CI: '1' };
@@ -173,10 +176,20 @@ export async function runSmoke({ root = repository, env: source = process.env, i
     await command(process.execPath, [join(mobile, 'node_modules/expo/bin/cli'), 'prebuild', '--platform', 'ios', '--clean', '--no-install']);
     await command('pod', ['install'], join(mobile, 'ios'));
     const derived = join(evidence, 'DerivedData');
-    await command('xcodebuild', ['-workspace', join(mobile, 'ios/Realti.xcworkspace'), '-scheme', 'Realti',
+    const buildArguments = ['-workspace', join(mobile, 'ios/Realti.xcworkspace'), '-scheme', 'Realti',
       '-configuration', 'Release', '-sdk', 'iphonesimulator', '-destination', `id=${simulator}`,
-      '-derivedDataPath', derived, 'CODE_SIGNING_ALLOWED=NO', 'build']);
-    await command('xcrun', ['simctl', 'install', simulator, join(derived, 'Build/Products/Release-iphonesimulator/Realti.app')]);
+      '-derivedDataPath', derived, 'CODE_SIGNING_ALLOWED=YES', 'CODE_SIGN_IDENTITY=-', 'CODE_SIGN_STYLE=Manual',
+      'DEVELOPMENT_TEAM=', 'PROVISIONING_PROFILE_SPECIFIER=', 'PROVISIONING_PROFILE='];
+    // Inspect the effective settings with exactly the same overrides before starting the build.
+    const settings = await command('xcodebuild', [...buildArguments, '-showBuildSettings', '-json']);
+    verifySimulatorBuildSettings(settings);
+    await writeFile(join(evidence, 'effective-build-settings.json'), settings, { mode: 0o600 });
+    await command('xcodebuild', [...buildArguments, 'build']);
+    const app = join(derived, 'Build/Products/Release-iphonesimulator/Realti.app');
+    const embedded = await command('codesign', ['-d', '--entitlements', ':-', app]);
+    receipt.entitlements = verifySimulatorEntitlements(embedded, `${env.APPLE_TEAM_ID}.${bundle}`);
+    await writeFile(join(evidence, 'embedded-entitlements.plist'), embedded, { mode: 0o600 });
+    await command('xcrun', ['simctl', 'install', simulator, app]);
     harness = await io.start(process.execPath, [join(root, 'tests/ui/dev-server.mjs')], {
       cwd: root, env, signal, log: join(evidence, 'harness.log'),
     });

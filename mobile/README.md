@@ -13,12 +13,19 @@ PNGs. SDK 58 configures the splash through `expo-splash-screen`.
 
 ## Simulator smoke
 
+Set `APPLE_TEAM_ID` to the public App ID prefix supplied for this app. It is
+used for the prebuilt application identifier and Keychain access group, and
+is not stored in source.
+
 Run `npm --prefix mobile run smoke:ios` under the repository's machine-wide
 gate lock. This worktree uses `E2E_APP_PORT=3340 E2E_DB_PORT=54360`; the app's
 `REALTI_LOCAL_PORT` must match the app port. The runner refuses occupied ports.
 
-The runner builds an unsigned Release simulator app, starts the production
+The runner builds a Release simulator app with ad-hoc identity `-`, starts the production
 Next.js E2E harness backed by PGlite, and runs Maestro with analytics disabled.
+It uses no certificate, provisioning profile or Apple authentication; effective
+build settings must show the simulator SDK, ad-hoc identity and empty team/profile
+settings. The embedded entitlements are checked and saved in the evidence.
 It creates one iOS 27 simulator and deletes that simulator during cleanup.
 Evidence, including command logs, Maestro output, screenshots and a receipt,
 is written under the ignored `.smoke-evidence/` directory.
