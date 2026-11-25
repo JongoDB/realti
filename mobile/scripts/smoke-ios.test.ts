@@ -1,0 +1,202 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { createRequire } from 'node:module';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const runner = pathToFileURL(resolve(__dirname, 'smoke-ios.mjs')).href;
+const ownUDID = '11111111-2222-4333-8444-555555555555';
+function minimalEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, NODE_ENV: 'test' };
+  Reflect.deleteProperty(env, 'NODE_ENV');
+  return env;
+}
+
+// Exercise the exported runner in Node (including its real evidence files), replacing only
+// process/network boundaries. No simulator, build, socket, database or Apple service is used.
+function smoke(env: Record<string, string | undefined> = {}, fail = '') {
+  const root = mkdtempSync(join(tmpdir(), 'realti-smoke-test-'));
+  const program = `
+    import { runSmoke } from ${JSON.stringify(runner)};
+    const events = [];
+    const fail = ${JSON.stringify(fail)};
+    let outcome;
+    const controller = new AbortController();
+    const record = (kind, command, args, options) => {
+      events.push({kind, command, args, env: options?.env, cwd: options?.cwd});
+      if (fail && args?.some(arg => arg.includes(fail))) throw new Error('fake failure: ' + fail);
+    };
+    try {
+      outcome = await runSmoke({ root: ${JSON.stringify(root)}, env: ${JSON.stringify(env)}, signal: controller.signal, io: {
+        checkPorts: async ports => { events.push({kind:'ports', ports}); if (fail === 'ports') throw new Error('port occupied'); },
+        serveFixture: async ({port}) => {
+          events.push({kind:'fixture-listen', port});
+          if (fail === 'fixturebusy' && port === 55001) throw Object.assign(new Error('bind race'), {code:'EADDRINUSE'});
+          return {url:'http://127.0.0.1:'+port+'/source', stop:async()=>events.push({kind:'fixture-stop'})};
+        },
+        waitReady: async (url, child) => { events.push({kind:'ready', url}); if (fail === 'ready') throw new Error('harness exited'); },
+        start: async (command, args, options) => {
+          record('start',command,args,options);
+          return {stop: async()=>events.push({kind:'harness-stop'})};
+        },
+        run: async (command,args,options) => {
+          record('run',command,args,options);
+          if (command === 'lsof' && fail === 'fixturebusy' && args.includes('-iTCP:55000')) return '123';
+          if (args.includes('runtimes')) return JSON.stringify({runtimes:[{name:'iOS 27.0',version:'27.0',identifier:'ios27',isAvailable:true}]});
+          if (args.includes('devicetypes')) return JSON.stringify({devicetypes:[{name:'iPhone 17',identifier:'iphone17'}]});
+          if (args.includes('create')) {
+            if (fail === 'abort-create') controller.abort(new Error('interrupted create'));
+            options.signal?.throwIfAborted();
+            return '${ownUDID}';
+          }
+          return '';
+        },
+      }});
+      console.log(JSON.stringify({outcome,events}));
+    } catch(error) { console.log(JSON.stringify({error:error.message,events})); }
+  `;
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', program], {
+    encoding: 'utf8', env: minimalEnv(),
+  });
+  try {
+    expect(result.status).toBe(0);
+    return { ...JSON.parse(result.stdout.trim()), root,
+      receipt: result.stdout.includes('"outcome"')
+        ? JSON.parse(readFileSync(join(JSON.parse(result.stdout).outcome.evidence, 'receipt.json'), 'utf8')) : undefined };
+  } finally { rmSync(root, { recursive: true, force: true }); }
+}
+
+type Event = { kind: string; command?: string; args?: string[]; env?: Record<string, string>; cwd?: string };
+const commands = (result: { events: Event[] }) => result.events.filter(event => event.kind === 'run');
+const yaml = createRequire(__filename)('js-yaml') as { loadAll(source: string): unknown[] };
+type Step = Record<string, unknown>;
+function flow(name: string) {
+  const [header, steps] = yaml.loadAll(readFileSync(resolve(__dirname, '../smoke', `${name}.yaml`), 'utf8'));
+  expect(header).toMatchObject({ appId: 'com.jongodb.realti' });
+  return steps as Step[];
+}
+
+describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
+  it('builds a local unsigned Release, seeds after requesting email, runs shell and unreachable, and deletes only its simulator', () => {
+    const result = smoke({ DATABASE_URL: 'forbidden', ASC_CONFIG: 'forbidden', REALTI_SERVER: 'local' });
+    expect(result.error).toBeUndefined();
+    const calls = commands(result);
+    const build = calls.find(call => call.command === 'xcodebuild')!;
+    expect(build.args).toEqual(expect.arrayContaining([
+      '-configuration', 'Release', '-sdk', 'iphonesimulator',
+      '-destination', `id=${ownUDID}`, 'CODE_SIGNING_ALLOWED=NO',
+    ]));
+    expect(build.env).toMatchObject({ REALTI_SERVER: 'local', REALTI_LOCAL_PORT: '3340',
+      E2E_APP_PORT: '3340', E2E_DB_PORT: '54360', EXPO_NO_TELEMETRY: '1', MAESTRO_CLI_NO_ANALYTICS: 'true' });
+    expect(build.env).not.toHaveProperty('ASC_CONFIG');
+    expect(build.env).not.toHaveProperty('DATABASE_URL');
+    const harness = result.events.find((event: Event) => event.kind === 'start');
+    expect(harness.args).toEqual([join(result.root, 'tests/ui/dev-server.mjs')]);
+    expect(harness.env.E2E_NEXT).toBe('start');
+    const flows = calls.filter(call => call.command === 'maestro');
+    expect(flows.map(call => call.args!.at(-1)?.split('/').at(-1))).toEqual(['sign-in.yaml', 'shell.yaml', 'unreachable.yaml']);
+    expect(flows.every(call => call.args!.includes(ownUDID))).toBe(true);
+    expect(flows[1].args).toEqual(expect.arrayContaining(['-e', expect.stringMatching(/^CODE=\d{6}$/)]));
+    const request = calls.indexOf(flows[0]);
+    const seed = calls.findIndex(call => call.args?.some(arg => arg.endsWith('seed-native-smoke.ts')) && call.args.includes('code'));
+    expect(seed).toBeGreaterThan(request);
+    expect(seed).toBeLessThan(calls.indexOf(flows[1]));
+    const seeds = calls.filter(call => call.args?.some(arg => arg.endsWith('seed-native-smoke.ts')));
+    expect(seeds).toHaveLength(2);
+    for (const seeded of seeds) {
+      expect(seeded.args).toEqual(expect.arrayContaining(['--conditions=react-server', '--apply']));
+      expect(seeded.env?.DATABASE_URL).toBe('postgresql://postgres:postgres@127.0.0.1:54360/postgres');
+    }
+    expect(result.events.findIndex((event: Event) => event.kind === 'harness-stop'))
+      .toBeLessThan(result.events.indexOf(flows[2]));
+    expect(calls.filter(call => call.args?.includes('delete')).map(call => call.args))
+      .toEqual([['simctl', 'delete', ownUDID]]);
+    expect(calls.filter(call => call.args?.includes('create'))).toHaveLength(1);
+    expect(result.receipt).toMatchObject({ status: 'passed', simulator: ownUDID });
+    expect(result.outcome.evidence.startsWith(join(result.root, '.smoke-evidence/'))).toBe(true);
+  });
+
+  it.each([
+    { REALTI_SERVER: 'beta' }, { E2E_APP_PORT: '443' }, { E2E_DB_PORT: 'nope' },
+    { E2E_APP_PORT: '3341', REALTI_LOCAL_PORT: '3340' }, { E2E_DB_PORT: '3340' },
+  ])('refuses unsafe or conflicting configuration before any command: %j', env => {
+    const result = smoke(env);
+    expect(result.error).toBeTruthy();
+    expect(commands(result)).toEqual([]);
+  });
+
+  it('accepts matching explicit local ports', () => {
+    const result = smoke({ REALTI_LOCAL_PORT: '3341', E2E_APP_PORT: '3341', E2E_DB_PORT: '54361' });
+    expect(result.error).toBeUndefined();
+    expect(result.events.find((event: Event) => event.kind === 'start').env).toMatchObject({
+      E2E_APP_PORT: '3341', E2E_DB_PORT: '54361', REALTI_LOCAL_PORT: '3341',
+    });
+  });
+
+  it('checks fixture ports with lsof in 55000–55999 and retries an occupied port and a bind race', () => {
+    const result = smoke({}, 'fixturebusy');
+    expect(result.error).toBeUndefined();
+    expect(commands(result).filter(call => call.command === 'lsof').map(call => call.args)).toEqual([
+      ['-nP', '-iTCP:55000', '-sTCP:LISTEN', '-t'],
+      ['-nP', '-iTCP:55001', '-sTCP:LISTEN', '-t'],
+      ['-nP', '-iTCP:55002', '-sTCP:LISTEN', '-t'],
+    ]);
+    expect(result.events.filter((event: Event) => event.kind === 'fixture-listen').map((event: {port:number}) => event.port)).toEqual([55001, 55002]);
+  });
+
+  it.each(['ports', 'ready', 'prebuild', 'shell.yaml', 'unreachable.yaml', 'abort-create'])('fails closed and cleans up after %s fails', failure => {
+    const result = smoke({}, failure);
+    expect(result.error).toBeTruthy();
+    const calls = commands(result);
+    const created = calls.some(call => call.args?.includes('create'));
+    expect(calls.filter(call => call.args?.includes('delete')).map(call => call.args))
+      .toEqual(created ? [['simctl', 'delete', ownUDID]] : []);
+    if (result.events.some((event: Event) => event.kind === 'start')) {
+      expect(result.events.filter((event: Event) => event.kind === 'harness-stop')).toHaveLength(1);
+    }
+    if (failure === 'shell.yaml') expect(calls.some(call => call.args?.some(arg => arg.endsWith('unreachable.yaml')))).toBe(false);
+  });
+
+  it('runs a passkey/email prelude, two same-fragment link taps with native chrome assertions, and an unreachable check', () => {
+    const prelude = flow('sign-in');
+    expect(prelude).toContainEqual({ assertVisible: 'Sign in with a passkey' });
+    expect(prelude).toContainEqual({ tapOn: 'Email me a sign-in link' });
+    const shell = flow('shell');
+    expect(shell).toContainEqual({ inputText: '${CODE}' });
+    const repeated = shell.find(step => step.repeat)!.repeat as { times: number; commands: Step[] };
+    expect(repeated.times).toBe(2);
+    expect(repeated.commands).toContainEqual({ tapOn: { text: 'Record professional confirmation', index: 0 } });
+    const tap = repeated.commands.findIndex(step => step.tapOn);
+    expect(repeated.commands.slice(tap + 1)).toContainEqual({ assertVisible: { id: 'native-tab-bar' } });
+    expect(shell).toContainEqual({ assertVisible: 'Realti smoke source' });
+    expect(shell).toContainEqual({ tapOn: 'Sign out' });
+    expect(flow('unreachable')).toContainEqual({ assertVisible: "Couldn't reach Realti" });
+  });
+
+  it('the E2E seed entry refuses nonlocal runs before loading database/auth modules', () => {
+    const result = spawnSync(process.execPath, ['--import', 'tsx', resolve(__dirname, '../../tests/ui/seed-native-smoke.ts'), '--apply', 'household', 'https://example.com'], {
+      cwd: resolve(__dirname, '../..'), encoding: 'utf8', env: minimalEnv(),
+    });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('Native smoke seeding requires E2E_NEXT=start and REALTI_SERVER=local');
+  });
+
+  it.each([
+    { apply: false, url: undefined, message: 'DRY RUN' },
+    { apply: true, url: undefined, message: 'explicit harness DATABASE_URL' },
+    { apply: true, url: 'postgresql://postgres:postgres@db.example.com:54360/postgres', message: 'explicit harness DATABASE_URL' },
+    { apply: true, url: 'postgresql://postgres:postgres@127.0.0.1:54361/postgres', message: 'explicit harness DATABASE_URL' },
+  ])('seed guard validates apply=$apply and database=$url without connecting', ({apply, url, message}) => {
+    const env: Record<string, string | undefined> = {
+      PATH: process.env.PATH, E2E_NEXT: 'start', REALTI_SERVER: 'local',
+      REALTI_LOCAL_PORT: '3340', E2E_APP_PORT: '3340', E2E_DB_PORT: '54360', DATABASE_URL: url,
+    };
+    const result = spawnSync(process.execPath, ['--import', 'tsx', resolve(__dirname, '../../tests/ui/seed-native-smoke.ts'),
+      ...(apply ? ['--apply'] : []), 'household', 'http://127.0.0.1:55000/source'], {
+      cwd: resolve(__dirname, '../..'), encoding: 'utf8', env: Object.assign(minimalEnv(), env),
+    });
+    expect(result.status).toBe(apply ? 1 : 0);
+    expect(result.stdout + result.stderr).toContain(message);
+  });
+});

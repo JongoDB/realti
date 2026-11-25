@@ -34,3 +34,4 @@ test-results/
 mobile/ios/
 mobile/android/
 mobile/.expo/
+.smoke-evidence/

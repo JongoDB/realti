@@ -1,0 +1,136 @@
+appId: com.jongodb.realti
+---
+# Continue the prelude's running app. Relaunching here would lose the native email screen.
+- assertVisible: Check your email
+- tapOn: Code
+- inputText: ${CODE}
+- extendedWaitUntil:
+    visible:
+      id: native-tab-bar
+    timeout: 30000
+- assertVisible:
+    text: Homes
+    selected: true
+- assertVisible: Offers
+- assertVisible: Add home
+- assertVisible: Brief
+- assertVisible: People
+- takeScreenshot: ${EVIDENCE}/native-homes
+- tapOn:
+    text: Brief
+    childOf:
+      id: native-tab-bar
+- extendedWaitUntil:
+    visible: What the household needs. Every home is scored against these rules.
+    timeout: 15000
+- assertVisible:
+    text: Brief
+    selected: true
+- assertVisible:
+    text: Homes
+    selected: false
+# A back gesture must not restore Homes after the native tab's replace navigation.
+- swipe:
+    start: 1%, 45%
+    end: 90%, 45%
+    duration: 500
+- assertVisible: What the household needs. Every home is scored against these rules.
+- takeScreenshot: ${EVIDENCE}/brief-replaces-homes
+- tapOn:
+    text: Homes
+    childOf:
+      id: native-tab-bar
+- tapOn: Your account, Bea
+- tapOn: Search settings
+- scrollUntilVisible:
+    element:
+      text: About your purchase
+      index: 1
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    text: About your purchase
+    index: 1
+- extendedWaitUntil:
+    visible: Saved home
+    timeout: 15000
+- assertVisible:
+    id: native-tab-bar
+# The source is a runner-owned HTTP fixture on 127.0.0.1, a different origin from localhost.
+- scrollUntilVisible:
+    element:
+      text: 'Source: US Census Geocoder'
+    direction: DOWN
+- tapOn: 'Source: US Census Geocoder'
+- extendedWaitUntil:
+    visible: Realti smoke source
+    timeout: 15000
+- assertVisible: Realti smoke source
+- assertNotVisible:
+    id: native-tab-bar
+- takeScreenshot: ${EVIDENCE}/in-app-browser
+- tapOn: Done
+- assertVisible:
+    id: native-tab-bar
+# Real WebKit same-fragment regression: both taps must hit the read-only time-zone field's
+# anchor, not the identically named section heading or form submit. Scroll back to that field
+# before each tap; the first jump opens the confirmation details far below it.
+- scrollUntilVisible:
+    element:
+      text: property time zone
+      index: 0
+    direction: DOWN
+- repeat:
+    times: 2
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: property time zone
+            index: 0
+          direction: UP
+          centerElement: true
+      - scrollUntilVisible:
+          element:
+            text: Record professional confirmation
+            index: 0
+          direction: DOWN
+          centerElement: true
+      - tapOn:
+          text: Record professional confirmation
+          index: 0
+      - assertVisible: Confirm property time zone
+      - assertVisible:
+          id: native-tab-bar
+      - assertVisible: Homes
+      - assertVisible: Brief
+- assertVisible:
+    id: native-tab-bar
+- takeScreenshot: ${EVIDENCE}/same-fragment-second-tap
+- tapOn:
+    text: Homes
+    childOf:
+      id: native-tab-bar
+- tapOn: Your account, Bea
+- tapOn: Account
+- extendedWaitUntil:
+    visible: Profile
+    timeout: 15000
+- assertNotVisible:
+    id: native-tab-bar
+- scrollUntilVisible:
+    element:
+      text: 'iPhone app .* \(build 1\)'
+    direction: DOWN
+- assertVisible: 'iPhone app .* \(build 1\)'
+- takeScreenshot: ${EVIDENCE}/account-app-version
+- scrollUntilVisible:
+    element:
+      text: Your account, Bea
+    direction: UP
+- tapOn: Your account, Bea
+- tapOn: Sign out
+- extendedWaitUntil:
+    visible: Sign in to Realti
+    timeout: 30000
+- assertVisible: Sign in with a passkey
+- takeScreenshot: ${EVIDENCE}/signed-out

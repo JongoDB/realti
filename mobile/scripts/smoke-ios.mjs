@@ -1,0 +1,234 @@
+import { spawn } from 'node:child_process';
+import { randomInt, randomUUID } from 'node:crypto';
+import { createWriteStream } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { createServer as httpServer } from 'node:http';
+import { createServer as socketServer } from 'node:net';
+import { join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const repository = fileURLToPath(new URL('../../', import.meta.url));
+const udidPattern = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
+
+function localPort(value, fallback, name) {
+  const raw = value ?? fallback;
+  if (!/^\d+$/.test(raw) || Number(raw) < 1024 || Number(raw) > 65535) {
+    throw new Error(`${name} must be an unprivileged local port (1024–65535)`);
+  }
+  return String(Number(raw));
+}
+
+function configuration(source) {
+  if (source.REALTI_SERVER && source.REALTI_SERVER !== 'local') throw new Error('smoke:ios requires REALTI_SERVER=local');
+  const app = localPort(source.E2E_APP_PORT ?? source.REALTI_LOCAL_PORT, '3340', 'E2E_APP_PORT');
+  const local = localPort(source.REALTI_LOCAL_PORT, app, 'REALTI_LOCAL_PORT');
+  const db = localPort(source.E2E_DB_PORT, '54360', 'E2E_DB_PORT');
+  if (app !== local || app === db) throw new Error('App/local ports must match and the database port must differ');
+  // Do not forward provider secrets, ASC configuration, signing identity or a real DATABASE_URL.
+  const env = {};
+  for (const key of ['PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'JAVA_HOME', 'DEVELOPER_DIR']) {
+    if (source[key] !== undefined) env[key] = source[key];
+  }
+  return { ...env, REALTI_SERVER: 'local', REALTI_LOCAL_PORT: app, REALTI_BUILD_NUMBER: '1',
+    E2E_APP_PORT: app, E2E_DB_PORT: db, E2E_NEXT: 'start',
+    EXPO_NO_DOTENV: '1', EXPO_OFFLINE: '1', EXPO_NO_TELEMETRY: '1',
+    NEXT_TELEMETRY_DISABLED: '1', MAESTRO_CLI_NO_ANALYTICS: 'true', CI: '1' };
+}
+
+async function checkPorts(ports) {
+  const sockets = [];
+  try {
+    for (const port of ports) {
+      const socket = socketServer();
+      sockets.push(socket);
+      await new Promise((accept, reject) => {
+        socket.once('error', reject);
+        socket.listen(Number(port), '127.0.0.1', accept);
+      });
+    }
+  } finally {
+    await Promise.all(sockets.filter(socket => socket.listening).map(socket => new Promise(accept => socket.close(accept))));
+  }
+}
+
+// A different loopback origin from localhost is enough to exercise expo-web-browser. The page
+// has no subresources, redirects, scripts or external URLs, so this never reaches a real site.
+async function serveFixture({ port }) {
+  const server = httpServer((request, response) => {
+    response.writeHead(request.url === '/source' ? 200 : 404, {
+      'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
+      'content-security-policy': "default-src 'none'",
+    });
+    response.end('<!doctype html><html><head><title>Realti smoke source</title></head><body><h1>Realti smoke source</h1><p>Local browser fixture</p></body></html>');
+  });
+  await new Promise((accept, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', accept); });
+  return { url: `http://127.0.0.1:${server.address().port}/source`,
+    stop: () => new Promise((accept, reject) => { server.close(error => error ? reject(error) : accept()); server.closeAllConnections(); }) };
+}
+
+function start(command, args, { cwd, env, log, signal }) {
+  const output = createWriteStream(log, { flags: 'a', mode: 0o600 });
+  const child = spawn(command, args, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  let stdout = '';
+  let ended = false;
+  let stopping;
+  const exited = new Promise(accept => {
+    child.once('error', error => { ended = true; output.end(); accept({ code: null, error }); });
+    child.once('close', (code, signal) => { ended = true; output.end(); accept({ code, signal }); });
+  });
+  child.stdout.on('data', chunk => { stdout += chunk; output.write(chunk); });
+  child.stderr.on('data', chunk => output.write(chunk));
+  const kill = signal => {
+    if (!child.pid) return;
+    try { process.kill(-child.pid, signal); } catch (error) { if (error.code !== 'ESRCH') throw error; }
+  };
+  const stop = () => stopping ??= (async () => {
+    // Kill the owned process group even if its parent has exited (Next may still be alive).
+    kill('SIGTERM');
+    let timer;
+    await Promise.race([exited, new Promise(accept => { timer = setTimeout(accept, 10_000); })]);
+    clearTimeout(timer);
+    kill('SIGKILL');
+    await exited;
+  })();
+  const abort = () => { void stop(); };
+  signal?.addEventListener('abort', abort, { once: true });
+  if (signal?.aborted) abort();
+  void exited.then(() => signal?.removeEventListener('abort', abort));
+  return { stop, exited, get ended() { return ended; }, get stdout() { return stdout; } };
+}
+
+async function run(command, args, options) {
+  const child = start(command, args, options);
+  const timer = setTimeout(() => { void child.stop(); }, options.timeout ?? 20 * 60_000);
+  try {
+    const result = await child.exited;
+    if (result.error) throw result.error;
+    if (!(options.acceptCodes ?? [0]).includes(result.code)) throw new Error(`${command} failed (${result.code ?? result.signal}); see ${options.log}`);
+    options.signal?.throwIfAborted();
+    return child.stdout.trim();
+  } finally { clearTimeout(timer); }
+}
+
+async function waitReady(url, child, signal) {
+  const deadline = Date.now() + 10 * 60_000;
+  while (Date.now() < deadline) {
+    signal?.throwIfAborted();
+    if (child.ended) throw new Error('E2E harness exited before readiness; see harness.log');
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(2000), redirect: 'error' });
+      if (response.ok && (await response.json()).nativeApi >= 1) return;
+    } catch { /* The production build may still be running. */ }
+    await new Promise(accept => setTimeout(accept, 250));
+  }
+  throw new Error('E2E harness did not become ready within ten minutes');
+}
+
+/** Public runner boundary; tests replace only commands, listeners and readiness I/O. */
+export async function runSmoke({ root = repository, env: source = process.env, io: overrides = {}, signal } = {}) {
+  const env = configuration(source);
+  const io = { checkPorts, serveFixture, start, run, waitReady, ...overrides };
+  const mobile = join(root, 'mobile');
+  await io.checkPorts([env.E2E_APP_PORT, env.E2E_DB_PORT]);
+  signal?.throwIfAborted();
+  const evidence = join(root, '.smoke-evidence', `${Date.now()}-${randomUUID()}`);
+  await mkdir(evidence, { recursive: true, mode: 0o700 });
+  const receipt = { status: 'failed', simulator: null, evidence, appPort: env.E2E_APP_PORT, dbPort: env.E2E_DB_PORT };
+  let harness;
+  let fixture;
+  let simulator;
+  let failure;
+  const cleanupErrors = [];
+  let sequence = 0;
+  const command = (executable, args, cwd = mobile, extra = {}) => {
+    signal?.throwIfAborted();
+    return io.run(executable, args, { cwd, env, signal,
+      log: join(evidence, `${String(++sequence).padStart(2, '0')}-${executable.split('/').at(-1)}.log`), ...extra });
+  };
+  const stopHarness = async () => { const owned = harness; harness = undefined; await owned?.stop(); };
+  const clean = async action => { try { await action(); } catch (error) { cleanupErrors.push(error); } };
+  try {
+    for (let port = 55000; port <= 55999; port++) {
+      if ([env.E2E_APP_PORT, env.E2E_DB_PORT].includes(String(port))) continue;
+      const listeners = await command('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t'], root, { acceptCodes: [0, 1] });
+      if (listeners.trim()) continue;
+      try { fixture = await io.serveFixture({ port }); break; }
+      catch (error) { if (error.code !== 'EADDRINUSE') throw error; }
+    }
+    if (!fixture) throw new Error('No free fixture port in 55000–55999');
+    const runtimes = JSON.parse(await command('xcrun', ['simctl', 'list', 'runtimes', '--json'])).runtimes;
+    const runtime = runtimes.filter(item => item.isAvailable && /^27(?:\.|$)/.test(item.version) && /iOS/.test(item.name))
+      .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))[0];
+    if (!runtime) throw new Error('Install an iOS 27 simulator runtime before smoke:ios');
+    const types = JSON.parse(await command('xcrun', ['simctl', 'list', 'devicetypes', '--json'])).devicetypes;
+    const device = types.find(item => item.name === 'iPhone 17') ?? types.find(item => /^iPhone\b/.test(item.name));
+    if (!device) throw new Error('No iPhone simulator device type is installed');
+    // Finish this short command even on interruption so its UDID is captured for finally.
+    const created = (await command('xcrun', ['simctl', 'create', `Realti smoke ${randomUUID()}`, device.identifier, runtime.identifier], mobile, { signal: undefined, timeout: 60_000 })).trim();
+    if (!udidPattern.test(created)) throw new Error('simctl create did not return a simulator UDID');
+    simulator = created;
+    receipt.simulator = simulator;
+    await command('xcrun', ['simctl', 'boot', simulator]);
+    await command('xcrun', ['simctl', 'bootstatus', simulator, '-b']);
+    await command(process.execPath, [join(mobile, 'node_modules/expo/bin/cli'), 'prebuild', '--platform', 'ios', '--clean', '--no-install']);
+    await command('pod', ['install'], join(mobile, 'ios'));
+    const derived = join(evidence, 'DerivedData');
+    await command('xcodebuild', ['-workspace', join(mobile, 'ios/Realti.xcworkspace'), '-scheme', 'Realti',
+      '-configuration', 'Release', '-sdk', 'iphonesimulator', '-destination', `id=${simulator}`,
+      '-derivedDataPath', derived, 'CODE_SIGNING_ALLOWED=NO', 'build']);
+    await command('xcrun', ['simctl', 'install', simulator, join(derived, 'Build/Products/Release-iphonesimulator/Realti.app')]);
+    harness = await io.start(process.execPath, [join(root, 'tests/ui/dev-server.mjs')], {
+      cwd: root, env, signal, log: join(evidence, 'harness.log'),
+    });
+    await io.waitReady(`http://127.0.0.1:${env.E2E_APP_PORT}/api/version`, harness, signal);
+    const seed = args => command(process.execPath, ['--conditions=react-server', '--import', 'tsx',
+      join(root, 'tests/ui/seed-native-smoke.ts'), '--apply', ...args], root, {
+      env: { ...env, DATABASE_URL: `postgresql://postgres:postgres@127.0.0.1:${env.E2E_DB_PORT}/postgres` },
+    });
+    await seed(['household', fixture.url]);
+    const email = 'buyer@example.com';
+    const code = String(randomInt(100000, 1000000));
+    const flow = async name => {
+      const output = join(evidence, name);
+      await mkdir(output, { recursive: true });
+      await command('maestro', ['--device', simulator, 'test', '--format', 'junit', '--output', join(output, 'report.xml'),
+        '--test-output-dir', output, '--debug-output', output, '-e', `EMAIL=${email}`, '-e', `CODE=${code}`,
+        '-e', `EVIDENCE=${output}`, join(mobile, 'smoke', `${name}.yaml`)]);
+    };
+    await flow('sign-in');
+    // A real email request creates its own OTP; overwrite it only after the request completes.
+    await seed(['code', email, code]);
+    await flow('shell');
+    await stopHarness();
+    await flow('unreachable');
+    receipt.status = 'passed';
+  } catch (error) { failure = error; receipt.error = error.message; }
+  finally {
+    await clean(stopHarness);
+    await clean(() => fixture?.stop());
+    if (simulator) {
+      // Cleanup deliberately ignores an aborted signal. Never use booted, all, erase or a UDID
+      // obtained from list: only the one returned by this invocation's single create is owned.
+      await clean(() => io.run('xcrun', ['simctl', 'shutdown', simulator], {
+        cwd: mobile, env, log: join(evidence, 'shutdown.log'), timeout: 60_000,
+      }));
+      await clean(() => io.run('xcrun', ['simctl', 'delete', simulator], {
+        cwd: mobile, env, log: join(evidence, 'delete.log'), timeout: 60_000,
+      }));
+    }
+    if (cleanupErrors.length) { receipt.status = 'failed'; receipt.cleanupErrors = cleanupErrors.map(error => error.message); }
+    await writeFile(join(evidence, 'receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`, { mode: 0o600 });
+  }
+  if (failure || cleanupErrors.length) throw new Error(`smoke:ios failed: ${failure?.message ?? cleanupErrors[0].message}. Evidence: ${evidence}`, { cause: failure });
+  return { evidence, simulator };
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  const controller = new AbortController();
+  const interrupt = () => controller.abort(new Error('Smoke interrupted'));
+  process.once('SIGINT', interrupt);
+  process.once('SIGTERM', interrupt);
+  runSmoke({ signal: controller.signal }).then(result => console.log(`smoke:ios passed. Evidence: ${result.evidence}`))
+    .catch(error => { console.error(error.message); process.exitCode = 1; })
+    .finally(() => { process.removeListener('SIGINT', interrupt); process.removeListener('SIGTERM', interrupt); });
+}
