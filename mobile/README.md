@@ -23,13 +23,24 @@ gate lock. This worktree uses `E2E_APP_PORT=3340 E2E_DB_PORT=54360`; the app's
 
 The runner builds a Release simulator app with ad-hoc identity `-`, starts the production
 Next.js E2E harness backed by PGlite, and runs Maestro with analytics disabled.
-It uses no certificate, provisioning profile or Apple authentication; effective
+It uses no Apple signing certificate, provisioning profile or Apple authentication; effective
 build settings must show the simulator SDK, ad-hoc identity and empty team/profile
 settings. The binary’s `__TEXT,__entitlements` plist is decoded, checked and
 saved in the evidence, preserving Xcode’s default simulator layout.
 It creates one iOS 27 simulator and deletes that simulator during cleanup.
 Evidence, including command logs, Maestro output, screenshots and a receipt,
 is written under the ignored `.smoke-evidence/` directory.
+
+The smoke sets `REALTI_LOCAL_SCHEME=https` and puts a Node TLS proxy on the
+public app port. Next listens on a checked free loopback port in 55000–55999.
+`E2E_NATIVE_TLS=1` and `E2E_NATIVE_UPSTREAM_PORT` keep the public auth origin
+HTTPS while readiness checks reach that private HTTP upstream. Production
+Secure-cookie rules are unchanged. Local `next dev` keeps HTTP by default.
+
+Each run uses `/usr/bin/openssl` to generate a one-day CA and localhost
+certificate in a private temporary directory. The CA is trusted only in the
+new simulator through `simctl keychain`; no host trust store changes. The
+runner removes the directory on success or failure and deletes its simulator.
 
 The sign-in prelude requests an email before the runner seeds its code. The
 main flow verifies that the session survives an app relaunch, native navigation,

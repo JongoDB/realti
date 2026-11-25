@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { rm } from "node:fs/promises";
 import { createTestDatabase } from "../helpers/db-snapshot.mjs";
 import { FramedPGliteSocketServer } from "../helpers/pglite-socket.mjs";
-import { appOrigin, appPort, authSecret, databaseUrl, dbPort, mailHashKey, mailUnsubscribeKey, queryCounterFile } from "./env.mjs";
+import { appOrigin, serverPort, authSecret, databaseUrl, dbPort, mailHashKey, mailUnsubscribeKey, queryCounterFile } from "./env.mjs";
 
 await rm(queryCounterFile, { force: true });
 
@@ -62,7 +62,7 @@ if (mode === "start") {
 
 const child = spawn(
   process.execPath,
-  ["node_modules/next/dist/bin/next", mode, "--hostname", "127.0.0.1", "--port", String(appPort)],
+  ["node_modules/next/dist/bin/next", mode, "--hostname", "127.0.0.1", "--port", String(serverPort)],
   { stdio: fakeIngest ? ["ignore", "pipe", "pipe"] : "inherit", env },
 );
 

@@ -2,7 +2,8 @@ import Constants from 'expo-constants';
 import { serverConfig } from './servers';
 
 const extra = Constants.expoConfig?.extra;
-const server = serverConfig(extra?.server, extra?.server === 'local' ? new URL(extra.serverOrigin).port : undefined);
+const local = extra?.server === 'local' ? new URL(extra.serverOrigin) : undefined;
+const server = serverConfig(extra?.server, local?.port, local?.protocol.slice(0, -1));
 if (extra?.serverOrigin && extra.serverOrigin !== server.serverOrigin) throw new Error('Server origin does not match REALTI_SERVER');
 export const buildConfig = {
   ...server,

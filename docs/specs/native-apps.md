@@ -171,7 +171,9 @@ The app hands off on every cold start, after every native sign-in, and when the 
 
 ## Server per build
 
-`REALTI_SERVER` (`mobile/src/config/servers.ts`) sets the web view origin, API base, associated domains and What to Test's "Server: <name>": `beta` (`https://realti-beta.jondevs.com`), `production` (`https://realti.jondevs.com`), or `local` (`http://localhost:<port>` with `NSAllowsLocalNetworking`, for development and the smoke test; `release:ios` refuses it). Passkeys are per host, so a beta passkey can't sign in to production; the email code works on both.
+`REALTI_SERVER` (`mobile/src/config/servers.ts`) sets the web view origin, API base, associated domains and What to Test's "Server: <name>": `beta` (`https://realti-beta.jondevs.com`), `production` (`https://realti.jondevs.com`), or `local` (`http://localhost:<port>` by default, with `NSAllowsLocalNetworking`, for development; `REALTI_LOCAL_SCHEME=https` selects `https://localhost:<port>` for the native smoke test). `REALTI_LOCAL_SCHEME` accepts only `http` or `https` for local builds; it does not change beta or production origins. `release:ios` still refuses local. Passkeys are per host, so a beta passkey can't sign in to production; the email code works on both.
+
+**Local HTTPS smoke amendment.** Claude settled this in review on 2026-11-25, under the owner's standing instruction to work autonomously; the owner can reverse it. The native smoke uses HTTPS through a runner-owned TLS proxy and a throwaway CA trusted only by the simulator created by that run. It never installs trust in the host or another simulator. The server's production auth-cookie policy stays unchanged.
 
 ## Builds and release
 
@@ -191,7 +193,7 @@ The app hands off on every cold start, after every native sign-in, and when the 
 - `ITSAppUsesNonExemptEncryption: false`, added only after the owner answers (§ Open questions).
 
 **App gate**, in `mobile/`: `npm ci`, `typecheck` (strict), `lint` (`eslint-config-expo` plus the import rule), `test` (`jest-expo`), `check:config`, `check:bundle` and `smoke:ios`. The root gate still runs when web files change.
-- `smoke:ios` builds a Release simulator app (no Metro) for `REALTI_SERVER=local`, runs `next start` with the E2E harness on a unique port, seeds a code with `seedSignInCode` (`tests/ui/session.ts`), and runs `smoke/shell.yaml` on the iOS 27 simulator with `-e CODE=<code>`, `MAESTRO_CLI_NO_ANALYTICS=true` and `EXPO_NO_TELEMETRY=1`. It checks the passkey button (`Passkey.isSupported()` is a legacy bridge module on RN 0.88), code sign-in to native tabs, Brief replacing Homes, the in-app browser, Account's app line, Sign out, and the unreachable view.
+- `smoke:ios` builds a Release simulator app (no Metro) for `REALTI_SERVER=local` and `REALTI_LOCAL_SCHEME=https`, runs `next start` with the E2E harness behind a runner-owned TLS proxy whose throwaway CA is trusted only by the simulator created by that run, seeds a code with `seedSignInCode` (`tests/ui/session.ts`), and runs `smoke/shell.yaml` on the iOS 27 simulator with `-e CODE=<code>`, `MAESTRO_CLI_NO_ANALYTICS=true` and `EXPO_NO_TELEMETRY=1`. It checks the passkey button (`Passkey.isSupported()` is a legacy bridge module on RN 0.88), code sign-in to native tabs, session persistence after relaunch, Brief replacing Homes, the in-app browser, Account's app line, Sign out, and the unreachable view.
 - Free tools: CocoaPods through Homebrew (MIT; not installed on 2026-11-14) and the Maestro CLI 2.12.1 (Apache-2.0), which needs Java 17+; this Mac has OpenJDK 26.0.1 (GPL-2.0 with the Classpath exception). Both run as separate processes.
 
 **`npm --prefix mobile run release:ios -- --server beta|production --out <private dir>`**
