@@ -1,5 +1,6 @@
-import { execFile } from 'node:child_process';
-import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync, openSync, closeSync, renameSync, rmSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
@@ -7,14 +8,15 @@ import { serverConfig } from '../src/config/servers.ts';
 
 const bundle = 'com.jongodb.realti';
 const versionSchema = z.object({ appVersion: z.string(), appCommit: z.string(), nativeApi: z.number().int().nonnegative(), minAppBuild: z.number().int().nonnegative() });
-const buildsSchema = z.object({ builds: z.array(z.object({ id: z.string().min(1), build: z.string().regex(/^\d+$/), version: z.string(), processingState: z.string() })) });
+const buildsSchema = z.object({ builds: z.array(z.object({ id: z.string().min(1), build: z.string().regex(/^\d+$/), version: z.string().nullable(), processingState: z.string() })) });
 const bundleSchema = z.object({ data: z.array(z.object({ attributes: z.object({ identifier: z.string(), seedId: z.string().regex(/^[A-Z0-9]{10}$/) }) })) });
 const appsSchema = z.object({ apps: z.array(z.object({ id: z.string().min(1), bundleId: z.string() })) });
 const aasaSchema = z.object({ applinks: z.object({ details: z.array(z.object({ appIDs: z.array(z.string()) })) }), webcredentials: z.object({ apps: z.array(z.string()) }) });
+type CommandOptions = { cwd: string; env: NodeJS.ProcessEnv; timeoutMs?: number };
 export type ReleaseDependencies = {
   root: string;
   env: NodeJS.ProcessEnv;
-  run(command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }): Promise<string>;
+  run(command: string, args: string[], options: CommandOptions): Promise<string>;
   fetch(url: string): Promise<{ status: number; json(): Promise<unknown> }>;
   sleep(ms: number): Promise<void>;
   now(): number;
@@ -32,6 +34,19 @@ function privateOutput(root: string, requested: string) {
   if (inside(root, actual) || (statSync(actual).mode & 0o777) !== 0o700) throw new Error('Release output must be outside the repository with mode 0700');
   return actual;
 }
+function privateWrite(file: string, value: string) {
+  const temporary = join(dirname(file), `.${basename(file)}-${randomUUID()}.tmp`);
+  const descriptor = openSync(temporary, 'wx', 0o600);
+  let closed = false;
+  try {
+    writeFileSync(descriptor, value); closeSync(descriptor); closed = true;
+    // Rename replaces an existing symlink itself, never its target, and preserves mode 0600.
+    renameSync(temporary, file);
+  } finally {
+    if (!closed) closeSync(descriptor);
+    rmSync(temporary, { force: true });
+  }
+}
 export async function runRelease(request: { server: string; out: string }, deps: ReleaseDependencies): Promise<Receipt> {
   if (request.server !== 'beta' && request.server !== 'production') throw new Error('release:ios accepts only beta or production; local is refused');
   if (!deps.env.ASC_CONFIG?.trim()) throw new Error('ASC_CONFIG must be set; its contents are never read by this script');
@@ -40,7 +55,7 @@ export async function runRelease(request: { server: string; out: string }, deps:
   const mobile = join(root, 'mobile');
   const env: NodeJS.ProcessEnv = { ...deps.env, REALTI_SERVER: request.server, EXPO_NO_TELEMETRY: '1' };
   Reflect.deleteProperty(env, 'NODE_USE_SYSTEM_CA'); Reflect.deleteProperty(env, 'NODE_ENV');
-  const run = (command: string, args: string[], cwd = root) => deps.run(command, args, { cwd, env });
+  const run = (command: string, args: string[], cwd = root, timeoutMs?: number) => deps.run(command, args, { cwd, env, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
   if ((await run('git', ['status', '--porcelain', '--untracked-files=all'])).trim()) throw new Error('Release requires a clean tree');
   const head = (await run('git', ['rev-parse', 'HEAD'])).trim();
   if (!/^[a-f0-9]{40}$/.test(head)) throw new Error('Cannot establish release HEAD');
@@ -61,9 +76,11 @@ export async function runRelease(request: { server: string; out: string }, deps:
 
   // Only the helper consumes ASC_CONFIG. The path and its contents are neither read nor logged here.
   const asc = join(dirname(resolve(deps.env.RELEASE_IOS_SH)), 'asc.py');
-  async function ask(command: string[], file: string) {
+  async function ask(command: string[], file: string, timeoutMs?: number) {
     const target = join(out, file);
-    await run('python3', ['-I', asc, ...command, '--out', target]);
+    // A failed or mismatched helper cannot leave an old artifact for us to read.
+    rmSync(target, { force: true });
+    await run('python3', ['-I', asc, ...command, '--out', target], root, timeoutMs);
     return JSON.parse(readFileSync(target, 'utf8')) as unknown;
   }
   const records = bundleSchema.parse(await ask(['api', '--path', '/v1/bundleIds', '--param', `filter[identifier]=${bundle}`], 'bundle-id.json')).data;
@@ -86,20 +103,29 @@ export async function runRelease(request: { server: string; out: string }, deps:
   const section = changelog.match(new RegExp(`^## v${version.replaceAll('.', '\\.')}[^\\n]*\\n[\\s\\S]*?(?=^## v|$(?![\\s\\S]))`, 'm'))?.[0];
   if (!section) throw new Error('The release changelog section is missing');
   const notes = Array.from(`Server: ${request.server}.\n\n${section.trim()}`).slice(0, 4000).join('');
-  const notesFile = join(out, 'what-to-test.txt'); writeFileSync(notesFile, notes, { mode: 0o600 });
+  const notesFile = join(out, 'what-to-test.txt'); privateWrite(notesFile, notes);
   const buildEnv = { ...env, REALTI_BUILD_NUMBER: String(build), APPLE_TEAM_ID: team };
   await deps.run('npx', ['expo', 'prebuild', '--platform', 'ios', '--clean'], { cwd: mobile, env: buildEnv });
   // A long prebuild must not turn a previously verified commit into a different upload.
   if ((await run('git', ['rev-parse', 'HEAD'])).trim() !== head || (await run('git', ['status', '--porcelain', '--untracked-files=all'])).trim()) throw new Error('Release HEAD or tree changed during prebuild');
   await deps.run(deps.env.RELEASE_IOS_SH, ['--workspace', join(mobile, 'ios/Realti.xcworkspace'), '--scheme', 'Realti', '--team', team, '--bundle-id', bundle, '--build-number', String(build), '--out', out, '--upload', '--no-device'], { cwd: root, env: buildEnv });
   const receipt: Receipt = { version, build, server: request.server, commit: head, state: 'uploaded' };
-  const save = () => writeFileSync(join(out, 'release-receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`, { mode: 0o600 });
+  const save = () => privateWrite(join(out, 'release-receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`);
   save();
   const deadline = deps.now() + 45 * 60_000;
-  while (true) {
-    const rows = buildsSchema.parse(await ask(['builds', '--app-id', app, '--version', version, '--build', String(build)], 'processing.json')).builds;
-    const uploaded = rows.find(row => row.version === version && row.build === String(build));
-    if (uploaded?.processingState === 'VALID') {
+  while (deps.now() < deadline) {
+    const budget = deadline - deps.now();
+    if (budget <= 0) break;
+    let rows: z.infer<typeof buildsSchema>['builds'];
+    try {
+      rows = buildsSchema.parse(await ask(['builds', '--app-id', app, '--version', version, '--build', String(build)], 'processing.json', budget)).builds;
+    } catch (error) {
+      if (error instanceof Error && error.name === 'ReleaseTimeout') return receipt;
+      throw error;
+    }
+    const uploaded = rows.find(row => row.build === String(build));
+    if (uploaded?.version != null && uploaded.version !== version) throw new Error('Uploaded build metadata does not match the release version');
+    if (uploaded?.version === version && uploaded.processingState === 'VALID') {
       await ask(['whats-new', '--build-id', uploaded.id, '--locale', 'en-US', '--text-file', notesFile, '--yes'], 'what-to-test.json');
       receipt.state = 'available'; save(); return receipt;
     }
@@ -109,13 +135,47 @@ export async function runRelease(request: { server: string; out: string }, deps:
     if (remaining <= 0) return receipt;
     await deps.sleep(Math.min(2 * 60_000, remaining));
   }
+  return receipt;
 }
 
-export function execute(command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }): Promise<string> {
+export function execute(command: string, args: string[], options: CommandOptions): Promise<string> {
+  const timedOut = () => Object.assign(new Error('Release helper exceeded its remaining processing budget'), { name: 'ReleaseTimeout' });
+  if (options.timeoutMs !== undefined && (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0)) return Promise.reject(timedOut());
   return new Promise((resolveOutput, reject) => {
-    execFile(command, args, { ...options, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }, (error, stdout) => {
-      if (error) reject(new Error(`${basename(command)} failed; inspect the private release output`));
-      else resolveOutput(stdout);
+    const child = spawn(command, args, { cwd: options.cwd, env: options.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let output = ''; let bytes = 0; let failure: Error | undefined;
+    const kill = () => {
+      if (!child.pid) return;
+      try { process.kill(-child.pid, 'SIGKILL'); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error; }
+    };
+    const timer = options.timeoutMs === undefined ? undefined : setTimeout(() => { failure = timedOut(); kill(); }, options.timeoutMs);
+    const interrupt = () => {
+      failure = Object.assign(new Error('Release interrupted'), { name: 'ReleaseInterrupted' });
+      process.exitCode = 130; kill();
+    };
+    const terminate = () => {
+      failure = Object.assign(new Error('Release terminated'), { name: 'ReleaseInterrupted' });
+      process.exitCode = 143; kill();
+    };
+    process.once('SIGINT', interrupt); process.once('SIGTERM', terminate);
+    const cleanup = () => {
+      clearTimeout(timer);
+      process.removeListener('SIGINT', interrupt); process.removeListener('SIGTERM', terminate);
+    };
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', chunk => {
+      bytes += Buffer.byteLength(chunk);
+      if (bytes > 64 * 1024 * 1024) { failure = new Error('Release helper output exceeded its buffer'); kill(); }
+      else output += chunk;
+    });
+    // Helpers keep their own private diagnostics. Never echo credentials from a failed process.
+    child.stderr.resume();
+    child.once('error', () => { cleanup(); reject(new Error(`${basename(command)} could not start`)); });
+    child.once('close', code => {
+      cleanup();
+      if (failure) reject(failure);
+      else if (code !== 0) reject(new Error(`${basename(command)} failed; inspect the private release output`));
+      else resolveOutput(output);
     });
   });
 }
@@ -131,4 +191,4 @@ async function main() {
   });
   console.log(JSON.stringify(receipt));
 }
-if (basename(process.argv[1] ?? '') === 'release-ios.ts') void main().catch(error => { console.error(error instanceof Error ? error.message : 'Release failed'); process.exitCode = 1; });
+if (basename(process.argv[1] ?? '') === 'release-ios.ts') void main().catch(error => { console.error(error instanceof Error ? error.message : 'Release failed'); if (!process.exitCode) process.exitCode = 1; });
