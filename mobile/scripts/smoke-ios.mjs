@@ -1,12 +1,14 @@
 import { spawn } from 'node:child_process';
 import { randomInt, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer as httpServer } from 'node:http';
 import { createServer as socketServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { decodeSimulatorEntitlements, verifySimulatorBuildSettings, verifySimulatorEntitlements } from './smoke-signing.mjs';
+import { createSmokeCA } from './smoke-tls-ca.mjs';
+import { startTlsProxy } from './smoke-tls-proxy.mjs';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
 const bundle = 'com.jongodb.realti';
@@ -32,7 +34,7 @@ function configuration(source) {
   for (const key of ['PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'JAVA_HOME', 'DEVELOPER_DIR']) {
     if (source[key] !== undefined) env[key] = source[key];
   }
-  return { ...env, APPLE_TEAM_ID: source.APPLE_TEAM_ID, REALTI_SMOKE: '1', REALTI_SERVER: 'local', REALTI_LOCAL_PORT: app, REALTI_BUILD_NUMBER: '1',
+  return { ...env, REALTI_LOCAL_SCHEME: 'https', E2E_NATIVE_TLS: '1', APPLE_TEAM_ID: source.APPLE_TEAM_ID, REALTI_SMOKE: '1', REALTI_SERVER: 'local', REALTI_LOCAL_PORT: app, REALTI_BUILD_NUMBER: '1',
     E2E_APP_PORT: app, E2E_DB_PORT: db, E2E_NEXT: 'start', E2E: '1',
     EXPO_NO_DOTENV: '1', EXPO_OFFLINE: '1', EXPO_NO_TELEMETRY: '1',
     NEXT_TELEMETRY_DISABLED: '1', MAESTRO_CLI_NO_ANALYTICS: 'true', CI: '1' };
@@ -69,7 +71,7 @@ async function serveFixture({ port }) {
     stop: () => new Promise((accept, reject) => { server.close(error => error ? reject(error) : accept()); server.closeAllConnections(); }) };
 }
 
-function start(command, args, { cwd, env, log, signal }) {
+export function startSmokeProcess(command, args, { cwd, env, log, signal }) {
   const output = createWriteStream(log, { flags: 'a', mode: 0o600 });
   const child = spawn(command, args, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let stdout = '';
@@ -89,9 +91,9 @@ function start(command, args, { cwd, env, log, signal }) {
     // Kill the owned process group even if its parent has exited (Next may still be alive).
     kill('SIGTERM');
     let timer;
-    await Promise.race([exited, new Promise(accept => { timer = setTimeout(accept, 10_000); })]);
+    const graceful = await Promise.race([exited.then(() => true), new Promise(accept => { timer = setTimeout(() => accept(false), 10_000); })]);
     clearTimeout(timer);
-    kill('SIGKILL');
+    if (!graceful) kill('SIGKILL');
     await exited;
   })();
   const abort = () => { void stop(); };
@@ -102,7 +104,7 @@ function start(command, args, { cwd, env, log, signal }) {
 }
 
 async function run(command, args, options) {
-  const child = start(command, args, options);
+  const child = startSmokeProcess(command, args, options);
   const timer = setTimeout(() => { void child.stop(); }, options.timeout ?? 20 * 60_000);
   try {
     const result = await child.exited;
@@ -130,7 +132,7 @@ async function waitReady(url, child, signal) {
 /** Public runner boundary; tests replace only commands, listeners and readiness I/O. */
 export async function runSmoke({ root = repository, env: source = process.env, io: overrides = {}, signal } = {}) {
   const env = configuration(source);
-  const io = { checkPorts, serveFixture, start, run, waitReady, ...overrides };
+  const io = { checkPorts, serveFixture, start: startSmokeProcess, run, waitReady, createCA: createSmokeCA, startTlsProxy, ...overrides };
   const mobile = join(root, 'mobile');
   await io.checkPorts([env.E2E_APP_PORT, env.E2E_DB_PORT]);
   signal?.throwIfAborted();
@@ -139,6 +141,8 @@ export async function runSmoke({ root = repository, env: source = process.env, i
   const receipt = { status: 'failed', simulator: null, evidence, appPort: env.E2E_APP_PORT, dbPort: env.E2E_DB_PORT };
   let harness;
   let fixture;
+  let ca;
+  let proxy;
   let simulator;
   let failure;
   const cleanupErrors = [];
@@ -148,6 +152,7 @@ export async function runSmoke({ root = repository, env: source = process.env, i
     return io.run(executable, args, { cwd, env, signal,
       log: join(evidence, `${String(++sequence).padStart(2, '0')}-${executable.split('/').at(-1)}.log`), ...extra });
   };
+  const stopProxy = async () => { const owned = proxy; proxy = undefined; await owned?.stop(); };
   const stopHarness = async () => { const owned = harness; harness = undefined; await owned?.stop(); };
   const clean = async action => { try { await action(); } catch (error) { cleanupErrors.push(error); } };
   try {
@@ -159,6 +164,7 @@ export async function runSmoke({ root = repository, env: source = process.env, i
       catch (error) { if (error.code !== 'EADDRINUSE') throw error; }
     }
     if (!fixture) throw new Error('No free fixture port in 55000–55999');
+    ca = await io.createCA(command);
     const runtimes = JSON.parse(await command('xcrun', ['simctl', 'list', 'runtimes', '--json'])).runtimes;
     const runtime = runtimes.filter(item => item.isAvailable && /^27(?:\.|$)/.test(item.version) && /iOS/.test(item.name))
       .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))[0];
@@ -173,6 +179,7 @@ export async function runSmoke({ root = repository, env: source = process.env, i
     receipt.simulator = simulator;
     await command('xcrun', ['simctl', 'boot', simulator]);
     await command('xcrun', ['simctl', 'bootstatus', simulator, '-b']);
+    await command('xcrun', ['simctl', 'keychain', simulator, 'add-root-cert', ca.caPath]);
     await command(process.execPath, [join(mobile, 'node_modules/expo/bin/cli'), 'prebuild', '--platform', 'ios', '--clean', '--no-install']);
     await command('pod', ['install'], join(mobile, 'ios'));
     const derived = join(evidence, 'DerivedData');
@@ -192,10 +199,21 @@ export async function runSmoke({ root = repository, env: source = process.env, i
     receipt.entitlements = verifySimulatorEntitlements(embedded, `${env.APPLE_TEAM_ID}.${bundle}`);
     await writeFile(join(evidence, 'embedded-entitlements.plist'), embedded, { mode: 0o600 });
     await command('xcrun', ['simctl', 'install', simulator, app]);
+    let upstreamPort;
+    const fixturePort = Number(new URL(fixture.url).port);
+    for (let candidate = 55000; candidate <= 55999; candidate++) {
+      if (candidate === fixturePort) continue;
+      const occupied = await command('lsof', ['-nP', `-iTCP:${candidate}`, '-sTCP:LISTEN', '-t'], mobile, { acceptCodes: [0, 1] });
+      if (!occupied) { upstreamPort = candidate; break; }
+    }
+    if (!upstreamPort) throw new Error('No free loopback TLS upstream port in 55000–55999');
+    env.E2E_NATIVE_UPSTREAM_PORT = String(upstreamPort);
+    const upstream = `http://127.0.0.1:${upstreamPort}`;
     harness = await io.start(process.execPath, [join(root, 'tests/ui/dev-server.mjs')], {
       cwd: root, env, signal, log: join(evidence, 'harness.log'),
     });
-    await io.waitReady(`http://127.0.0.1:${env.E2E_APP_PORT}/api/version`, harness, signal);
+    proxy = await io.startTlsProxy({ key: await readFile(ca.keyPath), cert: await readFile(ca.certPath), port: Number(env.E2E_APP_PORT), upstream });
+    await io.waitReady(`${upstream}/api/version`, harness, signal);
     const seed = args => command(process.execPath, ['--conditions=react-server', '--import', 'tsx',
       join(root, 'tests/ui/seed-native-smoke.ts'), '--apply', ...args], root, {
       env: { ...env, DATABASE_URL: `postgresql://postgres:postgres@127.0.0.1:${env.E2E_DB_PORT}/postgres` },
@@ -214,11 +232,13 @@ export async function runSmoke({ root = repository, env: source = process.env, i
     // A real email request creates its own OTP; overwrite it only after the request completes.
     await seed(['code', email, code]);
     await flow('shell');
+    await stopProxy();
     await stopHarness();
     await flow('unreachable');
     receipt.status = 'passed';
   } catch (error) { failure = error; receipt.error = error.message; }
   finally {
+    await clean(stopProxy);
     await clean(stopHarness);
     await clean(() => fixture?.stop());
     if (simulator) {
@@ -231,6 +251,7 @@ export async function runSmoke({ root = repository, env: source = process.env, i
         cwd: mobile, env, log: join(evidence, 'delete.log'), timeout: 60_000,
       }));
     }
+    await clean(() => ca?.remove());
     if (cleanupErrors.length) { receipt.status = 'failed'; receipt.cleanupErrors = cleanupErrors.map(error => error.message); }
     await writeFile(join(evidence, 'receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`, { mode: 0o600 });
   }

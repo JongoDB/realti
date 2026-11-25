@@ -19,9 +19,12 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
   const root = mkdtempSync(join(tmpdir(), 'realti-smoke-test-'));
   const program = `
     import { runSmoke } from ${JSON.stringify(runner)};
+    import { mkdtempSync, writeFileSync, existsSync, rmSync } from 'node:fs';
     const events = [];
     const fail = ${JSON.stringify(fail)};
     let outcome;
+    let caDirectory;
+    const caRemoved = () => caDirectory !== undefined && !existsSync(caDirectory);
     const controller = new AbortController();
     const record = (kind, command, args, options) => {
       events.push({kind, command, args, env: options?.env, cwd: options?.cwd});
@@ -29,6 +32,18 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
     };
     try {
       outcome = await runSmoke({ root: ${JSON.stringify(root)}, env: ${JSON.stringify({ APPLE_TEAM_ID: 'TEAM123456', ...env })}, signal: controller.signal, io: {
+        createCA: async () => {
+          caDirectory = mkdtempSync(${JSON.stringify(root + '/ca-')});
+          for (const name of ['ca.pem', 'localhost.pem', 'localhost.key']) writeFileSync(caDirectory + '/' + name, 'fake fixture');
+          events.push({kind:'ca-created'});
+          return {directory:caDirectory, caPath:caDirectory+'/ca.pem', certPath:caDirectory+'/localhost.pem', keyPath:caDirectory+'/localhost.key',
+            remove: async()=>{rmSync(caDirectory,{recursive:true,force:true});events.push({kind:'ca-removed'});}};
+        },
+        startTlsProxy: async ({port,upstream}) => {
+          events.push({kind:'tls-start',port,upstream});
+          if (fail === 'tls-start') throw new Error('TLS proxy failure');
+          return {stop:async()=>events.push({kind:'tls-stop'})};
+        },
         checkPorts: async ports => { events.push({kind:'ports', ports}); if (fail === 'ports') throw new Error('port occupied'); },
         serveFixture: async ({port}) => {
           events.push({kind:'fixture-listen', port});
@@ -71,8 +86,8 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
           return '';
         },
       }});
-      console.log(JSON.stringify({outcome,events}));
-    } catch(error) { console.log(JSON.stringify({error:error.message,events})); }
+      console.log(JSON.stringify({outcome,events,caRemoved:caRemoved()}));
+    } catch(error) { console.log(JSON.stringify({error:error.message,events,caRemoved:caRemoved()})); }
   `;
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', program], {
     encoding: 'utf8', env: minimalEnv(),
@@ -167,7 +182,7 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
   it('checks fixture ports with lsof in 55000–55999 and retries an occupied port and a bind race', () => {
     const result = smoke({}, 'fixturebusy');
     expect(result.error).toBeUndefined();
-    expect(commands(result).filter(call => call.command === 'lsof').map(call => call.args)).toEqual([
+    expect(commands(result).filter(call => call.command === 'lsof').slice(0, 3).map(call => call.args)).toEqual([
       ['-nP', '-iTCP:55000', '-sTCP:LISTEN', '-t'],
       ['-nP', '-iTCP:55001', '-sTCP:LISTEN', '-t'],
       ['-nP', '-iTCP:55002', '-sTCP:LISTEN', '-t'],
@@ -255,6 +270,23 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
       visit(flow(name));
       expect(screenshots).toBeGreaterThan(0);
     }
+  });
+
+  it.each(['', 'ready', 'prebuild', 'shell.yaml', 'tls-start'])('removes the private CA directory after success or failure: %p', failure => {
+    const result = smoke({}, failure);
+    expect(result.caRemoved).toBe(true);
+    expect(result.events.filter((event: Event) => event.kind === 'ca-removed')).toHaveLength(1);
+  });
+
+  it('trusts the CA only in its own simulator and uses the HTTPS local origin', () => {
+    const result = smoke();
+    const calls = commands(result);
+    expect(calls.find(call => call.args?.includes('add-root-cert'))?.args).toEqual(['simctl', 'keychain', ownUDID, 'add-root-cert', expect.stringMatching(/ca.pem$/)]);
+    expect(calls.find(call => call.command === 'xcodebuild')?.env).toMatchObject({ REALTI_LOCAL_SCHEME: 'https', E2E_NATIVE_TLS: '1' });
+    expect(result.events.find((event: Event) => event.kind === 'tls-start')).toMatchObject({ port: 3340, upstream: 'http://127.0.0.1:55001' });
+    expect(calls.some(call => /(?:^|\/)security$/.test(call.command ?? ''))).toBe(false);
+    const source = readFileSync(resolve(__dirname, 'smoke-ios.mjs'), 'utf8');
+    expect(source).not.toMatch(/['"](?:\/usr\/bin\/)?security['"]|login\.keychain|System\.keychain/);
   });
 
   it.each(['bad-team', 'bad-profile', 'bad-identity', 'bad-sdk'])('refuses a simulator build with %s effective settings', fail => {

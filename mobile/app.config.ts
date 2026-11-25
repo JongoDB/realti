@@ -2,7 +2,7 @@ import type { ExpoConfig } from 'expo/config';
 import { version } from '../package.json';
 import { serverConfig } from './src/config/servers.ts';
 
-const server = serverConfig(process.env.REALTI_SERVER, process.env.REALTI_LOCAL_PORT);
+const server = serverConfig(process.env.REALTI_SERVER, process.env.REALTI_LOCAL_PORT, process.env.REALTI_LOCAL_SCHEME);
 const host = new URL(server.serverOrigin).host;
 const appleTeamId = process.env.APPLE_TEAM_ID;
 const smoke = process.env.REALTI_SMOKE === '1' && server.server === 'local';
