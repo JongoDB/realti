@@ -32,7 +32,14 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
     };
     try {
       outcome = await runSmoke({ root: ${JSON.stringify(root)}, env: ${JSON.stringify({ APPLE_TEAM_ID: 'TEAM123456', ...env })}, signal: controller.signal, io: {
-        createCA: async () => {
+        sweepResources: async () => {events.push({kind:'sweep'});},
+        createResources: async () => {
+          events.push({kind:'lease'});
+          return {directory:${JSON.stringify(root)},simulatorName:'Owned smoke fixture',registerProcess(){},forgetProcess(){},
+            remove:async()=>events.push({kind:'lease-removed'})};
+        },
+        createCA: async (command, {parentDirectory}) => {
+          events.push({kind:'ca-parent',parentDirectory});
           caDirectory = mkdtempSync(${JSON.stringify(root + '/ca-')});
           for (const name of ['ca.pem', 'localhost.pem', 'localhost.key']) writeFileSync(caDirectory + '/' + name, 'fake fixture');
           events.push({kind:'ca-created'});
@@ -114,6 +121,9 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
   it('builds a local ad-hoc simulator Release, seeds after requesting email, runs shell and unreachable, and deletes only its simulator', () => {
     const result = smoke({ DATABASE_URL: 'forbidden', ASC_CONFIG: 'forbidden', REALTI_SERVER: 'local' });
     expect(result.error).toBeUndefined();
+    expect(result.events.slice(0,3).map((event: Event) => event.kind)).toEqual(['sweep','ports','lease']);
+    expect(result.events.find((event: Event) => event.kind === 'ca-parent').parentDirectory).toBe(result.root);
+    expect(result.events.filter((event: Event) => event.kind === 'lease-removed')).toHaveLength(1);
     const calls = commands(result);
     const build = calls.find(call => call.command === 'xcodebuild' && call.args?.includes('build'))!;
     expect(build.args).toEqual(expect.arrayContaining([

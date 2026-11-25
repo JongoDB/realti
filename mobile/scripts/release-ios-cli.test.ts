@@ -1,5 +1,5 @@
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, statSync, realpathSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, statSync, realpathSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -32,8 +32,11 @@ describe('docs/specs/native-apps.md', () => {
     git(['init', '--quiet']); git(['add', '.']);
     git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'test: release fixture']);
     const head = git(['rev-parse', 'HEAD']);
+    const fakeTool = readFileSync(join(__dirname, 'fixtures/release-fake-tool.py'), 'utf8')
+      .replace("assert os.environ.get('ASC_CONFIG') == 'not-a-file-for-tests'", "assert (os.environ.get('ASC_CONFIG') == 'not-a-file-for-tests') if name in ('asc.py', 'release-ios.sh') else not any(key.startswith('ASC_') for key in os.environ)")
+      .replace("'configForwarded': True", "'configForwarded': 'ASC_CONFIG' in os.environ");
     for (const name of ['asc.py', 'release-ios.sh', 'sips', 'npx']) {
-      const target = join(bin, name); copyFileSync(join(__dirname, 'fixtures/release-fake-tool.py'), target); chmodSync(target, 0o700);
+      const target = join(bin, name); writeFileSync(target, fakeTool); chmodSync(target, 0o700);
     }
     const requests: string[] = [];
     const server = createServer((request, response) => {
@@ -65,7 +68,7 @@ globalThis.fetch = (url, options) => {
       expect(statSync(out).mode & 0o777).toBe(0o700);
       expect(statSync(join(out, 'release-receipt.json')).mode & 0o777).toBe(0o600);
       const calls = readFileSync(env.FAKE_LOG, 'utf8').trim().split('\n').map(line => JSON.parse(line));
-      expect(calls.every(call => call.configForwarded)).toBe(true);
+      for (const call of calls) expect(call.configForwarded).toBe(['asc.py', 'release-ios.sh'].includes(call.name));
       expect(calls.filter(call => call.name === 'release-ios.sh')).toHaveLength(1);
       expect(calls.find(call => call.name === 'npx')).toMatchObject({ args: ['expo', 'prebuild', '--platform', 'ios', '--clean'], server: 'beta', build: '8', team: 'TEAM123456' });
       expect(calls.find(call => call.name === 'release-ios.sh').args).toEqual(['--workspace', join(root, 'mobile/ios/Realti.xcworkspace'), '--scheme', 'Realti', '--team', 'TEAM123456', '--bundle-id', 'com.jongodb.realti', '--build-number', '8', '--out', out, '--upload', '--no-device']);
