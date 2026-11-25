@@ -3,7 +3,7 @@ import { expect, vi } from "vitest";
 import { homes, plans, steps } from "@/lib/db/schema";
 import { addressKey, newLookup } from "@/lib/jurisdictions/model";
 import { generationEvidence } from "@/lib/plans/generation";
-import { usePlanHome } from "@/lib/plans/intake";
+import { usePlanHome as activatePlanHome } from "@/lib/plans/intake";
 import { ruleContentHash, statePackSchema, type StatePack } from "@/lib/state-rules/model";
 import { commandFixture } from "../deals/command-fixtures";
 import { basePack, period, rule } from "../fixtures/state-packs/builders";
@@ -35,7 +35,7 @@ export async function changesFixture() {
   const [home] = await f.db.update(homes).set({ jurisdictionAddressKey: addressKey(f.home), jurisdictionState: "PA", stateFips: "42", countyFips: "42101", countyName: "Philadelphia",
     jurisdictionLookup: { ...newLookup(Date.now()), status: "partial", resolvedAt: new Date().toISOString() },
   }).where(eq(homes.id, f.home.id)).returning();
-  expect(await usePlanHome(f.people.buyer, f.search.id, { ...mutation(), homeId: home.id, addressKey: addressKey(home) })).toMatchObject({ ok: true });
+  expect(await activatePlanHome(f.people.buyer, f.search.id, { ...mutation(), homeId: home.id, addressKey: addressKey(home) })).toMatchObject({ ok: true });
   const [plan] = await f.db.select().from(plans).where(eq(plans.searchId, f.search.id));
   const step = (await f.db.select().from(steps).where(eq(steps.planId, plan.id))).find(row => row.sourceRuleKey === "PA.plan.review")!;
   expect(step).toBeDefined();
