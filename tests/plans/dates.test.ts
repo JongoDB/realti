@@ -136,12 +136,33 @@ describe("docs/specs/plan.md — exact-pin date confirmation", () => {
     expect(await confirmStepDate(f.people.buyer, f.search.id, f.step.id, options(await prepared(f)))).toEqual({ ok: false, code: "date_review_required" });
     expect((await f.db.select().from(steps).where(eq(steps.id, f.step.id)))[0]).toEqual(before);
   });
-  it("requires Replace after a Step source edit even though its date state has become legacy", async () => {
+  it("offers a usable replacement after a real CORE source edit makes the confirmed date legacy", async () => {
     const f = await changesFixture(); await anchor(f);
     expect(await confirmStepDate(f.people.buyer, f.search.id, f.step.id, options(await prepared(f)))).toMatchObject({ ok: true });
-    const [before] = await f.db.update(steps).set({ sourceUrl: "https://example.com/changed-source" }).where(eq(steps.id, f.step.id)).returning();
+    expect(await updateStep(f.people.buyer, f.search.id, f.step.id, { sourceUrl: "https://example.com/changed-source" })).toMatchObject({ ok: true });
+    const [before] = await f.db.select().from(steps).where(eq(steps.id, f.step.id));
     expect(await withRenderContext(f.people.buyer, f.search.id, null, (tx, ctx) => readStepDateState(tx, ctx, before))).toMatchObject({ kind: "legacy" });
     expect(await confirmStepDate(f.people.buyer, f.search.id, f.step.id, options(await prepared(f)))).toEqual({ ok: false, code: "date_review_required" });
+    expect((await f.db.select().from(steps).where(eq(steps.id, f.step.id)))[0]).toEqual(before);
+    const review = await readPlanChanges(f.people.buyer, f.search.id);
+    expect(review.ok).toBe(true);
+    if (!review.ok) throw new Error("Source review preparation failed");
+    const change = review.changes.find(change => change.stepId === f.step.id);
+    expect(change).toBeDefined();
+    if (!change) throw new Error("Source replacement is unavailable");
+    expect(change).toMatchObject({ choices: ["keep", "replace"], old: { source: { url: "https://example.com/changed-source" } }, proposed: { source: { url: f.step.sourceUrl } } });
+    const replaced = await reviewPlanChange(f.people.buyer, f.search.id, f.step.id, { ...mutation(), expectedReviewHash: change.expectedReviewHash, choice: "replace" });
+    expect(replaced).toMatchObject({ ok: true, successorStepId: expect.any(String) });
+    if (!replaced.ok || !replaced.successorStepId) throw new Error("Source replacement failed");
+    const [next] = await f.db.select().from(steps).where(eq(steps.id, replaced.successorStepId));
+    expect(next.id).not.toBe(f.step.id);
+    expect(next).toMatchObject({ status: "todo", sourceKind: f.step.sourceKind, sourceRuleKey: f.step.sourceRuleKey, sourceRuleVersion: f.step.sourceRuleVersion,
+      sourceUrl: f.step.sourceUrl, sourceQuote: f.step.sourceQuote, sourceLocator: f.step.sourceLocator,
+      dueOn: null, countsFromOn: null, countsFromKey: null, periodDays: null, dayBasis: null, countingConvention: null,
+    });
+    expect((await f.db.select().from(steps).where(eq(steps.id, f.step.id)))[0]).toEqual(before);
+    const successor = { ...f, step: next };
+    expect(await confirmStepDate(f.people.buyer, f.search.id, next.id, options(await prepared(successor)))).toMatchObject({ ok: true, stepId: next.id, on: "2026-11-07" });
     expect((await f.db.select().from(steps).where(eq(steps.id, f.step.id)))[0]).toEqual(before);
   });
   it("enforces the deletion fence before date receipt replay, new confirmation and reads with feature flags disabled", async () => {
