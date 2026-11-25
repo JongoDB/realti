@@ -21,12 +21,12 @@ type Props = {
   retryHandoff(): void;
   committed(source: Props['source']): void;
 };
-function isFragmentChange(previous: string, next: string) {
+function isSameDocumentNavigation(previous: string, next: string) {
+  if (!next.includes('#')) return false;
   try {
     const before = new URL(previous); const after = new URL(next);
-    const changed = before.href !== after.href;
     before.hash = ''; after.hash = '';
-    return changed && before.href === after.href;
+    return before.href === after.href;
   } catch { return false; }
 }
 export function ShellWebView({ source, navigation, origin, version, build, login, incoming, unauthorized, recordPage, addPasskey, refreshRequest, retryHandoff, committed }: Props) {
@@ -163,7 +163,7 @@ export function ShellWebView({ source, navigation, origin, version, build, login
         }}
         onLoadStart={({ nativeEvent }) => {
           if (nativeEvent.url === source.uri) handoffStarted.current = true;
-          const fragment = isFragmentChange(loadingURL.current, nativeEvent.url);
+          const fragment = isSameDocumentNavigation(loadingURL.current, nativeEvent.url);
           loadingURL.current = nativeEvent.url;
           if (fragment && nativeEvent.navigationType !== 'reload' && nativeEvent.navigationType !== 'formsubmit') return;
           beginLoad();

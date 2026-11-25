@@ -28,29 +28,52 @@ describe('docs/specs/native-apps.md', () => {
   const root = '/s/12345678-1234-1234-1234-123456789abc';
   const chrome = JSON.stringify({ version: 1, type: 'chrome', nav: [{ key: 'homes', label: 'Homes', href: root, current: true }] });
 
-  it.each(['#confirmation-one', '#'])('keeps tabs and bridge readiness for same-document fragment %s', async fragment => {
+  it.each(['#confirmation-one', '#'])('keeps tabs and bridge readiness when the same fragment %s is tapped twice', async fragment => {
     const url = `${origin}${root}/plan/intake`;
     const rendered = await render(<ShellWebView {...props} source={{ uri: url }} />);
     const view = screen.getByTestId('realti-web-view');
     await act(async () => view.props.onMessage({ nativeEvent: { url, data: chrome } }));
     await act(async () => view.props.onLoadEnd());
-    await act(async () => view.props.onLoadStart({ nativeEvent: { url: `${url}${fragment}`, navigationType: 'other' } }));
-    await act(async () => view.props.onNavigationStateChange({ url: `${url}${fragment}` }));
-    await act(async () => view.props.onLoadEnd());
-    expect(screen.getByRole('button', { name: 'Homes', selected: true })).toBeTruthy();
+    for (let tap = 0; tap < 2; tap++) {
+      await act(async () => view.props.onLoadStart({ nativeEvent: { url: `${url}${fragment}`, navigationType: 'click' } }));
+      await act(async () => view.props.onNavigationStateChange({ url: `${url}${fragment}` }));
+      await act(async () => view.props.onLoadEnd());
+      expect(screen.getByRole('button', { name: 'Homes', selected: true })).toBeTruthy();
+    }
     await rendered.rerender(<ShellWebView {...props} source={view.props.source} navigation={{ url: `${origin}/invite/next` }} />);
     await act(async () => view.props.onOpenWindow({ nativeEvent: { targetUrl: `${origin}/account` } }));
     expect(mockInjectJavaScript.mock.calls).toEqual([[navigateScript('/invite/next', 'push')], [navigateScript('/account', 'push')]]);
   });
 
-  it('does not restart the twenty-second timer for a fragment while a document is loading', async () => {
+  it('does not restart the twenty-second timer when the same fragment is tapped twice while loading', async () => {
     jest.useFakeTimers();
     const rendered = await render(<ShellWebView {...props} />);
     try {
       const view = screen.getByTestId('realti-web-view');
       await act(async () => jest.advanceTimersByTime(10_000));
       await act(async () => view.props.onLoadStart({ nativeEvent: { url: `${origin}/account#devices`, navigationType: 'other' } }));
-      await act(async () => jest.advanceTimersByTime(9_999));
+      await act(async () => jest.advanceTimersByTime(5_000));
+      await act(async () => view.props.onLoadStart({ nativeEvent: { url: `${origin}/account#devices`, navigationType: 'click' } }));
+      await act(async () => jest.advanceTimersByTime(4_999));
+      expect(screen.queryByText("Couldn't reach Realti")).toBeNull();
+      await act(async () => jest.advanceTimersByTime(1));
+      expect(screen.getByText("Couldn't reach Realti")).toBeTruthy();
+    } finally { await rendered.unmount(); jest.useRealTimers(); }
+  });
+
+  it('starts a real load and a new twenty-second timer when the fragment is removed', async () => {
+    jest.useFakeTimers();
+    const url = `${origin}/account#devices`;
+    const rendered = await render(<ShellWebView {...props} source={{ uri: url }} />);
+    try {
+      const view = screen.getByTestId('realti-web-view');
+      await act(async () => view.props.onMessage({ nativeEvent: { url, data: chrome } }));
+      await act(async () => view.props.onLoadEnd());
+      await act(async () => view.props.onLoadStart({ nativeEvent: { url: `${origin}/account`, navigationType: 'click' } }));
+      expect(screen.queryByRole('button', { name: 'Homes' })).toBeNull();
+      await act(async () => view.props.onOpenWindow({ nativeEvent: { targetUrl: `${origin}/invite/next` } }));
+      expect(mockInjectJavaScript).not.toHaveBeenCalled();
+      await act(async () => jest.advanceTimersByTime(19_999));
       expect(screen.queryByText("Couldn't reach Realti")).toBeNull();
       await act(async () => jest.advanceTimersByTime(1));
       expect(screen.getByText("Couldn't reach Realti")).toBeTruthy();
@@ -58,7 +81,7 @@ describe('docs/specs/native-apps.md', () => {
   });
 
   it.each([
-    ['/another-page', 'other'], ['/account?section=devices#x', 'other'], ['/account#devices', 'reload'], ['/account#devices', 'formsubmit'],
+    ['/another-page', 'other'], ['/another-page#devices', 'click'], ['/account?section=devices#x', 'other'], ['/account#devices', 'reload'], ['/account#devices', 'formsubmit'],
   ])('clears chrome and waits for the new bridge for %s / %s', async (path, navigationType) => {
     await render(<ShellWebView {...props} />);
     const view = screen.getByTestId('realti-web-view');
