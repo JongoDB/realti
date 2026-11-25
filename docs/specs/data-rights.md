@@ -271,12 +271,21 @@ Restore runbook: disable traffic, workers, mail and AI in both apps; preserve th
    select id, stage, search_id_snapshot from data_deletion_requests where last_error='inventory' and state in ('pending','erasing');
    ```
 
-2. Repair the cause: unknown stage, `search.deletion_request_id` not pointing to the request, or unregistered table rows. Clearing the error alone is not a repair.
-3. Clear the inventory error for **one inspected request**, binding `$1` to that request's ID:
+2. Repair the cause: unknown stage, `searches.deletion_request_id` not pointing to the request, or unregistered table rows. Clearing the error alone is not a repair.
+
+   **For an unknown stage only**, restart from the first stage and clear its cursor while retaining `inventory`. The first stage is currently `adopt_output_manifests`, from `erasureStages[0].name`. **Never change stage without clearing cursor in the same update.** Bind `$1` to the one inspected request:
+
+   ```sql
+   update data_deletion_requests set stage='adopt_output_manifests', cursor=null where id=$1 and last_error='inventory';
+   ```
+
+3. After repairing and inspecting the cause, clear the inventory error for **one inspected request**, binding `$1` to that request's ID:
 
    ```sql
    update data_deletion_requests set last_error=null where id=$1 and last_error='inventory';
    ```
+
+   For either statement in psql 16+, omit the final semicolon and leave the statement in the query buffer, then use `\bind <id>` followed by `\g`, replacing `<id>` with the one inspected request ID. Alternatively, replace `$1` in the statement with that ID as a quoted SQL literal.
 
 4. Rerun the same command with the same ledger.
 
