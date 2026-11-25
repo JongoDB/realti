@@ -8,7 +8,13 @@ const host = new URL(server.serverOrigin).host;
 const config: ExpoConfig = {
   name: 'Realti', slug: 'realti', scheme: 'realti', version,
   orientation: 'portrait', platforms: ['ios'],
-  plugins: ['expo-router', 'expo-secure-store'],
+  icon: './assets/icon.png',
+  plugins: [
+    'expo-router', 'expo-secure-store',
+    ['expo-splash-screen', {
+      image: './assets/splash.png', resizeMode: 'contain', backgroundColor: '#f4f5f3',
+    }],
+  ],
   extra: server,
   ios: {
     bundleIdentifier: 'com.jongodb.realti', supportsTablet: false,
