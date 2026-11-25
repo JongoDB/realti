@@ -2,19 +2,32 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { excludedFromRootTests } from "./test-discovery.mts";
 
-function sourceFiles(directory: string): string[] {
-  return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
+function missing(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
+}
+
+function directoryEntries(directory: string) {
+  try { return readdirSync(directory, { withFileTypes: true }); }
+  catch (error) { if (missing(error)) return []; throw error; }
+}
+
+function sourceFiles(root: string, directory: string): string[] {
+  return directoryEntries(directory).flatMap(entry => {
     const file = resolve(directory, entry.name);
-    return entry.isDirectory() ? sourceFiles(file) : /\.[cm]?[jt]sx?$/.test(entry.name) ? [file] : [];
+    if (excludedFromRootTests(root, file, entry.isDirectory())) return [];
+    return entry.isDirectory() ? sourceFiles(root, file) : /\.[cm]?[jt]sx?$/.test(entry.name) ? [file] : [];
   });
 }
 
 /** Root tests must be runnable with the root install alone. Never load app files. */
 export function mobileTestImports(root: string): string[] {
   const mobile = resolve(root, "mobile");
-  return sourceFiles(resolve(root, "tests")).flatMap(file => {
-    const text = readFileSync(file, "utf8");
+  return sourceFiles(root, resolve(root, "tests")).flatMap(file => {
+    let text: string;
+    try { text = readFileSync(file, "utf8"); }
+    catch (error) { if (missing(error)) return []; throw error; }
     const dependencies = ts.preProcessFile(text, true, true).importedFiles.map(({ fileName }) => fileName);
     const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
     function scanLoaders(node: ts.Node) {
