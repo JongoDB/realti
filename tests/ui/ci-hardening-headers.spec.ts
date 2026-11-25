@@ -1,9 +1,10 @@
-import { expect, test, type APIResponse } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { version } from "../../package.json";
 import { appOrigin, queryCounterFile } from "./env.mjs";
-import { seedBuyerSession } from "./session";
+import { seedBuyerSession, seedSignInCode } from "./session";
 import { expectResponseHeaders } from "./security-headers";
+import { isolatedRateLimitResponse } from "./rate-limit-probe";
 
 test.describe("docs/specs/ci-hardening.md · RLT-29 production response headers", () => {
   test("HTML, RSC/prefetch, redirects, API, static assets, manifest, icons and error documents carry one policy", async ({ request, page }) => {
@@ -102,14 +103,13 @@ test.describe("docs/specs/ci-hardening.md · RLT-29 production response headers"
     const failedRead = await request.get(photoPath, { headers: auth });
     expect(failedRead.status()).toBe(500);
     await expectResponseHeaders(failedRead, "API 500");
-    let limited: APIResponse | undefined;
-    for (let attempt = 0; attempt < 4; attempt++) {
-      limited = await request.post("/api/auth/sign-in/email-otp", {
-        headers: { origin: appOrigin }, data: { email: "header-check@example.com", otp: "000000" },
-      });
-      if (limited.status() === 429) break;
-    }
-    expect(limited!.status()).toBe(429);
-    await expectResponseHeaders(limited!, "API 429");
+    const limited = await isolatedRateLimitResponse(request);
+    expect(limited.status()).toBe(429);
+    await expectResponseHeaders(limited, "API 429");
+    await seedSignInCode("buyer@example.com", "482913");
+    const unrelated = await request.post("/api/auth/sign-in/email-otp", {
+      headers: { origin: appOrigin }, data: { email: "buyer@example.com", otp: "482913" },
+    });
+    expect(unrelated.status(), "the header probe must leave unrelated sign-ins usable").toBe(200);
   });
 });
