@@ -1,0 +1,13 @@
+appId: com.jongodb.realti
+---
+# The runner stops the harness before this flow. A cold start checks /api/version and shows
+# the online load-failure view even though the previous flow signed out.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: Couldn't reach Realti
+    timeout: 30000
+- assertVisible: Couldn't reach Realti
+- assertVisible: Check your connection and try again.
+- assertVisible: Try again
+- takeScreenshot: ${EVIDENCE}/unreachable

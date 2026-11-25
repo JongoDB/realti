@@ -1,0 +1,18 @@
+appId: com.jongodb.realti
+---
+# The runner seeds the household before this flow, then seeds CODE only after this request.
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: Sign in to Realti
+    timeout: 30000
+- assertVisible: Sign in with a passkey
+- takeScreenshot: ${EVIDENCE}/passkey-button
+- tapOn: Email
+- inputText: ${EMAIL}
+- tapOn: Email me a sign-in link
+- extendedWaitUntil:
+    visible: Check your email
+    timeout: 30000
+- assertVisible: Code
+- takeScreenshot: ${EVIDENCE}/check-email
