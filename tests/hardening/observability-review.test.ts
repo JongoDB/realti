@@ -38,13 +38,29 @@ describe("docs/specs/ci-hardening.md", () => {
     finally { output.mockRestore(); }
   });
 
-  it("RLT-106: a 64K adversarial stack line is discarded before matching in under 100ms", async () => {
+  it("RLT-106: a 64K adversarial stack line is discarded before regex work while valid frames survive", async () => {
     const { serializeError } = await import("../../lib/observability/serialize");
+    const validFrame = "    at run (.next/server/chunks/abc123.js:12:3)";
     const error = new Error("PRIVATE");
-    error.stack = `Error\n${"@".repeat(63900)}!`;
-    const start = performance.now();
-    expect(serializeError(error)?.nodes[0].stack).toEqual([]);
-    expect(performance.now() - start).toBeLessThan(100);
+    error.stack = `Error\n${validFrame}\n${"@".repeat(63900)}!`;
+    const originalExec = RegExp.prototype.exec;
+    let oversizedCalls = 0, validFrameCalls = 0;
+    let graph: ReturnType<typeof serializeError> = null;
+    const exec = vi.spyOn(RegExp.prototype, "exec");
+    try {
+      exec.mockImplementation(function (this: RegExp, input: string) {
+        // A missing/moved parser guard must fail the counter below without ever
+        // running native regex matching on the adversarial input.
+        if (input.length > 1024) { oversizedCalls++; return null; }
+        if (input === validFrame) validFrameCalls++;
+        return originalExec.call(this, input);
+      });
+      graph = serializeError(error);
+    } finally { exec.mockRestore(); }
+    expect(RegExp.prototype.exec).toBe(originalExec);
+    expect(oversizedCalls).toBe(0);
+    expect(validFrameCalls).toBe(1);
+    expect(graph?.nodes[0].stack).toEqual([{ filename: ".next/server/chunks/abc123.js", lineno: 12, colno: 3 }]);
   });
 
   it("RLT-106: the production console keeps scrubbed warnings and errors on stderr", async () => {
