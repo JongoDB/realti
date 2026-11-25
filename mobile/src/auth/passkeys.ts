@@ -17,7 +17,7 @@ export async function confirmRegistration(auth: Gateway, session: Pick<SessionCo
   await auth.verifyCode(identity.email, code);
   try {
     await auth.revokePreviousSession(identity.token);
-    await session.authenticated();
+    await session.authenticated('confirmation');
     if (session.snapshot().status !== 'signed-in') throw new Error(fallbackErrorMessage);
   } catch (error) {
     // OTP has replaced the native cookie. Discard both clients on a failed
