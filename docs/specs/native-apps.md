@@ -214,7 +214,7 @@ The app hands off on every cold start, after every native sign-in, and when the 
 - Create the app record, which doesn't exist yet: iOS, "Realti", English (U.S.), SKU `com.jongodb.realti`, Full Access. The API can't, so Claude uses the website after the owner signs in. If the name is taken, ask the owner.
 - Create the internal group "Realti internal", with all builds and the owner as its only tester, so builds reach the owner with no extra step. No external group or Beta App Review; new testers and legal answers wait for the owner.
 
-**Device checklist** for the first TestFlight build, run by the owner and recorded by Claude in RLT-100: email-code sign-in; adding a passkey and signing in with it; a sign-in email's link and a `/s/` link from Mail opening the app; Take Photo and a HEIC photo on Add photos; Share; Sign out.
+**Device checklist** for the first TestFlight build, run by the owner and recorded by Claude in RLT-100: email-code sign-in; adding a passkey and signing in with it; a sign-in email's link and a `/s/` link from Mail opening the app; Take Photo and a HEIC photo on Add photos; Share; Sign out; VoiceOver reads each tab with its selected state.
 
 ## Push
 

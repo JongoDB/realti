@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import type { NavItem } from '../../../lib/native/bridge';
 import { frameCopy } from '../../../lib/copy';
@@ -12,7 +12,10 @@ export function TabBar({ nav, bottomInset, navigate, scrollTop }: {
 }) {
   if (!nav?.length) return null;
   const addIndex = nav.findIndex(item => item.key === 'add');
-  const renderItem = (item: NavItem) => <Pressable key={item.key} accessibilityRole="button" accessibilityState={{ selected: item.current }}
+  // RN 0.88 Fabric gives 'tab' no UIKit trait on iOS; preserve button semantics.
+  // https://github.com/react-navigation/react-navigation/blob/main/packages/bottom-tabs/src/views/BottomTabItem.tsx#L335-L337
+  const itemRole = Platform.OS === 'ios' ? 'button' : 'tab';
+  const renderItem = (item: NavItem) => <Pressable key={item.key} testID={`native-tab-${item.key}`} accessibilityRole={itemRole} accessibilityState={{ selected: item.current }}
       accessibilityLabel={item.badge ? frameCopy.waiting(item.label, item.badge) : item.label}
       style={styles.item} onPress={() => {
         if (item.current) scrollTop();
@@ -25,7 +28,7 @@ export function TabBar({ nav, bottomInset, navigate, scrollTop }: {
       </View>
       <Text style={[styles.label, { color: item.current ? theme.colors.brand : theme.colors.muted }]}>{item.label}</Text>
     </Pressable>;
-  return <View testID="native-tab-bar" style={[styles.bar, { paddingBottom: bottomInset }]}>
+  return <View testID="native-tab-bar" accessibilityRole="tabbar" accessible={false} style={[styles.bar, { paddingBottom: bottomInset }]}>
     {addIndex < 0 ? nav.map(renderItem) : <>
       <View style={styles.side}>{nav.slice(0, addIndex).map(renderItem)}</View>
       {renderItem(nav[addIndex])}
