@@ -4,9 +4,25 @@
     "strict": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "paths": { "@/*": ["./*"] },
-    "types": ["jest", "react"]
+    "paths": {
+      "@/*": [
+        "./*"
+      ]
+    },
+    "types": [
+      "jest",
+      "react"
+    ]
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "app.config.ts"],
-  "exclude": ["node_modules", "ios", "android"]
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "app.config.ts",
+    "scripts/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "ios",
+    "android"
+  ]
 }
