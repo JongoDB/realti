@@ -30,7 +30,7 @@ function configuration(source) {
     if (source[key] !== undefined) env[key] = source[key];
   }
   return { ...env, REALTI_SERVER: 'local', REALTI_LOCAL_PORT: app, REALTI_BUILD_NUMBER: '1',
-    E2E_APP_PORT: app, E2E_DB_PORT: db, E2E_NEXT: 'start',
+    E2E_APP_PORT: app, E2E_DB_PORT: db, E2E_NEXT: 'start', E2E: '1',
     EXPO_NO_DOTENV: '1', EXPO_OFFLINE: '1', EXPO_NO_TELEMETRY: '1',
     NEXT_TELEMETRY_DISABLED: '1', MAESTRO_CLI_NO_ANALYTICS: 'true', CI: '1' };
 }

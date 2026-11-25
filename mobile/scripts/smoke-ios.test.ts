@@ -94,6 +94,7 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
     const harness = result.events.find((event: Event) => event.kind === 'start');
     expect(harness.args).toEqual([join(result.root, 'tests/ui/dev-server.mjs')]);
     expect(harness.env.E2E_NEXT).toBe('start');
+    expect(harness.env.E2E).toBe('1');
     const flows = calls.filter(call => call.command === 'maestro');
     expect(flows.map(call => call.args!.at(-1)?.split('/').at(-1))).toEqual(['sign-in.yaml', 'shell.yaml', 'unreachable.yaml']);
     expect(flows.every(call => call.args!.includes(ownUDID))).toBe(true);
