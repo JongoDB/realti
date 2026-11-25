@@ -45,7 +45,7 @@ describe("docs/specs/plan.md — CORE generated Step lifecycle", () => {
     expect(await f.db.select().from(planEvents)).toEqual(beforeEvents);
   });
 
-  it.each(["active", ...states])("requires removal instead of hard deletion for %s generated work", async state => {
+  it.each(["active", ...states] as const)("requires removal instead of hard deletion for %s generated work", async state => {
     const f = await changesFixture();
     if (state !== "active") await archive(f, state);
     expect(await deleteStep(f.people.partner, f.search.id, f.step.id)).toEqual({ ok: false, code: "generated_step_requires_removal" });
