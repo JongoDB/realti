@@ -8,6 +8,29 @@ const childEnv: NodeJS.ProcessEnv = { PATH: process.env.PATH, TMPDIR: process.en
 Reflect.deleteProperty(childEnv, 'NODE_ENV');
 
 describe('docs/specs/native-apps.md — smoke process cleanup', () => {
+  it.each(['register', 'forget'])('waits for teardown and surfaces a failed %s ownership hook', hook => {
+    const directory = mkdtempSync(join(tmpdir(), 'realti-smoke-process-'));
+    const runner = pathToFileURL(resolve(__dirname, 'smoke-ios.mjs')).href;
+    try {
+      const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
+        import { startSmokeProcess } from ${JSON.stringify(runner)};
+        let child;
+        let error;
+        try {
+          child = startSmokeProcess(process.execPath, ['-e', "process.stdout.write('ready');setInterval(()=>{},1000)"], {
+            cwd:${JSON.stringify(directory)}, env:{}, log:${JSON.stringify(join(directory, 'child.log'))},
+            registerProcess(){if(${JSON.stringify(hook)}==='register')throw new Error('register failed');},
+            forgetProcess(){if(${JSON.stringify(hook)}==='forget')throw new Error('forget failed');}
+          });
+          await child.stop();
+        } catch (failure) { error=failure.message; }
+        console.log(JSON.stringify({error,returned:!!child,ended:child?.ended??false}));
+      `], {encoding:'utf8',env:childEnv,timeout:5000});
+      expect(result.status).toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual({error:hook+' failed',returned:true,ended:true});
+    } finally {rmSync(directory,{recursive:true,force:true});}
+  });
+
   it('does not signal an exited process group again after graceful shutdown', () => {
     const directory = mkdtempSync(join(tmpdir(), 'realti-smoke-process-'));
     const runner = pathToFileURL(resolve(__dirname, 'smoke-ios.mjs')).href;

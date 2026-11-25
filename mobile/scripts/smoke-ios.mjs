@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { decodeSimulatorEntitlements, verifySimulatorBuildSettings, verifySimulatorEntitlements } from './smoke-signing.mjs';
 import { createSmokeCA } from './smoke-tls-ca.mjs';
+import { createSmokeResources, sweepSmokeResources } from './smoke-resources.mjs';
 import { startTlsProxy } from './smoke-tls-proxy.mjs';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
@@ -71,15 +72,22 @@ async function serveFixture({ port }) {
     stop: () => new Promise((accept, reject) => { server.close(error => error ? reject(error) : accept()); server.closeAllConnections(); }) };
 }
 
-export function startSmokeProcess(command, args, { cwd, env, log, signal }) {
+export function startSmokeProcess(command, args, { cwd, env, log, signal, registerProcess, forgetProcess }) {
   const output = createWriteStream(log, { flags: 'a', mode: 0o600 });
   const child = spawn(command, args, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let stdout = '';
   let ended = false;
   let stopping;
-  const exited = new Promise(accept => {
+  let registrationError;
+  const closed = new Promise(accept => {
     child.once('error', error => { ended = true; output.end(); accept({ code: null, error }); });
     child.once('close', (code, signal) => { ended = true; output.end(); accept({ code, signal }); });
+  });
+  const exited = closed.then(result => {
+    if (registrationError) return { code: null, error: registrationError };
+    try { if (child.pid) forgetProcess?.(child.pid); }
+    catch (error) { return { code: null, error }; }
+    return result;
   });
   child.stdout.on('data', chunk => { stdout += chunk; output.write(chunk); });
   child.stderr.on('data', chunk => output.write(chunk));
@@ -94,18 +102,21 @@ export function startSmokeProcess(command, args, { cwd, env, log, signal }) {
     const graceful = await Promise.race([exited.then(() => true), new Promise(accept => { timer = setTimeout(() => accept(false), 10_000); })]);
     clearTimeout(timer);
     if (!graceful) kill('SIGKILL');
-    await exited;
+    const result = await exited;
+    if (result.error) throw result.error;
   })();
-  const abort = () => { void stop(); };
+  const abort = () => { void stop().catch(() => {}); };
   signal?.addEventListener('abort', abort, { once: true });
   if (signal?.aborted) abort();
   void exited.then(() => signal?.removeEventListener('abort', abort));
+  try { if (child.pid) registerProcess?.(child.pid); }
+  catch (error) { registrationError = error; void stop().catch(() => {}); }
   return { stop, exited, get ended() { return ended; }, get stdout() { return stdout; } };
 }
 
 async function run(command, args, options) {
   const child = startSmokeProcess(command, args, options);
-  const timer = setTimeout(() => { void child.stop(); }, options.timeout ?? 20 * 60_000);
+  const timer = setTimeout(() => { void child.stop().catch(() => {}); }, options.timeout ?? 20 * 60_000);
   try {
     const result = await child.exited;
     if (result.error) throw result.error;
@@ -132,13 +143,12 @@ async function waitReady(url, child, signal) {
 /** Public runner boundary; tests replace only commands, listeners and readiness I/O. */
 export async function runSmoke({ root = repository, env: source = process.env, io: overrides = {}, signal } = {}) {
   const env = configuration(source);
-  const io = { checkPorts, serveFixture, start: startSmokeProcess, run, waitReady, createCA: createSmokeCA, startTlsProxy, ...overrides };
+  const io = { checkPorts, serveFixture, start: startSmokeProcess, run, waitReady, createCA: createSmokeCA, createResources: createSmokeResources, sweepResources: sweepSmokeResources, startTlsProxy, ...overrides };
   const mobile = join(root, 'mobile');
-  await io.checkPorts([env.E2E_APP_PORT, env.E2E_DB_PORT]);
-  signal?.throwIfAborted();
   const evidence = join(root, '.smoke-evidence', `${Date.now()}-${randomUUID()}`);
   await mkdir(evidence, { recursive: true, mode: 0o700 });
   const receipt = { status: 'failed', simulator: null, evidence, appPort: env.E2E_APP_PORT, dbPort: env.E2E_DB_PORT };
+  let resources;
   let harness;
   let fixture;
   let ca;
@@ -150,12 +160,17 @@ export async function runSmoke({ root = repository, env: source = process.env, i
   const command = (executable, args, cwd = mobile, extra = {}) => {
     signal?.throwIfAborted();
     return io.run(executable, args, { cwd, env, signal,
-      log: join(evidence, `${String(++sequence).padStart(2, '0')}-${executable.split('/').at(-1)}.log`), ...extra });
+      log: join(evidence, `${String(++sequence).padStart(2, '0')}-${executable.split('/').at(-1)}.log`),
+      registerProcess: resources?.registerProcess, forgetProcess: resources?.forgetProcess, ...extra });
   };
   const stopProxy = async () => { const owned = proxy; proxy = undefined; await owned?.stop(); };
   const stopHarness = async () => { const owned = harness; harness = undefined; await owned?.stop(); };
   const clean = async action => { try { await action(); } catch (error) { cleanupErrors.push(error); } };
   try {
+    await io.sweepResources(root, command);
+    await io.checkPorts([env.E2E_APP_PORT, env.E2E_DB_PORT]);
+    signal?.throwIfAborted();
+    resources = await io.createResources(root);
     for (let port = 55000; port <= 55999; port++) {
       if ([env.E2E_APP_PORT, env.E2E_DB_PORT].includes(String(port))) continue;
       const listeners = await command('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t'], root, { acceptCodes: [0, 1] });
@@ -164,7 +179,7 @@ export async function runSmoke({ root = repository, env: source = process.env, i
       catch (error) { if (error.code !== 'EADDRINUSE') throw error; }
     }
     if (!fixture) throw new Error('No free fixture port in 55000–55999');
-    ca = await io.createCA(command);
+    ca = await io.createCA(command, { parentDirectory: resources.directory });
     const runtimes = JSON.parse(await command('xcrun', ['simctl', 'list', 'runtimes', '--json'])).runtimes;
     const runtime = runtimes.filter(item => item.isAvailable && /^27(?:\.|$)/.test(item.version) && /iOS/.test(item.name))
       .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))[0];
@@ -173,7 +188,7 @@ export async function runSmoke({ root = repository, env: source = process.env, i
     const device = types.find(item => item.name === 'iPhone 17') ?? types.find(item => /^iPhone\b/.test(item.name));
     if (!device) throw new Error('No iPhone simulator device type is installed');
     // Finish this short command even on interruption so its UDID is captured for finally.
-    const created = (await command('xcrun', ['simctl', 'create', `Realti smoke ${randomUUID()}`, device.identifier, runtime.identifier], mobile, { signal: undefined, timeout: 60_000 })).trim();
+    const created = (await command('xcrun', ['simctl', 'create', resources.simulatorName, device.identifier, runtime.identifier], mobile, { signal: undefined, timeout: 60_000 })).trim();
     if (!udidPattern.test(created)) throw new Error('simctl create did not return a simulator UDID');
     simulator = created;
     receipt.simulator = simulator;
@@ -211,6 +226,7 @@ export async function runSmoke({ root = repository, env: source = process.env, i
     const upstream = `http://127.0.0.1:${upstreamPort}`;
     harness = await io.start(process.execPath, [join(root, 'tests/ui/dev-server.mjs')], {
       cwd: root, env, signal, log: join(evidence, 'harness.log'),
+      registerProcess: resources.registerProcess, forgetProcess: resources.forgetProcess,
     });
     proxy = await io.startTlsProxy({ key: await readFile(ca.keyPath), cert: await readFile(ca.certPath), port: Number(env.E2E_APP_PORT), upstream });
     await io.waitReady(`${upstream}/api/version`, harness, signal);
@@ -243,7 +259,8 @@ export async function runSmoke({ root = repository, env: source = process.env, i
     await clean(() => fixture?.stop());
     if (simulator) {
       // Cleanup deliberately ignores an aborted signal. Never use booted, all, erase or a UDID
-      // obtained from list: only the one returned by this invocation's single create is owned.
+      // obtained from the ordinary list: this invocation owns only its single create's UDID.
+      // Startup recovery separately validates a stale per-worktree ownership lease.
       await clean(() => io.run('xcrun', ['simctl', 'shutdown', simulator], {
         cwd: mobile, env, log: join(evidence, 'shutdown.log'), timeout: 60_000,
       }));
@@ -252,6 +269,8 @@ export async function runSmoke({ root = repository, env: source = process.env, i
       }));
     }
     await clean(() => ca?.remove());
+    // Keep the lease when cleanup failed so the next run can recover owned resources.
+    if (!cleanupErrors.length) await clean(() => resources?.remove());
     if (cleanupErrors.length) { receipt.status = 'failed'; receipt.cleanupErrors = cleanupErrors.map(error => error.message); }
     await writeFile(join(evidence, 'receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`, { mode: 0o600 });
   }
@@ -259,12 +278,18 @@ export async function runSmoke({ root = repository, env: source = process.env, i
   return { evidence, simulator };
 }
 
+export function installSmokeSignalHandlers(controller) {
+  // Keep handlers installed until finally completes: a second signal must not skip cleanup.
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+  const interrupt = () => { if (!controller.signal.aborted) controller.abort(new Error('Smoke interrupted')); };
+  for (const signal of signals) process.on(signal, interrupt);
+  return () => { for (const signal of signals) process.removeListener(signal, interrupt); };
+}
+
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   const controller = new AbortController();
-  const interrupt = () => controller.abort(new Error('Smoke interrupted'));
-  process.once('SIGINT', interrupt);
-  process.once('SIGTERM', interrupt);
+  const removeHandlers = installSmokeSignalHandlers(controller);
   runSmoke({ signal: controller.signal }).then(result => console.log(`smoke:ios passed. Evidence: ${result.evidence}`))
     .catch(error => { console.error(error.message); process.exitCode = 1; })
-    .finally(() => { process.removeListener('SIGINT', interrupt); process.removeListener('SIGTERM', interrupt); });
+    .finally(removeHandlers);
 }

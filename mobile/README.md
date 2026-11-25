@@ -41,6 +41,13 @@ Each run uses `/usr/bin/openssl` to generate a one-day CA and localhost
 certificate in a private temporary directory. The CA is trusted only in the
 new simulator through `simctl keychain`; no host trust store changes. The
 runner removes the directory on success or failure and deletes its simulator.
+SIGINT, SIGTERM and SIGHUP request the same cleanup even when repeated. A
+private ownership lease scopes simulator names and temporary directories to
+this worktree. Before checking ports, the next run sweeps stale leased resources
+from a previous interrupted run, including recorded detached process groups
+whose PID and start time still match. If descendants remain after the leader
+identity is lost, recovery fails and retains its lease rather than guessing
+which processes to signal. Active runs and other worktrees are left alone.
 
 The sign-in prelude requests an email before the runner seeds its code. The
 main flow verifies that the session survives an app relaunch, native navigation,
@@ -57,7 +64,8 @@ responses.
 
 The owner configures `ASC_CONFIG` and `RELEASE_IOS_SH` before a release.
 `release-ios.sh` and `asc.py` must be adjacent, as in the Apple submission
-skill. This wrapper only forwards `ASC_CONFIG`; it never reads its file.
+skill. This wrapper forwards `ASC_*` variables only to those two helpers; it never
+reads the configuration file or forwards the variables to Expo prebuild.
 
 ```sh
 npm --prefix mobile run release:ios -- --server beta --out /path/outside/repo/private-release
@@ -73,3 +81,8 @@ means processing reached `VALID` and What to Test was set. `uploaded` or
 `processing` after the bounded wait means availability has not been confirmed;
 retain the private output for the row 100c operator. No export-compliance
 declaration is added by this ticket.
+
+The archive/upload helper has a 90-minute overall timeout. Processing polls
+and setting What to Test share a separate 45-minute budget after upload. A
+helper that exceeds its deadline is stopped with its process group; retain
+the private output and receipt to check the result before another release.

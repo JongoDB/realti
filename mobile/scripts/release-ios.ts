@@ -47,14 +47,21 @@ function privateWrite(file: string, value: string) {
     rmSync(temporary, { force: true });
   }
 }
+function withoutASCCredentials(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const env = { ...source };
+  for (const key of Object.keys(env)) if (key.startsWith('ASC_')) Reflect.deleteProperty(env, key);
+  return env;
+}
 export async function runRelease(request: { server: string; out: string }, deps: ReleaseDependencies): Promise<Receipt> {
   if (request.server !== 'beta' && request.server !== 'production') throw new Error('release:ios accepts only beta or production; local is refused');
   if (!deps.env.ASC_CONFIG?.trim()) throw new Error('ASC_CONFIG must be set; its contents are never read by this script');
   if (!deps.env.RELEASE_IOS_SH?.trim()) throw new Error('RELEASE_IOS_SH must name the release helper');
   const root = realpathSync(deps.root);
   const mobile = join(root, 'mobile');
-  const env: NodeJS.ProcessEnv = { ...deps.env, REALTI_SERVER: request.server, EXPO_NO_TELEMETRY: '1' };
+  const env = withoutASCCredentials({ ...deps.env, REALTI_SERVER: request.server, EXPO_NO_TELEMETRY: '1' });
   Reflect.deleteProperty(env, 'NODE_USE_SYSTEM_CA'); Reflect.deleteProperty(env, 'NODE_ENV');
+  const ascCredentials = Object.fromEntries(Object.entries(deps.env).filter(([key]) => key.startsWith('ASC_')));
+  const helperEnv = { ...env, ...ascCredentials };
   const run = (command: string, args: string[], cwd = root, timeoutMs?: number) => deps.run(command, args, { cwd, env, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
   if ((await run('git', ['status', '--porcelain', '--untracked-files=all'])).trim()) throw new Error('Release requires a clean tree');
   const head = (await run('git', ['rev-parse', 'HEAD'])).trim();
@@ -80,7 +87,8 @@ export async function runRelease(request: { server: string; out: string }, deps:
     const target = join(out, file);
     // A failed or mismatched helper cannot leave an old artifact for us to read.
     rmSync(target, { force: true });
-    await run('python3', ['-I', asc, ...command, '--out', target], root, timeoutMs);
+    await deps.run('python3', ['-I', asc, ...command, '--out', target], { cwd: root, env: helperEnv,
+      ...(timeoutMs === undefined ? {} : { timeoutMs }) });
     return JSON.parse(readFileSync(target, 'utf8')) as unknown;
   }
   const records = bundleSchema.parse(await ask(['api', '--path', '/v1/bundleIds', '--param', `filter[identifier]=${bundle}`], 'bundle-id.json')).data;
@@ -108,7 +116,16 @@ export async function runRelease(request: { server: string; out: string }, deps:
   await deps.run('npx', ['expo', 'prebuild', '--platform', 'ios', '--clean'], { cwd: mobile, env: buildEnv });
   // A long prebuild must not turn a previously verified commit into a different upload.
   if ((await run('git', ['rev-parse', 'HEAD'])).trim() !== head || (await run('git', ['status', '--porcelain', '--untracked-files=all'])).trim()) throw new Error('Release HEAD or tree changed during prebuild');
-  await deps.run(deps.env.RELEASE_IOS_SH, ['--workspace', join(mobile, 'ios/Realti.xcworkspace'), '--scheme', 'Realti', '--team', team, '--bundle-id', bundle, '--build-number', String(build), '--out', out, '--upload', '--no-device'], { cwd: root, env: buildEnv });
+  try {
+    await deps.run(deps.env.RELEASE_IOS_SH, ['--workspace', join(mobile, 'ios/Realti.xcworkspace'), '--scheme', 'Realti', '--team', team, '--bundle-id', bundle, '--build-number', String(build), '--out', out, '--upload', '--no-device'], {
+      cwd: root, env: { ...buildEnv, ...ascCredentials }, timeoutMs: 90 * 60_000,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'ReleaseTimeout') {
+      throw new Error('Archive/upload exceeded its 90-minute timeout; inspect the private release output');
+    }
+    throw error;
+  }
   const receipt: Receipt = { version, build, server: request.server, commit: head, state: 'uploaded' };
   const save = () => privateWrite(join(out, 'release-receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`);
   save();
@@ -126,7 +143,15 @@ export async function runRelease(request: { server: string; out: string }, deps:
     const uploaded = rows.find(row => row.build === String(build));
     if (uploaded?.version != null && uploaded.version !== version) throw new Error('Uploaded build metadata does not match the release version');
     if (uploaded?.version === version && uploaded.processingState === 'VALID') {
-      await ask(['whats-new', '--build-id', uploaded.id, '--locale', 'en-US', '--text-file', notesFile, '--yes'], 'what-to-test.json');
+      receipt.state = 'processing'; save();
+      const remaining = deadline - deps.now();
+      if (remaining <= 0) return receipt;
+      try {
+        await ask(['whats-new', '--build-id', uploaded.id, '--locale', 'en-US', '--text-file', notesFile, '--yes'], 'what-to-test.json', remaining);
+      } catch (error) {
+        if (error instanceof Error && error.name === 'ReleaseTimeout') return receipt;
+        throw error;
+      }
       receipt.state = 'available'; save(); return receipt;
     }
     if (uploaded) { receipt.state = 'processing'; save(); }
@@ -139,7 +164,7 @@ export async function runRelease(request: { server: string; out: string }, deps:
 }
 
 export function execute(command: string, args: string[], options: CommandOptions): Promise<string> {
-  const timedOut = () => Object.assign(new Error('Release helper exceeded its remaining processing budget'), { name: 'ReleaseTimeout' });
+  const timedOut = () => Object.assign(new Error('Release helper exceeded its timeout'), { name: 'ReleaseTimeout' });
   if (options.timeoutMs !== undefined && (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0)) return Promise.reject(timedOut());
   return new Promise((resolveOutput, reject) => {
     const child = spawn(command, args, { cwd: options.cwd, env: options.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -183,7 +208,7 @@ async function main() {
   const { values } = parseArgs({ options: { server: { type: 'string' }, out: { type: 'string' } }, strict: true });
   if (!values.server || !values.out) throw new Error('Usage: release:ios --server beta|production --out <private directory>');
   const env = { ...process.env }; Reflect.deleteProperty(env, 'NODE_USE_SYSTEM_CA'); Reflect.deleteProperty(env, 'NODE_ENV');
-  const root = (await execute('git', ['rev-parse', '--show-toplevel'], { cwd: process.cwd(), env })).trim();
+  const root = (await execute('git', ['rev-parse', '--show-toplevel'], { cwd: process.cwd(), env: withoutASCCredentials(env) })).trim();
   const receipt = await runRelease({ server: values.server, out: values.out }, {
     root, env, run: execute,
     fetch: url => fetch(url, { redirect: 'error', signal: AbortSignal.timeout(20_000) }),

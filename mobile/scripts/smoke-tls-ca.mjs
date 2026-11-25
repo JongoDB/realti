@@ -1,11 +1,17 @@
 import { randomBytes } from 'node:crypto';
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 /** Create throwaway credentials through the caller's logged command boundary. Never install trust. */
-export async function createSmokeCA(command) {
-  const directory = await mkdtemp(join(tmpdir(), 'realti-smoke-ca-'));
+export async function createSmokeCA(command, { parentDirectory } = {}) {
+  if (parentDirectory !== undefined) {
+    const parent = await lstat(parentDirectory);
+    if (!parent.isDirectory() || parent.isSymbolicLink() || parent.uid !== process.getuid() || (parent.mode & 0o777) !== 0o700) {
+      throw new Error('Smoke CA parent must be a private owned directory without symlinks');
+    }
+  }
+  const directory = await mkdtemp(join(parentDirectory ?? tmpdir(), 'realti-smoke-ca-'));
   const remove = () => rm(directory, { recursive: true, force: true });
   const caPath = join(directory, 'ca.pem');
   const caKeyPath = join(directory, 'ca-key.pem');
