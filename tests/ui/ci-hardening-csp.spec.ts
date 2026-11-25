@@ -95,7 +95,7 @@ test.describe("docs/specs/ci-hardening.md · RLT-29 browser CSP", () => {
     expect(response.status()).toBe(200);
     expect(response.headers()["content-type"]).toBe("image/webp");
     expect((await response.body()).byteLength).toBeGreaterThan(0);
-    expectResponseHeaders(response, "same-origin uploaded photo");
+    await expectResponseHeaders(response, "same-origin uploaded photo");
     expect(violations).toEqual([]);
   });
 
@@ -121,7 +121,12 @@ test.describe("docs/specs/ci-hardening.md · RLT-29 browser CSP", () => {
     await page.getByRole("button", { name: "Email me a sign-in link" }).click();
     await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
     await seedSignInCode("buyer@example.com", "482913");
+    const actionRedirect = page.waitForResponse(response => response.request().method() === "POST" && response.headers()["x-action-redirect"] !== undefined);
     await page.getByLabel("Code", { exact: true }).fill("482913");
+    const actionResponse = await actionRedirect;
+    expect([200, 303]).toContain(actionResponse.status());
+    expect(actionResponse.headers()["x-action-redirect"]).toBe(target + ";push");
+    await expectResponseHeaders(actionResponse, "Server Action redirect");
     await expect(page).toHaveURL(appOrigin + target);
     await context.clearCookies();
     const token = randomUUID();
