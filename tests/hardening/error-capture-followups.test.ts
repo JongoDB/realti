@@ -5,8 +5,8 @@ import { authLogger } from "../../lib/observability/console";
 import { buildErrorEvent, createErrorTransport } from "../../lib/observability/sentry";
 import { IngestionError } from "../../lib/state-rules/source-types";
 
-// Fixed codes found by auditing IngestionError, APIError and CensusError callers.
-const missingCodes = ["origin_denied", "invalid_callback", "body_size", "http_429", "json", "redirect"] as const;
+// Fixed ingestion/auth/Census codes and the merged data-rights inventory outcome.
+const diagnosticCodes = ["inventory", "origin_denied", "invalid_callback", "body_size", "http_429", "json", "redirect"] as const;
 
 describe("docs/specs/ci-hardening.md · RLT-106 / RLT-153 error capture follow-ups", () => {
   it("writes info to stdout and application/Better Auth warnings and errors to stderr", () => {
@@ -28,11 +28,11 @@ describe("docs/specs/ci-hardening.md · RLT-106 / RLT-153 error capture follow-u
     } finally { stdout.mockRestore(); stderr.mockRestore(); }
   });
 
-  it.each(missingCodes)("retains the fixed %s code in app logs, cause nodes and final error envelopes", async code => {
+  it.each(diagnosticCodes)("retains the fixed %s code in app logs, cause nodes and final error envelopes", async code => {
     const error = code === "origin_denied" ? new IngestionError(code) : code === "invalid_callback" ? new APIError("BAD_REQUEST", { message: "PRIVATE_PROVIDER_CONTENT", code }) : Object.assign(new Error("PRIVATE_PROVIDER_CONTENT"), { code });
     const type = code === "invalid_callback" ? "APIError" : "Error";
     const lines: string[] = [];
-    logEvent({ event: "rules.ingestion_failed", level: "error", msg: "", code, error }, line => lines.push(line));
+    logEvent({ event: code === "inventory" ? "data_rights.failed" : "rules.ingestion_failed", level: "error", msg: "", code, error }, line => lines.push(line));
     expect(JSON.parse(lines[0])).toMatchObject({ code, error: { nodes: [{ code, message: `${type}: ${code}` }] } });
     const bytes: string[] = [];
     const transport = createErrorTransport(`https://${"a".repeat(32)}@o0.ingest.sentry.io/1`, async (_url, init) => { bytes.push(String(init?.body)); return new Response(); });

@@ -1,3 +1,4 @@
+import { captureLogStreams } from "../helpers/log-streams";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { logEvent } from "../../lib/log";
 import { runDataRightsWorker } from "../../lib/data-rights/worker";
@@ -29,7 +30,8 @@ describe("docs/specs/data-rights.md", () => {
   });
   it("returns and awaits one private fixed inventory diagnostic on every quarantined cron run", async () => {
     const request = () => new Request("https://realti.example/api/cron/data-rights",{ headers: { authorization: "Bearer synthetic-secret" } });
-    const write = vi.spyOn(console,"log").mockImplementation(() => {});
+    const logs = captureLogStreams();
+    const write = logs.stderr;
     const actual = await vi.importActual<typeof import("../../lib/log")>("../../lib/log");
     let release!: () => void;
     const held = new Promise<void>(resolve => { release=resolve; });
@@ -44,12 +46,13 @@ describe("docs/specs/data-rights.md", () => {
     expect((await response).status).toBe(503);
     expect(await (await response).json()).toEqual({ code: "inventory",quarantined: 1 });
     expect(logEvent).toHaveBeenCalledWith({ level: "error",event: "data_rights.failed",code: "inventory",count: 1,msg: "Data rights inventory quarantined" });
-    expect(write.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([
+    expect(logs.lines().map(line => JSON.parse(line))).toEqual([
       { level: "error",event: "data_rights.failed",code: "inventory",count: 1,msg: "Data rights inventory quarantined" },
     ]);
     expect(await (await GET(request())).json()).toEqual({ code: "inventory",quarantined: 1 });
     expect(logEvent).toHaveBeenCalledTimes(2);
     expect(write).toHaveBeenCalledTimes(2);
+    expect(logs.lines()).toHaveLength(2);
   });
 
 });
