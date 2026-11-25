@@ -8,8 +8,11 @@ appId: com.jongodb.realti
     timeout: 30000
 - assertVisible: Sign in with a passkey
 - takeScreenshot: passkey-button
-- tapOn: Email
+- tapOn:
+    id: sign-in-email
 - inputText: ${EMAIL}
+- assertVisible: ${EMAIL}
+- hideKeyboard
 - tapOn: Email me a sign-in link
 - extendedWaitUntil:
     visible: Check your email

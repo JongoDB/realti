@@ -2,7 +2,8 @@ appId: com.jongodb.realti
 ---
 # Continue the prelude's running app. Relaunching here would lose the native email screen.
 - assertVisible: Check your email
-- tapOn: Code
+- tapOn:
+    id: sign-in-code
 - inputText: ${CODE}
 - extendedWaitUntil:
     visible:

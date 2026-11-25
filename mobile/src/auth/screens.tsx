@@ -56,7 +56,7 @@ export function SignInScreen({ requestEmail, onSent, passkeySupported, signInWit
     <Text style={styles.body}>{signInCopy.lede}</Text>
     <View style={styles.field}>
       <Text style={styles.label}>{signInCopy.email}</Text>
-      <TextInput accessibilityLabel={signInCopy.email} style={styles.input} value={email} onChangeText={value => { setEmail(value); setError(null); setInitialErrorDismissed(true); }}
+      <TextInput testID="sign-in-email" accessibilityLabel={signInCopy.email} style={styles.input} value={email} onChangeText={value => { setEmail(value); setError(null); setInitialErrorDismissed(true); }}
         placeholder={signInCopy.emailPlaceholder} placeholderTextColor={theme.colors.muted}
         textContentType="emailAddress" autoComplete="email" autoCapitalize="none" autoCorrect={false}
         keyboardType="email-address" returnKeyType="send" editable={!busy} onSubmitEditing={() => void run('email')} />
@@ -98,7 +98,7 @@ export function CheckEmailScreen({ email, verifyCode, resend, differentEmail }: 
     <Text style={styles.body}>{signInCopy.checkHint}</Text>
     <View style={styles.field}>
       <Text style={styles.label}>{signInCopy.code}</Text>
-      <TextInput accessibilityLabel={signInCopy.code} style={[styles.input, styles.code]} value={code} onChangeText={change}
+      <TextInput testID="sign-in-code" accessibilityLabel={signInCopy.code} style={[styles.input, styles.code]} value={code} onChangeText={change}
         textContentType="oneTimeCode" autoComplete="one-time-code" keyboardType="number-pad"
         editable={!busy} onSubmitEditing={() => void run('verify')} />
     </View>
