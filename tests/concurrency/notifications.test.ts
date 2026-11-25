@@ -28,7 +28,7 @@ function gatedTransport(memory: MemoryMailer) {
   return { entered, release, transport };
 }
 
-describe("docs/specs/notifications.md · real Postgres delivery races", () => {
+describe("docs/specs/notifications.md · docs/specs/ci-hardening.md RLT-30 · real Postgres delivery races", () => {
   let pool: Pool;
   let memory: MemoryMailer;
   const released = new WeakSet<PoolClient>();
@@ -126,17 +126,20 @@ describe("docs/specs/notifications.md · real Postgres delivery races", () => {
     await getDb().insert(schema.emailDispatches).values(Array.from({ length: 4 }, () => ({ kind: "magic_link", email })));
     const holder = await hold("select pg_advisory_xact_lock(hashtext('magic-link'),hashtext($1))", [email]);
     const sending = deliverMagicLink({ email, url: "https://realti.example/sign-in", token: "synthetic" });
+    const settled = Promise.allSettled([sending]);
     try {
       await blockedAtLeast(1);
       expect((await pool.query("select count(*)::int as n from mail_attempts")).rows[0].n).toBe(1);
       // A competing successful delivery commits while holding the existing cap lock.
       await holder.query("insert into email_dispatches(kind,email) values ('magic_link',$1)", [email]);
       await release(holder);
-      await sending;
+      expect(await settled).toMatchObject([{ status: "rejected", reason: {
+        statusCode: 429, body: { code: "email_rate", retryAfter: expect.any(Number) },
+      } }]);
       expect(await getDb().select().from(schema.mailAttempts)).toHaveLength(0);
       expect(await getDb().select().from(schema.emailDispatches)).toHaveLength(5);
       expect(memory.sent).toHaveLength(0);
-    } finally { await cleanupHolder(holder); }
+    } finally { await cleanupHolder(holder); await settled; }
   });
 
   it("two recipient groups racing for the 60th optional envelope cannot consume a 61st slot", async () => {
