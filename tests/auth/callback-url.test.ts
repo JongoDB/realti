@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SearchPage from "../../app/s/[searchId]/page";
-import { middleware } from "../../middleware";
+import { proxy } from "../../proxy";
 import { getAuth, isSafeCallbackUrl, requestMagicLink, sessionCookieName } from "../../lib/auth";
 import { redactForLog } from "../../lib/log";
 import { resetApp } from "../helpers/db";
@@ -115,17 +115,17 @@ describe("docs/specs/shared-search.md", () => {
 
   it("redirects signed-out search routes to login with a safe callbackUrl", async () => {
     const safe = new NextRequest("http://localhost:3000/s/search-id/homes/home-id?x=1");
-    const safeResponse = await middleware(safe);
+    const safeResponse = await proxy(safe);
     expect(safeResponse.headers.get("location")).toBe(
       "http://localhost:3000/login?callbackUrl=%2Fs%2Fsearch-id%2Fhomes%2Fhome-id%3Fx%3D1",
     );
 
     const home = new NextRequest("http://localhost:3000/");
-    const homeResponse = await middleware(home);
+    const homeResponse = await proxy(home);
     expect(homeResponse.headers.get("location")).toBe("http://localhost:3000/login");
 
     const unsafe = new NextRequest("http://localhost:3000/s/search-id?q=*");
-    const unsafeResponse = await middleware(unsafe);
+    const unsafeResponse = await proxy(unsafe);
     const location = unsafeResponse.headers.get("location") ?? "";
     expect(location.startsWith("http://localhost:3000/login")).toBe(true);
     expect(location).not.toContain("callbackUrl");
@@ -164,12 +164,12 @@ describe("docs/specs/shared-search.md", () => {
 
 describe("docs/specs/sign-in-and-account.md: Account page", () => {
   it("redirects /account with no session cookie to sign in, coming back to /account", async () => {
-    const response = await middleware(new NextRequest("http://localhost:3000/account"));
+    const response = await proxy(new NextRequest("http://localhost:3000/account"));
     expect(response.headers.get("location")).toBe("http://localhost:3000/login?callbackUrl=%2Faccount");
 
     const signedIn = new NextRequest("http://localhost:3000/account", {
       headers: { cookie: `${sessionCookieName}=anything` },
     });
-    expect((await middleware(signedIn)).headers.get("location")).toBeNull();
+    expect((await proxy(signedIn)).headers.get("location")).toBeNull();
   });
 });

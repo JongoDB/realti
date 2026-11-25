@@ -1,7 +1,8 @@
 import { expect, test, type APIResponse } from "@playwright/test";
-import { appOrigin } from "./env.mjs";
+import { readFile } from "node:fs/promises";
+import { appOrigin, queryCounterFile } from "./env.mjs";
+import { seedBuyerSession } from "./session";
 import { expectResponseHeaders } from "./security-headers";
-
 
 test.describe("docs/specs/ci-hardening.md · RLT-29 production response headers", () => {
   test("HTML, RSC/prefetch, redirects, API, static assets, manifest, icons and error documents carry one policy", async ({ request, page }) => {
@@ -43,11 +44,15 @@ test.describe("docs/specs/ci-hardening.md · RLT-29 production response headers"
   });
 
   test("API 429 and 500 responses carry the same headers", async ({ request }) => {
-    const failedMail = await request.post("/api/auth/sign-in/magic-link", {
-      headers: { origin: appOrigin }, data: { email: "cousin@example.com", callbackURL: "/login" },
-    });
-    expect(failedMail.status()).toBe(500);
-    expectResponseHeaders(failedMail, "API 500");
+    const buyer = await seedBuyerSession();
+    const photoPath = "/api/photos/00000000-0000-4000-8000-000000000001";
+    const auth = { cookie: `${buyer.cookieName}=${buyer.cookieValue}` };
+    expect((await request.get(photoPath, { headers: auth })).status()).toBe(404);
+    const { port } = JSON.parse(await readFile(queryCounterFile, "utf8"));
+    expect((await request.post(`http://127.0.0.1:${port}/fail-photo-read`)).status()).toBe(204);
+    const failedRead = await request.get(photoPath, { headers: auth });
+    expect(failedRead.status()).toBe(500);
+    expectResponseHeaders(failedRead, "API 500");
     let limited: APIResponse | undefined;
     for (let attempt = 0; attempt < 4; attempt++) {
       limited = await request.post("/api/auth/sign-in/email-otp", {

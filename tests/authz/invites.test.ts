@@ -17,7 +17,7 @@ import { emailDispatches, invitations, memberships, user } from "../../lib/db/sc
 import { acceptInvite, inviteMember, revokeInvite } from "../../lib/invites";
 import { listPendingInvites, removeMember, renameSearch, setDisplayName } from "../../lib/members";
 import { createSearch } from "../../lib/searches/create-search";
-import { middleware } from "../../middleware";
+import { proxy } from "../../proxy";
 import { insertUser, resetApp } from "../helpers/db";
 import { setTestRequestHeaders } from "../helpers/request-headers";
 import { redirectPath } from "../helpers/redirect";
@@ -108,7 +108,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(html).not.toContain("http://");
     expect(html).not.toContain("https://");
 
-    const response = await middleware(new NextRequest(`${origin}/invite/${raw}`));
+    const response = await proxy(new NextRequest(`${origin}/invite/${raw}`));
     const location = response.headers.get("location") ?? "";
     expect(response.status).toBe(200);
     expect(location).not.toContain("/login");

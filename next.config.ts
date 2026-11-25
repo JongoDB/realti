@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { buildVersion } from "./scripts/build-version";
 import { assertLocalE2E, parseEnv } from "./lib/env-schema";
+import { validSentryDsn } from "./lib/observability/dsn";
 
 const versionEnv = buildVersion();
 
@@ -18,7 +19,34 @@ if (testDsn) {
   if (!/^http:\/\/[a-f0-9]{32}@127\.0\.0\.1:55[0-9]{3}\/1$/.test(testDsn)) throw new Error("E2E_OBSERVABILITY: requires the local fake ingest");
 }
 
+const isDev = process.env.NODE_ENV === "development";
+const localE2E = process.env.E2E === "1" && process.env.VERCEL_ENV === undefined;
+if (localE2E) assertLocalE2E(process.env);
+const configuredDsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
+const reportingDsn = configuredDsn?.trim() ? configuredDsn : undefined;
+if (reportingDsn && !testDsn && !validSentryDsn(reportingDsn)) {
+  throw new Error("NEXT_PUBLIC_SENTRY_DSN: invalid DSN");
+}
+const connectSources = ["'self'", "https://vercel.com/api/blob/",
+  ...(reportingDsn ? [new URL(reportingDsn).origin] : []),
+  ...(isDev ? ["ws://localhost:*", "ws://127.0.0.1:*"] : []),
+];
+// Static, without nonces: inline Next scripts/styles remain allowed as specified.
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://photos.zillowstatic.com https://ssl.cdn-redfin.com https://ap.rdcpix.com",
+  "font-src 'self'",
+  `connect-src ${connectSources.join(" ")}`,
+  "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
+  "frame-src 'none'", "worker-src 'self'", "media-src 'none'", "manifest-src 'self'",
+  ...(!isDev && !localE2E ? ["upgrade-insecure-requests"] : []),
+].join("; ") + ";";
+
 const securityHeaders = [
+  { key: "Content-Security-Policy", value: contentSecurityPolicy },
+  { key: "Strict-Transport-Security", value: "max-age=31536000" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

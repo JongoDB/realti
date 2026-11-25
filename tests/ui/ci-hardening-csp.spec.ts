@@ -84,7 +84,8 @@ test.describe("docs/specs/ci-hardening.md · RLT-29 browser CSP", () => {
       await route.fulfill({ status: 200, headers: cors, contentType: "application/json", json: { url: `https://fixture.private.blob.vercel-storage.com/${key}`, downloadUrl: `https://fixture.private.blob.vercel-storage.com/${key}`, pathname: key, contentType: "image/jpeg", contentDisposition: "attachment" } });
     });
     await page.goto(`/s/${rich.searchId}/homes/${rich.homes.dogwood}`);
-    await page.getByRole("button", { name: "Add photos", exact: true }).click();
+    await page.getByRole("button", { name: "Open photo 1 of 6", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Add photos", exact: true }).click();
     await page.getByRole("dialog").locator('input[type="file"]').setInputFiles({ name: "house.jpg", mimeType: "image/jpeg", buffer: picture });
     await expect(page.getByText("Photo added", { exact: true })).toBeVisible();
     expect(destination).toMatch(/^https:\/\/vercel\.com\/api\/blob\/\?pathname=/);
