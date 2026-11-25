@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { describe, it } from "node:test";
+import { describe, it } from "vitest";
 
 const envURL = new URL("./env.mjs", import.meta.url).href;
 const harnessURL = new URL("./dev-server.mjs", import.meta.url).href;
@@ -11,15 +11,17 @@ const tlsEnv = {
   E2E_NATIVE_UPSTREAM_PORT: "55001", E2E_APP_PORT: "3340", E2E_DB_PORT: "54360",
 };
 
-function run(program, env, flags = []) {
+function run(program: string, env: Record<string, string | undefined>, flags: string[] = []) {
+  const childEnv: NodeJS.ProcessEnv = { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, ...env, NODE_ENV: "test" };
+  Reflect.deleteProperty(childEnv, "NODE_ENV");
   const result = spawnSync(process.execPath, [...flags, "--input-type=module", "-e", program], {
-    encoding: "utf8", timeout: 10000, env: { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, ...env },
+    encoding: "utf8", timeout: 10000, env: childEnv,
   });
   assert.equal(result.status, 0, result.stderr);
   return JSON.parse(result.stdout);
 }
 
-function settings(env = {}) {
+function settings(env: Record<string, string | undefined> = {}) {
   return run(`
     try {
       const config = await import(${JSON.stringify(envURL)});
