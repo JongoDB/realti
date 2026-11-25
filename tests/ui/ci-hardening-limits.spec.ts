@@ -16,9 +16,8 @@ import { ageSession } from "./seed-account";
 import { homeById, homesIn, seedListedHome } from "./seed-add";
 import { seedBuyerSession, seedSignInCode } from "./session";
 
-const listingRate = /^You’ve reached your listing-read limit\. Try again in [1-9]\d* minutes, or add the home’s facts yourself\.$/;
-const authRate = /^Too many sign-in attempts\. Try again in [1-9]\d* minutes\.$/;
-const emailRate = /^You’ve requested five sign-in emails in an hour\. Use the latest email or try again in [1-9]\d* minutes\.$/;
+const listingRate = /^You’ve reached your listing-read limit\. Try again in [1-9]\d* minutes?, or add the home’s facts yourself\.$/;
+const authRate = /^Too many sign-in attempts\. Try again in [1-9]\d* minutes?\.$/;
 const unavailable = "We couldn’t check the limit. Try again in a few minutes.";
 const ip = "192.0.2.41";
 
@@ -171,7 +170,7 @@ test.describe("docs/specs/ci-hardening.md · RLT-30 production limits and preser
     await sheet.getByRole("button", { name: "Add these homes" }).click();
     await page.waitForURL(url => url.pathname === `/s/${buyer.searchId}`);
     const notice = page.getByRole("status").filter({ hasText: /^3 added\. 0 already saved\./ });
-    await expect(notice).toHaveText(/^3 added\. 0 already saved\. 2 from the link\. 0 skipped\. You’ve reached your listing-read limit\. Try again in [1-9]\d* minutes, or add the home’s facts yourself\.$/);
+    await expect(notice).toHaveText(/^3 added\. 0 already saved\. 2 from the link\. 0 skipped\. You’ve reached your listing-read limit\. Try again in [1-9]\d* minutes?, or add the home’s facts yourself\.$/);
     await expect(notice).not.toContainText("The listing site did not return the page");
     const rows = await homesIn(buyer.searchId);
     expect(rows.find(row => row.sourceUrl === e2eListings.read)).toMatchObject({ priceCents: 43_990_000, listingPhotoUrls: [...e2eListings.readPhotos] });
@@ -191,7 +190,7 @@ test.describe("docs/specs/ci-hardening.md · RLT-30 production limits and preser
     await page.goto(`/s/${buyer.searchId}`);
     await page.waitForLoadState("networkidle");
     await page.getByRole("button", { name: "Get listing photos" }).click();
-    await expect(page.getByText(/^Found photos for 1 of 1 home\. You’ve reached your listing-read limit\. Try again in [1-9]\d* minutes, or add the home’s facts yourself\.$/)).toBeVisible();
+    await expect(page.getByText(/^Found photos for 1 home\. You’ve reached your listing-read limit\. Try again in [1-9]\d* minutes?, or add the home’s facts yourself\.$/)).toBeVisible();
     expect(await homeById(first.homeId)).toMatchObject({ priceCents: 12_300_000, imageUrl: e2eListings.readImage, listingPhotoUrls: [...e2eListings.readPhotos] });
     expect(await homeById(second.homeId)).toEqual(deniedBefore);
     expect(await listingEvents(actor)).toHaveLength(30);
@@ -269,7 +268,7 @@ test.describe("docs/specs/ci-hardening.md · RLT-30 production limits and preser
     expect(await fixtureDb().select().from(verification).where(eq(verification.identifier, identifier))).toHaveLength(0);
   });
 
-  test("login retains typed email on both caps and a refused resend preserves the code without a success toast", async ({ page }) => {
+  test("login preserves input on the request gate while the delivery cap keeps the silent Check email and resend success path", async ({ page }) => {
     const typed = "Typed.Request+canary@example.com";
     await exhaustEmailRequests(typed);
     await page.goto("/login");
@@ -283,28 +282,35 @@ test.describe("docs/specs/ci-hardening.md · RLT-30 production limits and preser
     const delivery = "Typed.Delivery+canary@example.com";
     await capDeliveries(delivery);
     await page.getByLabel("Email", { exact: true }).fill(delivery);
+    const cappedSend = page.waitForResponse(response => response.request().method() === "POST" && response.request().headers()["next-action"] !== undefined);
     await submit.click();
-    await expect(page.getByText(emailRate)).toBeVisible();
-    await expect(page.getByLabel("Email", { exact: true })).toHaveValue(delivery);
-    await expect(submit).not.toHaveAttribute("aria-busy", "true");
-
-    await page.getByLabel("Email", { exact: true }).fill("buyer@example.com");
-    await submit.click();
+    expect((await cappedSend).status()).toBe(200);
     await expect(page.getByRole("heading", { name: "Check your email", exact: true })).toBeVisible();
-    await seedSignInCode("buyer@example.com", "482913");
+    await expect(page.getByText(`We sent a sign-in link and a code to ${delivery.toLowerCase()}.`, { exact: true })).toBeVisible();
+    await expect(page.getByText(authRate)).toHaveCount(0);
+    await expect(page.getByText(/You’ve requested five sign-in emails/)).toHaveCount(0);
+    await seedSignInCode(delivery.toLowerCase(), "482913");
     await page.getByLabel("Code", { exact: true }).fill("482");
-    const codes = await fixtureDb().select().from(verification).where(eq(verification.identifier, "sign-in-otp-buyer@example.com"));
-    await capDeliveries("buyer@example.com");
+    const codeIdentifier = `sign-in-otp-${delivery.toLowerCase()}`;
+    const codes = await fixtureDb().select().from(verification).where(eq(verification.identifier, codeIdentifier));
     const resend = page.getByRole("button", { name: "Send a new email" });
     await resend.click();
-    await expect(page.getByText(emailRate)).toBeVisible();
+    await expect(page.getByText("Sent a new email", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Code", { exact: true })).toHaveValue("");
+    await expect(page.getByText(authRate)).toHaveCount(0);
+    expect(await fixtureDb().select().from(verification).where(eq(verification.identifier, codeIdentifier))).toEqual(codes);
+
+    // The request gate is still explicit; a refused resend keeps the typed code.
+    await exhaustEmailRequests(delivery);
+    await page.getByLabel("Code", { exact: true }).fill("482");
+    await resend.click();
+    await expect(page.getByText(authRate)).toBeVisible();
     await expect(page.getByLabel("Code", { exact: true })).toHaveValue("482");
-    await expect(page.getByText("Sent a new email", { exact: true })).toHaveCount(0);
     await expect(resend).not.toHaveAttribute("aria-busy", "true");
-    expect(await fixtureDb().select().from(verification).where(eq(verification.identifier, "sign-in-otp-buyer@example.com"))).toEqual(codes);
+    expect(await fixtureDb().select().from(verification).where(eq(verification.identifier, codeIdentifier))).toEqual(codes);
   });
 
-  test("invite refusal stays on its screen and account confirmation retains its code after a capped resend", async ({ context, page }) => {
+  test("invite request refusal stays on its screen and account confirmation distinguishes silent delivery caps from request refusals", async ({ context, page }) => {
     const token = "a".repeat(64);
     const email = "invited-limit@example.com";
     await fixtureDb().insert(invitations).values({ searchId: buyer.searchId, email, role: "partner", invitedByUserId: actor,
@@ -331,7 +337,15 @@ test.describe("docs/specs/ci-hardening.md · RLT-30 production limits and preser
     await capDeliveries("buyer@example.com");
     const codes = await fixtureDb().select().from(verification).where(eq(verification.identifier, "sign-in-otp-buyer@example.com"));
     await resend.click();
-    await expect(page.getByText(emailRate)).toBeVisible();
+    await expect(passkeys.getByLabel("Code", { exact: true })).toHaveValue("");
+    await expect(page.getByText(authRate)).toHaveCount(0);
+    await expect(page.getByText(/You’ve requested five sign-in emails/)).toHaveCount(0);
+    expect(await fixtureDb().select().from(verification).where(eq(verification.identifier, "sign-in-otp-buyer@example.com"))).toEqual(codes);
+
+    await exhaustEmailRequests("buyer@example.com");
+    await passkeys.getByLabel("Code", { exact: true }).fill("482");
+    await resend.click();
+    await expect(page.getByText(authRate)).toBeVisible();
     await expect(passkeys.getByLabel("Code", { exact: true })).toHaveValue("482");
     await expect(page).toHaveURL(`${appOrigin}/account`);
     await expect(resend).not.toHaveAttribute("aria-busy", "true");

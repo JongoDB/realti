@@ -37,10 +37,17 @@ async function prune(tx: Parameters<Parameters<AppDatabase["transaction"]>[0]>[0
 
 // Instances coordinate only through Postgres; neither path caches admission.
 export function createLimitStore(database: AppDatabase, secret: string) {
+  async function bounded(run: Parameters<AppDatabase["transaction"]>[0]) {
+    return database.transaction(async tx => {
+      await tx.execute(sql`set local lock_timeout='2s'`);
+      await tx.execute(sql`set local statement_timeout='5s'`);
+      return run(tx);
+    });
+  }
   async function transaction<T>(run: Parameters<AppDatabase["transaction"]>[0]): Promise<T> {
     try {
-      await database.transaction(prune);
-      return await database.transaction(run) as T;
+      await bounded(prune);
+      return await bounded(run) as T;
     }
     catch (error) { throw new LimitStorageError(error); }
   }

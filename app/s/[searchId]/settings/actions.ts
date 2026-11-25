@@ -62,7 +62,7 @@ export async function undoSearchDeletionAction(searchId: string) {
   return result;
 }
 
-export async function sendDeletionConfirmCodeAction(searchId: string) {
+export async function sendDeletionConfirmCodeAction(searchId: string): Promise<{ ok: true } | { ok: false; code: ErrorCode; retryAfter?: number }> {
   if (!idPattern.test(searchId)) return { ok: false as const, code: "not_found" };
   const session = await getSession();
   if (!session) return { ok: false as const, code: "unauthenticated" };
@@ -70,7 +70,7 @@ export async function sendDeletionConfirmCodeAction(searchId: string) {
   return result.ok ? { ok: true as const } : result;
 }
 
-export async function confirmDeletionCodeAction(searchId: string, code: string) {
+export async function confirmDeletionCodeAction(searchId: string, code: string): Promise<{ ok: false; code: ErrorCode | null; retryAfter?: number }> {
   if (!idPattern.test(searchId)) return { ok: false as const, code: "not_found" };
   let result;
   try { result = await confirmWithCode(await headers(), typeof code === "string" ? code : ""); }

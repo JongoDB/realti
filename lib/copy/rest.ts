@@ -275,9 +275,14 @@ const linkErrors = {
   failed: "That link didn't work. Send a new one.",
 } as const;
 
+function retryMinutes(seconds: number) {
+  const minutes = Math.max(1, Math.ceil(seconds / 60));
+  return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+}
+
 export const signInCopy = {
-  authRate: (retryAfter: number) => `Too many sign-in attempts. Try again in ${Math.max(1, Math.ceil(retryAfter / 60))} minutes.`,
-  emailRate: (retryAfter: number) => `You’ve requested five sign-in emails in an hour. Use the latest email or try again in ${Math.max(1, Math.ceil(retryAfter / 60))} minutes.`,
+  authRate: (retryAfter: number) => `Too many sign-in attempts. Try again in ${retryMinutes(retryAfter)}.`,
+  emailRate: (retryAfter: number) => `You’ve requested five sign-in emails in an hour. Use the latest email or try again in ${retryMinutes(retryAfter)}.`,
   limitUnavailable: "We couldn’t check the limit. Try again in a few minutes.",
   rateBack: "Back to sign in",
   title: "Sign in to Realti",

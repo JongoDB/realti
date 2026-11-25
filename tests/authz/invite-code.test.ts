@@ -78,11 +78,11 @@ describe("docs/specs/sign-in-and-account.md", () => {
     expect(await sessionsFor("sam@example.com")).toHaveLength(0);
   });
 
-  it("returns a delivery refusal on the invite instead of navigating to sent (docs/specs/ci-hardening.md RLT-30)", async () => {
+  it("keeps the delivery cap silent on the invite (docs/specs/ci-hardening.md RLT-30 decision)", async () => {
     for (let n = 0; n < 5; n++) await requestMagicLink({ email: "sam@example.com", origin });
     const code = codeFor(mailer, "sam@example.com");
     const form = new FormData(); form.set("token", token);
-    expect(await sendInviteMagicLinkAction(form)).toMatchObject({ ok: false, code: "email_rate", retryAfter: expect.any(Number) });
+    expect(await redirectPath(() => sendInviteMagicLinkAction(form))).toBe(`/invite/${token}?sent=1`);
     expect(await redirectPath(() => verifyInviteCodeAction(token, code))).toBe(`/invite/${token}`);
   });
 

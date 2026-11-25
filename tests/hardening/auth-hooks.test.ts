@@ -3,7 +3,7 @@ import { getAuth, requestMagicLink, resetAuthForTests } from "../../lib/auth";
 import { GET, POST } from "../../app/api/auth/[...all]/route";
 import { signInAction } from "../../app/login/actions";
 import { getDb } from "../../lib/db/client";
-import { verification } from "../../lib/db/schema";
+import { mailAttempts, verification } from "../../lib/db/schema";
 import { resetApp } from "../helpers/db";
 
 const origin = "http://localhost:3000";
@@ -69,18 +69,20 @@ describe("docs/specs/ci-hardening.md · RLT-30 shared auth before-hook", () => {
     }
   });
 
-  it("reports the delivery cap through HTTP and the initiating action without replacing the newest code", async () => {
+  it("keeps capped delivery silent through HTTP and the login action, without reserving mail or replacing its code", async () => {
     const { mailer } = await resetApp();
     const email = "delivery-feedback@example.com";
     for (let n = 0; n < 5; n++) await requestMagicLink({ email, origin });
     const before = await getDb().select().from(verification);
+    const attempts = await getDb().select().from(mailAttempts);
     const response = await http("/sign-in/magic-link", { email });
-    expect(response.status).toBe(429);
-    expect(await response.json()).toMatchObject({ code: "email_rate", retryAfter: expect.any(Number) });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: true });
     const form = new FormData();
     form.set("email", "  DELIVERY-feedback@example.com  ");
-    expect(await signInAction(null, form)).toMatchObject({ ok: false, code: "email_rate", email: "  DELIVERY-feedback@example.com  ", retryAfter: expect.any(Number) });
+    expect(await signInAction(null, form)).toEqual({ ok: true, email: "delivery-feedback@example.com" });
     expect(mailer.sent).toHaveLength(5);
+    expect(await getDb().select().from(mailAttempts)).toHaveLength(attempts.length);
     expect(await getDb().select().from(verification)).toHaveLength(before.length + 2); // Links may be created; no new OTP replaces the latest delivered code.
   });
 

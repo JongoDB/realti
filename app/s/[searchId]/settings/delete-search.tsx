@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { dataRightsCopy as copy, deletionError } from "@/lib/copy/data-rights";
+import { errorMessage } from "@/lib/errors";
+import { authLimitCode } from "@/lib/native/sign-in-errors";
 import { confirmDeletionCodeAction, scheduleSearchDeletionAction, sendDeletionConfirmCodeAction, undoSearchDeletionAction } from "./actions";
 
 export function DeletionFocus({ targetId }: { targetId: string }) {
@@ -28,7 +30,10 @@ export function DeletionSignIn({ searchId, email }: { searchId: string; email: s
       setError(null);
       try {
         const result = await sendDeletionConfirmCodeAction(searchId);
-        if (!result.ok) { setError(deletionError(result.code)); return; }
+        if (!result.ok) {
+          setError(authLimitCode(result.code) ? errorMessage(result.code, result.retryAfter) : deletionError(result.code));
+          return;
+        }
         setSends(count => count + 1);
       } catch { setError(copy.fallbackError); }
     })}>{copy.sendCode}</Button>

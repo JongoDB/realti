@@ -5,14 +5,14 @@ import { join } from "node:path";
 import { expect, type APIRequestContext, type APIResponse } from "@playwright/test";
 import { localNodeEnv } from "../helpers/local-node-env.mjs";
 import { freeLoopbackPort } from "../helpers/loopback-port.mjs";
-import { createTestDatabase } from "../helpers/db-snapshot.mjs";
 import { FramedPGliteSocketServer } from "../helpers/pglite-socket.mjs";
 import { authSecret, mailHashKey, mailUnsubscribeKey } from "./env.mjs";
+import { createRateLimitDatabase } from "./rate-limit-database";
 
 // Persistent buckets outlive Next processes. Give this destructive probe its own
 // migrated disposable database as well as its own server, without IP overrides.
 export async function isolatedRateLimitResponse(request: APIRequestContext): Promise<APIResponse> {
-  const database = await createTestDatabase();
+  const database = await createRateLimitDatabase();
   const dbPort = freeLoopbackPort();
   const socket = new FramedPGliteSocketServer({ db: database, host: "127.0.0.1", port: dbPort });
   try { await socket.start(); }
