@@ -20,6 +20,7 @@ export class SessionExpired extends SignInFailure {
 type Snapshot = {
   status: 'loading' | 'signed-out' | 'signed-in';
   source: HandoffSource | null;
+  sourceGeneration?: number;
   error: string | null;
   shellError?: ShellErrorKind;
   navigation?: PageNavigation;
@@ -69,7 +70,7 @@ export class SessionController {
       if (new URL(path, this.origin).pathname === '/app/sign-in') return this.enter(path, false, true);
       ++this.generation;
       this.target = path;
-      this.update({ status: 'signed-in', source: this.state.source, navigation: { url: new URL(this.target, this.origin).href }, error: null });
+      this.update({ status: 'signed-in', source: this.state.source, sourceGeneration: this.state.sourceGeneration, navigation: { url: new URL(this.target, this.origin).href }, error: null });
       return Promise.resolve();
     }
     return this.enter(path);
@@ -104,7 +105,7 @@ export class SessionController {
       const signedIn = await this.auth.hasSession();
       if (generation !== this.generation) return;
       if (signedIn && reuseWebSession && previousSource) {
-        this.update({ status: 'signed-in', source: previousSource, navigation: { url: new URL(this.target, this.origin).href }, error: null });
+        this.update({ status: 'signed-in', source: previousSource, sourceGeneration: this.state.sourceGeneration, navigation: { url: new URL(this.target, this.origin).href }, error: null });
         return;
       }
       if (fromLogin && signedIn && this.lastHandoff !== null && Date.now() - this.lastHandoff < 10_000) {
@@ -147,7 +148,7 @@ export class SessionController {
     const source = await this.auth.handoff(this.target);
     if (generation !== this.generation) return;
     this.lastHandoff = Date.now();
-    this.update({ status: 'signed-in', source, error: null });
+    this.update({ status: 'signed-in', source, sourceGeneration: generation, error: null });
   }
   private failed(error: unknown, generation: number) {
     if (generation !== this.generation) return;

@@ -45,10 +45,10 @@ export default function Shell() {
   }} />;
   if (state.status === 'loading') return <View style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator color={theme.colors.brand} /></View>;
   if (state.status === 'signed-out' || !state.source) return <Redirect href="/(auth)/sign-in" />;
-  return <><ShellWebView {...buildConfig} source={state.source} navigation={state.navigation} origin={buildConfig.serverOrigin}
+  return <><ShellWebView key={state.sourceGeneration} {...buildConfig} source={state.source} navigation={state.navigation} origin={buildConfig.serverOrigin}
     addPasskey={() => void addPasskey()} refreshRequest={refreshRequest}
     retryHandoff={session.retry}
-    committed={() => { if (state.source) session.pageCommitted(state.source); }}
+    committed={source => { if ('headers' in source) session.pageCommitted(source); }}
     login={session.login} incoming={session.incoming} unauthorized={session.unauthorized}
     recordPage={path => session.recordPage(path)} />
     {confirmation && <ConfirmPasskeySheet email={confirmation.email} close={() => setConfirmation(null)}
