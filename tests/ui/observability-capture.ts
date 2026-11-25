@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { seedBuyerSession } from "./session";
 import { appOrigin } from "./env.mjs";
+import { captureCspViolations } from "./csp-violations";
 import { sessionCookieSecure } from "../../lib/session-cookie";
 
 const enabled = process.env.E2E_OBSERVABILITY === "1";
@@ -31,6 +32,7 @@ function checkEnvelope(bytes: string) {
 export function registerObservabilityTests() {
 test.describe("docs/specs/ci-hardening.md · RLT-106 production error capture", () => {
   test("server render, action, caught operation, browser throw, rejection and boundary each report once; absent DSN sends nothing", async ({ page, context }) => {
+    const violations = await captureCspViolations(context);
     const monitoringRequests: string[] = [];
     await context.route("**/*", route => {
       if (/\.sentry\.io/.test(new URL(route.request().url()).hostname)) {
@@ -74,6 +76,7 @@ test.describe("docs/specs/ci-hardening.md · RLT-106 production error capture", 
       expect(stdout).toContain("AggregateError");
     }
     expect(monitoringRequests).toEqual([]);
+    expect(violations).toEqual([]);
     expect(errors.length).toBeGreaterThanOrEqual(2);
   });
 });
