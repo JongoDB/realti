@@ -263,6 +263,25 @@ The DOCS reconciler's generated path set remains **`documents/` only**. It must 
 
 Restore runbook: disable traffic, workers, mail and AI in both apps; preserve the current intent ledger and read the independent receipts; restore privately; inventory the automatically created pre-restore backup branch as well as every retained copy; replay erasures in those copies or retire them. Reconcile orphaned generated objects through the separate namespace adapters, and clear all restored sessions, invitations and export capabilities before serving. Verify erased targets are absent and live object references are valid, then reenable. Retain or restore no backup older than the 35-day safety ledger. Rehearse locally with snapshots and fakes. Restore and application rollback never reverse erasure obligations.
 
+**Inventory quarantine during replay.** Any pending or erasing request with `last_error='inventory'` blocks replay verification, including an existing request or a request for another household that is absent from the supplied ledger. Keep traffic disabled. The replay CLI prints the count and these fixed manual owner steps; it prints no actual request IDs and does not execute the inspection or clear statements:
+
+1. Inspect quarantined requests privately:
+
+   ```sql
+   select id, stage, search_id_snapshot from data_deletion_requests where last_error='inventory' and state in ('pending','erasing');
+   ```
+
+2. Repair the cause: unknown stage, `search.deletion_request_id` not pointing to the request, or unregistered table rows. Clearing the error alone is not a repair.
+3. Clear the inventory error for **one inspected request**, binding `$1` to that request's ID:
+
+   ```sql
+   update data_deletion_requests set last_error=null where id=$1 and last_error='inventory';
+   ```
+
+4. Rerun the same command with the same ledger.
+
+For a CLI **Replay unfinished** result, including one with zero quarantined requests, rerun the same command with the same ledger after the required repair or owner review. If the library finished and cleared `replay_ledger_hash`, rerunning reimports the whole ledger; otherwise it continues from the durable cursor. An unfinished CLI result does not guarantee that the cursor remains. Ledger integrity rejections, including stale evidence, cancelled requests or deadline mismatches, still stop for owner review and may require new evidence; the rerun instruction does not require accepting that ledger. The printed clear statement is manual; rerunning does not repair the underlying cause or waive the restore checks above.
+
 ## Data and rollout
 
 Server-only `lib/data-rights/` supplies admission, export schemas, streaming, deletion stages and cleanup adapters. The Better Auth wrapper stays with Account. Reuse CORE, DOCS reservations and disposal, and PLAN attribution; add no second household, authorization matrix, serving protocol, AI client or state-specific branch.

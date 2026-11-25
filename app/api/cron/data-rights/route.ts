@@ -23,7 +23,7 @@ export async function GET(request: Request) {
       await logEvent({ level: "error",event: "data_rights.failed",code: "inventory",count: outcome.quarantined,msg: "Data rights inventory quarantined" });
       return Response.json({ code: "inventory",quarantined: outcome.quarantined },{ status: 503,headers: { "Cache-Control": "no-store" } });
     }
-    if (outcome.code !== "ok") return reply("retry", 503);
+    if (outcome.code !== "ok") return Response.json({ code: "retry",quarantined: outcome.quarantined },{ status: 503,headers: { "Cache-Control": "no-store" } });
     return Response.json({ code: "ok", pages: outcome.pages, rows: outcome.rows, erased: outcome.erased,quarantined: outcome.quarantined }, { headers: { "Cache-Control": "no-store" } });
   } catch { return reply("retry", 503); }
 }

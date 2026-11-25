@@ -283,7 +283,7 @@ export async function runSearchErasureWorker({ db, authority, requestId, maxPage
       }
     }
   }
-  if (summaryVerified && output.quarantined>0) output.code = "inventory";
+  if (summaryVerified && output.code === "ok" && output.quarantined>0) output.code = "inventory";
   return output;
 }
 

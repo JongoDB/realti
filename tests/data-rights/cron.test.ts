@@ -55,4 +55,12 @@ describe("docs/specs/data-rights.md", () => {
     expect(logs.lines()).toHaveLength(2);
   });
 
+  it("includes the quarantine count when a database failure returns retry", async () => {
+    vi.mocked(runDataRightsWorker).mockResolvedValueOnce({ code: "database",pages: 0,rows: 0,erased: 0,quarantined: 2 });
+    const response = await GET(new Request("https://realti.example/api/cron/data-rights",{ headers: { authorization: "Bearer synthetic-secret" } }));
+    expect(response.status).toBe(503);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({ code: "retry",quarantined: 2 });
+  });
+
 });

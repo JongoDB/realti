@@ -65,6 +65,7 @@ export function DeleteSearch({ searchId, name, fresh, email }: { searchId: strin
       if (!result.ok) {
         const message = deletionError(result.code);
         setError(message);
+        if (result.code === "undone") setMutationId(crypto.randomUUID());
         if (result.code === "reauth_required" || result.code === "unauthenticated") setNeedsSignIn(true);
         else field.current?.focus();
         throw new Error(message);

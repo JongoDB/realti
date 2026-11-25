@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { appOrigin } from "./env.mjs";
 import { dataRightsCopy as copy } from "../../lib/copy/data-rights";
-import { seedDeleteSearch, fenceDeleteSearch, staleDeletionSession } from "./seed-delete-search";
+import { seedDeleteSearch, fenceDeleteSearch, staleDeletionSession, seedCancelledDeletion, deletionMutations } from "./seed-delete-search";
 import { seedSignInCode, type SessionCookie } from "./session";
 
 async function signIn(context: BrowserContext, cookie: SessionCookie) {
@@ -101,6 +101,54 @@ test.describe("docs/specs/data-rights.md + search-management.md · RLT-140 Delet
         await expect(page.getByRole("button", { name: "Leave search", exact: true })).toBeVisible();
       });
     }
+  }
+  for (const width of widths) {
+    test(`RLT-156 cancelled mutation retry gets a fresh nonce at ${width}px`, async ({ page, context }) => {
+      const household = await seedDeleteSearch();
+      const mutationId = await seedCancelledDeletion(household.searchId);
+      await page.setViewportSize({ width, height: 900 });
+      await signIn(context, household.cookies.buyer);
+      await page.goto(`/s/${household.searchId}/settings#delete-search`);
+      const trigger = page.getByRole("region", { name: copy.deleteSearch, exact: true }).getByRole("button", { name: copy.deleteSearch, exact: true });
+      await expect(trigger).toBeVisible();
+      // Control only the dialog's initial nonce; the real Server Action and database
+      // handle both submissions. Later UUID calls use the browser implementation.
+      await page.evaluate(previousMutationId => {
+        const original = crypto.randomUUID.bind(crypto);
+        crypto.randomUUID = () => {
+          crypto.randomUUID = original;
+          return previousMutationId as ReturnType<Crypto["randomUUID"]>;
+        };
+      }, mutationId);
+      await trigger.click();
+      const dialog = page.getByRole("alertdialog");
+      const field = dialog.getByLabel(copy.confirmation);
+      const confirm = dialog.getByRole("button", { name: copy.deleteSearch, exact: true });
+      await field.fill("incorrect name");
+      await confirm.click();
+      await expect(dialog.getByRole("alert")).toHaveText(copy.errors.confirmation_mismatch);
+      await expect(field).toHaveValue("incorrect name");
+      await expect(field).toBeFocused();
+      // A validation error must preserve the nonce: correcting the name must still
+      // encounter the cancelled receipt instead of creating a deletion immediately.
+      await field.fill("Lake Norman search");
+      await confirm.click();
+      await expect(dialog.getByRole("alert")).toHaveText(copy.errors.undone);
+      await expect(field).toHaveValue("Lake Norman search");
+      await expect(field).toBeFocused();
+      await expect(confirm).toBeEnabled();
+      expect(await deletionMutations(household.searchId)).toEqual([{ mutationId, state: "cancelled" }]);
+      await axe(page);
+      // Only this second explicit Delete schedules a new operation.
+      await confirm.click();
+      await expect(page.getByRole("button", { name: copy.undo, exact: true })).toBeVisible();
+      const requests = await deletionMutations(household.searchId);
+      expect(requests).toHaveLength(2);
+      expect(requests[0]).toEqual({ mutationId, state: "cancelled" });
+      expect(requests[1].state).toBe("pending");
+      expect(requests[1].mutationId).not.toBe(mutationId);
+      await axe(page);
+    });
   }
   test("old session confirms with the existing email code workflow before deletion", async ({ page, context }, info) => {
     const household = await seedDeleteSearch();
