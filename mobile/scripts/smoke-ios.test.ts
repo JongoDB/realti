@@ -278,6 +278,15 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
     expect(result.events.filter((event: Event) => event.kind === 'ca-removed')).toHaveLength(1);
   });
 
+  it.each([
+    { E2E_APP_PORT: '55001', REALTI_LOCAL_PORT: '55001' },
+    { E2E_DB_PORT: '55001' },
+  ])('excludes public and database ports from TLS upstream selection: %j', env => {
+    const result = smoke(env);
+    expect(result.error).toBeUndefined();
+    expect(result.events.find((event: Event) => event.kind === 'tls-start')).toMatchObject({ upstream: 'http://127.0.0.1:55002' });
+  });
+
   it('trusts the CA only in its own simulator and uses the HTTPS local origin', () => {
     const result = smoke();
     const calls = commands(result);

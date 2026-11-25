@@ -202,7 +202,7 @@ export async function runSmoke({ root = repository, env: source = process.env, i
     let upstreamPort;
     const fixturePort = Number(new URL(fixture.url).port);
     for (let candidate = 55000; candidate <= 55999; candidate++) {
-      if (candidate === fixturePort) continue;
+      if ([fixturePort, Number(env.E2E_APP_PORT), Number(env.E2E_DB_PORT)].includes(candidate)) continue;
       const occupied = await command('lsof', ['-nP', `-iTCP:${candidate}`, '-sTCP:LISTEN', '-t'], mobile, { acceptCodes: [0, 1] });
       if (!occupied) { upstreamPort = candidate; break; }
     }
