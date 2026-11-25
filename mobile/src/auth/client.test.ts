@@ -37,7 +37,7 @@ describe('docs/specs/native-apps.md', () => {
   describe('docs/specs/ci-hardening.md · RLT-30 native limit feedback', () => {
     describe.each([
       ['auth_rate', 61, 'Too many sign-in attempts. Try again in 2 minutes.'],
-      ['email_rate', 1, 'You’ve requested five sign-in emails in an hour. Use the latest email or try again in 1 minutes.'],
+      ['email_rate', 1, 'You’ve requested five sign-in emails in an hour. Use the latest email or try again in 1 minute.'],
       ['limit_unavailable', undefined, 'We couldn’t check the limit. Try again in a few minutes.'],
     ] as const)('session transport %s', (code, retryAfter, message) => {
       it.each(['hasSession', 'registrationIdentity', 'revokePreviousSession'] as const)('preserves limit feedback from %s without clearing the session', async method => {
@@ -51,7 +51,7 @@ describe('docs/specs/native-apps.md', () => {
 
     it.each([
       ['auth_rate', 61, 'Too many sign-in attempts. Try again in 2 minutes.'],
-      ['email_rate', 1, 'You’ve requested five sign-in emails in an hour. Use the latest email or try again in 1 minutes.'],
+      ['email_rate', 1, 'You’ve requested five sign-in emails in an hour. Use the latest email or try again in 1 minute.'],
       ['limit_unavailable', undefined, 'We couldn’t check the limit. Try again in a few minutes.'],
     ] as const)('preserves %s feedback through every native auth transport', async (code, retryAfter, message) => {
       jest.mocked(playHaptic).mockClear();
