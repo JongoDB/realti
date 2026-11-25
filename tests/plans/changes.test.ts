@@ -12,6 +12,7 @@ import { createDocument, attachDocument, detachDocument } from "@/lib/documents/
 import { generatePlan } from "@/lib/plans/generation";
 import { updateStep, transitionStep, deleteStep } from "@/lib/steps/commands";
 import { resetApp } from "../helpers/db";
+import { captureLogStreams } from "../helpers/log-streams";
 import { changesFixture, mutation } from "./changes-fixtures";
 
 describe("docs/specs/plan.md", () => {
@@ -312,11 +313,13 @@ describe("docs/specs/plan.md — approved replacement and archive policy", () =>
     const origins = await f.db.select().from(planStepOrigins), rows = await f.db.select().from(steps), events = await f.db.select().from(planEvents);
     await f.db.execute(sql`create function review_fail_commit() returns trigger language plpgsql as $$ begin raise exception 'fixture commit failure'; end $$`);
     await f.db.execute(sql`create constraint trigger review_fail_commit after insert on plan_events deferrable initially deferred for each row execute function review_fail_commit()`);
-    const logged = vi.spyOn(console, "log");
+    const logged = captureLogStreams();
     try {
       await expect(api.reviewPlanChange(f.people.buyer, f.search.id, f.step.id, { ...mutation(), expectedReviewHash: change.expectedReviewHash, choice: "replace" })).rejects.toThrow();
-      expect(logged).not.toHaveBeenCalled();
-    } finally { logged.mockRestore(); await f.db.execute(sql`drop trigger review_fail_commit on plan_events`); await f.db.execute(sql`drop function review_fail_commit()`); }
+      expect(logged.stdout).not.toHaveBeenCalled();
+      expect(logged.stderr).not.toHaveBeenCalled();
+      expect(logged.lines()).toEqual([]);
+    } finally { logged.restore(); await f.db.execute(sql`drop trigger review_fail_commit on plan_events`); await f.db.execute(sql`drop function review_fail_commit()`); }
     expect(await f.db.select().from(planStepOrigins)).toEqual(origins); expect(await f.db.select().from(steps)).toEqual(rows); expect(await f.db.select().from(planEvents)).toEqual(events);
   });
 });
