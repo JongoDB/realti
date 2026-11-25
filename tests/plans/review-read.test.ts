@@ -4,13 +4,15 @@ import { documents, homes, memberships, planEvents, plans, planStepOrigins, sear
 import * as review from "@/lib/plans/review";
 import { readPlanChanges, reviewPlanChange } from "@/lib/plans/review";
 import { withRenderContext } from "@/lib/deals/context";
-import { updateStep } from "@/lib/steps/commands";
+import { createStep, transitionStep, updateStep } from "@/lib/steps/commands";
 import { createDocument } from "@/lib/documents/commands";
 import { generatePlan, generationEvidence, readPlanPreview } from "@/lib/plans/generation";
 import { confirmStepDate, readStepDateProposal } from "@/lib/plans/dates";
 import { saveIntake } from "@/lib/plans/intake";
-import { hash } from "@/lib/plans/proposals";
+import { hash, proposePlan } from "@/lib/plans/proposals";
 import { addressKey } from "@/lib/jurisdictions/model";
+import { resolveHome } from "@/lib/jurisdictions/resolve-home";
+import { geographyFixture } from "../jurisdictions/fixtures";
 import { createRuleEngine, notice } from "@/lib/state-rules/evaluate";
 import { ruleContentHash, statePackSchema, topics } from "@/lib/state-rules/model";
 import { toRulesFacts } from "@/lib/state-rules/intake-adapter";
@@ -44,6 +46,43 @@ async function countyFixture(eventSelection = false) {
   const [countyStep] = await f.db.select().from(steps).where(eq(steps.sourceRuleKey, countyRule.ruleId));
   expect(countyStep).toBeDefined();
   return { ...f, countyRule, countyStep };
+}
+async function reusableSuccessorFixture(unresolvedCounty = false) {
+  const f = await changesFixture(), original = f.pack();
+  let home = f.home;
+  if (unresolvedCounty) [home] = await f.db.update(homes).set({ countyFips: null, countyName: null }).where(eq(homes.id, home.id)).returning();
+  const successor = { ...original.rules[0], ruleId: "PA.plan.successor", statement: "Successor work", replacesRuleIds: [original.rules[0].ruleId] };
+  f.setPack({ ...original, release: 2, rules: [...original.rules, successor] });
+  await anchor(f, "2026-11-02");
+  const [plan] = await f.db.select().from(plans).where(eq(plans.id, f.plan.id)), pack = f.pack();
+  const candidate = proposePlan({ facts: plan.facts, home, packs: [pack], checks: pack.rules.map(rule => ({ ruleId: rule.ruleId, version: rule.version, contentHash: ruleContentHash(rule), result: "pass" })), privateUse: true, now: new Date() }).candidates.find(candidate => candidate.semanticKey === successor.ruleId)!;
+  const g = candidate.generatedFields;
+  const created = await createStep(f.people.buyer, f.search.id, { title: g.title, reason: g.reason, ownerRole: g.ownerRole, domain: g.domain, sourceKind: g.source.kind, sourceUrl: g.source.url, sourceQuote: g.source.quote, sourceLocator: g.source.locator, sourceRuleKey: g.source.ruleId, sourceRuleVersion: g.source.ruleVersion });
+  if (!created.ok) throw new Error(created.code);
+  await f.db.insert(planStepOrigins).values({ stepId: created.stepId, planId: f.plan.id, contextKey: candidate.contextKey, semanticKey: candidate.semanticKey, originKind: candidate.originKind, originVersion: candidate.originVersion, phase: candidate.phase, inputHash: candidate.inputHash, generatedFields: candidate.generatedFields, dateProposal: candidate.dateProposal });
+  return { ...f, home, successor, successorStepId: created.stepId };
+}
+async function commitCensusCounty(f: Awaited<ReturnType<typeof reusableSuccessorFixture>>, countyFips = "42101") {
+  const [before] = await f.db.select().from(homes).where(eq(homes.id, f.home.id));
+  // Initialize a retryable lookup; geography itself is committed only by the
+  // public resolver below, with the address and Plan context unchanged.
+  await f.db.update(homes).set({ jurisdictionLookup: { ...before.jurisdictionLookup!, status: "unavailable", retryAfter: null } }).where(eq(homes.id, before.id));
+  const body = geographyFixture("pa");
+  body.result.addressMatches[0].geographies.Counties = [{ GEOID: countyFips, NAME: countyFips === "42101" ? "Philadelphia County" : "Adams County" }];
+  const fetchImpl = vi.fn(async () => Response.json(body));
+  // Keep the fixture's evidence recording time fixed so this isolates county /
+  // zone arithmetic from an unrelated home.state recording-time hash change.
+  const recordedAt = Date.parse(before.jurisdictionLookup!.resolvedAt!);
+  expect(await resolveHome(f.people.buyer, f.search.id, f.home.id, { fetchImpl, now: () => recordedAt })).toMatchObject({ status: expect.stringMatching(/^(resolved|partial)$/) });
+  expect(fetchImpl).toHaveBeenCalledOnce();
+  const [after] = await f.db.select().from(homes).where(eq(homes.id, f.home.id));
+  expect(addressKey(after)).toBe(addressKey(before));
+  expect(after.countyFips).toBe(countyFips);
+  const [plan] = await f.db.select().from(plans).where(eq(plans.id, f.plan.id)), pack = f.pack();
+  const current = proposePlan({ facts: plan.facts, home: after, packs: [pack], checks: pack.rules.map(rule => ({ ruleId: rule.ruleId, version: rule.version, contentHash: ruleContentHash(rule), result: "pass" })), privateUse: true, now: new Date() }).candidates.find(candidate => candidate.semanticKey === f.successor.ruleId)!;
+  const [origin] = await f.db.select().from(planStepOrigins).where(eq(planStepOrigins.stepId, f.successorStepId));
+  expect(current.reviewHash).toBe(origin.generatedFields.reviewHash);
+  return after;
 }
 
 describe("docs/specs/plan.md — household-only read-only review snapshots", () => {
@@ -314,5 +353,75 @@ describe("docs/specs/plan.md — household-only read-only review snapshots", () 
     const next = (await read(f)).changes.find(row => row.stepId === f.step.id)!;
     expect(next.expectedReviewHash).toBe(first.expectedReviewHash);
     expect(JSON.stringify(next)).not.toContain("PRIVATE CLAUSE"); expect(JSON.stringify(next)).not.toContain("PRIVATE LOCATOR");
+  });
+
+  it.each(["complete", "title", "reanchor"] as const)("keeps a predecessor suppressed after ordinary successor %s, but reopens for material evidence", async mode => {
+    const f = await reusableSuccessorFixture(), initial = (await read(f)).changes.find(row => row.stepId === f.step.id)!;
+    expect(initial.existingSuccessor).toEqual({ stepId: f.successorStepId, requiresReview: false });
+    expect(await reviewPlanChange(f.people.buyer, f.search.id, f.step.id, { ...mutation(), choice: "keep", expectedReviewHash: initial.expectedReviewHash })).toMatchObject({ ok: true });
+    if (mode === "complete") expect(await transitionStep(f.people.buyer, f.search.id, f.successorStepId, "complete", { ...mutation(), note: "Household confirmed the work" })).toMatchObject({ ok: true });
+    if (mode === "title") expect(await updateStep(f.people.buyer, f.search.id, f.successorStepId, { title: "Our successor wording" })).toMatchObject({ ok: true });
+    if (mode === "reanchor") {
+      await anchor(f, "2026-11-03");
+      expect(await generatePlan(f.people.buyer, f.search.id, mutation(), "refresh")).toMatchObject({ ok: true });
+      expect((await f.db.select().from(planStepOrigins).where(eq(planStepOrigins.stepId, f.successorStepId)))[0].dateProposal?.on).toBe("2026-11-08");
+    }
+    expect((await read(f)).changes.some(row => row.stepId === f.step.id)).toBe(false);
+    const pack = f.pack(); f.setPack({ ...pack, release: 3, rules: [...pack.rules, { ...f.successor, version: 2, statement: "New material successor evidence" }] });
+    expect((await read(f)).changes.find(row => row.stepId === f.step.id)).toMatchObject({ existingSuccessor: { stepId: f.successorStepId, requiresReview: true } });
+  });
+
+  it("binds a prepared Replace to successor work freshness while keeping the material comparison stable", async () => {
+    const f = await reusableSuccessorFixture(), initial = (await read(f)).changes.find(row => row.stepId === f.step.id)!;
+    expect(await updateStep(f.people.buyer, f.search.id, f.successorStepId, { title: "A later household edit" })).toMatchObject({ ok: true });
+    const latest = (await read(f)).changes.find(row => row.stepId === f.step.id)!;
+    expect(latest.expectedReviewHash).not.toBe(initial.expectedReviewHash);
+    const origins = await f.db.select().from(planStepOrigins), events = await f.db.select().from(planEvents);
+    expect(await reviewPlanChange(f.people.buyer, f.search.id, f.step.id, { ...mutation(), choice: "replace", expectedReviewHash: initial.expectedReviewHash })).toEqual({ ok: false, code: "stale_review" });
+    expect(await f.db.select().from(planStepOrigins)).toEqual(origins); expect(await f.db.select().from(planEvents)).toEqual(events);
+    const result = await reviewPlanChange(f.people.buyer, f.search.id, f.step.id, { ...mutation(), choice: "replace", expectedReviewHash: latest.expectedReviewHash });
+    expect(result).toMatchObject({ ok: true, successorStepId: f.successorStepId });
+    expect((await f.db.select().from(steps).where(eq(steps.id, f.successorStepId)))[0].title).toBe("A later household edit");
+  });
+
+  it("keeps an unconfirmed successor comparison suppressed after a public Census commit before Refresh", async () => {
+    const f = await reusableSuccessorFixture(true), initial = (await read(f)).changes.find(row => row.stepId === f.step.id)!;
+    expect(initial.existingSuccessor).toEqual({ stepId: f.successorStepId, requiresReview: false });
+    expect(await reviewPlanChange(f.people.buyer, f.search.id, f.step.id, { ...mutation(), choice: "keep", expectedReviewHash: initial.expectedReviewHash })).toMatchObject({ ok: true });
+    const rows = await f.db.select().from(steps), origins = await f.db.select().from(planStepOrigins), events = await f.db.select().from(planEvents);
+    expect(origins.find(row => row.stepId === f.successorStepId)!.dateProposal?.on).toBeNull();
+    await commitCensusCounty(f);
+    expect(await readStepDateProposal(f.people.buyer, f.search.id, f.successorStepId)).toMatchObject({ ok: true, proposal: { on: "2026-11-07", convention: { propertyZone: "America/New_York" } } });
+    expect((await read(f)).changes.some(row => row.stepId === f.step.id)).toBe(false);
+    expect(await f.db.select().from(steps)).toEqual(rows); expect(await f.db.select().from(planStepOrigins)).toEqual(origins); expect(await f.db.select().from(planEvents)).toEqual(events);
+  });
+
+  it("reuses an unconfirmed successor on fresh Replace after a public Census commit without Refresh", async () => {
+    const f = await reusableSuccessorFixture(true);
+    const [before] = await f.db.select().from(steps).where(eq(steps.id, f.successorStepId)), [origin] = await f.db.select().from(planStepOrigins).where(eq(planStepOrigins.stepId, f.successorStepId));
+    await commitCensusCounty(f);
+    const change = (await read(f)).changes.find(row => row.stepId === f.step.id)!;
+    const result = await reviewPlanChange(f.people.buyer, f.search.id, f.step.id, { ...mutation(), choice: "replace", expectedReviewHash: change.expectedReviewHash });
+    expect(result).toMatchObject({ ok: true, successorStepId: f.successorStepId });
+    expect(change.existingSuccessor).toEqual({ stepId: f.successorStepId, requiresReview: false });
+    expect((await f.db.select().from(steps).where(eq(steps.id, f.successorStepId)))[0]).toEqual(before);
+    expect((await f.db.select().from(planStepOrigins).where(eq(planStepOrigins.stepId, f.successorStepId)))[0]).toEqual(origin);
+    expect((await f.db.select().from(steps)).filter(row => row.sourceRuleKey === f.successor.ruleId)).toHaveLength(1);
+  });
+
+  it("requires review for a confirmed successor date changed by a public Census commit before Refresh", async () => {
+    const f = await reusableSuccessorFixture(), prepared = await readStepDateProposal(f.people.buyer, f.search.id, f.successorStepId);
+    if (!prepared.ok) throw new Error(prepared.code);
+    expect(await confirmStepDate(f.people.buyer, f.search.id, f.successorStepId, { ...mutation(), expectedVersion: prepared.expectedVersion, expectedProposalHash: prepared.expectedProposalHash! })).toMatchObject({ ok: true });
+    const initial = (await read(f)).changes.find(row => row.stepId === f.step.id)!;
+    expect(initial.existingSuccessor).toEqual({ stepId: f.successorStepId, requiresReview: false });
+    expect(await reviewPlanChange(f.people.buyer, f.search.id, f.step.id, { ...mutation(), choice: "keep", expectedReviewHash: initial.expectedReviewHash })).toMatchObject({ ok: true });
+    await commitCensusCounty(f, "42001");
+    const change = (await read(f)).changes.find(row => row.stepId === f.step.id)!;
+    expect(change).toMatchObject({ existingSuccessor: { stepId: f.successorStepId, requiresReview: true }, choices: ["keep"] });
+    const rows = await f.db.select().from(steps), origins = await f.db.select().from(planStepOrigins), events = await f.db.select().from(planEvents);
+    expect(await reviewPlanChange(f.people.buyer, f.search.id, f.step.id, { ...mutation(), choice: "replace", expectedReviewHash: change.expectedReviewHash })).toEqual({ ok: false, code: "stale_review" });
+    expect((await f.db.select().from(steps).where(eq(steps.id, f.successorStepId)))[0].dueOn).toBe("2026-11-07");
+    expect(await f.db.select().from(steps)).toEqual(rows); expect(await f.db.select().from(planStepOrigins)).toEqual(origins); expect(await f.db.select().from(planEvents)).toEqual(events);
   });
 });
