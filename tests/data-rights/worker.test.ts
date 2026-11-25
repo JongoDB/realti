@@ -65,13 +65,13 @@ describe("docs/specs/data-rights.md", () => {
   it("refuses live leases, wrong selections, preview election and grace-period targets", async () => {
     const f = await fixture();
     try {
-      expect(await runSearchErasureWorker({ db: f.db, authority: { ...authority, projectId: "wrong" } })).toMatchObject({ code: "configuration" });
-      expect(await runDataRightsWorker({ db: f.db, origin: authority.origin, env: { TRUST_CLEANUP_ENABLED: "true", VERCEL_ENV: "preview", VERCEL_PROJECT_ID: "fixture" } })).toMatchObject({ code: "disabled" });
+      expect(await runSearchErasureWorker({ db: f.db, authority: { ...authority, projectId: "wrong" } })).toMatchObject({ code: "configuration",quarantined: null });
+      expect(await runDataRightsWorker({ db: f.db, origin: authority.origin, env: { TRUST_CLEANUP_ENABLED: "true", VERCEL_ENV: "preview", VERCEL_PROJECT_ID: "fixture" } })).toMatchObject({ code: "disabled",quarantined: null });
       await f.client.query(`update data_rights_runtime set lease_token=gen_random_uuid(),lease_expires_at=now()+interval '330 seconds'`);
-      expect(await runSearchErasureWorker({ db: f.db, authority })).toMatchObject({ code: "busy" });
+      expect(await runSearchErasureWorker({ db: f.db, authority })).toMatchObject({ code: "busy",quarantined: null });
       await f.client.query(`update data_rights_runtime set lease_token=null,lease_expires_at=null`);
       await f.client.query(`update data_deletion_requests set purge_after=now()+interval '1 hour'`);
-      expect(await runSearchErasureWorker({ db: f.db, authority })).toMatchObject({ code: "ok", erased: 0 });
+      expect(await runSearchErasureWorker({ db: f.db, authority })).toMatchObject({ code: "ok", erased: 0,quarantined: 0 });
       expect((await f.client.query("select state from data_deletion_requests")).rows).toEqual([{ state: "pending" }]);
     } finally { await f.client.close(); }
   });
@@ -98,7 +98,7 @@ describe("docs/specs/data-rights.md", () => {
       return value;
     });
     try {
-      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "lease_lost",pages: 0,erased: 0,quarantined: 0 });
+      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "lease_lost",pages: 0,erased: 0,quarantined: null });
       expect((await f.client.query("select id from searches")).rows).toHaveLength(1);
       expect((await f.client.query("select state,generation from data_deletion_requests where id=$1",[f.requestId])).rows).toEqual([{ state: "erasing",generation: 7 }]);
     } finally { intercepted.mockRestore(); await f.client.close(); }
@@ -224,9 +224,17 @@ describe("docs/specs/data-rights.md", () => {
       return value;
     });
     try {
-      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "lease_lost",quarantined: 0,erased: 0 });
+      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "lease_lost",quarantined: null,erased: 0 });
       expect((await f.client.query("select last_success_at from data_rights_runtime")).rows).toEqual([{ last_success_at: null }]);
     } finally { intercept.mockRestore(); await f.client.close(); }
+  });
+
+  it("leaves the count unknown when the database fails before a lease is acquired", async () => {
+    const f = await fixture();
+    try {
+      await f.client.exec("drop table data_rights_runtime");
+      expect(await runSearchErasureWorker({ db: f.db,authority })).toMatchObject({ code: "database",quarantined: null });
+    } finally { await f.client.close(); }
   });
 
 });
