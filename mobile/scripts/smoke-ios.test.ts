@@ -48,7 +48,18 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
             CODE_SIGN_IDENTITY: fail === 'bad-identity' ? 'Apple Development' : '-', CODE_SIGNING_ALLOWED:'YES', CODE_SIGN_STYLE:'Manual',
             DEVELOPMENT_TEAM: fail === 'bad-team' ? 'FORBIDDEN' : '', PROVISIONING_PROFILE_SPECIFIER: fail === 'bad-profile' ? 'FORBIDDEN' : '',
           }}]);
-          if (command === 'codesign') return '<?xml version="1.0"?><plist version="1.0"><dict><key>application-identifier</key><string>TEAM123456.com.jongodb.realti</string><key>keychain-access-groups</key><array><string>TEAM123456.com.jongodb.realti</string></array></dict></plist>';
+          if (command === 'xcrun' && args[0] === 'otool') {
+            const xml = '<?xml version="1.0"?><plist version="1.0"><dict><key>application-identifier</key><string>TEAM123456.com.jongodb.realti</string><key>keychain-access-groups</key><array><string>TEAM123456.com.jongodb.realti</string></array></dict></plist>';
+            const bytes = Buffer.from(xml);
+            const words = [];
+            for (let i = 0; i < bytes.length;) {
+              const width = args[2] === 'arm64' && i + 4 <= bytes.length ? 4 : 1;
+              const word = Buffer.from(bytes.subarray(i, i + width));
+              words.push((width === 4 ? word.reverse() : word).toString('hex'));
+              i += width;
+            }
+            return '00001000 ' + words.join(' ');
+          }
           if (command === 'lsof' && fail === 'fixturebusy' && args.includes('-iTCP:55000')) return '123';
           if (args.includes('runtimes')) return JSON.stringify({runtimes:[{name:'iOS 27.0',version:'27.0',identifier:'ios27',isAvailable:true}]});
           if (args.includes('devicetypes')) return JSON.stringify({devicetypes:[{name:'iPhone 17',identifier:'iphone17'}]});
@@ -103,7 +114,9 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
       expect(invocation.args).not.toEqual(expect.arrayContaining([expect.stringMatching(/^-allowProvisioningUpdates|^-authenticationKey/)]));
       expect(invocation.args).not.toEqual(expect.arrayContaining([expect.stringMatching(/^DEVELOPMENT_TEAM=.+|^PROVISIONING_PROFILE[^=]*=.+/)]));
     }
-    expect(calls.find(call => call.command === 'codesign')?.args).toEqual(['-d', '--entitlements', ':-', expect.stringContaining('Release-iphonesimulator/Realti.app')]);
+    const section = calls.find(call => call.command === 'xcrun' && call.args?.[0] === 'otool');
+    expect(section?.args).toEqual(['otool', '-arch', process.arch === 'arm64' ? 'arm64' : 'x86_64', '-X', '-s', '__TEXT', '__entitlements', expect.stringContaining('Release-iphonesimulator/Realti.app/Realti')]);
+    expect(calls.some(call => call.command === 'codesign')).toBe(false);
     expect(result.receipt.entitlements).toMatchObject({ 'application-identifier': 'TEAM123456.com.jongodb.realti', 'keychain-access-groups': ['TEAM123456.com.jongodb.realti'] });
     expect(build.env).not.toHaveProperty('ASC_CONFIG');
     expect(build.env).not.toHaveProperty('DATABASE_URL');
@@ -181,7 +194,11 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
     expect(prelude).toContainEqual({ tapOn: 'Email me a sign-in link' });
     const shell = flow('shell');
     expect(shell).toContainEqual({ inputText: '${CODE}' });
-    const repeated = shell.find(step => step.repeat)!.repeat as { times: number; commands: Step[] };
+    const relaunch = shell.findIndex(step => step.launchApp);
+    expect(relaunch).toBeGreaterThan(shell.findIndex(step => step.inputText));
+    expect(shell[relaunch]).toEqual({ launchApp: { clearState: false } });
+    expect(shell.slice(relaunch + 1)).toContainEqual({ extendedWaitUntil: { visible: { id: 'native-tab-bar' }, timeout: 30000 } });
+    const repeated = shell.find(step => typeof step === 'object' && step.repeat)!.repeat as { times: number; commands: Step[] };
     expect(repeated.times).toBe(2);
     expect(repeated.commands).toContainEqual({ tapOn: { text: 'Record professional confirmation', index: 0 } });
     const tap = repeated.commands.findIndex(step => step.tapOn);

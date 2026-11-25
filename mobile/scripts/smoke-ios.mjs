@@ -6,7 +6,7 @@ import { createServer as httpServer } from 'node:http';
 import { createServer as socketServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { verifySimulatorBuildSettings, verifySimulatorEntitlements } from './smoke-signing.mjs';
+import { decodeSimulatorEntitlements, verifySimulatorBuildSettings, verifySimulatorEntitlements } from './smoke-signing.mjs';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
 const bundle = 'com.jongodb.realti';
@@ -186,7 +186,9 @@ export async function runSmoke({ root = repository, env: source = process.env, i
     verifySimulatorBuildSettings(settings);
     await command('xcodebuild', [...buildArguments, 'build']);
     const app = join(derived, 'Build/Products/Release-iphonesimulator/Realti.app');
-    const embedded = await command('codesign', ['-d', '--entitlements', ':-', app]);
+    const architecture = process.arch === 'arm64' ? 'arm64' : 'x86_64';
+    const section = await command('xcrun', ['otool', '-arch', architecture, '-X', '-s', '__TEXT', '__entitlements', join(app, 'Realti')]);
+    const embedded = decodeSimulatorEntitlements(section, architecture);
     receipt.entitlements = verifySimulatorEntitlements(embedded, `${env.APPLE_TEAM_ID}.${bundle}`);
     await writeFile(join(evidence, 'embedded-entitlements.plist'), embedded, { mode: 0o600 });
     await command('xcrun', ['simctl', 'install', simulator, app]);

@@ -16,6 +16,18 @@ appId: com.jongodb.realti
 - assertVisible: Brief
 - assertVisible: People
 - takeScreenshot: native-homes
+# A fresh process must recover the native session from SecureStore without signing in again.
+- stopApp
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: native-tab-bar
+    timeout: 30000
+- assertVisible:
+    text: Homes
+    selected: true
+- takeScreenshot: session-after-relaunch
 - tapOn:
     text: Brief
     childOf:

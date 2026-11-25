@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -39,6 +40,28 @@ export function verifySimulatorBuildSettings(rawJSON) {
     }
   }
   return records;
+}
+
+/** Decode otool's little-endian arm64 words or x86_64 bytes from one selected slice. */
+export function decodeSimulatorEntitlements(dump, architecture) {
+  const bytes = [];
+  if (!['arm64', 'x86_64'].includes(architecture)) throw new Error('Simulator entitlements require a supported architecture');
+  for (const line of dump.trim().split('\n')) {
+    const match = /^([0-9a-f]+)\s+(.+?)\s*$/i.exec(line);
+    if (!match) throw new Error('Simulator entitlements require a valid otool section');
+    for (const word of match[2].split(/\s+/)) {
+      const width = architecture === 'arm64' && word.length === 8 ? 4 : 1;
+      if (!new RegExp(`^[0-9a-f]{${width * 2}}$`, 'i').test(word)) {
+        throw new Error('Simulator entitlements contain invalid section data');
+      }
+      const data = Buffer.from(word, 'hex');
+      bytes.push(width === 4 ? data.reverse() : data);
+    }
+  }
+  const xml = Buffer.concat(bytes).toString('utf8').replace(/\0+$/, '');
+  try { if (!isRecord(plist.parse(xml))) throw new Error(); }
+  catch { throw new Error('Simulator entitlements section must contain an XML plist dictionary'); }
+  return xml;
 }
 
 /** Inspect embedded entitlements without changing them; preserve all keys for the receipt. */
