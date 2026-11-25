@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { homes, memberships, planEvents, planStepOrigins, searches, statePackReleases, steps } from "@/lib/db/schema";
 import { adoptPlanProposal, readPlanChanges, removePlanStep, reviewPlanChange } from "@/lib/plans/review";
+import * as reviewApi from "@/lib/plans/review";
+import { planCopy } from "@/lib/copy/plan";
 import { readStepCompletion } from "@/lib/plans/completion";
 import { updateStep } from "@/lib/steps/commands";
 import { saveIntake } from "@/lib/plans/intake";
@@ -32,6 +34,20 @@ async function archivedProposal() {
   view = await readPlanChanges(f.people.buyer, f.search.id);
   if (!view.ok) throw new Error(view.code);
   return { ...f, proposal: view.proposals[0] };
+}
+async function repeatedEarlierProposal() {
+  const f = await archivedProposal();
+  const adopted = await adoptPlanProposal(f.people.buyer, f.search.id, { ...mutation(), contextKey: f.proposal.contextKey, semanticKey: f.proposal.semanticKey, expectedReviewHash: f.proposal.expectedReviewHash });
+  if (!adopted.ok || !adopted.successorStepId) throw new Error("First adoption failed");
+  const previous = f.pack(), applicable = previous.rules.find(rule => rule.version === 3)!;
+  const inapplicable = { ...applicable, version: 4, appliesWhen: { eq: ["home.state", "NY"] } } satisfies typeof previous.rules[number];
+  f.setPack({ ...previous, release: 4, rules: [...previous.rules, inapplicable] });
+  const view = await readPlanChanges(f.people.buyer, f.search.id);
+  if (!view.ok) throw new Error(view.code);
+  const change = view.changes.find(row => row.stepId === adopted.successorStepId)!;
+  expect(await reviewPlanChange(f.people.buyer, f.search.id, adopted.successorStepId, { ...mutation(), choice: "earlier", expectedReviewHash: change.expectedReviewHash })).toMatchObject({ ok: true });
+  f.setPack({ ...previous, release: 5, rules: [...previous.rules, inapplicable, { ...applicable, version: 5, statement: "Third applicable proposal" }] });
+  return { ...f, newestEarlierStepId: adopted.successorStepId };
 }
 
 describe("docs/specs/plan.md — current authorization before bound review receipts", () => {
@@ -90,7 +106,7 @@ describe("docs/specs/plan.md — current authorization before bound review recei
     expect(await f.db.select().from(steps)).toEqual(rows); expect(await f.db.select().from(planStepOrigins)).toEqual(origins); expect(await f.db.select().from(planEvents)).toEqual(events);
   });
 
-  it("adopts the second displayed comparison after repeated Earlier and adoption without editing either archive", async () => {
+  it.each(["earlierAt", "createdAt", "id"] as const)("offers only the newest Earlier comparison after repeated cycles using %s ordering", async ordering => {
     const f = await archivedProposal();
     const adopted = await adoptPlanProposal(f.people.buyer, f.search.id, { ...mutation(), contextKey: f.proposal.contextKey, semanticKey: f.proposal.semanticKey, expectedReviewHash: f.proposal.expectedReviewHash });
     expect(adopted.ok).toBe(true);
@@ -104,12 +120,21 @@ describe("docs/specs/plan.md — current authorization before bound review recei
     expect(change.choices).toEqual(["keep", "earlier"]);
     expect(await reviewPlanChange(f.people.buyer, f.search.id, adopted.successorStepId, { ...mutation(), choice: "earlier", expectedReviewHash: change.expectedReviewHash })).toMatchObject({ ok: true });
     f.setPack({ ...previous, release: 5, rules: [...previous.rules, inapplicable, { ...applicable, version: 5, statement: "Third applicable proposal" }] });
+    let expectedStepId = adopted.successorStepId;
+    if (ordering !== "earlierAt") {
+      const tiedAt = new Date("2026-11-20T12:00:00Z");
+      await f.db.update(planStepOrigins).set({ earlierAt: tiedAt }).where(eq(planStepOrigins.stepId, f.step.id));
+      await f.db.update(planStepOrigins).set({ earlierAt: tiedAt }).where(eq(planStepOrigins.stepId, adopted.successorStepId));
+      await f.db.update(steps).set({ createdAt: tiedAt }).where(eq(steps.id, adopted.successorStepId));
+      await f.db.update(steps).set({ createdAt: ordering === "createdAt" ? new Date(tiedAt.getTime() + 1000) : tiedAt }).where(eq(steps.id, f.step.id));
+      expectedStepId = ordering === "createdAt" ? f.step.id : [f.step.id, adopted.successorStepId].sort().at(-1)!;
+    }
     view = await readPlanChanges(f.people.buyer, f.search.id);
     if (!view.ok) throw new Error(view.code);
     const comparisons = view.proposals.filter(row => row.contextKey === f.proposal.contextKey && row.semanticKey === f.proposal.semanticKey);
-    expect(comparisons).toHaveLength(2);
-    expect(comparisons[1].expectedReviewHash).not.toBe(comparisons[0].expectedReviewHash);
-    const selected = comparisons[1], oldIds = [f.step.id, adopted.successorStepId];
+    expect(comparisons).toHaveLength(1);
+    expect(comparisons[0].stepId).toBe(expectedStepId);
+    const selected = comparisons[0], oldIds = [f.step.id, adopted.successorStepId];
     const oldSteps = (await f.db.select().from(steps)).filter(row => oldIds.includes(row.id));
     const oldOrigins = (await f.db.select().from(planStepOrigins)).filter(row => oldIds.includes(row.stepId));
     const input = { ...mutation(), contextKey: selected.contextKey, semanticKey: selected.semanticKey, expectedReviewHash: selected.expectedReviewHash };
@@ -185,5 +210,77 @@ describe("docs/specs/plan.md — current authorization before bound review recei
     expect(await reviewPlanChange(f.people.buyer, f.search.id, f.step.id, { ...input, choice: "keep" })).toEqual({ ok: false, code: "validation" });
     expect(await reviewPlanChange(f.people.buyer, f.search.id, f.step.id, { ...input, ...mutation() })).toEqual({ ok: false, code: "step_read_only" });
     expect(await f.db.select().from(steps)).toEqual(rows); expect(await f.db.select().from(planStepOrigins)).toEqual(origins); expect(await f.db.select().from(planEvents)).toEqual(events);
+  });
+
+  it.each(["buyer", "partner"] as const)("lets the %s keep proposed work in Earlier without editing the archived Step and reoffers changed evidence", async role => {
+    const f = await archivedProposal(), selected = f.proposal;
+    expect(planCopy.keepEarlier).toBe("Keep in Earlier work");
+    expect(selected.choices).toEqual(["adopt", "keep_earlier"]);
+    expect(reviewApi.keepPlanProposal).toBeTypeOf("function");
+    const rows = await f.db.select().from(steps), origins = await f.db.select().from(planStepOrigins);
+    const input = { ...mutation(), contextKey: selected.contextKey, semanticKey: selected.semanticKey, expectedReviewHash: selected.expectedReviewHash };
+    const result = await reviewApi.keepPlanProposal(f.people[role], f.search.id, input);
+    expect(result).toEqual({ ok: true, stepId: selected.stepId, successorStepId: null, choice: "keep_earlier" });
+    expect(await f.db.select().from(steps)).toEqual(rows);
+    const after = await f.db.select().from(planStepOrigins), keptHash = after.find(row => row.stepId === selected.stepId)!.reviewedProposalHash;
+    expect(keptHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(after).toEqual(origins.map(row => row.stepId === selected.stepId ? { ...row, reviewedProposalHash: keptHash } : row));
+    let view = await readPlanChanges(f.people.buyer, f.search.id);
+    expect(view.ok && view.proposals.some(row => row.contextKey === selected.contextKey && row.semanticKey === selected.semanticKey)).toBe(false);
+    const pack = f.pack(); f.setPack({ ...pack, release: 4, rules: [...pack.rules, { ...pack.rules.find(rule => rule.version === 3)!, version: 4, statement: "New evidence for Earlier work" }] });
+    view = await readPlanChanges(f.people.buyer, f.search.id);
+    if (!view.ok) throw new Error(view.code);
+    const changed = view.proposals.find(row => row.contextKey === selected.contextKey && row.semanticKey === selected.semanticKey)!;
+    expect(changed).toMatchObject({ choices: ["adopt", "keep_earlier"] });
+    expect(changed.expectedReviewHash).not.toBe(input.expectedReviewHash);
+    expect(await reviewApi.keepPlanProposal(f.people[role], f.search.id, { ...input, ...mutation() })).toEqual({ ok: false, code: "stale_review" });
+    expect(await f.db.select().from(steps)).toEqual(rows);
+  });
+
+  it("replays Keep in Earlier without writes and binds its receipt to the actor, command and scope", async () => {
+    const f = await archivedProposal(), selected = f.proposal;
+    expect(reviewApi.keepPlanProposal).toBeTypeOf("function");
+    const input = { ...mutation(), contextKey: selected.contextKey, semanticKey: selected.semanticKey, expectedReviewHash: selected.expectedReviewHash };
+    const result = await reviewApi.keepPlanProposal(f.people.buyer, f.search.id, input);
+    expect(result.ok).toBe(true);
+    const rows = await f.db.select().from(steps), origins = await f.db.select().from(planStepOrigins), events = await f.db.select().from(planEvents);
+    expect(events.find(row => row.mutationId === input.mutationId)).toMatchObject({ actorUserId: f.people.buyer, stepId: selected.stepId, payload: { command: "keep_proposal", choice: "keep_earlier", reviewResult: result } });
+    expect(await reviewApi.keepPlanProposal(f.people.buyer, f.search.id, { ...input, expectedReviewHash: "stale" })).toEqual(result);
+    expect(await reviewApi.keepPlanProposal(f.people.partner, f.search.id, input)).toEqual({ ok: false, code: "validation" });
+    expect(await adoptPlanProposal(f.people.buyer, f.search.id, input)).toEqual({ ok: false, code: "validation" });
+    expect(await reviewApi.keepPlanProposal(f.people.buyer, f.search.id, { ...input, semanticKey: "different_scope" })).toEqual({ ok: false, code: "validation" });
+    expect(await f.db.select().from(steps)).toEqual(rows); expect(await f.db.select().from(planStepOrigins)).toEqual(origins); expect(await f.db.select().from(planEvents)).toEqual(events);
+  });
+
+  it.each(["fenced", "revoked", "role_changed"] as const)("checks current %s access before Keep in Earlier receipt replay", async mode => {
+    const f = await archivedProposal(), selected = f.proposal;
+    expect(reviewApi.keepPlanProposal).toBeTypeOf("function");
+    const input = { ...mutation(), contextKey: selected.contextKey, semanticKey: selected.semanticKey, expectedReviewHash: selected.expectedReviewHash };
+    expect(await reviewApi.keepPlanProposal(f.people.partner, f.search.id, input)).toMatchObject({ ok: true });
+    if (mode === "fenced") await f.db.update(searches).set({ deletionRequestId: crypto.randomUUID() }).where(eq(searches.id, f.search.id));
+    else await f.db.update(memberships).set(mode === "revoked" ? { removedAt: new Date() } : { role: "realtor" }).where(and(eq(memberships.searchId, f.search.id), eq(memberships.userId, f.people.partner)));
+    vi.stubEnv("TRUST_DELETION_ENABLED", "false"); vi.stubEnv("TRUST_CLEANUP_ENABLED", "false");
+    const rows = await f.db.select().from(steps), origins = await f.db.select().from(planStepOrigins), events = await f.db.select().from(planEvents);
+    const expected = { ok: false, code: mode === "role_changed" ? "forbidden" : "not_found" };
+    expect(await reviewApi.keepPlanProposal(f.people.partner, f.search.id, input)).toEqual(expected);
+    expect(await reviewApi.keepPlanProposal(f.people.partner, f.search.id, { ...input, ...mutation() })).toEqual(expected);
+    expect(await f.db.select().from(steps)).toEqual(rows); expect(await f.db.select().from(planStepOrigins)).toEqual(origins); expect(await f.db.select().from(planEvents)).toEqual(events);
+  });
+
+  it("keeps only the newest Earlier origin suppressed without falling back to an older comparison", async () => {
+    const f = await repeatedEarlierProposal();
+    expect(reviewApi.keepPlanProposal).toBeTypeOf("function");
+    const view = await readPlanChanges(f.people.buyer, f.search.id);
+    if (!view.ok) throw new Error(view.code);
+    const selected = view.proposals.find(row => row.stepId === f.newestEarlierStepId)!;
+    expect(selected).toBeDefined();
+    const rows = await f.db.select().from(steps), origins = await f.db.select().from(planStepOrigins);
+    expect(await reviewApi.keepPlanProposal(f.people.buyer, f.search.id, { ...mutation(), contextKey: selected.contextKey, semanticKey: selected.semanticKey, expectedReviewHash: selected.expectedReviewHash })).toMatchObject({ ok: true });
+    const next = await readPlanChanges(f.people.buyer, f.search.id);
+    expect(next.ok && next.proposals.some(row => row.contextKey === selected.contextKey && row.semanticKey === selected.semanticKey)).toBe(false);
+    const after = await f.db.select().from(planStepOrigins);
+    expect(after.find(row => row.stepId === f.step.id)).toEqual(origins.find(row => row.stepId === f.step.id));
+    expect(after.find(row => row.stepId === f.newestEarlierStepId)!.reviewedProposalHash).not.toBe(origins.find(row => row.stepId === f.newestEarlierStepId)!.reviewedProposalHash);
+    expect(await f.db.select().from(steps)).toEqual(rows);
   });
 });
