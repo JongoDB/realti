@@ -15,7 +15,7 @@ The serializer's adversarial-stack test did fail at 144.408 ms against a 100 ms 
 - Any CPU proof uses at most eight owned burners, at most ten minutes in aggregate, records load, and reaps every owned process. No unrelated processes are stopped.
 - PGlite setup-hook timeouts (RLT-112), product behavior, schema, dependencies and deployment are outside this change.
 
-The owner settled this narrower scope in review on 2026-11-25 after the isolated UI passes. A controlled real-browser probe demonstrated the clock race: after one second of injected clock progress, the previous setup rejected its pause as being in the past. Explicit installation before a controlled pause point survived the same progress, paused at the exact target and preserved advancing timers.
+Claude settled this narrower scope in review on 2026-11-25, under the owner's standing instruction to work autonomously; the owner can reverse it. A controlled real-browser probe demonstrated the clock race: after one second of injected clock progress, the previous setup rejected its pause as being in the past. Explicit installation before a controlled pause point survived the same progress, paused at the exact target and preserved advancing timers.
 
 ## PR plan
 
