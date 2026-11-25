@@ -5,12 +5,25 @@ import { join } from "node:path";
 import { expect, type APIRequestContext, type APIResponse } from "@playwright/test";
 import { localNodeEnv } from "../helpers/local-node-env.mjs";
 import { freeLoopbackPort } from "../helpers/loopback-port.mjs";
-import { authSecret, databaseUrl, dbPort, mailHashKey, mailUnsubscribeKey } from "./env.mjs";
+import { createTestDatabase } from "../helpers/db-snapshot.mjs";
+import { FramedPGliteSocketServer } from "../helpers/pglite-socket.mjs";
+import { authSecret, mailHashKey, mailUnsubscribeKey } from "./env.mjs";
 
-// A separate process gives this destructive limiter probe its own real bucket.
-// Reuse the build and local PGlite, with no proxy/header trust or limit override.
+// Persistent buckets outlive Next processes. Give this destructive probe its own
+// migrated disposable database as well as its own server, without IP overrides.
 export async function isolatedRateLimitResponse(request: APIRequestContext): Promise<APIResponse> {
+  const database = await createTestDatabase();
+  const dbPort = freeLoopbackPort();
+  const socket = new FramedPGliteSocketServer({ db: database, host: "127.0.0.1", port: dbPort });
+  try { await socket.start(); }
+  catch (error) { await database.close(); throw error; }
+  try { return await probe(request, dbPort); }
+  finally { await socket.stop(); await database.close(); }
+}
+
+async function probe(request: APIRequestContext, dbPort: number): Promise<APIResponse> {
   const port = freeLoopbackPort();
+  const databaseUrl = `postgresql://postgres:postgres@127.0.0.1:${dbPort}/postgres`;
   const origin = `http://127.0.0.1:${port}`;
   const scratch = await mkdtemp(join(tmpdir(), "realti-header-rate-"));
   const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)], {

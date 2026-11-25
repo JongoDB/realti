@@ -73,7 +73,8 @@ export async function removePasskey(headers: Headers, id: string) {
 export async function sendConfirmCode(headers: Headers, origin: string) {
   const current = await signedIn(headers);
   if (!current) return { ok: false as const, code: "unauthenticated" as const };
-  await requestMagicLink({ email: current.user.email, callbackUrl: "/account", origin, headers, errorToLogin: true });
+  const result = await requestMagicLink({ email: current.user.email, callbackUrl: "/account", origin, headers, errorToLogin: true });
+  if (!result.ok) return result;
   return { ok: true as const };
 }
 

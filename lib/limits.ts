@@ -6,6 +6,13 @@ export const maxPhotoBytes = 4_000_000;
 
 export const homeCap = 200;
 
+// docs/specs/ci-hardening.md · RLT-30. Windows and retry values use seconds.
+export const authHttpLimit = { max: 100, window: 60 } as const;
+export const magicLinkRequestLimit = { max: 10, window: 3600 } as const;
+export const magicLinkVerifyLimit = { max: 20, window: 600 } as const;
+export const signInCodeRequestLimit = { max: 10, window: 600 } as const;
+export const listingReadLimits = [{ max: 30, window: 3600 }, { max: 100, window: 86400 }] as const;
+
 // Public rule-source ingestion; source bytes are checked from response headers.
 export const ruleSourceMaxBytes = 20_000_000;
 export const ruleTextMaxBytes = 1_000_000;

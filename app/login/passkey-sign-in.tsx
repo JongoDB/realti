@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 import { signInCopy } from "@/lib/copy/rest";
 import { errorMessage } from "@/lib/errors";
-import { passkeyFailure } from "@/lib/passkey-rules";
+import { passkeyFailure, type PasskeyError } from "@/lib/passkey-rules";
 
 // The server keeps a sign-in challenge for 300 s, so a waiting autofill asks for a new one first.
 const rearmMs = 4 * 60 * 1000;
@@ -22,6 +22,7 @@ type Failure = ReturnType<typeof passkeyFailure>;
 export function PasskeySignIn({ callbackUrl }: { callbackUrl: string }) {
   const supported = useWebAuthnSupport();
   const [failure, setFailure] = useState<Failure>(null);
+  const [retryAfter, setRetryAfter] = useState<number | undefined>();
   const [pending, setPending] = useState(false);
   // True while the button's sign-in runs. Starting it aborts the waiting autofill sign-in, whose
   // error is then ignored, and nothing re-arms autofill until the button's sign-in is done.
@@ -67,7 +68,10 @@ export function PasskeySignIn({ callbackUrl }: { callbackUrl: string }) {
       // Aborted by a newer autofill sign-in or by the button, or the form went away.
       if (stopped || mine !== run || buttonBusy.current) return;
       const next = passkeyFailure(result.error);
-      if (next) setFailure(next);
+      if (next) {
+        setFailure(next);
+        setRetryAfter((result.error as PasskeyError).retryAfter);
+      }
       failures += 1;
       schedule(Math.min(rearmMs, 1000 * 2 ** (failures - 1)));
     }
@@ -127,6 +131,7 @@ export function PasskeySignIn({ callbackUrl }: { callbackUrl: string }) {
     }
     setPending(false);
     setFailure(passkeyFailure(result.error));
+    setRetryAfter((result.error as PasskeyError).retryAfter);
     rearm.current();
   }
 
@@ -151,7 +156,7 @@ export function PasskeySignIn({ callbackUrl }: { callbackUrl: string }) {
       </Button>
       {failure ? (
         <p id="passkey-error" role="alert" className="mt-2 text-sm text-no-text">
-          {errorMessage(failure)}
+          {errorMessage(failure, retryAfter)}
         </p>
       ) : null}
     </div>

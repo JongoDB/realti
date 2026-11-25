@@ -11,7 +11,7 @@ import type { ErrorCode } from "@/lib/errors";
 import { logEvent } from "@/lib/log";
 import { setDisplayName } from "@/lib/members";
 
-type Fail = { ok: false; code: ErrorCode };
+type Fail = { ok: false; code: ErrorCode; retryAfter?: number };
 
 export type DisplayNameResult = { ok: true } | { ok: false; code: ErrorCode; field?: "name"; name?: string };
 
@@ -81,7 +81,7 @@ export async function sendConfirmCodeAction(): Promise<{ ok: true } | Fail> {
 // The emailed code, entered under Confirm it's you. Success comes back to /account with a fresh
 // session, where Add a passkey waits for a click: the browser starts WebAuthn only on one. A null
 // code is a failure that isn't the code's fault.
-export async function confirmWithCodeAction(code: string): Promise<{ ok: false; code: ErrorCode | null }> {
+export async function confirmWithCodeAction(code: string): Promise<{ ok: false; code: ErrorCode | null; retryAfter?: number }> {
   let result: Awaited<ReturnType<typeof confirmWithCode>>;
   try {
     result = await confirmWithCode(await headers(), typeof code === "string" ? code : "");

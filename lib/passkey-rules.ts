@@ -1,9 +1,10 @@
 // Small rules the browser's passkey screens share (docs/specs/sign-in-and-account.md § Sign in,
 // § Passkey offer, § Account page › Passkeys). No browser APIs here, so they're tested directly.
+import { authLimitCode, type AuthLimitCode } from "./native/sign-in-errors";
 
 // An error as the passkey client hands it back: a WebAuthn error code from the browser, or the
 // server's code and HTTP status.
-export type PasskeyError = { code?: string; status?: number };
+export type PasskeyError = { code?: string; status?: number; retryAfter?: number };
 
 // The person closed the browser's prompt (a NotAllowedError, which @simplewebauthn/browser passes
 // through as ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY), another ceremony aborted this one, or there
@@ -23,8 +24,10 @@ export function passkeyAlreadyAdded(error: PasskeyError) {
 
 // What a failed passkey sign-in says: nothing for a cancel, passkey_unknown for a passkey Realti
 // doesn't have (removed here, or made for another host), and passkey_failed otherwise.
-export function passkeyFailure(error: PasskeyError): "passkey_unknown" | "passkey_failed" | null {
+export function passkeyFailure(error: PasskeyError): "passkey_unknown" | "passkey_failed" | AuthLimitCode | null {
   if (passkeyCancelled(error)) return null;
+  const limited = authLimitCode(error.code);
+  if (limited) return limited;
   if (error.code === "PASSKEY_NOT_FOUND") return "passkey_unknown";
   return "passkey_failed";
 }

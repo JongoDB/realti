@@ -10,6 +10,13 @@ import {
   saveHomeLabel,
 } from "../copy";
 import { listNames } from "../names";
+import type { ListingLimitFailure } from "../rate-limits";
+
+export function listingLimitMessage(limit: Pick<ListingLimitFailure, "code" | "retryAfter">): string {
+  if (limit.code === "limit_unavailable") return "We couldn’t check the limit. Try again in a few minutes.";
+  const minutes = Math.max(1, Math.ceil((limit.retryAfter ?? 60) / 60));
+  return `You’ve reached your listing-read limit. Try again in ${minutes} minutes, or add the home’s facts yourself.`;
+}
 
 export const addCopy = {
   title: addHomeLabel,

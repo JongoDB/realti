@@ -1,4 +1,5 @@
-import { and, count, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, count, eq, gt, isNull, min, sql } from "drizzle-orm";
+import { authLimitError } from "../auth-limits";
 import { getDb } from "../db/client";
 import { emailDispatches, invitations, memberships, user, verification } from "../db/schema";
 import { safeMagicLink } from "../native/auth-callbacks";
@@ -9,6 +10,11 @@ import { MailFailure } from "./failure";
 import { withMailReservation } from "./meter";
 
 const hourMs = 60 * 60 * 1000;
+
+function deliveryCapError(oldest: string | Date | null | undefined) {
+  const retryAfter = oldest ? Math.max(1, Math.ceil((new Date(oldest).getTime() + hourMs - Date.now()) / 1000)) : 3600;
+  return authLimitError({ ok: false, code: "email_rate", retryAfter });
+}
 
 function allowlistAllows(email: string) {
   const raw = process.env.SIGNUP_ALLOWLIST;
@@ -88,18 +94,18 @@ export async function deliverMagicLink(input: {
   if (await allowlistBlocks(email)) return;
   // Fast preflight precedes reservations and key validation. The existing
   // advisory-locked check below remains authoritative for concurrent requests.
-  const [recent] = await getDb().select({ n: count() }).from(emailDispatches).where(and(
+  const [recent] = await getDb().select({ n: count(), oldest: min(emailDispatches.createdAt) }).from(emailDispatches).where(and(
     eq(emailDispatches.kind, "magic_link"), eq(emailDispatches.email, email),
     gt(emailDispatches.createdAt, new Date(Date.now() - hourMs)),
   ));
-  if (Number(recent?.n ?? 0) >= 5) return;
+  if (Number(recent?.n ?? 0) >= 5) throw deliveryCapError(recent?.oldest);
   let report: Promise<void> | undefined;
   try {
   await withMailReservation(email, "magic_link", getMailTransport(), send => getDb().transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('magic-link'), hashtext(${email}))`);
     const since = new Date(Date.now() - hourMs);
     const [row] = await tx
-      .select({ n: count() })
+      .select({ n: count(), oldest: min(emailDispatches.createdAt) })
       .from(emailDispatches)
       .where(
         and(
@@ -108,7 +114,7 @@ export async function deliverMagicLink(input: {
           gt(emailDispatches.createdAt, since),
         ),
       );
-    if (Number(row?.n ?? 0) >= 5) return;
+    if (Number(row?.n ?? 0) >= 5) throw deliveryCapError(row?.oldest);
     const code = newSignInCode();
     const codeId = await storeSignInCode(tx, email, code);
     try {

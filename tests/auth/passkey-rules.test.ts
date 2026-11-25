@@ -14,6 +14,10 @@ import {
 const dayMs = 24 * 60 * 60 * 1000;
 
 describe("docs/specs/sign-in-and-account.md: passkey rules", () => {
+  it("preserves rate and storage errors instead of calling them a failed passkey (docs/specs/ci-hardening.md RLT-30)", () => {
+    expect(passkeyFailure({ code: "auth_rate", status: 429 })).toBe("auth_rate");
+    expect(passkeyFailure({ code: "limit_unavailable", status: 503 })).toBe("limit_unavailable");
+  });
   it("says nothing when the ceremony was cancelled or aborted", () => {
     for (const code of ["AUTH_CANCELLED", "ERROR_CEREMONY_ABORTED", "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY"]) {
       expect({ code, cancelled: passkeyCancelled({ code }) }).toEqual({ code, cancelled: true });

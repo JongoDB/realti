@@ -22,15 +22,14 @@ export function CheckEmail({ email, callbackUrl, onBack }: { email: string; call
   const [sends, setSends] = useState(0);
   // The form is gone, so focus would fall to the page: put it on the new heading.
   useEffect(() => title.current?.focus(), []);
-  // The same signInAction as the first email, so the cap and allowlist apply and any valid
-  // address reads as sent.
+  // The initiating action applies the same budgets and only successful sends reset the code form.
   const [, resend, resending] = useActionState(async (_previous: null, formData: FormData) => {
     const next = await signInAction(null, formData);
     if (next.ok) {
       toast(signInCopy.sentNew);
       setSends((count) => count + 1);
     } else {
-      toast.error(errorMessage(next.code));
+      toast.error(errorMessage(next.code, next.retryAfter));
     }
     return null;
   }, null);
@@ -101,7 +100,7 @@ export function SignInForm({ callbackUrl, linkError }: { callbackUrl: string; li
     );
   }
 
-  const error = result && !result.ok ? errorMessage(result.code) : null;
+  const error = result && !result.ok ? errorMessage(result.code, result.retryAfter) : null;
   return (
     <div>
       <h1 className={pageTitle}>{signInCopy.title}</h1>

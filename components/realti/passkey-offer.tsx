@@ -7,6 +7,8 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { toast } from "@/components/ui/toaster";
 import { authClient } from "@/lib/auth-client";
 import { accountCopy } from "@/lib/copy/rest";
+import { errorMessage } from "@/lib/errors";
+import { authLimitCode } from "@/lib/native/sign-in-errors";
 import {
   lastLoginMethod,
   offerAfterSignIn,
@@ -113,7 +115,8 @@ export function PasskeyOffer({ fresh }: { fresh: boolean }) {
       setOpen(false);
       return;
     }
-    toast.error(copy.failed);
+    const limit = authLimitCode("code" in result.error ? result.error.code : undefined);
+    toast.error(limit ? errorMessage(limit, (result.error as { retryAfter?: number }).retryAfter) : copy.failed);
     notNow();
   }
 

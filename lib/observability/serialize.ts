@@ -1,6 +1,6 @@
 import { errorCodes } from "../errors";
 
-const classes = new Set(["Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "URIError", "EvalError", "AggregateError", "APIError", "MailFailure", "AbortError", "TimeoutError"]);
+const classes = new Set(["Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "URIError", "EvalError", "AggregateError", "APIError", "MailFailure", "LimitStorageError", "AbortError", "TimeoutError"]);
 const codes = new Set<string>([
   // Public source-ingestion outcomes; provider response strings remain private.
   "already_attempted", "billing_cooldown", "billing_or_job_pending", "billing_settled", "blocked_content", "budget_exhausted", "content_type", "crawl_delay", "empty_pdf", "empty_source", "ingestion_busy", "ingestion_failed", "invalid_credits", "invalid_metadata", "invalid_page_map", "invalid_provider_result", "invalid_url", "invalid_usage", "invalid_utf8", "lease_expired", "lease_lost", "live_disabled", "members_only", "origin_denied", "preflight_timeout", "private_address", "provider_http_error", "provider_unavailable", "redirect_limit", "redirect_mismatch", "request_timeout", "reservation_not_uncertain", "response_too_large", "rights_denied", "robots_denied", "robots_unavailable", "secret_query", "source_http_error", "source_not_found", "source_too_large", "stale_source", "text_too_large", "truncated", "unregistered_url",
@@ -81,7 +81,9 @@ export function serializeError(error: unknown): CauseGraph | null {
 
 export function isExpected(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
-  const e = error as { digest?: unknown; code?: unknown; name?: unknown };
+  const e = error as { digest?: unknown; code?: unknown; name?: unknown; body?: unknown };
+  const code = e.code ?? (e.name === "APIError" && e.body !== null && typeof e.body === "object"
+    ? (e.body as { code?: unknown }).code : undefined);
   return typeof e.digest === "string" && /^(NEXT_REDIRECT;|NEXT_HTTP_ERROR_FALLBACK;)/.test(e.digest) ||
-    ["validation", "not_found", "unauthenticated", "forbidden", "auth_rate", "email_rate", "listing_read_rate", "invite_rate", "comment_rate", "rate_limit", "daily_quota", "monthly_quota", "suppressed", "budget"].includes(String(e.code)) || e.name === "ZodError";
+    ["validation", "not_found", "unauthenticated", "forbidden", "auth_rate", "email_rate", "listing_read_rate", "invite_rate", "comment_rate", "rate_limit", "daily_quota", "monthly_quota", "suppressed", "budget"].includes(String(code)) || e.name === "ZodError";
 }

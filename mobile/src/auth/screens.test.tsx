@@ -47,4 +47,26 @@ describe('docs/specs/native-apps.md', () => {
     await fireEvent.press(screen.getByText('Use a different email'));
     expect(different).toHaveBeenCalled();
   });
+
+  it('keeps the code and a usable resend button after a capped resend (docs/specs/ci-hardening.md RLT-30)', async () => {
+    const message = 'You’ve requested five sign-in emails in an hour. Use the latest email or try again in 2 minutes.';
+    await render(<CheckEmailScreen email="buyer@example.test" verifyCode={jest.fn()} resend={jest.fn().mockRejectedValue(new SignInFailure(message))} differentEmail={jest.fn()} />);
+    await fireEvent.changeText(screen.getByLabelText('Code'), '123');
+    await fireEvent.press(screen.getByRole('button', { name: 'Send a new email' }));
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(screen.getByLabelText('Code').props.value).toBe('123');
+    expect(screen.queryByText('Sent a new email')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Send a new email' }).props.accessibilityState?.disabled).toBeFalsy();
+  });
+
+  it('retains the email after a limit refusal and stays on sign in (docs/specs/ci-hardening.md RLT-30)', async () => {
+    const sent = jest.fn();
+    const message = 'Too many sign-in attempts. Try again in 2 minutes.';
+    await render(<SignInScreen requestEmail={jest.fn().mockRejectedValue(new SignInFailure(message))} onSent={sent} passkeySupported={false} signInWithPasskey={jest.fn()} />);
+    await fireEvent.changeText(screen.getByLabelText('Email'), 'buyer@example.test');
+    await fireEvent.press(screen.getByRole('button', { name: 'Email me a sign-in link' }));
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(screen.getByLabelText('Email').props.value).toBe('buyer@example.test');
+    expect(sent).not.toHaveBeenCalled();
+  });
 });

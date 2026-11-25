@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { extractListing } from "../../lib/listings/extract";
 import { acceptListingPhotoUrls, maxListingPhotos } from "../../lib/listings/image-url";
-import { readListing } from "../../lib/listings/read-listing";
+import { readListing } from "./read-fixture";
 
 // Synthetic listing pages with the shapes each site served on 2026-10-14 (docs/specs/listing-gallery.md
 // § Capture). The addresses, ids, and photo hashes are made up; no real page is copied here.

@@ -23,6 +23,7 @@ import { authClient } from "@/lib/auth-client";
 import { accountCopy, signInCopy } from "@/lib/copy/rest";
 import { errorMessage, fallbackErrorMessage } from "@/lib/errors";
 import { passkeyAlreadyAdded, passkeyCancelled } from "@/lib/passkey-rules";
+import { authLimitCode } from "@/lib/native/sign-in-errors";
 import {
   confirmWithCodeAction,
   removePasskeyAction,
@@ -199,7 +200,7 @@ function ConfirmItsYou({ email }: { email: string }) {
     start(async () => {
       const result = await sendConfirmCodeAction();
       if (!result.ok) {
-        toast.error(errorMessage(result.code));
+        toast.error(errorMessage(result.code, result.retryAfter));
         return;
       }
       setSends((count) => count + 1);
@@ -262,7 +263,8 @@ function AddPasskey({ fresh, email, shell }: { fresh: boolean; email: string; sh
       router.refresh();
       return;
     }
-    toast.error(fallbackErrorMessage);
+    const limit = authLimitCode("code" in result.error ? result.error.code : undefined);
+    toast.error(limit ? errorMessage(limit, (result.error as { retryAfter?: number }).retryAfter) : fallbackErrorMessage);
   }
 
   if (shell) return <Button variant="secondary" onClick={() => { if (!postNativeMessage({ version: 1, type: "add-passkey" })) void add(); }} className="mt-3"><Plus aria-hidden="true" className="size-[18px]" />{copy.add}</Button>;

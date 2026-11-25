@@ -12,6 +12,7 @@ import {
   signOutOfInviteAction,
   verifyInviteCodeAction,
   type AcceptResult,
+  type SendInviteLinkResult,
 } from "./actions";
 
 function Submit({ children, variant = "primary" }: { children: string; variant?: "primary" | "secondary" }) {
@@ -43,10 +44,14 @@ export function AcceptForm({ token }: { token: string }) {
 
 // The magic link for a guest with no session. It goes to the invited address only.
 export function SendLinkForm({ token }: { token: string }) {
+  const [result, action, pending] = useActionState<SendInviteLinkResult | null, FormData>(
+    (_previous, form) => sendInviteMagicLinkAction(form), null,
+  );
   return (
-    <form action={sendInviteMagicLinkAction}>
+    <form action={action} className="flex flex-col gap-3">
       <input type="hidden" name="token" value={token} />
-      <Submit>{inviteCopy.sendLink}</Submit>
+      {result ? <p role="alert" className="text-sm text-no-text">{errorMessage(result.code, "retryAfter" in result ? result.retryAfter : undefined)}</p> : null}
+      <Button type="submit" size="lg" pending={pending} className="w-full">{inviteCopy.sendLink}</Button>
     </form>
   );
 }

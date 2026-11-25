@@ -20,7 +20,7 @@ export function ListingPhotosNotice({ searchId, count }: { searchId: string; cou
         toast.error(errorMessage(result.code));
         return;
       }
-      toast(listCopy.photos.found(result.found, result.tried));
+      toast(listCopy.photos.found(result.found, result.tried, result.limit));
     });
   }
 

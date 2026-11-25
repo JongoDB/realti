@@ -5,6 +5,8 @@ import { appOrigin, queryCounterFile } from "./env.mjs";
 import { seedBuyerSession, seedSignInCode } from "./session";
 import { expectResponseHeaders } from "./security-headers";
 import { isolatedRateLimitResponse } from "./rate-limit-probe";
+import { getDb } from "../../lib/db/client";
+import { sql } from "drizzle-orm";
 
 test.describe("docs/specs/ci-hardening.md · RLT-29 production response headers", () => {
   test("HTML, RSC/prefetch, redirects, API, static assets, manifest, icons and error documents carry one policy", async ({ request, page }) => {
@@ -103,9 +105,12 @@ test.describe("docs/specs/ci-hardening.md · RLT-29 production response headers"
     const failedRead = await request.get(photoPath, { headers: auth });
     expect(failedRead.status()).toBe(500);
     await expectResponseHeaders(failedRead, "API 500");
+    const beforeProbe = await getDb().execute(sql`select key_hash,count,last_accepted_at,expires_at from auth_rate_limits order by key_hash`);
     const limited = await isolatedRateLimitResponse(request);
     expect(limited.status()).toBe(429);
     await expectResponseHeaders(limited, "API 429");
+    const afterProbe = await getDb().execute(sql`select key_hash,count,last_accepted_at,expires_at from auth_rate_limits order by key_hash`);
+    expect(afterProbe.rows, "the isolated probe never mutates the main server's persistent buckets").toEqual(beforeProbe.rows);
     await seedSignInCode("buyer@example.com", "482913");
     const unrelated = await request.post("/api/auth/sign-in/email-otp", {
       headers: { origin: appOrigin }, data: { email: "buyer@example.com", otp: "482913" },

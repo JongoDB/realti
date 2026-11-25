@@ -3,7 +3,7 @@ import { createAuthClient } from 'better-auth/client';
 import { Passkey, type PasskeyCreateRequest, type PasskeyGetRequest } from 'react-native-passkey';
 import { signInCopy } from '../../../lib/copy/rest';
 import { errorMessage, fallbackErrorMessage } from '../../../lib/errors';
-import { signInCodeError } from '../../../lib/native/sign-in-errors';
+import { authLimitCode, signInCodeError } from '../../../lib/native/sign-in-errors';
 import { minNativeApi } from '../config/servers';
 import { safeCallbackPath } from '../shell/paths';
 import { SessionExpired, SignInFailure, type AuthGateway } from './session';
@@ -18,6 +18,11 @@ function loadFailure(status?: number) {
 }
 
 type Options = { serverOrigin: string; version: string; build: string; ios: string; fetcher?: typeof fetch };
+type AuthError = { code?: string; retryAfter?: number };
+function throwLimitFailure(error: AuthError | null | undefined) {
+  const code = authLimitCode(error?.code);
+  if (code) throw new SignInFailure(errorMessage(code, error?.retryAfter));
+}
 export function createNativeAuth(options: Options) {
   const { serverOrigin: origin, version, build, ios } = options;
   const headers = { 'User-Agent': `RealtiApp/${version} (${build}; iPhone; iOS ${ios})`, 'X-Realti-App': `${version}/${build}` };
@@ -38,6 +43,7 @@ export function createNativeAuth(options: Options) {
       const result = await client.getSession({ query: { disableCookieCache: true } }).catch(() => { throw loadFailure(); });
       if (result.error) {
         if (result.error.status === 401) return false;
+        throwLimitFailure(result.error);
         throw loadFailure(result.error.status);
       }
       return Boolean(result.data?.session);
@@ -57,26 +63,28 @@ export function createNativeAuth(options: Options) {
       };
     },
     async verifyLink(token: string) {
-      const result = await client.$fetch<{ ok?: boolean; code?: string }, { code?: string }>('/magic-link/verify', {
+      const result = await client.$fetch<AuthError & { ok?: boolean }, AuthError>('/magic-link/verify', {
         // Query parameters are not rewritten to realti:// by expoClient.
         query: { token, errorCallbackURL: '/api/native/sign-in/link-error' },
       });
       if (result.error || result.data?.ok === false) {
+        throwLimitFailure(result.error ?? result.data);
         throw new SignInFailure(signInCopy.linkError(result.error?.code ?? result.data?.code ?? 'unknown') ?? fallbackErrorMessage);
       }
     },
     async requestEmail(email: string) {
-      const result = await client.$fetch<{ ok: boolean; code: string }, { code?: string }>(`${origin}/api/native/sign-in/email`, { method: 'POST', body: { email } });
+      const result = await client.$fetch<AuthError & { ok: boolean; code: string }, AuthError>(`${origin}/api/native/sign-in/email`, { method: 'POST', body: { email } });
+      throwLimitFailure(result.error ?? (result.data?.ok === false ? result.data : null));
       const code = result.data?.code ?? result.error?.code;
       if (code === 'no_access' || code === 'validation') throw new SignInFailure(errorMessage(code));
       if (result.error && !result.error.status) throw new SignInFailure(fallbackErrorMessage);
-      // The server deliberately treats capped/failed sends as check_email.
       if (result.error || !result.data?.ok) throw new SignInFailure(fallbackErrorMessage);
     },
     async verifyCode(email: string, otp: string) {
       if (!/^\d{6}$/.test(otp)) { void playHaptic('error'); throw new SignInFailure(errorMessage('code_invalid')); }
-      const result = await client.$fetch<unknown, { code?: string }>('/sign-in/email-otp', { method: 'POST', body: { email, otp } });
+      const result = await client.$fetch<unknown, AuthError>('/sign-in/email-otp', { method: 'POST', body: { email, otp } });
       if (result.error) {
+        throwLimitFailure(result.error);
         const code = signInCodeError(result.error.code);
         if (code === 'code_invalid' || code === 'code_expired') void playHaptic('error');
         throw new SignInFailure(errorMessage(code));
@@ -85,23 +93,27 @@ export function createNativeAuth(options: Options) {
     async registrationIdentity(): Promise<RegistrationIdentity> {
       const result = await client.getSession({ query: { disableCookieCache: true } });
       if (result.error?.status === 401 || !result.error && !result.data?.session) throw new SessionExpired();
+      throwLimitFailure(result.error);
       if (result.error || !result.data?.session || !result.data.user.email) throw new SignInFailure(fallbackErrorMessage);
       return { email: result.data.user.email, token: result.data.session.token };
     },
     async revokePreviousSession(token: string) {
       const result = await client.revokeSession({ token });
       if (result.error?.status === 401) throw new SessionExpired();
+      throwLimitFailure(result.error);
       if (result.error) throw new SignInFailure(fallbackErrorMessage);
     },
     async registerPasskey(): Promise<boolean> {
       try {
         // The server's freshSessionMiddleware is the authority for freshAge.
-        const options = await client.$fetch<PasskeyCreateRequest, { code?: string }>('/passkey/generate-register-options', { method: 'GET' });
+        const options = await client.$fetch<PasskeyCreateRequest, AuthError>('/passkey/generate-register-options', { method: 'GET' });
+        throwLimitFailure(options.error);
         if (options.error?.status === 401) throw new SessionExpired();
         if (options.error?.code === 'SESSION_NOT_FRESH') throw new ConfirmationRequired();
         if (options.error || !options.data) throw new SignInFailure(errorMessage('passkey_failed'));
         const response = await Passkey.create(options.data);
-        const result = await client.$fetch<unknown, { code?: string }>('/passkey/verify-registration', { method: 'POST', body: { response } });
+        const result = await client.$fetch<unknown, AuthError>('/passkey/verify-registration', { method: 'POST', body: { response } });
+        throwLimitFailure(result.error);
         if (result.error?.status === 401) throw new SessionExpired();
         if (result.error?.code === 'SESSION_NOT_FRESH') throw new ConfirmationRequired();
         if (result.error) throw new SignInFailure(errorMessage('passkey_failed'));
@@ -115,11 +127,13 @@ export function createNativeAuth(options: Options) {
     },
     async signInWithPasskey(): Promise<boolean> {
       try {
-        const options = await client.$fetch<PasskeyGetRequest>('/passkey/generate-authenticate-options', { method: 'GET' });
+        const options = await client.$fetch<PasskeyGetRequest, AuthError>('/passkey/generate-authenticate-options', { method: 'GET' });
+        throwLimitFailure(options.error);
         if (options.error || !options.data) throw new SignInFailure(errorMessage('passkey_failed'));
         const response = await Passkey.get(options.data);
-        const result = await client.$fetch<unknown, { code?: string }>('/passkey/verify-authentication', { method: 'POST', body: { response } });
+        const result = await client.$fetch<unknown, AuthError>('/passkey/verify-authentication', { method: 'POST', body: { response } });
         if (result.error) {
+          throwLimitFailure(result.error);
           const unknown = result.error.code === 'PASSKEY_NOT_FOUND';
           throw new SignInFailure(errorMessage(unknown ? 'passkey_unknown' : 'passkey_failed'));
         }

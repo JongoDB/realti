@@ -20,6 +20,10 @@ import { signInCodeError, type SignInCodeError } from "./native/sign-in-errors";
 import { authLogger } from "./observability/console";
 import { sessionCookieName } from "./session-cookie";
 import { signInCodeLength, signInCodeSeconds } from "./sign-in-code";
+import { authLimitError, authLimitFailure, type AuthLimitFailure } from "./auth-limits";
+import { authHttpLimit, magicLinkRequestLimit, magicLinkVerifyLimit } from "./limits";
+import { createLimitStore, LimitStorageError } from "./rate-limits";
+import { logEvent } from "./log";
 
 export { isSafeCallbackUrl, sessionCookieName };
 
@@ -57,9 +61,12 @@ export const disabledEmailOtpPaths = [
   "/email-otp/change-email",
 ] as const;
 
-function createAuth(database: AppDatabase) {
+export function createAuth(database: AppDatabase) {
   const env = getEnv();
   const secure = process.env.NODE_ENV === "production";
+  const limits = createLimitStore(database, env.AUTH_SECRET);
+  const deployed = env.VERCEL_ENV !== undefined || env.VERCEL !== undefined;
+  const httpLimitsEnabled = deployed || (env.localE2E ? env.E2E_AUTH_LIMITS === "on" : secure);
   return betterAuth({
     baseURL: env.BETTER_AUTH_URL,
     secret: env.AUTH_SECRET,
@@ -73,6 +80,12 @@ function createAuth(database: AppDatabase) {
       freshAge: freshAgeSeconds,
     },
     trustedOrigins: ["realti://"],
+    rateLimit: {
+      enabled: httpLimitsEnabled,
+      ...authHttpLimit,
+      customStorage: { consume: limits.consume },
+      customRules: { "/magic-link/verify": magicLinkVerifyLimit },
+    },
     disabledPaths: [...disabledEmailOtpPaths, "/one-time-token/generate", "/one-time-token/verify", "/expo-authorization-proxy"],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
@@ -93,6 +106,20 @@ function createAuth(database: AppDatabase) {
             if (!safe) throw new APIError("BAD_REQUEST", { message: "invalid_callback", code: "invalid_callback" });
           }
         }
+        const scope = ctx.path === "/sign-in/magic-link" ? "magic_link_request"
+          : ctx.path === "/sign-in/email-otp" ? "sign_in_code" : null;
+        if (scope && typeof ctx.body?.email === "string") {
+          const email = ctx.body.email.trim().toLowerCase();
+          if (!z.email().safeParse(email).success) return;
+          try {
+            const result = await limits.reserve(scope, email);
+            if (!result.allowed) throw authLimitError({ ok: false, code: "auth_rate", retryAfter: result.retryAfter ?? 1 });
+          } catch (error) {
+            if (!(error instanceof LimitStorageError)) throw error;
+            await logEvent({ error, level: "error", msg: "auth limit storage unavailable", event: "auth.failed" });
+            throw authLimitError({ ok: false, code: "limit_unavailable" }, error);
+          }
+        }
       }),
       after: createAuthMiddleware(async (ctx) => {
         const verifying = ctx.path === "/one-time-token/verify";
@@ -109,6 +136,12 @@ function createAuth(database: AppDatabase) {
       }),
     },
     advanced: {
+      ipAddress: {
+        // An unrecognized address uses Better Auth's shared per-path bucket. Ordinary
+        // forwarded headers are never a source of identity, including on self-hosted servers.
+        ipAddressHeaders: env.VERCEL !== undefined ? ["x-vercel-forwarded-for"]
+          : env.localE2E ? ["x-realti-test-ip"] : [],
+      },
       useSecureCookies: secure,
       defaultCookieAttributes: {
         httpOnly: true,
@@ -121,7 +154,7 @@ function createAuth(database: AppDatabase) {
       magicLink({
         expiresIn: 60 * 15,
         storeToken: "hashed",
-        rateLimit: { window: 60 * 60, max: 1000 },
+        rateLimit: magicLinkRequestLimit,
         sendMagicLink: async ({ email, token, metadata }, ctx) => {
           await deliverMagicLink({ email, token, metadata,
             callbackURL: ctx?.body?.callbackURL,
@@ -203,7 +236,7 @@ export async function requestMagicLink(input: {
   // invite page's links do, so the raw invite token never goes into a query string.
   errorToLogin?: boolean;
   metadata?: { client: "app" };
-}): Promise<{ ok: true; code: "check_email" } | { ok: false; code: "validation" | "no_access" }> {
+}): Promise<{ ok: true; code: "check_email" } | { ok: false; code: "validation" | "no_access" } | AuthLimitFailure> {
   const email = input.email.trim().toLowerCase();
   if (!z.email().safeParse(email).success) return { ok: false, code: "validation" };
   if (await allowlistBlocks(email)) return { ok: false, code: "no_access" };
@@ -212,12 +245,18 @@ export async function requestMagicLink(input: {
   if (!requestHeaders.has("origin") && !requestHeaders.has("referer")) {
     requestHeaders.set("origin", new URL(input.origin).origin);
   }
-  await getAuth().api.signInMagicLink({
-    body: input.errorToLogin
-      ? { email, callbackURL, errorCallbackURL: loginErrorCallback(callbackURL), metadata: input.metadata }
-      : { email, callbackURL, metadata: input.metadata },
-    headers: requestHeaders,
-  });
+  try {
+    await getAuth().api.signInMagicLink({
+      body: input.errorToLogin
+        ? { email, callbackURL, errorCallbackURL: loginErrorCallback(callbackURL), metadata: input.metadata }
+        : { email, callbackURL, metadata: input.metadata },
+      headers: requestHeaders,
+    });
+  } catch (error) {
+    const failure = authLimitFailure(error);
+    if (failure) return failure;
+    throw error;
+  }
   return { ok: true, code: "check_email" };
 }
 
@@ -231,13 +270,15 @@ export async function signInWithCode(input: {
   email: string;
   code: string;
   headers?: Headers;
-}): Promise<{ ok: true } | { ok: false; code: SignInCodeError }> {
+}): Promise<{ ok: true } | { ok: false; code: SignInCodeError; retryAfter?: number }> {
   const email = input.email.trim().toLowerCase();
   const otp = input.code.replace(/\D/g, "");
   if (otp.length !== signInCodeLength || !z.email().safeParse(email).success) return { ok: false, code: "code_invalid" };
   try {
     await getAuth().api.signInEmailOTP({ body: { email, otp }, headers: input.headers ?? (await headers()) });
   } catch (error) {
+    const failure = authLimitFailure(error);
+    if (failure) return failure;
     const code = isAPIError(error) ? error.body?.code : undefined;
     const mapped = signInCodeError(code);
     if (mapped) return { ok: false, code: mapped };

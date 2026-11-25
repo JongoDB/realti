@@ -6,6 +6,8 @@ import type { BuyerBrief } from "../brief/model";
 import { propertyPhrase, statusPhrase } from "../criteria/format";
 import type { VoteValue } from "../homes/collaborate";
 import { formatMoney } from "../money";
+import type { ListingLimitFailure } from "../rate-limits";
+import { listingLimitMessage } from "./add";
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
@@ -160,10 +162,14 @@ export const listCopy = {
       count === 1 ? "1 home is missing listing photos." : `${count} homes are missing listing photos.`,
     get: "Get listing photos",
     // A miss is usually the listing site limiting reads, so a short wait and another run fills it in.
-    found: (found: number, tried: number) => {
+    found: (found: number, tried: number, limit: ListingLimitFailure | undefined) => {
       const homes = tried === 1 ? "home" : "homes";
-      if (found === tried) return `Found photos for ${tried} ${homes}.`;
-      return `Found photos for ${found} of ${tried} ${homes}. Listing sites limit how often Realti can read them, so try again in a few minutes.`;
+      const summary = found === tried
+        ? `Found photos for ${tried} ${homes}.`
+        : `Found photos for ${found} of ${tried} ${homes}.`;
+      if (limit) return `${summary} ${listingLimitMessage(limit)}`;
+      if (found === tried) return summary;
+      return `${summary} Listing sites limit how often Realti can read them, so try again in a few minutes.`;
     },
   },
   getStarted: {

@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fetchListingPage } from "../../lib/listings/fetch-listing";
-import { readListing } from "../../lib/listings/read-listing";
+import { fetchListingPage, readListing } from "./read-fixture";
 
 const zillow = "https://www.zillow.com/homedetails/215-Valley-St/15067794_zpid/?utm_source=ios";
 

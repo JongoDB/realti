@@ -19,7 +19,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toaster";
 import { listingSiteName } from "@/lib/copy";
-import { addCopy } from "@/lib/copy/add";
+import { addCopy, listingLimitMessage } from "@/lib/copy/add";
 import { errorMessage } from "@/lib/errors";
 import { postalFromListingUrl } from "@/lib/listings/address-match";
 import { parseListingUrl, type Source } from "@/lib/listings/parse-url";
@@ -60,7 +60,7 @@ type Read =
   | { kind: "reading"; site: string }
   | { kind: "read"; site: string; notice?: string }
   | { kind: "refused"; message: string }
-  | { kind: "failed"; code: string };
+  | { kind: "failed"; code: string; retryAfter?: number };
 
 const readDelayMs = 400;
 
@@ -152,7 +152,7 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
     if (seq !== readSeq.current || linkNow.current.trim() !== url) return;
     setRevealed(true);
     if (!result.ok) {
-      setRead({ kind: "failed", code: result.code });
+      setRead({ kind: "failed", code: result.code, ...("retryAfter" in result ? { retryAfter: result.retryAfter } : {}) });
       return;
     }
     if (!result.fetched) {
@@ -200,11 +200,16 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
 
   // A paste reads at once; typing waits until it stops for 400ms.
   function changeLink(value: string, now: boolean) {
+    const changed = value.trim() !== linkNow.current.trim();
     setLink(value);
     linkNow.current = value;
-    setImageUrl("");
-    setPhotoUrls(null);
-    setFacts(dropRead);
+    // Repeating the same link may be refused by the member budget. Keep its
+    // existing facts and gallery; only a different link invalidates the read.
+    if (changed) {
+      setImageUrl("");
+      setPhotoUrls(null);
+      setFacts(dropRead);
+    }
     setDismissed(state);
     cancelPending();
     if (now || !value.trim()) {
@@ -253,8 +258,14 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
   let line: LinkLine = { kind: "helper", text: addCopy.linkHelper };
   if (linkError) line = { kind: "error", text: linkError };
   else if (read.kind === "invalid") line = { kind: "error", text: errorMessage(read.code) };
-  else if (read.kind === "failed") line = { kind: "error", text: errorMessage(read.code) };
-  else if (read.kind === "reading") line = null;
+  else if (read.kind === "failed") {
+    line = {
+      kind: "error",
+      text: read.code === "listing_read_rate" || read.code === "limit_unavailable"
+        ? listingLimitMessage({ code: read.code, retryAfter: read.retryAfter })
+        : errorMessage(read.code),
+    };
+  } else if (read.kind === "reading") line = null;
   else if (read.kind === "linkOnly") line = { kind: "link", text: addCopy.linkOnly };
   else if (read.kind === "refused") line = { kind: "notice", text: read.message };
   else if (read.kind === "read") {
@@ -340,7 +351,7 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
               </div>
 
               {read.kind === "reading" ? <ReadingCard site={read.site} /> : null}
-              {read.kind === "read" ? (
+              {read.kind === "read" || (read.kind === "failed" && photoUrls !== null) ? (
                 <ListingPreview values={facts.values} imageUrl={imageUrl || null} source={source} />
               ) : null}
 

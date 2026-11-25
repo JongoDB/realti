@@ -13,7 +13,7 @@ const codeLength = 6;
 
 // What a code action hands back when it doesn't sign in. A null code is a failure that isn't the
 // code's fault, and reads as the generic sentence.
-export type CodeFailure = { ok: false; code: string | null };
+export type CodeFailure = { ok: false; code: string | null; retryAfter?: number };
 
 // Digits only, at most six: "482 913" and "482-913" both become "482913".
 function digits(value: string) {
@@ -50,7 +50,7 @@ export function CodeForm({ verify, className }: { verify: (code: string) => Prom
     change(field.value.slice(0, start) + pasted + field.value.slice(end));
   }
 
-  const error = result ? errorMessage(result.code) : null;
+  const error = result ? errorMessage(result.code, result.retryAfter) : null;
   return (
     <form ref={form} action={action} noValidate className={cn("flex flex-col gap-4", className)}>
       <div className="flex flex-col gap-1.5">

@@ -1,10 +1,16 @@
 import { requireMember } from "../authz";
+import { and, eq } from "drizzle-orm";
 import type { TraitFacts } from "../brief/model";
-import { fetchListingPage, listingSite } from "../listings/fetch-listing";
+import { listingLimitMessage } from "../copy/add";
+import { getDb } from "../db/client";
+import { homes } from "../db/schema";
+import { listingSite } from "../listings/fetch-listing";
 import { addressFromListingUrl, postalFromListingUrl } from "../listings/address-match";
 import type { ExtractedFacts } from "../listings/extract";
 import { parseListingUrl } from "../listings/parse-url";
-import { readListing, type ReadListingResult } from "../listings/read-listing";
+import type { ReadListingResult } from "../listings/read-listing";
+import { isListingLimitFailure, readForMember } from "../listings/read-for-member";
+import type { ListingLimitFailure } from "../rate-limits";
 import { saveHome, type HomeFactsInput } from "./commands";
 
 const linkCap = 40;
@@ -20,9 +26,9 @@ export type ListImportCounts = {
 
 export type ListImportResult =
   | { ok: false; code: "unauthenticated" | "not_found" | "forbidden" | "validation" | "home_cap" }
-  | ({ ok: true; copy: string } & ListImportCounts);
+  | ({ ok: true; copy: string; limit?: ListingLimitFailure } & ListImportCounts);
 
-export function listAddedCopy(counts: ListImportCounts) {
+export function listAddedCopy(counts: ListImportCounts, limit?: ListingLimitFailure) {
   const parts = [
     `${counts.added} added`,
     `${counts.already} already saved`,
@@ -30,7 +36,8 @@ export function listAddedCopy(counts: ListImportCounts) {
   ];
   if (counts.unread) parts.push("The listing site did not return the page.");
   parts.push(`${counts.skipped} skipped`);
-  return `${parts.map((part) => part.replace(/\.$/, "")).join(". ")}.`;
+  const summary = `${parts.map((part) => part.replace(/\.$/, "")).join(". ")}.`;
+  return limit ? `${summary} ${listingLimitMessage(limit)}` : summary;
 }
 
 function emptyCounts(skipped = 0, unread = false): ListImportCounts {
@@ -156,9 +163,11 @@ export async function importHomes(
   }
   let urls = pasted.urls;
   const counts = emptyCounts(pasted.skipped);
+  let limit: ListingLimitFailure | undefined;
   if (pasted.urls.length === 1 && isContainerUrl(pasted.urls[0] ?? "")) {
-    const page = await fetchListingPage(pasted.urls[0] ?? "", fetchImpl);
+    const page = await readForMember(access, { kind: "container", url: pasted.urls[0] ?? "" }, fetchImpl);
     if (!page.ok) {
+      if ("code" in page) return { ok: true, ...counts, limit: page, copy: listAddedCopy(counts, page) };
       const blocked = emptyCounts(pasted.skipped, true);
       return { ok: true, ...blocked, copy: listAddedCopy(blocked) };
     }
@@ -172,26 +181,43 @@ export async function importHomes(
       counts.skipped += 1;
       continue;
     }
+    // Reject known duplicates before reserving or fetching. saveHome still checks
+    // inside its transaction to handle another importer winning this race.
+    const identity = parsed.sourceListingId
+      ? and(eq(homes.source, parsed.source), eq(homes.sourceListingId, parsed.sourceListingId))
+      : eq(homes.canonicalUrl, parsed.canonicalUrl);
+    const [existing] = await getDb().select({ id: homes.id }).from(homes)
+      .where(and(eq(homes.searchId, searchId), identity)).limit(1);
+    if (existing) {
+      counts.already += 1;
+      continue;
+    }
     let facts: HomeFactsInput | undefined;
     let imageUrl: string | null = null;
     let photoUrls: string[] | undefined;
     let fromLink = false;
     if (parsed.source === "other") {
       facts = undefined;
-    } else if (reads < readCap) {
-      reads += 1;
-      const read = await readListing(url, fetchImpl);
-      const taken = fromRead(read);
-      if (taken.skip) {
-        counts.skipped += 1;
-        counts.unread = true;
-        continue;
+    } else if (!limit && reads < readCap) {
+      const read = await readForMember(access, { kind: "listing", url }, fetchImpl);
+      if (isListingLimitFailure(read)) {
+        limit = read;
+        facts = factsFromPostal(url);
+        fromLink = Boolean(facts);
+      } else {
+        reads += 1;
+        const taken = fromRead(read);
+        if (taken.skip) {
+          counts.skipped += 1;
+          counts.unread = true;
+          continue;
+        }
+        facts = taken.facts;
+        imageUrl = taken.imageUrl;
+        photoUrls = taken.photoUrls;
+        fromLink = taken.fromLink;
+        if (taken.unread) counts.unread = true;
       }
-      facts = taken.facts;
-      imageUrl = taken.imageUrl;
-      photoUrls = taken.photoUrls;
-      fromLink = taken.fromLink;
-      if (taken.unread) counts.unread = true;
     } else {
       facts = factsFromPostal(url);
       fromLink = Boolean(facts);
@@ -214,5 +240,5 @@ export async function importHomes(
     counts.added += 1;
     if (fromLink) counts.fromLink += 1;
   }
-  return { ok: true, ...counts, copy: listAddedCopy(counts) };
+  return { ok: true, ...counts, ...(limit ? { limit } : {}), copy: listAddedCopy(counts, limit) };
 }

@@ -34,8 +34,40 @@ describe('docs/specs/native-apps.md', () => {
   beforeEach(() => { jest.useFakeTimers(); });
   afterEach(async () => { await jest.runOnlyPendingTimersAsync(); jest.useRealTimers(); });
 
+  describe('docs/specs/ci-hardening.md · RLT-30 native limit feedback', () => {
+    describe.each([
+      ['auth_rate', 61, 'Too many sign-in attempts. Try again in 2 minutes.'],
+      ['email_rate', 1, 'You’ve requested five sign-in emails in an hour. Use the latest email or try again in 1 minutes.'],
+      ['limit_unavailable', undefined, 'We couldn’t check the limit. Try again in a few minutes.'],
+    ] as const)('session transport %s', (code, retryAfter, message) => {
+      it.each(['hasSession', 'registrationIdentity', 'revokePreviousSession'] as const)('preserves limit feedback from %s without clearing the session', async method => {
+        jest.mocked(SecureStore.deleteItemAsync).mockClear();
+        const auth = createNativeAuth({ serverOrigin: origin, version: '0.2.0', build: '4', ios: '27', fetcher: async () => new Response(JSON.stringify({ code, retryAfter }), { status: code === 'limit_unavailable' ? 503 : 429, headers: { 'content-type': 'application/json' } }) });
+        const operation = method === 'revokePreviousSession' ? auth.revokePreviousSession('old') : auth[method]();
+        await expect(operation).rejects.toThrow(message);
+        expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
+      });
+    });
+
+    it.each([
+      ['auth_rate', 61, 'Too many sign-in attempts. Try again in 2 minutes.'],
+      ['email_rate', 1, 'You’ve requested five sign-in emails in an hour. Use the latest email or try again in 1 minutes.'],
+      ['limit_unavailable', undefined, 'We couldn’t check the limit. Try again in a few minutes.'],
+    ] as const)('preserves %s feedback through every native auth transport', async (code, retryAfter, message) => {
+      jest.mocked(playHaptic).mockClear();
+      const auth = createNativeAuth({ serverOrigin: origin, version: '0.2.0', build: '4', ios: '27', fetcher: async () => new Response(JSON.stringify({ code, retryAfter }), { status: code === 'limit_unavailable' ? 503 : 429, headers: { 'content-type': 'application/json' } }) });
+      await expect(auth.requestEmail('buyer@example.test')).rejects.toThrow(message);
+      await expect(auth.verifyCode('buyer@example.test', '123456')).rejects.toThrow(message);
+      await expect(auth.verifyLink('once')).rejects.toThrow(message);
+      await expect(auth.signInWithPasskey()).rejects.toThrow(message);
+      await expect(auth.registerPasskey()).rejects.toThrow(message);
+      expect(playHaptic).not.toHaveBeenCalled();
+    });
+  });
+
   it('preserves unauthorized passkey responses for the native session recheck', async () => {
     const auth = createNativeAuth({ serverOrigin: origin, version: '0.2.0', build: '4', ios: '27', fetcher: async () => new Response('{"code":"UNAUTHORIZED"}', { status: 401, headers: { 'content-type': 'application/json' } }) });
+    expect(await auth.hasSession()).toBe(false);
     await expect(auth.registerPasskey()).rejects.toBeInstanceOf(SessionExpired);
     await expect(auth.registrationIdentity()).rejects.toBeInstanceOf(SessionExpired);
     await expect(auth.revokePreviousSession('old')).rejects.toBeInstanceOf(SessionExpired);

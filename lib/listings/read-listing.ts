@@ -1,6 +1,6 @@
 import { addressFromListingUrl, postalFromListingUrl } from "./address-match";
 import { extractListing, type ExtractedFacts, type ListingExtract } from "./extract";
-import { fetchListingPage } from "./fetch-listing";
+import type { FetchListingResult } from "./fetch-listing";
 import { parseListingUrl } from "./parse-url";
 
 const blockedMessage = "The listing site did not return the page.";
@@ -39,12 +39,12 @@ function addressFromLink(url: string): ReadListingResult | null {
   };
 }
 
-export async function readListing(url: string, fetchImpl?: typeof fetch): Promise<ReadListingResult> {
+// Pure interpretation of an already-attempted page; network access belongs to read-for-member.
+export function readListing(url: string, fetched: FetchListingResult): ReadListingResult {
   const parsed = parseListingUrl(url);
   if (!parsed.ok) return parsed;
   if (parsed.source === "other") return { ok: true, fetched: false, message: otherHostMessage };
   const trimmed = url.trim();
-  const fetched = await fetchListingPage(trimmed, fetchImpl);
   if (!fetched.ok) {
     const source = addressFromListingUrl(trimmed) ? trimmed : fetched.finalUrl;
     return (source ? addressFromLink(source) : null) ?? { ok: true, fetched: false, message: blockedMessage };
