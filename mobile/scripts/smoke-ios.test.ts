@@ -28,7 +28,7 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
       if (fail && args?.some(arg => arg.includes(fail))) throw new Error('fake failure: ' + fail);
     };
     try {
-      outcome = await runSmoke({ root: ${JSON.stringify(root)}, env: ${JSON.stringify(env)}, signal: controller.signal, io: {
+      outcome = await runSmoke({ root: ${JSON.stringify(root)}, env: ${JSON.stringify({ APPLE_TEAM_ID: 'TEAM123456', ...env })}, signal: controller.signal, io: {
         checkPorts: async ports => { events.push({kind:'ports', ports}); if (fail === 'ports') throw new Error('port occupied'); },
         serveFixture: async ({port}) => {
           events.push({kind:'fixture-listen', port});
@@ -42,6 +42,13 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
         },
         run: async (command,args,options) => {
           record('run',command,args,options);
+          if (command === 'xcodebuild' && args.includes('-showBuildSettings')) return JSON.stringify([{target:'Realti',buildSettings:{
+            PLATFORM_NAME: fail === 'bad-sdk' ? 'iphoneos' : 'iphonesimulator',
+            SDKROOT: fail === 'bad-sdk' ? '/SDKs/iPhoneOS27.0.sdk' : '/SDKs/iPhoneSimulator27.0.sdk',
+            CODE_SIGN_IDENTITY: fail === 'bad-identity' ? 'Apple Development' : '-', CODE_SIGNING_ALLOWED:'YES', CODE_SIGN_STYLE:'Manual',
+            DEVELOPMENT_TEAM: fail === 'bad-team' ? 'FORBIDDEN' : '', PROVISIONING_PROFILE_SPECIFIER: fail === 'bad-profile' ? 'FORBIDDEN' : '',
+          }}]);
+          if (command === 'codesign') return '<?xml version="1.0"?><plist version="1.0"><dict><key>application-identifier</key><string>TEAM123456.com.jongodb.realti</string><key>keychain-access-groups</key><array><string>TEAM123456.com.jongodb.realti</string></array></dict></plist>';
           if (command === 'lsof' && fail === 'fixturebusy' && args.includes('-iTCP:55000')) return '123';
           if (args.includes('runtimes')) return JSON.stringify({runtimes:[{name:'iOS 27.0',version:'27.0',identifier:'ios27',isAvailable:true}]});
           if (args.includes('devicetypes')) return JSON.stringify({devicetypes:[{name:'iPhone 17',identifier:'iphone17'}]});
@@ -78,17 +85,26 @@ function flow(name: string) {
 }
 
 describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
-  it('builds a local unsigned Release, seeds after requesting email, runs shell and unreachable, and deletes only its simulator', () => {
+  it('builds a local ad-hoc simulator Release, seeds after requesting email, runs shell and unreachable, and deletes only its simulator', () => {
     const result = smoke({ DATABASE_URL: 'forbidden', ASC_CONFIG: 'forbidden', REALTI_SERVER: 'local' });
     expect(result.error).toBeUndefined();
     const calls = commands(result);
-    const build = calls.find(call => call.command === 'xcodebuild')!;
+    const build = calls.find(call => call.command === 'xcodebuild' && call.args?.includes('build'))!;
     expect(build.args).toEqual(expect.arrayContaining([
       '-configuration', 'Release', '-sdk', 'iphonesimulator',
-      '-destination', `id=${ownUDID}`, 'CODE_SIGNING_ALLOWED=NO',
+      '-destination', `id=${ownUDID}`, 'CODE_SIGNING_ALLOWED=YES', 'CODE_SIGN_IDENTITY=-', 'CODE_SIGN_STYLE=Manual', 'DEVELOPMENT_TEAM=', 'PROVISIONING_PROFILE_SPECIFIER=',
     ]));
     expect(build.env).toMatchObject({ REALTI_SERVER: 'local', REALTI_LOCAL_PORT: '3340',
-      E2E_APP_PORT: '3340', E2E_DB_PORT: '54360', EXPO_NO_TELEMETRY: '1', MAESTRO_CLI_NO_ANALYTICS: 'true' });
+      E2E_APP_PORT: '3340', E2E_DB_PORT: '54360', EXPO_NO_TELEMETRY: '1', MAESTRO_CLI_NO_ANALYTICS: 'true', APPLE_TEAM_ID: 'TEAM123456', REALTI_SMOKE: '1' });
+    const settings = calls.find(call => call.command === 'xcodebuild' && call.args?.includes('-showBuildSettings'))!;
+    expect(settings.args!.slice(0, -2)).toEqual(build.args!.slice(0, -1));
+    expect(settings.args!.slice(-2)).toEqual(['-showBuildSettings', '-json']);
+    for (const invocation of calls.filter(call => call.command === 'xcodebuild')) {
+      expect(invocation.args).not.toEqual(expect.arrayContaining([expect.stringMatching(/^-allowProvisioningUpdates|^-authenticationKey/)]));
+      expect(invocation.args).not.toEqual(expect.arrayContaining([expect.stringMatching(/^DEVELOPMENT_TEAM=.+|^PROVISIONING_PROFILE[^=]*=.+/)]));
+    }
+    expect(calls.find(call => call.command === 'codesign')?.args).toEqual(['-d', '--entitlements', ':-', expect.stringContaining('Release-iphonesimulator/Realti.app')]);
+    expect(result.receipt.entitlements).toMatchObject({ 'application-identifier': 'TEAM123456.com.jongodb.realti', 'keychain-access-groups': ['TEAM123456.com.jongodb.realti'] });
     expect(build.env).not.toHaveProperty('ASC_CONFIG');
     expect(build.env).not.toHaveProperty('DATABASE_URL');
     const harness = result.events.find((event: Event) => event.kind === 'start');
@@ -119,7 +135,7 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
   });
 
   it.each([
-    { REALTI_SERVER: 'beta' }, { E2E_APP_PORT: '443' }, { E2E_DB_PORT: 'nope' },
+    { REALTI_SERVER: 'beta' }, { APPLE_TEAM_ID: undefined }, { APPLE_TEAM_ID: 'bad-prefix' }, { E2E_APP_PORT: '443' }, { E2E_DB_PORT: 'nope' },
     { E2E_APP_PORT: '3341', REALTI_LOCAL_PORT: '3340' }, { E2E_DB_PORT: '3340' },
   ])('refuses unsafe or conflicting configuration before any command: %j', env => {
     const result = smoke(env);
@@ -217,6 +233,14 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
       visit(flow(name));
       expect(screenshots).toBeGreaterThan(0);
     }
+  });
+
+  it.each(['bad-team', 'bad-profile', 'bad-identity', 'bad-sdk'])('refuses a simulator build with %s effective settings', fail => {
+    const result = smoke({}, fail);
+    expect(result.error).toBeTruthy();
+    expect(commands(result).filter(call => call.command === 'xcodebuild' && call.args?.includes('build'))).toHaveLength(0);
+    expect(commands(result).filter(call => call.args?.includes('delete')).map(call => call.args))
+      .toEqual([['simctl', 'delete', ownUDID]]);
   });
 
 });

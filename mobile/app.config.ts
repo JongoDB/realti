@@ -4,6 +4,12 @@ import { serverConfig } from './src/config/servers.ts';
 
 const server = serverConfig(process.env.REALTI_SERVER, process.env.REALTI_LOCAL_PORT);
 const host = new URL(server.serverOrigin).host;
+const appleTeamId = process.env.APPLE_TEAM_ID;
+const smoke = process.env.REALTI_SMOKE === '1' && server.server === 'local';
+if (smoke && !/^[A-Z0-9]{10}$/.test(appleTeamId ?? '')) {
+  throw new Error('Local simulator smoke requires APPLE_TEAM_ID as 10 uppercase alphanumeric characters');
+}
+const applicationIdentifier = `${appleTeamId}.com.jongodb.realti`;
 
 const config: ExpoConfig = {
   name: 'Realti', slug: 'realti', scheme: 'realti', version,
@@ -19,7 +25,11 @@ const config: ExpoConfig = {
   ios: {
     bundleIdentifier: 'com.jongodb.realti', supportsTablet: false,
     buildNumber: process.env.REALTI_BUILD_NUMBER ?? '1',
-    appleTeamId: process.env.APPLE_TEAM_ID,
+    appleTeamId,
+    ...(smoke ? { entitlements: {
+      'application-identifier': applicationIdentifier,
+      'keychain-access-groups': [applicationIdentifier],
+    } } : {}),
     associatedDomains: [`applinks:${host}`, `webcredentials:${host}`],
     infoPlist: {
       NSCameraUsageDescription: 'Realti uses the camera when you take a photo of a home to add to your search.',
