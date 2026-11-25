@@ -95,21 +95,27 @@ appId: com.jongodb.realti
 - assertVisible:
     id: native-tab-bar
 # Real WebKit same-fragment regression: both taps must hit the read-only time-zone field's
-# anchor, not the identically named section heading or form submit. Scroll back to that field
-# before each tap; the first jump opens the confirmation details far below it.
+# anchor, not the identically named section heading or form submit. Rewind to the unique
+# Purchase facts legend before finding the read-only field again on each iteration.
 - scrollUntilVisible:
     element:
       text: property time zone
       index: 0
     direction: DOWN
+# Intake is outside the five primary routes, so the page marks every tab unselected.
 - repeat:
     times: 2
     commands:
       - scrollUntilVisible:
           element:
+            text: Purchase facts
+          direction: UP
+          centerElement: true
+      - scrollUntilVisible:
+          element:
             text: property time zone
             index: 0
-          direction: UP
+          direction: DOWN
           centerElement: true
       - scrollUntilVisible:
           element:
@@ -117,6 +123,7 @@ appId: com.jongodb.realti
             index: 0
           direction: DOWN
           centerElement: true
+      - assertNotVisible: Professional role
       - tapOn:
           text: Record professional confirmation
           index: 0
@@ -127,7 +134,19 @@ appId: com.jongodb.realti
       - assertVisible: Brief
       - assertVisible:
           id: native-tab-homes
-          selected: true
+          selected: false
+      - assertVisible:
+          id: native-tab-offers
+          selected: false
+      - assertVisible:
+          id: native-tab-add
+          selected: false
+      - assertVisible:
+          id: native-tab-brief
+          selected: false
+      - assertVisible:
+          id: native-tab-people
+          selected: false
 - assertVisible:
     id: native-tab-bar
 - takeScreenshot: same-fragment-second-tap
