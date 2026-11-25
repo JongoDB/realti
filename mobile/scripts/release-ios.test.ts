@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, chmodSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, chmodSync, symlinkSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runRelease, type ReleaseDependencies } from './release-ios';
@@ -9,7 +9,8 @@ function fixture() {
   writeFileSync(join(root, 'package.json'), JSON.stringify({ version: '0.2.0' }));
   writeFileSync(join(root, 'CHANGELOG.md'), '## v0.2.0 — Native app\n\nA test release.\n');
   const head = '1234567890abcdef1234567890abcdef12345678';
-  const state = { invalid: '', processing: 'VALID', clock: 0, prebuilt: false };
+  const state = { invalid: '', processing: 'VALID', clock: 0, prebuilt: false, previousVersion: '0.2.0' as string | null, currentVersion: '0.2.0' as string | null };
+  const polls: { started: number; timeoutMs?: number }[] = [];
   const uploads: string[][] = []; const sleeps: number[] = []; const notes: string[][] = [];
   const deps: ReleaseDependencies = {
     root, env: { NODE_ENV: 'test', ASC_CONFIG: '/never/read/this-config', RELEASE_IOS_SH: '/fakes/release-ios.sh' },
@@ -27,7 +28,7 @@ function fixture() {
         } : site,
       };
     },
-    run: async (command, args) => {
+    run: async (command, args, options) => {
       if (command === 'git') {
         if (args[0] === 'status') return state.invalid === 'dirty' ? '?? dirty-file' : '';
         if (args[0] === 'tag') return state.invalid === 'tag' ? 'v0.2.0' : '';
@@ -38,17 +39,18 @@ function fixture() {
       if (command === 'npx') { state.prebuilt = true; return ''; }
       if (command === '/fakes/release-ios.sh') { uploads.push(args); return ''; }
       if (command === 'python3') {
+        if (args.includes('--build')) polls.push({ started: state.clock, timeoutMs: options.timeoutMs });
         const flag = (name: string) => args[args.indexOf(name) + 1];
         const doc = args.includes('api') ? { data: [{ attributes: { identifier: 'com.jongodb.realti', seedId: 'TEAM123456' } }] }
           : args.includes('app') ? { apps: [{ id: 'app1', bundleId: 'com.jongodb.realti' }] }
-          : { builds: args.includes('--build') && state.processing === 'MISSING' ? [] : [{ id: 'build1', build: args.includes('--build') ? flag('--build') : '1', version: '0.2.0', processingState: args.includes('--build') ? state.processing : 'VALID' }] };
+          : { builds: args.includes('--build') && state.processing === 'MISSING' ? [] : [{ id: 'build1', build: args.includes('--build') ? flag('--build') : '1', version: args.includes('--build') ? state.currentVersion : state.previousVersion, processingState: args.includes('--build') ? state.processing : 'VALID' }] };
         if (args.includes('whats-new')) notes.push(args);
         writeFileSync(flag('--out'), JSON.stringify(doc));
       }
       return '';
     },
   };
-  return { scratch, root, head, state, uploads, sleeps, notes, deps, request: (name: string) => ({ server: 'beta', out: join(scratch, name) }), cleanup: () => rmSync(scratch, { recursive: true, force: true }) };
+  return { scratch, root, head, state, uploads, sleeps, notes, polls, deps, request: (name: string) => ({ server: 'beta', out: join(scratch, name) }), cleanup: () => rmSync(scratch, { recursive: true, force: true }) };
 }
 
 describe('docs/specs/native-apps.md', () => {
@@ -93,6 +95,8 @@ describe('docs/specs/native-apps.md', () => {
       const result = await runRelease(f.request(processing), f.deps);
       expect(result.state).toBe(processing === 'MISSING' ? 'uploaded' : 'processing');
       expect(f.state.clock).toBe(45 * 60_000);
+      expect(f.polls.every(poll => poll.started < 45 * 60_000)).toBe(true);
+      expect(f.polls.every(poll => poll.timeoutMs === 45 * 60_000 - poll.started)).toBe(true);
       expect(f.sleeps.slice(0, -1).every(ms => ms === 2 * 60_000)).toBe(true);
       expect(f.sleeps.at(-1)).toBe(60_000);
       expect(f.notes).toHaveLength(0);
@@ -107,4 +111,60 @@ describe('docs/specs/native-apps.md', () => {
       expect(JSON.parse(readFileSync(join(f.scratch, processing, 'release-receipt.json'), 'utf8')).state).toBe('processing');
     } finally { f.cleanup(); }
   });
+  it('atomically replaces existing artifact symlinks and public files without changing their targets', async () => {
+    const f = fixture(); const request = f.request('symlink-files'); mkdirSync(request.out, { mode: 0o700 });
+    const target = join(f.root, 'sensitive-fixture'); writeFileSync(target, 'must remain unchanged');
+    for (const name of ['what-to-test.txt', 'release-receipt.json', 'bundle-id.json', 'app.json', 'previous-builds.json', 'processing.json']) symlinkSync(target, join(request.out, name));
+    try {
+      await runRelease(request, f.deps);
+      expect(readFileSync(target, 'utf8')).toBe('must remain unchanged');
+      for (const name of ['what-to-test.txt', 'release-receipt.json']) {
+        expect(statSync(join(request.out, name)).mode & 0o777).toBe(0o600);
+        chmodSync(join(request.out, name), 0o644);
+      }
+      await runRelease(request, f.deps);
+      for (const name of ['what-to-test.txt', 'release-receipt.json']) expect(statSync(join(request.out, name)).mode & 0o777).toBe(0o600);
+    } finally { f.cleanup(); }
+  });
+  it('uses build numbers even when previous marketing-version metadata is null', async () => {
+    const f = fixture(); f.state.previousVersion = null;
+    try { expect(await runRelease(f.request('null-previous'), f.deps)).toMatchObject({ build: 2, state: 'available' }); }
+    finally { f.cleanup(); }
+  });
+  it('keeps polling nullable processing metadata without falsely announcing availability', async () => {
+    const f = fixture(); f.state.currentVersion = null;
+    try {
+      expect(await runRelease(f.request('null-processing'), f.deps)).toMatchObject({ state: 'processing' });
+      expect(f.state.clock).toBe(45 * 60_000); expect(f.notes).toHaveLength(0);
+    } finally { f.cleanup(); }
+  });
+
+  it('returns the retained receipt when a query consumes the remaining processing budget', async () => {
+    const f = fixture(); const original = f.deps.run;
+    f.deps.run = async (command, args, options) => {
+      if (args.includes('--build')) {
+        expect(options.timeoutMs).toBe(45 * 60_000);
+        f.state.clock += options.timeoutMs!;
+        throw Object.assign(new Error('fake helper timed out'), { name: 'ReleaseTimeout' });
+      }
+      return original(command, args, options);
+    };
+    try {
+      expect(await runRelease(f.request('deadline'), f.deps)).toMatchObject({ state: 'uploaded' });
+      expect(f.notes).toHaveLength(0);
+      expect(f.state.clock).toBe(45 * 60_000);
+    } finally { f.cleanup(); }
+  });
+  it('waits for missing version metadata to arrive before setting What to Test', async () => {
+    const f = fixture(); f.state.currentVersion = null;
+    f.deps.sleep = async ms => {
+      expect(f.notes).toHaveLength(0);
+      f.state.clock += ms; f.state.currentVersion = '0.2.0';
+    };
+    try {
+      expect(await runRelease(f.request('metadata'), f.deps)).toMatchObject({ state: 'available' });
+      expect(f.state.clock).toBe(2 * 60_000); expect(f.notes).toHaveLength(1);
+    } finally { f.cleanup(); }
+  });
+
 });
