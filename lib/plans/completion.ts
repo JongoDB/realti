@@ -1,5 +1,6 @@
 import "server-only";
 import { and, asc, eq, sql } from "drizzle-orm";
+import { stepReadOnlyReason, type StepReadOnlyReason } from "./lifecycle";
 import { getDb } from "../db/client";
 import { planEvents } from "../db/schema";
 import { stepAccess, stepMutationAccess } from "../deals/access";
@@ -13,7 +14,7 @@ export type StepHistoryEntry = {
 };
 export type CompletionView = {
   stepId: string; title: string; status: string; version: string;
-  ownerRole: string; ownerLabel: string; requiresNote: boolean; canChange: boolean; canReset: boolean;
+  ownerRole: string; ownerLabel: string; requiresNote: boolean; canChange: boolean; canReset: boolean; readOnlyReason?: StepReadOnlyReason | null;
   completed: { actor: string; at: string; ownerRole: string } | null;
   history: StepHistoryEntry[];
 };
@@ -40,7 +41,7 @@ export async function readStepCompletion(actor: string | null, searchId: string,
       stepId: step.id, title: step.title, status: step.status, version: stepVersion(step, visibleEvents.length, assignment !== null),
       ownerRole: step.ownerRole, ownerLabel: assignment ? ctx.people.get(assignment)?.name ?? label : label,
       requiresNote: household && !isHousehold(step.ownerRole),
-      canChange: mutation.ok, canReset: household,
+      canChange: mutation.ok, canReset: household && mutation.ok, readOnlyReason: await stepReadOnlyReason(tx, ctx, step),
       completed: step.completedAt ? { actor: person(step.completedByUserId, step.completedActorErased), at: step.completedAt.toISOString(), ownerRole: roleLabel(events.findLast(event => event.event === "step.completed")?.payload.ownerRole ?? step.ownerRole) } : null,
       history: visibleEvents.filter(e => e.event !== "step.edited" || e.payload.fields?.length !== 0).map(e => ({ event: e.event, at: e.createdAt.toISOString(), actor: person(e.actorUserId, e.actorErased), actorRole: e.actorRole,
         ownerRole: e.payload.ownerRole ? roleLabel(e.payload.ownerRole) : null, note: e.payload.note ?? null, status: e.payload.status ?? null, fields: e.payload.fields ?? [] })),

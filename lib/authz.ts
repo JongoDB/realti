@@ -1,3 +1,4 @@
+import { stepReadOnlyReason } from "./plans/lifecycle";
 import { and, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import { cache } from "react";
 import { getDb } from "./db/client";
@@ -168,7 +169,7 @@ export async function listAccessibleSteps(actor: string | null, searchId: string
     const rows = await tx.select().from(stepTable).where(and(eq(stepTable.planId, ctx.plan.id), dealId ? eq(stepTable.dealId, dealId) : isNull(stepTable.dealId)));
     const result = [];
     for (const step of rows) {
-      if (options.actionable && (ctx.deal?.status === "terminated" || step.status === "done")) continue;
+      if (options.actionable && (ctx.deal?.status === "terminated" || step.status === "done" || await stepReadOnlyReason(tx, ctx, step))) continue;
       if (await stepVisible(tx, ctx, step)) result.push(await projectStep(tx, ctx, step));
     }
     if (isLightRole(ctx.role) && !await dealSummaryVisible(tx, ctx)) return denied("not_found");

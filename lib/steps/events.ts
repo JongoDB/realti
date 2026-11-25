@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, count, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client";
-import { planEvents } from "../db/schema";
+import { planEvents, planStepOrigins } from "../db/schema";
 import { effectiveAssignment, type Context, type Step } from "../deals/context";
 import { logEvent } from "../log";
 import type { DomainTx } from "../plans/commands";
@@ -39,12 +39,15 @@ export async function previousStepMutation(tx: DomainTx, ctx: Context, step: Ste
   return previous.payload.commandResult;
 }
 async function recordStepEvents(tx: DomainTx, ctx: Context, step: Step, mutationId: string, events: { event: PlanEventName; payload: Partial<PlanEventPayload> }[], stamp: Date) {
+  const [origin] = await tx.select({ contextKey: planStepOrigins.contextKey, semanticKey: planStepOrigins.semanticKey }).from(planStepOrigins)
+    .where(and(eq(planStepOrigins.stepId, step.id), eq(planStepOrigins.planId, ctx.plan.id)));
+  const identity = origin ?? { contextKey: `manual:${step.id}`, semanticKey: `manual:${step.id}` };
   const parentId = randomUUID();
   for (const [index, entry] of events.entries()) {
     await tx.insert(planEvents).values({ id: index === 0 ? parentId : randomUUID(), planId: ctx.plan.id, stepId: step.id, dealId: step.dealId,
       actorUserId: ctx.actor, actorRole: ctx.role, event: entry.event, createdAt: stamp,
       mutationId: index === 0 ? mutationId : null, parentEventId: index === 0 ? null : parentId,
-      payload: { contextKey: `manual:${step.id}`, semanticKey: `manual:${step.id}`, ...entry.payload },
+      payload: { ...entry.payload, ...identity },
     });
   }
 }

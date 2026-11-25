@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client";
-import { documents, steps, planEvents } from "../db/schema";
-import { stepAccess, projectStep } from "../deals/access";
+import { documents, steps, planEvents, planStepOrigins } from "../db/schema";
+import { stepAccess, projectStep, stepActionPermission, stepWriteAccess } from "../deals/access";
 import { currentMember, denied, effectiveAssignment, withContext, type Context } from "../deals/context";
 import { rebindAttachments } from "../deals/sharing";
 import { type DomainTx, validDate } from "../plans/commands";
@@ -70,8 +70,10 @@ export async function createStep(actor: string | null, searchId: string, input: 
 }
 export async function updateStep(actor: string | null, searchId: string, stepId: string, patch: unknown, options: unknown = {}) {
   return withStepEvents(async (tx, record) => {
-    const access = await stepAccess(tx, actor, searchId, stepId, "edit");
+    const access = await stepAccess(tx, actor, searchId, stepId, "read");
     if (!access.ok) return access;
+    const permission = await stepActionPermission(tx, access.ctx, access.step, "edit");
+    if (!permission.ok) return permission;
     const opts = mutationOptions.omit({ note: true }).safeParse(options);
     if (!opts.success) return denied("validation");
     if (opts.data.mutationId) {
@@ -79,12 +81,23 @@ export async function updateStep(actor: string | null, searchId: string, stepId:
       if (event) return event.actorUserId === access.ctx.actor && event.payload.commandResult && event.stepId === stepId && ["step.edited", "step.assignment_changed", "step.date_changed"].includes(event.event)
         ? { ok: true as const, stepId, sharingNotice: null } : denied("validation");
     }
+    const writable = await stepWriteAccess(tx, access.ctx, access.step, "edit");
+    if (!writable.ok) return writable;
     if (opts.data.mutationId && opts.data.expectedVersion === undefined) return denied("validation");
     if (opts.data.expectedVersion !== undefined && opts.data.expectedVersion !== await currentStepVersion(tx, access.ctx, access.step)) return { ok: false as const, code: "stale_step" as const };
     const partial = contentSchema.partial().safeParse(patch);
     if (!partial.success) return denied("validation");
     // Zod defaults are for creation. A partial edit must preserve every omitted field.
     const changes = Object.fromEntries(Object.entries(partial.data).filter(([key]) => Object.hasOwn(patch as object, key)));
+    const [origin] = await tx.select({ stepId: planStepOrigins.stepId }).from(planStepOrigins)
+      .where(and(eq(planStepOrigins.stepId, stepId), eq(planStepOrigins.planId, access.ctx.plan.id)));
+    if (origin) {
+      const countingFields = ["countsFromOn", "countsFromKey", "periodDays", "dayBasis", "countingConvention"];
+      // Only Confirm date may publish generated arithmetic. Explicit household
+      // dates retain their own event/provenance and clear operative derivation.
+      if (countingFields.some(key => Object.hasOwn(changes, key) && changes[key] !== null)) return denied("validation");
+      if (Object.hasOwn(changes, "dueOn")) for (const key of countingFields) changes[key] = null;
+    }
     const sourceChanged = Object.keys(changes).some(key => key.startsWith("source"));
     const previous = contentSchema.parse(Object.fromEntries(Object.keys(fields).map(k => [k, access.step[k as keyof typeof access.step]])));
     const parsed = contentSchema.safeParse({ ...previous, ...changes });
@@ -128,9 +141,11 @@ export async function deleteStep(actor: string | null, searchId: string, stepId:
 }
 export async function transitionStep(actor: string | null, searchId: string, stepId: string, action: "start" | "complete" | "reopen", options: unknown = {}) {
   return withStepEvents(async (tx, record) => {
-    const access = await stepAccess(tx, actor, searchId, stepId, action);
+    const access = await stepAccess(tx, actor, searchId, stepId, "read");
     if (!access.ok) return access;
     const { step, ctx } = access;
+    const permission = await stepActionPermission(tx, ctx, step, action);
+    if (!permission.ok) return permission;
     if (!["start", "complete", "reopen"].includes(action)) return denied("validation");
     const identity = mutationOptions.pick({ mutationId: true }).safeParse(
       options && typeof options === "object" ? { mutationId: "mutationId" in options ? options.mutationId : undefined } : null,
@@ -145,6 +160,8 @@ export async function transitionStep(actor: string | null, searchId: string, ste
         return { ok: true as const, step: await projectStep(tx, ctx, { ...step, status: previous.status, updatedAt: new Date(previous.updatedAt), completedByUserId: previous.completedByUserId, completedActorErased: previous.completedActorErased, completedAt: previous.completedAt ? new Date(previous.completedAt) : null }) };
       }
     }
+    const writable = await stepWriteAccess(tx, ctx, step, action);
+    if (!writable.ok) return writable;
     const parsed = mutationOptions.safeParse(options);
     if (!parsed.success) return denied("validation");
     if (parsed.data.expectedVersion !== undefined && parsed.data.expectedVersion !== await currentStepVersion(tx, ctx, step)) return { ok: false as const, code: "stale_step" as const };

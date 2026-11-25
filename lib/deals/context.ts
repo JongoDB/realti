@@ -8,7 +8,7 @@ import { ensurePlan, type DomainTx } from "../plans/commands";
 import { isHousehold, isLightRole, toWorkspaceRole } from "../roles";
 
 export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const denied = <C extends "unauthenticated" | "not_found" | "forbidden" | "validation" | "illegal_transition" | "deal_open_exists">(code: C) => ({ ok: false as const, code });
+export const denied = <C extends "unauthenticated" | "not_found" | "forbidden" | "validation" | "illegal_transition" | "deal_open_exists" | "step_read_only" | "generated_step_requires_removal">(code: C) => ({ ok: false as const, code });
 export type Participant = typeof participants.$inferSelect;
 export type Step = typeof steps.$inferSelect;
 export type StaleSearches = Set<string> & { render?: boolean };
