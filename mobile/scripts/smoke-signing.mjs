@@ -24,12 +24,18 @@ export function verifySimulatorBuildSettings(rawJSON) {
     for (const [key, expected] of Object.entries(required)) {
       if (settings[key] !== expected) throw new Error(`Simulator build settings require ${key}=${expected}`);
     }
-    for (const [key, value] of Object.entries(settings)) {
-      // SDK capability flags describe support, rather than selecting a profile.
-      if ((key === 'PROVISIONING_PROFILE_REQUIRED' || key === 'PROVISIONING_PROFILE_SUPPORTED') && value === 'NO') continue;
-      if ((key === 'DEVELOPMENT_TEAM' || key.startsWith('PROVISIONING_PROFILE')) && value !== '') {
+    const sdk = settings.SDKROOT;
+    if (typeof sdk !== 'string' || !/^(?:iphonesimulator(?:[0-9]+(?:\.[0-9]+)*)?|\/.*\/iPhoneSimulator(?:[0-9]+(?:\.[0-9]+)*)?\.sdk)$/.test(sdk)) {
+      throw new Error('Simulator build settings require SDKROOT=iphonesimulator SDK');
+    }
+    for (const key of ['DEVELOPMENT_TEAM', 'PROVISIONING_PROFILE', 'PROVISIONING_PROFILE_SPECIFIER', 'EXPANDED_PROVISIONING_PROFILE']) {
+      if (key in settings && settings[key] !== '') {
         throw new Error(`Simulator build settings require empty or absent ${key}`);
       }
+    }
+    // SDK support and conditional capability constants do not select a profile.
+    if ('PROVISIONING_PROFILE_REQUIRED' in settings && settings.PROVISIONING_PROFILE_REQUIRED !== 'NO') {
+      throw new Error('Simulator build settings require PROVISIONING_PROFILE_REQUIRED=NO');
     }
   }
   return records;

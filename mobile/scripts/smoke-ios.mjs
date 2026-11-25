@@ -182,8 +182,8 @@ export async function runSmoke({ root = repository, env: source = process.env, i
       'DEVELOPMENT_TEAM=', 'PROVISIONING_PROFILE_SPECIFIER=', 'PROVISIONING_PROFILE='];
     // Inspect the effective settings with exactly the same overrides before starting the build.
     const settings = await command('xcodebuild', [...buildArguments, '-showBuildSettings', '-json']);
-    verifySimulatorBuildSettings(settings);
     await writeFile(join(evidence, 'effective-build-settings.json'), settings, { mode: 0o600 });
+    verifySimulatorBuildSettings(settings);
     await command('xcodebuild', [...buildArguments, 'build']);
     const app = join(derived, 'Build/Products/Release-iphonesimulator/Realti.app');
     const embedded = await command('codesign', ['-d', '--entitlements', ':-', app]);
