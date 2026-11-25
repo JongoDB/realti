@@ -157,6 +157,32 @@ describe('docs/specs/native-apps.md', () => {
     expect(retryHandoff).not.toHaveBeenCalled();
   });
 
+  it('reloads from Back when a first-load download has no saved document chrome', async () => {
+    jest.useFakeTimers();
+    const rendered = await render(<ShellWebView {...props} />);
+    try {
+      const view = screen.getByTestId('realti-web-view');
+      await act(async () => view.props.onLoadStart({ nativeEvent: { url: props.source.uri, navigationType: 'other' } }));
+      await act(async () => view.props.onFileDownload({ nativeEvent: { downloadUrl: `${origin}/download` } }));
+      await act(async () => view.props.onLoadEnd());
+      await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+      expect(mockReload).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText("Downloads aren't in the app yet")).toBeNull();
+      await act(async () => jest.advanceTimersByTime(20_000));
+      expect(screen.getByText("Couldn't reach Realti")).toBeTruthy();
+    } finally { await rendered.unmount(); jest.useRealTimers(); }
+  });
+  it('gets a fresh token from Back when a first-load download interrupted the handoff', async () => {
+    const retryHandoff = jest.fn();
+    const source = { uri: `${origin}/api/native/handoff?to=%2Faccount`, headers: { 'X-Realti-Handoff': 'used' } };
+    await render(<ShellWebView {...props} source={source} retryHandoff={retryHandoff} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onFileDownload({ nativeEvent: { downloadUrl: `${origin}/download` } }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(retryHandoff).toHaveBeenCalledTimes(1);
+    expect(mockReload).not.toHaveBeenCalled();
+  });
+
   it('returns from downloads to the existing page with its tabs and bridge intact', async () => {
     await render(<ShellWebView {...props} />);
     const view = screen.getByTestId('realti-web-view');

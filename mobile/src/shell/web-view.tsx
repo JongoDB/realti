@@ -139,7 +139,7 @@ export function ShellWebView({ source, navigation, origin, version, build, login
       if (documentChrome.current) {
         loadingURL.current = documentChrome.current.url;
         activateBridge(documentChrome.current.nav);
-      }
+      } else retry();
     } : undefined} />}
     <View style={{ flex: 1, display: error ? 'none' : 'flex' }}>
       <WebView<unknown> ref={webView} testID="realti-web-view" style={{ flex: 1 }} source={source}
