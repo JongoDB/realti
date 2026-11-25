@@ -10,4 +10,4 @@ appId: com.jongodb.realti
 - assertVisible: Couldn't reach Realti
 - assertVisible: Check your connection and try again.
 - assertVisible: Try again
-- takeScreenshot: ${EVIDENCE}/unreachable
+- takeScreenshot: unreachable

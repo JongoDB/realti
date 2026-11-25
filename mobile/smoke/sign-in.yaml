@@ -7,7 +7,7 @@ appId: com.jongodb.realti
     visible: Sign in to Realti
     timeout: 30000
 - assertVisible: Sign in with a passkey
-- takeScreenshot: ${EVIDENCE}/passkey-button
+- takeScreenshot: passkey-button
 - tapOn: Email
 - inputText: ${EMAIL}
 - tapOn: Email me a sign-in link
@@ -15,4 +15,4 @@ appId: com.jongodb.realti
     visible: Check your email
     timeout: 30000
 - assertVisible: Code
-- takeScreenshot: ${EVIDENCE}/check-email
+- takeScreenshot: check-email

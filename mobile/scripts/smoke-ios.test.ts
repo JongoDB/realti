@@ -200,4 +200,23 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
     expect(result.status).toBe(apply ? 1 : 0);
     expect(result.stdout + result.stderr).toContain(message);
   });
+  it('keeps requested screenshots inside each Maestro run output directory', () => {
+    for (const name of ['sign-in', 'shell', 'unreachable']) {
+      let screenshots = 0;
+      const visit = (value: unknown) => {
+        if (!value || typeof value !== 'object') return;
+        for (const [key, item] of Object.entries(value)) {
+          if (key === 'takeScreenshot') {
+            screenshots++;
+            expect(typeof item).toBe('string');
+            expect(item).not.toContain('${EVIDENCE}');
+            expect(item).not.toMatch(/^(?:\/|\.\.)/);
+          } else visit(item);
+        }
+      };
+      visit(flow(name));
+      expect(screenshots).toBeGreaterThan(0);
+    }
+  });
+
 });

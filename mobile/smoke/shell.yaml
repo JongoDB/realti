@@ -15,7 +15,7 @@ appId: com.jongodb.realti
 - assertVisible: Add home
 - assertVisible: Brief
 - assertVisible: People
-- takeScreenshot: ${EVIDENCE}/native-homes
+- takeScreenshot: native-homes
 - tapOn:
     text: Brief
     childOf:
@@ -35,7 +35,7 @@ appId: com.jongodb.realti
     end: 90%, 45%
     duration: 500
 - assertVisible: What the household needs. Every home is scored against these rules.
-- takeScreenshot: ${EVIDENCE}/brief-replaces-homes
+- takeScreenshot: brief-replaces-homes
 - tapOn:
     text: Homes
     childOf:
@@ -68,7 +68,7 @@ appId: com.jongodb.realti
 - assertVisible: Realti smoke source
 - assertNotVisible:
     id: native-tab-bar
-- takeScreenshot: ${EVIDENCE}/in-app-browser
+- takeScreenshot: in-app-browser
 - tapOn: Done
 - assertVisible:
     id: native-tab-bar
@@ -105,7 +105,7 @@ appId: com.jongodb.realti
       - assertVisible: Brief
 - assertVisible:
     id: native-tab-bar
-- takeScreenshot: ${EVIDENCE}/same-fragment-second-tap
+- takeScreenshot: same-fragment-second-tap
 - tapOn:
     text: Homes
     childOf:
@@ -122,7 +122,7 @@ appId: com.jongodb.realti
       text: 'iPhone app .* \(build 1\)'
     direction: DOWN
 - assertVisible: 'iPhone app .* \(build 1\)'
-- takeScreenshot: ${EVIDENCE}/account-app-version
+- takeScreenshot: account-app-version
 - scrollUntilVisible:
     element:
       text: Your account, Bea
@@ -133,4 +133,4 @@ appId: com.jongodb.realti
     visible: Sign in to Realti
     timeout: 30000
 - assertVisible: Sign in with a passkey
-- takeScreenshot: ${EVIDENCE}/signed-out
+- takeScreenshot: signed-out

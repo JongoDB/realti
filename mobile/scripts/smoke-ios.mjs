@@ -193,7 +193,7 @@ export async function runSmoke({ root = repository, env: source = process.env, i
       await mkdir(output, { recursive: true });
       await command('maestro', ['--device', simulator, 'test', '--format', 'junit', '--output', join(output, 'report.xml'),
         '--test-output-dir', output, '--debug-output', output, '-e', `EMAIL=${email}`, '-e', `CODE=${code}`,
-        '-e', `EVIDENCE=${output}`, join(mobile, 'smoke', `${name}.yaml`)]);
+        join(mobile, 'smoke', `${name}.yaml`)]);
     };
     await flow('sign-in');
     // A real email request creates its own OTP; overwrite it only after the request completes.
