@@ -1,9 +1,9 @@
 import { searchAvailable } from "../data-rights/guards";
 import "server-only";
 import { planCopy } from "../copy/plan";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { deals, homes, planEvents, plans, planStepOrigins, searches, steps, user } from "../db/schema";
+import { deals, homes, planEvents, plans, planStepOrigins, steps } from "../db/schema";
 import { currentJurisdictions } from "../jurisdictions/model";
 import { homesteadPreview } from "./templates";
 import { requirePlanAccess } from "../authz";
@@ -11,47 +11,15 @@ import { getDb } from "../db/client";
 import { denied, withHouseholdContext, type Context } from "../deals/context";
 import { isHousehold } from "../roles";
 import { logEvent } from "../log";
-import { readImportedPacks } from "../state-rules/packs";
-import type { RuleCheck } from "../state-rules/evaluate";
-import type { RulesConnection } from "../state-rules/persistence";
 import type { DomainTx } from "./commands";
 import { intakeSchema, readIntake, type PlanCommand } from "./model";
 import { proposePlan } from "./proposals";
+import { currentPlanHomeId } from "./context-home";
+import { generationEvidence, privateUseForSearch, readGenerationInput } from "./evidence";
+export { generationEvidence, privateUseForSearch, loadGenerationEvidence } from "./evidence";
 
-// RLT-38 will supply live independent checks/status events. Today's imports are
-// AI-drafted and unchecked. A file/import/private-use flag never creates a pass.
-export async function loadGenerationEvidence(tx: DomainTx, state: string | null) {
-  if (!state) return { packs: [], checks: [] as RuleCheck[] };
-  const connection: RulesConnection = {
-    async query<T>(statement: string, params?: unknown[]) {
-      if (params?.length) throw new Error("Generation evidence reader accepts static queries only");
-      const result = await tx.execute(sql.raw(statement));
-      return { rows: result.rows as T[] };
-    },
-  };
-  return { packs: await readImportedPacks(connection), checks: [] as RuleCheck[] };
-}
-// Injectable server-side evidence boundary. Actions never accept packs or checks
-// from clients; tests substitute this loader to exercise checked rule storage.
-export const generationEvidence = { load: loadGenerationEvidence };
-export async function privateUseForSearch(tx: DomainTx, searchId: string) {
-  const email = process.env.RULES_ADMIN_EMAIL?.trim().toLowerCase();
-  const privateSearchId = process.env.RULES_PRIVATE_USE_SEARCH_ID?.trim().toLowerCase();
-  if (process.env.RULES_PRIVATE_USE_ENABLED !== "true" || privateSearchId !== searchId || !email || !z.email().safeParse(email).success) return false;
-  const [owner] = await tx.select({ email: user.email }).from(searches).innerJoin(user, eq(user.id, searches.ownerUserId)).where(eq(searches.id, searchId));
-  return owner?.email.trim().toLowerCase() === email;
-}
-function displayedHomeId(intakeHomeId: string | null, dealRows: Context["dealRows"]) {
-  const active = dealRows.find(deal => deal.status === "under_contract");
-  return active ? active.homeId : intakeHomeId;
-}
 async function proposalsInContext(tx: DomainTx, ctx: Context) {
-  const intake = readIntake(ctx.plan.facts);
-  const homeId = displayedHomeId(intake.contextHomeId, ctx.dealRows);
-  const [home] = homeId ? await tx.select().from(homes).where(and(eq(homes.id, homeId), eq(homes.searchId, ctx.searchId))) : [];
-  const state = home ? currentJurisdictions(home).jurisdictionState : null;
-  const evidence = await generationEvidence.load(tx, state);
-  return proposePlan({ facts: ctx.plan.facts, home: home ?? null, packs: evidence.packs.filter(pack => pack.state === state), checks: evidence.checks, privateUse: await privateUseForSearch(tx, ctx.searchId), now: new Date() });
+  return proposePlan(await readGenerationInput(tx, ctx));
 }
 
 // The first generated event is the durable build marker; Step deletion never
@@ -130,9 +98,8 @@ export async function readPlanPreview(actor: string | null, searchId: string, ho
   return getDb().transaction(async tx => {
     if (!await searchAvailable(tx, searchId)) return denied("not_found");
     const [plan] = await tx.select().from(plans).where(eq(plans.searchId, searchId));
-    const intake = readIntake(plan?.facts ?? {});
     const dealRows = plan ? await tx.select().from(deals).where(eq(deals.planId, plan.id)) : [];
-    const selected = homeId === undefined ? displayedHomeId(intake.contextHomeId, dealRows) : homeId;
+    const selected = homeId === undefined ? currentPlanHomeId({ plan: { facts: plan?.facts ?? {} }, dealRows }) : homeId;
     const [home] = selected ? await tx.select().from(homes).where(and(eq(homes.id, selected), eq(homes.searchId, searchId))) : [];
     if (homeId && !home) return denied("not_found");
     const state = home ? currentJurisdictions(home).jurisdictionState : null;
