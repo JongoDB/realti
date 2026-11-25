@@ -117,7 +117,7 @@ test.describe("docs/specs/data-rights.md + search-management.md · RLT-140 Delet
         const original = crypto.randomUUID.bind(crypto);
         crypto.randomUUID = () => {
           crypto.randomUUID = original;
-          return previousMutationId as ReturnType<Crypto["randomUUID"]>;
+          return previousMutationId as `${string}-${string}-${string}-${string}-${string}`;
         };
       }, mutationId);
       await trigger.click();
