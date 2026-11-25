@@ -12,7 +12,7 @@ import { resetApp } from "../helpers/db";
 import { envelopeFixture, fakeEligibility, selectedRuntime } from "./fixtures";
 
 const noon = new Date(); noon.setUTCHours(12, 0, 0, 0);
-describe("docs/specs/notifications.md — reviewed delivery boundaries", () => {
+describe("docs/specs/notifications.md · docs/specs/ci-hardening.md RLT-30 — reviewed delivery boundaries", () => {
   beforeEach(async () => { await resetApp(); vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(noon); });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
   it("magic links ignore every NOTIFY pause while still respecting the shared cap", async () => {
@@ -34,7 +34,8 @@ describe("docs/specs/notifications.md — reviewed delivery boundaries", () => {
     vi.stubEnv("MAIL_HASH_KEY", "");
     await expect(deliverMagicLink({ email: "broken@example.com", url: "https://example.com/sign-in", token: "synthetic" })).rejects.toThrow("MAIL_HASH_KEY");
     await db.insert(emailDispatches).values(Array.from({ length: 5 }, () => ({ kind: "magic_link", email: "limited@example.com" })));
-    await expect(deliverMagicLink({ email: "limited@example.com", url: "https://example.com/sign-in", token: "synthetic" })).resolves.toBeUndefined();
+    await expect(deliverMagicLink({ email: "limited@example.com", url: "https://example.com/sign-in", token: "synthetic" }))
+      .rejects.toMatchObject({ statusCode: 429, body: { code: "email_rate", retryAfter: expect.any(Number) } });
     expect(await db.select().from(mailAttempts)).toHaveLength(0);
     expect(mailer.sent).toHaveLength(0);
   });
