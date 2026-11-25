@@ -77,12 +77,13 @@ type ReviewFields = {
 export type PlanChange = {
   stepId: string; expectedReviewHash: string; causes: string[]; choices: ("keep" | "replace" | "earlier" | "confirm_date" | "keep_date")[];
   old: ReviewFields; proposed: ReviewFields | null; preservedFields: string[]; notices: string[];
+  existingSuccessor?: { stepId: string; requiresReview: boolean };
 };
 export type PlanProposal = PlanChange & { contextKey: string; semanticKey: string; comparisonOnly: true };
 type ReviewGap = (ReplacementGap & { text: string }) | { code: "guidance"; text: string };
 export type PlanChangesView = { ok: true; changes: PlanChange[]; proposals: PlanProposal[]; gaps: ReviewGap[]; warnings: string[] };
 const emptyView = (): PlanChangesView => ({ ok: true, changes: [], proposals: [], gaps: [], warnings: [] });
-type Pending = { step: Step; origin: Origin; candidate: Candidate | null; comparisonHash: string; expectedReviewHash: string; causes: string[]; state: StepDateState };
+type Pending = { step: Step; origin: Origin; candidate: Candidate | null; comparisonHash: string; expectedReviewHash: string; causes: string[]; state: StepDateState; existingSuccessor?: PlanChange["existingSuccessor"] };
 
 function materialFields(fields: GeneratedFields) {
   return { title: fields.title, reason: fields.reason, domain: fields.domain, ownerRole: fields.ownerRole, source: fields.source, fullText: fields.fullText, askRole: fields.askRole, requiredDocumentCode: fields.requiredDocumentCode };
@@ -128,9 +129,14 @@ function acceptedDate(origin: Origin, step: Step): DateProposal | null {
 function dateChanged(origin: Origin, step: Step, state: StepDateState, candidate: Candidate) {
   return state.kind === "confirmed" && dateReviewHash(acceptedDate(origin, step)) !== dateReviewHash(candidate.dateProposal);
 }
-function comparisonHash(origin: Origin, state: StepDateState, candidate: Candidate | null, sourceRevision: number | null) {
+function reusableSuccessor(origin: Origin, step: Step | undefined, candidate: Candidate) {
+  return !!step && step.planId === origin.planId && step.dealId === null && sourceMatchesOrigin(origin, step)
+    && !materialChanged(origin, candidate) && hash(materialFields(origin.generatedFields)) === hash(materialFields(candidate.generatedFields))
+    && dateReviewHash(origin.dateProposal) === dateReviewHash(candidate.dateProposal);
+}
+function comparisonHash(origin: Origin, state: StepDateState, candidate: Candidate | null, sourceRevision: number | null, applicableAgain: boolean, successorHash: string | null) {
   return hash({ context: origin.contextKey, predecessor: origin.semanticKey, proposed: candidate?.reviewHash ?? "inapplicable", date: state.kind === "confirmed" ? dateReviewHash(candidate?.dateProposal ?? null) : null,
-    ...(sourceRevision === null ? {} : { sourceRevision }) });
+    ...(sourceRevision === null ? {} : { sourceRevision }), ...(applicableAgain ? { applicableAgain: true } : {}), ...(successorHash === null ? {} : { successorHash }) });
 }
 function sanitizedConvention(value: unknown): CountingConvention | null {
   const parsed = countingConventionSchema.safeParse(value);
@@ -233,11 +239,19 @@ async function collect(tx: DomainTx, ctx: Context) {
     if (!candidate && originApplicability(input, origin, proposal) !== "inapplicable") continue;
     const state = states.get(step.id)!;
     const sourceChanged = !sourceMatchesOrigin(origin, step);
-    const causes = [...(sourceChanged ? ["source_changed"] : []), ...(candidate ? [...(candidate.semanticKey !== origin.semanticKey ? ["replacement"] : []), ...(materialChanged(origin, candidate) ? ["evidence_changed"] : []), ...(dateChanged(origin, step, state, candidate) ? ["date_changed"] : [])] : ["inapplicable"])];
+    const applicableAgain = !!origin.earlierAt && candidate?.semanticKey === origin.semanticKey;
+    const causes = [...(applicableAgain ? ["applicable_again"] : []), ...(sourceChanged ? ["source_changed"] : []), ...(candidate ? [...(candidate.semanticKey !== origin.semanticKey ? ["replacement"] : []), ...(materialChanged(origin, candidate) ? ["evidence_changed"] : []), ...(dateChanged(origin, step, state, candidate) ? ["date_changed"] : [])] : ["inapplicable"])];
     if (!causes.length) continue;
-    const comparison = comparisonHash(origin, state, candidate, sourceChanged ? sourceRevisions.get(step.id) ?? 0 : null);
+    const successor = candidate ? origins.find(row => row.stepId !== step.id && row.contextKey === candidate.contextKey && row.semanticKey === candidate.semanticKey && !row.earlierAt && !row.supersededAt && !row.dismissedAt) : undefined;
+    const successorStep = successor ? byStep.get(successor.stepId) : undefined;
+    const existingSuccessor = successor && candidate ? { stepId: successor.stepId, requiresReview: !reusableSuccessor(successor, successorStep, candidate) } : undefined;
+    // Bind the review to the current reusable work using public revision data,
+    // not the existing Step's protected source content.
+    const successorHash = successor ? hash({ stepId: successor.stepId, version: successorStep ? await currentStepVersion(tx, ctx, successorStep) : null,
+      proposal: successor.generatedFields.reviewHash ?? null, date: dateReviewHash(successor.dateProposal), inputHash: successor.inputHash, requiresReview: existingSuccessor!.requiresReview }) : null;
+    const comparison = comparisonHash(origin, state, candidate, sourceChanged ? sourceRevisions.get(step.id) ?? 0 : null, applicableAgain, successorHash);
     if (origin.reviewedProposalHash === comparison) continue;
-    const pending = { step, origin, candidate, comparisonHash: comparison, expectedReviewHash: hash({ comparison, version: await currentStepVersion(tx, ctx, step) }), causes, state };
+    const pending = { step, origin, candidate, comparisonHash: comparison, expectedReviewHash: hash({ comparison, version: await currentStepVersion(tx, ctx, step) }), causes, state, existingSuccessor };
     if (origin.earlierAt) {
       if (candidate && !origins.some(row => row.stepId !== origin.stepId && row.contextKey === candidate.contextKey && row.semanticKey === candidate.semanticKey && !row.earlierAt && !row.supersededAt && !row.dismissedAt)) proposals.push(pending);
     } else changes.push(pending);
@@ -245,6 +259,7 @@ async function collect(tx: DomainTx, ctx: Context) {
   return { changes, proposals, origins, activeContexts, graph, proposal };
 }
 function pendingChoices(pending: Pending): PlanChange["choices"] {
+  if (pending.existingSuccessor?.requiresReview) return ["keep"];
   const dateOnly = pending.state.kind === "confirmed" && pending.causes.length === 1 && pending.causes[0] === "date_changed"
     && pending.candidate && unchangedMaterialPin(pending.origin, pending.step, pending.candidate);
   return dateOnly ? ["confirm_date", "keep_date"] : pending.candidate ? ["keep", "replace"] : ["keep", "earlier"];
@@ -253,7 +268,8 @@ async function projectPending(tx: DomainTx, ctx: Context, pending: Pending): Pro
   const merged = pending.candidate ? await replacementContent(tx, ctx, pending, {}) : null;
   return { stepId: pending.step.id, expectedReviewHash: pending.expectedReviewHash, causes: pending.causes,
     choices: pendingChoices(pending), old: await oldFields(tx, ctx, pending.step, pending.state), proposed: pending.candidate ? proposedFields(pending.candidate) : null,
-    preservedFields: preservedFields(pending.step, pending.origin), notices: merged?.ok ? merged.notices : [] };
+    preservedFields: preservedFields(pending.step, pending.origin), notices: [...(merged?.ok ? merged.notices : []), ...(pending.existingSuccessor?.requiresReview ? [planCopy.successorReviewRequired] : [])],
+    ...(pending.existingSuccessor ? { existingSuccessor: pending.existingSuccessor } : {}) };
 }
 
 export async function readPlanChanges(actor: string | null, searchId: string): Promise<PlanChangesView | Failure> {
@@ -334,9 +350,8 @@ async function replace(tx: DomainTx, ctx: Context, pending: Pending, options: Me
   const existing = sameKey.find(row => row.stepId !== pending.step.id && !row.supersededAt && !row.earlierAt && !row.dismissedAt);
   let next: Step | undefined;
   if (existing) {
-    if (existing.generatedFields.reviewHash !== candidate.reviewHash || dateReviewHash(existing.dateProposal) !== dateReviewHash(candidate.dateProposal)) return fail("stale_review");
     [next] = await tx.select().from(steps).where(and(eq(steps.id, existing.stepId), eq(steps.planId, ctx.plan.id), isNull(steps.dealId)));
-    if (!next) return fail("stale_review");
+    if (!reusableSuccessor(existing, next, candidate)) return fail("stale_review");
   }
   const stamp = new Date();
   // Free the active unique key before inserting a same-key successor. Only the
@@ -368,6 +383,7 @@ export async function reviewPlanChange(actor: string | null, searchId: string, s
     const found = await collect(tx, ctx), pending = found.changes.find(row => row.step.id === step.id);
     if (!pending || pending.expectedReviewHash !== parsed.data.expectedReviewHash) return fail("stale_review");
     const { choice, mutationId } = parsed.data;
+    if (choice === "replace" && pending.existingSuccessor?.requiresReview) return fail("stale_review");
     if (!pendingChoices(pending).includes(choice)) return fail("validation");
     let result: Success = { ok: true, stepId, successorStepId: null, choice };
     let date: { next: Step; sourceEventId: string } | undefined;

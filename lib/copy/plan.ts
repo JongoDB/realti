@@ -31,6 +31,7 @@ export const planCopy = {
   assignmentUnavailable: "This assignment is no longer valid for the proposed step.",
   ambiguousReplacement: "Replacement not on file · Ask your agent or attorney to review these changes.",
   reviewStale: "This proposed change is out of date. Reload before reviewing it.",
+  successorReviewRequired: "The existing successor has changed. Keep this step or review the existing successor first.",
   dateIneligible: "This date can't be confirmed from the current source. Review the Plan and ask your agent or attorney.",
   dateUnresolved: "Confirm the missing information before confirming this date.",
   dateReviewRequired: "The inputs for this confirmed date changed. Review the Plan change before confirming another date.",
