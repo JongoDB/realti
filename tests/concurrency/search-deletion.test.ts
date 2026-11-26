@@ -18,7 +18,8 @@ let pool: Pool;
 let observer: PoolClient;
 let blocker: PoolClient;
 const applicationName = "rlt140-deletion-race";
-const actor = (userId: string) => ({ userId, sessionCreatedAt: new Date() });
+let sessionCreatedAt: Date;
+const actor = (userId: string) => ({ userId, sessionCreatedAt });
 const authority = { origin: "https://realti.example", projectId: "rlt140-race" };
 
 async function waitingFor(query: string) {
@@ -42,6 +43,11 @@ describe("docs/specs/data-rights.md — search deletion races on disposable Post
     vi.stubEnv("TRUST_DELETION_ENABLED", "true");
     await observer.query("truncate data_rights_cleanup_objects, data_deletion_requests, data_rights_runtime, searches cascade");
     await observer.query('delete from "user"');
+    // The host can lead the container clock by a fraction of a millisecond.
+    // This fixture means a fresh session, never a future one: use the DB clock
+    // that the command's unchanged freshness check uses.
+    const { rows } = await observer.query("select clock_timestamp() as now");
+    sessionCreatedAt = rows[0].now;
   });
   afterAll(async () => {
     setTestDb(null); vi.unstubAllEnvs();
