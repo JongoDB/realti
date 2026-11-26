@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import * as Haptics from 'expo-haptics';
 import * as Clipboard from 'expo-clipboard';
 import * as Browser from 'expo-web-browser';
@@ -75,6 +75,7 @@ describe('docs/specs/native-apps.md · responses and removal', () => {
   });
   it('waits for Retry-After before enabling Try again', async () => {
     jest.useFakeTimers();
+    const intervals = jest.spyOn(globalThis, 'setInterval');
     const fetcher = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ ok: false, code: 'limit_unavailable' }, 503, { 'Retry-After': '10' }));
     await render(<HomesList {...props} />);
     await act(async () => {});
@@ -83,6 +84,7 @@ describe('docs/specs/native-apps.md · responses and removal', () => {
     await act(async () => jest.advanceTimersByTime(9_999));
     expect(screen.getByRole('button', { name: 'Try again', disabled: true })).toBeTruthy();
     await act(async () => jest.advanceTimersByTime(1));
+    expect(intervals).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole('button', { name: 'Try again', disabled: false }));
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
@@ -226,14 +228,15 @@ describe('docs/specs/native-apps.md · action destinations and refresh', () => {
   });
   it('uses authenticated sources for private photos and no cookies for listing images', async () => {
     const data = homesFixture(); data.homes[0].coverPhotoUrl = `/api/photos/${data.homes[0].id}`;
+    data.homes[0].uploadedPhotos = [{ id: data.homes[0].id, url: data.homes[0].coverPhotoUrl, addedBy: 'Alex', mine: true }]; data.homes[0].uploadedPhotoCount = 1;
     data.homes[0].listingPhotoUrls = ['https://photos.zillowstatic.com/listing.jpg'];
     jest.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ ok: true, data }));
     await render(<HomesList {...props} />);
     await waitFor(() => {
       const images = screen.getAllByLabelText('Photo of 123 Pine St');
       expect(images).toHaveLength(2);
-      expect(images[0].props.source).toMatchObject({ uri: `${origin}${data.homes[0].coverPhotoUrl}`, headers: { Cookie: 'better-auth.session_token=stored' }, cache: 'reload' });
-      expect(images[1].props.source.headers).toBeUndefined();
+      expect(images[1].props.source).toMatchObject({ uri: `${origin}${data.homes[0].coverPhotoUrl}`, headers: { Cookie: 'better-auth.session_token=stored' }, cache: 'reload' });
+      expect(images[0].props.source.headers).toBeUndefined();
     });
   });
   it('refreshes only after ten or more minutes in the background', async () => {
@@ -269,5 +272,98 @@ describe('docs/specs/native-apps.md · native chrome from v1', () => {
       { key: 'plan', label: 'Plan', href: `${root}/plan`, current: false },
       { key: 'brief', label: 'Brief', href: `${root}/criteria`, current: false },
     ]));
+  });
+});
+
+describe('docs/specs/native-apps.md · native list resource budget', () => {
+  afterEach(() => jest.restoreAllMocks());
+  it('does not mount every home and download every photo on the first screen', async () => {
+    const data = homesFixture();
+    data.homes = Array.from({ length: 40 }, (_, index) => ({ ...data.homes[0], id: `${String(index + 1).padStart(8, '0')}-1234-4234-8234-123456789abc`, addressLine: `${index + 1} Pine St`, coverPhotoUrl: `https://photos.zillowstatic.com/${index}.jpg`, imageUrl: `https://photos.zillowstatic.com/${index}.jpg` }));
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ ok: true, data })));
+    await render(<HomesList {...props} />);
+    expect(await screen.findByRole('button', { name: 'Open home, 1 Pine St' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open home, 40 Pine St' })).toBeNull();
+    expect(screen.getAllByLabelText(/^Photo of /).length).toBeLessThan(40);
+  });
+});
+
+describe('docs/specs/native-apps.md · photo gallery', () => {
+  afterEach(() => jest.restoreAllMocks());
+  it('offers the full gallery when a card cannot show all its photos', async () => {
+    const data = homesFixture();
+    data.homes[0].listingPhotoUrls = Array.from({ length: 12 }, (_, index) => `https://photos.zillowstatic.com/${index}.jpg`);
+    data.homes[0].listingPhotoCount = 15;
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ ok: true, data })));
+    const navigate = jest.fn();
+    await render(<HomesList {...props} navigate={navigate} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'See all 15 photos of 123 Pine St' }));
+    expect(navigate).toHaveBeenCalledWith(`${root}/homes/${data.homes[0].id}`, 'push');
+  });
+});
+
+describe('docs/specs/native-apps.md · card and filter intent', () => {
+  afterEach(() => jest.restoreAllMocks());
+  it('opens a card on tap and opens only its actions on hold', async () => {
+    const data = homesFixture(); const navigate = jest.fn();
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ ok: true, data })));
+    await render(<HomesList {...props} navigate={navigate} />);
+    const card = await screen.findByTestId(`native-home-${data.homes[0].id}`);
+    await fireEvent.press(card);
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith(`${root}/homes/${data.homes[0].id}`, 'push');
+    await fireEvent(card, 'longPress');
+    expect(screen.getByRole('menuitem', { name: 'Remove home' })).toBeTruthy();
+    expect(navigate).toHaveBeenCalledTimes(1);
+  });
+  it('clears the legacy price alias when applying cleared filters', async () => {
+    const data = homesFixture(); data.state.filters.maxPrice = '425000';
+    const navigate = jest.fn();
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ ok: true, data })));
+    await render(<HomesList {...props} path={`${root}?maxPriceCents=42500000&sort=new`} navigate={navigate} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Filters, 1 active' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Clear filters' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Apply filters' }));
+    const url = new URL(navigate.mock.calls[0][0], origin);
+    expect(url.searchParams.has('maxPriceCents')).toBe(false);
+    expect(url.searchParams.has('maxPrice')).toBe(false);
+    expect(url.searchParams.get('sort')).toBe('new');
+  });
+});
+
+describe('docs/specs/native-apps.md · concurrent votes', () => {
+  afterEach(() => jest.restoreAllMocks());
+  it('keeps a second optimistic vote while the first revalidates and revalidates both committed results', async () => {
+    const data = homesFixture(); data.homes.push({ ...data.homes[0], id: '32345678-1234-4234-8234-123456789abc', addressLine: '456 Oak St' });
+    let first!: (value: Response) => void; let second!: (value: Response) => void; let reads = 0;
+    const json = (value: unknown) => new Response(JSON.stringify(value));
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      if (init?.method === 'PUT') return new Promise(resolve => { if (String(url).includes(data.homes[0].id)) first = resolve; else second = resolve; });
+      reads++; return json({ ok: true, data });
+    });
+    await render(<HomesList {...props} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Yes, 123 Pine St' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Yes, 456 Oak St' }));
+    data.homes[0].myVote = 'yes';
+    await act(async () => first(json({ ok: true, data: {} })));
+    await waitFor(() => expect(reads).toBe(2));
+    expect(screen.getByRole('button', { name: 'Yes, 456 Oak St', selected: true })).toBeTruthy();
+    data.homes[1].myVote = 'yes';
+    await act(async () => second(json({ ok: true, data: {} })));
+    await waitFor(() => expect(reads).toBe(3));
+    expect(screen.getByRole('button', { name: 'Yes, 123 Pine St', selected: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Yes, 456 Oak St', selected: true })).toBeTruthy();
+  });
+});
+
+describe('docs/specs/native-apps.md · phone navigation', () => {
+  afterEach(() => jest.restoreAllMocks());
+  it('keeps People in the homes header when it is absent from the primary tabs', async () => {
+    const data = homesFixture();
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ ok: true, data })));
+    const navigate = jest.fn(); await render(<HomesList {...props} navigate={navigate} />);
+    const header = await screen.findByTestId('native-homes-header');
+    await fireEvent.press(within(header).getByRole('button', { name: 'People' }));
+    expect(navigate).toHaveBeenCalledWith(`${root}/members`, 'push');
   });
 });

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type ComponentRef, type Ref } from 'react';
-import { AccessibilityInfo, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, type AccessibilityActionEvent, type ImageSourcePropType } from 'react-native';
+import { AccessibilityInfo, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, type AccessibilityActionEvent, type ImageSourcePropType } from 'react-native';
 import type { HomesListData } from '../../../lib/api/v1/homes';
+import { cardGallery } from '../../../lib/native/homes';
 import { homeCopy, listingSiteName } from '../../../lib/copy';
 import { listCopy } from '../../../lib/copy/list';
 import { planCopy } from '../../../lib/copy/plan';
@@ -64,7 +65,7 @@ export function HomeCard({ home, client, selectMode, selected, pending, open, me
   cardRef?: Ref<ComponentRef<typeof View>>; moreRef?: Ref<ComponentRef<typeof View>>;
 }) {
   const name = street(home);
-  const photos = [home.coverPhotoUrl, ...home.uploadedPhotos.map(photo => photo.url), ...home.listingPhotoUrls, home.imageUrl].filter((url): url is string => Boolean(url));
+  const gallery = cardGallery(home);
   const actions = visibleActions(home);
   const accessibilityAction = (event: AccessibilityActionEvent) => {
     const key = event.nativeEvent.actionName;
@@ -73,8 +74,9 @@ export function HomeCard({ home, client, selectMode, selected, pending, open, me
     if (chosen) action(chosen);
   };
   const content = <>
-    {!selectMode && (photos.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false}>{[...new Set(photos)].slice(0, 5).map(url => <Photo key={url} url={url} home={home} client={client} />)}</ScrollView> : <Text style={ui.muted}>{homeCopy.noPhoto}</Text>)}
+    {!selectMode && (gallery.slides.length ? <FlatList horizontal showsHorizontalScrollIndicator={false} data={gallery.slides} initialNumToRender={2} maxToRenderPerBatch={2} windowSize={3} keyExtractor={slide => slide.id} getItemLayout={(_data, index) => ({ length: 275, offset: 275 * index, index })} renderItem={({ item }) => <Photo url={item.url} home={home} client={client} />} /> : <Text style={ui.muted}>{homeCopy.noPhoto}</Text>)}
     <View style={ui.cardBody}>
+      {!selectMode && gallery.total > gallery.slides.length && <ActionButton label={homeCopy.seeAllPhotosOf(gallery.total, name)} onPress={open} />}
       {!selectMode && <View style={ui.row}><Text style={ui.muted}>{home.status}</Text><View style={{ marginLeft: 'auto' }}><ActionButton label={listCopy.card.more(name)} onPress={menu} text="•••" buttonRef={moreRef} testID={`native-home-more-${home.id}`} /></View></View>}
       {selectMode ? <Text style={ui.heading}>{selected ? '☑ ' : '☐ '}{name}</Text> : <Pressable onPress={open} onLongPress={menu} delayLongPress={500} style={ui.button} accessibilityRole="button" accessibilityLabel={nativeHomesCopy.open(name)} accessibilityActions={[...actions.map(item => ({ name: item.key, label: actionLabel(item, home) })), { name: 'more', label: listCopy.card.more(name) }]} onAccessibilityAction={accessibilityAction}><Text style={ui.heading}>{name}</Text></Pressable>}
       <Text style={ui.muted}>{[home.city, home.state, home.zip].filter(Boolean).join(', ')}</Text>
@@ -86,7 +88,7 @@ export function HomeCard({ home, client, selectMode, selected, pending, open, me
       {!selectMode && <View accessibilityLabel={listCopy.card.voteOn(name)} style={ui.row}>{(['yes', 'maybe', 'no'] as const).map(value => <ActionButton key={value} label={nativeHomesCopy.vote(homeCopy.vote[value], name)} text={homeCopy.vote[value]} selected={home.myVote === value} disabled={pending} onPress={() => vote(value)} testID={`native-home-vote-${value}-${home.id}`} />)}</View>}
     </View>
   </>;
-  return selectMode ? <Pressable ref={cardRef} testID={`native-home-${home.id}`} accessibilityRole="checkbox" accessibilityLabel={selectHomesCopy.checkbox(name)} accessibilityState={{ checked: selected, disabled: pending }} disabled={pending} onPress={toggle} style={[ui.card, selected && ui.selected]}>{content}</Pressable> : <Pressable ref={cardRef} testID={`native-home-${home.id}`} accessible={false} onLongPress={menu} delayLongPress={500} style={ui.card}>{content}</Pressable>;
+  return selectMode ? <Pressable ref={cardRef} testID={`native-home-${home.id}`} accessibilityRole="checkbox" accessibilityLabel={selectHomesCopy.checkbox(name)} accessibilityState={{ checked: selected, disabled: pending }} disabled={pending} onPress={toggle} style={[ui.card, selected && ui.selected]}>{content}</Pressable> : <Pressable ref={cardRef} testID={`native-home-${home.id}`} accessible={false} onPress={open} onLongPress={menu} delayLongPress={500} style={ui.card}>{content}</Pressable>;
 }
 export const ui = StyleSheet.create({
   page: { flex: 1, backgroundColor: theme.colors.ground }, content: { padding: 16, gap: 16, paddingBottom: 24 },
