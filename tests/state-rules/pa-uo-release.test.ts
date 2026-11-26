@@ -78,6 +78,51 @@ describe("docs/specs/state-pa.md — RLT-43 conditional municipal-certificate la
     expect(sidecar.sourceAccess.optionalCounty).toMatchObject({ targetOutcome: "not_attempted_no_exact_published_target", newRequests: 0 });
   });
 
+  it("every new U&O rule can satisfy RULES' one-current-snapshot-per-source evidence gate", () => {
+    const before = load(2), pack = load(3);
+    const priorVersions = new Set(before.rules.map(rule => `${rule.ruleId}:${rule.version}`));
+    const added = pack.rules.filter(rule => !priorVersions.has(`${rule.ruleId}:${rule.version}`));
+    expect(added).toHaveLength(4);
+    for (const rule of added) {
+      const bySource = new Map<string, Set<string>>();
+      for (const citation of rule.citations) {
+        const hashes = bySource.get(citation.sourceId) ?? new Set<string>();
+        hashes.add(citation.snapshotHash); bySource.set(citation.sourceId, hashes);
+      }
+      for (const [sourceId, hashes] of bySource) expect([...hashes], `${rule.ruleId}: ${sourceId} can have only one current observation`).toHaveLength(1);
+      const dates = rule.citations.filter(citation => citation.sourceId === "PA.public.resale-certificates-2024");
+      expect(dates.map(citation => citation.quote)).toEqual(["This act shall take effect in 60 days.", "The 2nd day of October, A.D. 2024."]);
+      const snapshot = pack.sources.find(source => source.sourceId === "PA.public.resale-certificates-2024")!.snapshots
+        .find(snapshot => snapshot.hash === dates[0].snapshotHash)!;
+      expect(snapshot.text).toContain(dates[0].quote);
+      expect(snapshot.text).toContain(dates[1].quote);
+    }
+  });
+
+  it("records RLT-173 without hiding v1's missing approval pin or rewriting a computed law date", () => {
+    const before = load(2), pack = load(3);
+    const prior = before.rules.find(rule => rule.ruleId === "PA.uo.context")!;
+    const current = pack.rules.find(rule => rule.ruleId === "PA.uo.context")!;
+    const pinned = prior.citations.map(citation => before.sources.find(source => source.sourceId === citation.sourceId)!.snapshots
+      .find(snapshot => snapshot.hash === citation.snapshotHash)!.text).join("\n");
+    expect(prior.effectiveFrom).toBe("2024-12-01");
+    expect(pinned).toContain("This act shall take effect in 60 days.");
+    expect(pinned).not.toContain("The 2nd day of October, A.D. 2024.");
+    expect(current.effectiveFrom).toBe("2024-12-01");
+    const dates = current.citations.filter(citation => citation.sourceId === "PA.public.resale-certificates-2024");
+    expect(dates.map(citation => citation.quote)).toEqual(["This act shall take effect in 60 days.", "The 2nd day of October, A.D. 2024."]);
+    expect(new Set(dates.map(citation => citation.snapshotHash)).size).toBe(1);
+    for (const geoid of locals) expect(pack.rules.find(rule => rule.ruleId === `PA.municipality.${geoid}.resale-check`)?.effectiveFrom).toBeNull();
+    expect(evidence().knownLimitations, "The sidecar must disclose the computed-date checker limitation").toBeDefined();
+    const limitation = evidence().knownLimitations.find((row: { issue: string }) => row.issue === "RLT-173");
+    expect(limitation).toMatchObject({ code: "dates_missing", ruleId: "PA.uo.context",
+      v1: { approvalDatePinned: false, delayClausePinned: true }, v2: { approvalDatePinned: true, delayClausePinned: true },
+      noHistoricalRewrite: true, newLocalTasksHaveComputedEffectiveStart: false });
+    const readme = readFileSync(new URL("README.md", directory), "utf8");
+    expect(readme).toContain("RLT-173");
+    expect(readme).toContain("dates_missing");
+  });
+
   it("keeps every actual quote short and pinned and all authorship, currentness and readiness claims pending", () => {
     const pack = load(3), sidecar = evidence();
     for (const rule of pack.rules) {

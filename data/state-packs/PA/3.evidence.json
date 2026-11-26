@@ -2802,5 +2802,33 @@
     "timeModel": "12 months, explanatory only; never 365 days or an automatic deadline",
     "noUniversalInspectionOrClearance": true,
     "criticalScope": "Local requiring-certificate condition; official classification; permits; limited existing-tenant discretion; section3(f)/(g); limited section2.2 financial-institution applicability."
-  }
+  },
+  "knownLimitations": [
+    {
+      "issue": "RLT-173",
+      "code": "dates_missing",
+      "ruleId": "PA.uo.context",
+      "limitation": "The current generic date-evidence guard requires the effective date literally in permitted pinned text; it does not derive December 1, 2024 from the October 2 approval plus the enacted 60-day clause. Both v1 and v2 therefore fail that date guard when earlier evidence/currentness guards are otherwise satisfied. No live provider check or confirmation is claimed.",
+      "v1": {
+        "version": 1,
+        "effectiveFrom": "2024-12-01",
+        "approvalDatePinned": false,
+        "delayClausePinned": true,
+        "act93SnapshotHash": "87857478b90461a8cbed69a2a5178ee2808387013b21e6db5fd3f379d3fcad0c",
+        "additionalGap": "The entire pinned Act93 snapshot contains only the 60-day clause. October 2 approval was captured in the original raw research but is absent from v1 exact pins; the separate 2016 pin contains November 3 approval, not October 2, 2024. RLT-173 alone must not be represented as resolving this evidence gap."
+      },
+      "v2": {
+        "version": 2,
+        "effectiveFrom": "2024-12-01",
+        "approvalDatePinned": true,
+        "delayClausePinned": true,
+        "act93SnapshotHash": "b52ff8d65fa043cce87cf4c2d351c7b14555ff5f23dcd02d08db7e9db27beca1",
+        "basis": "Both actual approval words and the 60-day clause are quoted against this one immutable snapshot. The computed law date remains December 1, 2024; no nulling, checker bypass or fabricated December 1 quote is used."
+      },
+      "noHistoricalRewrite": true,
+      "newLocalTasksHaveComputedEffectiveStart": false,
+      "newLocalTaskScope": "The three new municipal resale-check tasks were inspected: all have effectiveFrom null and task explanations, so they do not carry this same non-null computed-start requirement. They remain unchecked and supply no local coverage or clearance. No blanket assertion about all other rule versions is made.",
+      "resolution": "RLT-173 tracks generic computed-date validation. Future supported checking still requires the owner evidence, source/currentness, privacy/budget and explicit confirmation gates. Any historical v1 evidence correction requires a separately reviewed evidence-supported revision, never rewriting releases 1 or 2."
+    }
+  ]
 }
