@@ -42,7 +42,7 @@ export function Sheet({ title, children, close, cancelRef }: { title: string; ch
   const titleRef = useRef<ComponentRef<typeof Text>>(null);
   return <Modal transparent animationType="none" onRequestClose={close} onShow={() => focusNative(titleRef.current)}>
     <View style={ui.scrim} accessibilityViewIsModal onAccessibilityEscape={close}>
-      <View style={ui.sheet}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={ui.sheetContent}>
+      <View style={ui.sheet}><ScrollView automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={ui.sheetContent}>
         <Text ref={titleRef} accessibilityRole="header" style={ui.heading}>{title}</Text>
         {children}
         <ActionButton label={homeCopy.cancel} onPress={close} buttonRef={cancelRef} />
