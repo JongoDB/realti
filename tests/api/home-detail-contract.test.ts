@@ -84,8 +84,8 @@ const homeId = "abcdef01-1234-1234-1234-123456789012";
 
 describe("docs/specs/native-apps.md · RLT-172 Home detail API contract", () => {
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); setBlobStoreForTests(null); });
-  it("raises nativeApi from 3 to 4 without changing minAppBuild", () => {
-    expect(nativeApi).toBe(4);
+  it("retains the additive API counter through the 99d release without changing minAppBuild", () => {
+    expect(nativeApi).toBe(5);
     expect(minAppBuild).toBe(0);
   });
 

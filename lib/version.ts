@@ -1,4 +1,4 @@
 export const appVersion = process.env.REALTI_VERSION ?? "";
 export const appCommit = process.env.REALTI_COMMIT ?? "";
-export const nativeApi = 4;
+export const nativeApi = 5;
 export const minAppBuild = 0;
