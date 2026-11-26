@@ -58,4 +58,15 @@ describe("docs/specs/plan.md — shared rule source presentation", () => {
     expect(link).toContain(`>${url}</span>`);
     expect(link).toContain("min-h-11");
   });
+  it.each([
+    ["law", "Law"], ["regulation", "Regulation"], ["public_form", "Public form"], ["custom", "Custom"], ["explanation", "Explanation"],
+  ] as const)("shows the supplied %s authority separately from rule status", (authorityKind, label) => {
+    const html = render({ ...source, authorityKind });
+    expect(html).toMatch(new RegExp(`<dt[^>]*>Authority</dt><dd[^>]*>${label}</dd>`));
+    expect(html).toContain("AI-drafted"); expect(html).toContain("Needs re-check"); expect(html).not.toContain("Passed");
+  });
+  it("keeps absent authority unknown rather than inferring law from a source URL or status", () => {
+    const html = render({ ...source, status: "Confirmed", authorityKind: null });
+    expect(html).toMatch(/<dt[^>]*>Authority<\/dt><dd[^>]*>Not on file<\/dd>/);
+  });
 });

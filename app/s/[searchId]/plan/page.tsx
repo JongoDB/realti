@@ -6,6 +6,8 @@ import { readPlanScreen, type PlanPreviewRow, type PlanScreenRow } from "@/lib/p
 import { readPlanChanges } from "@/lib/plans/review";
 import { Badge } from "@/components/ui/badge";
 import { StepDetail } from "@/components/realti/plan/step-detail";
+import { BuyerAgreementGuide } from "@/components/realti/plan/buyer-agreement-guide";
+import type { BuyerAgreementView } from "@/lib/plans/buyer-agreement";
 import { StepTime } from "@/components/realti/plan/step-history";
 import { EvidenceDate } from "@/components/realti/rule-source";
 import { PlanControls } from "./plan-controls";
@@ -15,11 +17,12 @@ import { planActionError } from "./action-error";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Your Plan · realti" };
 const linkClass = "inline-flex min-h-11 items-center text-sm font-semibold text-brand underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
-function PreviewSteps({ rows, searchId }: { rows: PlanPreviewRow[]; searchId: string }) {
+function PreviewSteps({ rows, searchId, agreement }: { rows: PlanPreviewRow[]; searchId: string; agreement: BuyerAgreementView }) {
   return <ul className="grid gap-3">{rows.map((row, index) => <li key={index} className="min-w-0 rounded-card border border-line bg-surface p-4 lg:p-[18px]">
     <details className="min-w-0">
       <summary className="min-h-11 cursor-pointer text-[17px] font-semibold focus-visible:outline-2 focus-visible:outline-brand">{row.title}</summary>
-      <div className="mt-4"><StepDetail mode="preview" title={row.title} fullText={row.fullText} reason={row.reason} ownerLabel={row.ownerLabel ?? copy.notOnFile} source={row.source} date={row.date} requiredDocumentRole={row.requiredDocumentRole} backHref={`/s/${searchId}/plan`} /></div>
+      <div className="mt-4"><StepDetail mode="preview" title={row.title} fullText={row.fullText} reason={row.reason} ownerLabel={row.ownerLabel ?? copy.notOnFile} source={row.source} date={row.date} requiredDocumentRole={row.requiredDocumentRole} backHref={`/s/${searchId}/plan`}
+        guide={row.guide === "buyer_agreement" ? <BuyerAgreementGuide view={agreement} currentPin={row.source.pin} /> : null} /></div>
     </details>
   </li>)}</ul>;
 }
@@ -62,8 +65,8 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
     {view.mode === "preview" ? <>
       {view.preview.guidance ? <p className="text-sm text-muted">{view.preview.guidance}</p> : null}
       {view.preview.reviewGaps.map((gap, i) => <p key={i} className="text-sm">{gap}</p>)}
-      <section aria-labelledby="preview-steps" className="grid gap-3"><h2 id="preview-steps" className="font-display text-[23px] font-bold">{copy.stepsTitle}</h2><PreviewSteps rows={view.preview.steps} searchId={searchId} /></section>
-      {view.preview.later.length ? <details className="grid gap-3"><summary className="min-h-11 cursor-pointer font-display text-[23px] font-bold">{copy.later}</summary><PreviewSteps rows={view.preview.later} searchId={searchId} /></details> : null}
+      <section aria-labelledby="preview-steps" className="grid gap-3"><h2 id="preview-steps" className="font-display text-[23px] font-bold">{copy.stepsTitle}</h2><PreviewSteps rows={view.preview.steps} searchId={searchId} agreement={view.buyerAgreement} /></section>
+      {view.preview.later.length ? <details className="grid gap-3"><summary className="min-h-11 cursor-pointer font-display text-[23px] font-bold">{copy.later}</summary><PreviewSteps rows={view.preview.later} searchId={searchId} agreement={view.buyerAgreement} /></details> : null}
     </> : <>
       {view.guidance ? <p className="text-sm text-muted">{view.guidance}</p> : null}
       {view.reviewGaps.map((gap, i) => <p key={i} className="text-sm">{gap}</p>)}
@@ -72,7 +75,7 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
       {view.nextUp ? <section aria-labelledby="next-up" className="grid gap-2 rounded-card bg-brand-tint p-4 lg:p-[18px]"><h2 id="next-up" className="font-display text-[23px] font-bold">{copy.nextUp}</h2><Link className={linkClass} href={`#step-${view.nextUp.id}`}>{view.nextUp.title}</Link></section> : !view.groups.open.length && !view.groups.afterClosing.length ? <p className="text-sm text-muted">{copy.noUnfinished}</p> : null}
       <section id="steps" aria-labelledby="plan-steps" className="grid gap-3"><h2 id="plan-steps" className="font-display text-[23px] font-bold">{copy.stepsTitle}</h2><StoredSteps rows={view.groups.open} searchId={searchId} section="steps" /></section>
       {view.groups.afterClosing.length ? <section id="after-closing" aria-labelledby="after-closing-title" className="grid gap-3"><h2 id="after-closing-title" className="font-display text-[23px] font-bold">{copy.afterClosing}</h2><StoredSteps rows={view.groups.afterClosing} searchId={searchId} section="after-closing" /></section> : null}
-      {view.groups.later.length ? <details><summary className="min-h-11 cursor-pointer font-display text-[23px] font-bold">{copy.later} ({view.counts.later})</summary><PreviewSteps rows={view.groups.later} searchId={searchId} /></details> : null}
+      {view.groups.later.length ? <details><summary className="min-h-11 cursor-pointer font-display text-[23px] font-bold">{copy.later} ({view.counts.later})</summary><PreviewSteps rows={view.groups.later} searchId={searchId} agreement={view.buyerAgreement} /></details> : null}
       {([ ["completed", copy.completed], ["earlier", copy.earlierWork] ] as const).map(([key, title]) => <details key={key} id={key} className="min-w-0"><summary className="min-h-11 cursor-pointer font-display text-[23px] font-bold">{title} ({view.counts[key]})</summary><StoredSteps rows={view.groups[key]} searchId={searchId} section={key} /></details>)}
     </>}
   </main>;
