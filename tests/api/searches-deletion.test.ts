@@ -1,6 +1,10 @@
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { revalidatePath } from "next/cache";
+import { IncomingMessage } from "node:http";
+import { Socket } from "node:net";
+import { NodeNextRequest } from "next/dist/server/base-http/node";
+import { NextRequestAdapter } from "next/dist/server/web/spec-extension/adapters/next-request";
 import type { z } from "zod";
 import { requireMember } from "../../lib/authz";
 import { dataDeletionRequests, memberships, searches, session } from "../../lib/db/schema";
@@ -136,6 +140,48 @@ describe("docs/specs/native-apps.md — 99b deletion and recovery", () => {
     const retry = await api.DELETE(request(f, "buyer", "DELETE"), context(f.searchId));
     expect(retry.status).toBe(404);
     expect(await retry.json()).toEqual({ ok: false, code: "not_found" });
+  });
+
+  it.each(["next-adapter", "empty-web-stream"] as const)("accepts a zero-byte Undo body from %s", async representation => {
+    vi.stubEnv("TRUST_DELETION_ENABLED", "true");
+    const f = await apiFixture(), api = await deletionApi();
+    await schedule(f, api.POST);
+    const original = request(f, "buyer", "DELETE");
+    const incoming = new IncomingMessage(new Socket());
+    let input: Request;
+    if (representation === "next-adapter") {
+      incoming.url = original.url;
+      incoming.method = "DELETE";
+      incoming.headers = Object.fromEntries(original.headers);
+      incoming.push(null);
+      input = NextRequestAdapter.fromNodeNextRequest(new NodeNextRequest(incoming), new AbortController().signal);
+    } else {
+      input = new Request(original, { body: new ReadableStream<Uint8Array>({ start(controller) { controller.close(); } }),
+        ...{ duplex: "half" } });
+    }
+    try {
+      expect(input.body).not.toBeNull();
+      const response = await api.DELETE(input, context(f.searchId));
+      expect(response.status).toBe(200);
+      expect(await readServerResponse(response, api.schemas.undoSearchDeletionResponseSchema, [])).toEqual({ ok: true, data: {} });
+      expect((await requireMember(f.actors.partner.userId, f.searchId)).ok).toBe(true);
+      expect((await f.db.select().from(dataDeletionRequests).where(eq(dataDeletionRequests.searchId, f.searchId)))[0].state).toBe("cancelled");
+    } finally { incoming.destroy(); }
+  });
+
+  it("refuses unauthorized Undo before consuming a supplied body", async () => {
+    vi.stubEnv("TRUST_DELETION_ENABLED", "true");
+    const f = await apiFixture(), api = await deletionApi();
+    await schedule(f, api.POST);
+    for (const role of apiRoles.filter(role => role !== "buyer")) {
+      const input = request(f, role, "DELETE", {});
+      const response = await api.DELETE(input, context(f.searchId));
+      const code = role === "anonymous" ? "unauthenticated" : ["removed", "nonmember"].includes(role) ? "not_found" : "forbidden";
+      expect(response.status, role).toBe(code === "unauthenticated" ? 401 : code === "not_found" ? 404 : 403);
+      expect(await response.json()).toEqual({ ok: false, code });
+      expect(input.bodyUsed, role).toBe(false);
+    }
+    expect((await f.db.select().from(dataDeletionRequests).where(eq(dataDeletionRequests.searchId, f.searchId)))[0].state).toBe("pending");
   });
 
   it("requires fresh sign-in for Undo and refuses after the database deadline", async () => {

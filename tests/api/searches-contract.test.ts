@@ -218,6 +218,31 @@ describe("docs/specs/native-apps.md · every Switcher API handler admission and 
     expect(await snapshot(f)).toEqual(before);
   });
 
+  it.each(["leave", "undo"] as const)("accepts a truthy zero-byte Next request stream for %s", async operation => {
+    vi.stubEnv("TRUST_DELETION_ENABLED", "true");
+    const f = await apiFixture(), handlers = await endpoints(f.searchId);
+    if (operation === "undo") {
+      const schedule = handlers.find(row => row.method === "POST" && row.name.endsWith("/deletion"))!;
+      const scheduled = await invoke(f, schedule, request(f, schedule, "buyer", JSON.stringify({ confirmation: "Fixture search", mutationId: crypto.randomUUID() })));
+      expect(scheduled.status).toBe(200);
+      expect(scheduleSearchDeletionResponseSchema.parse(await scheduled.json()).ok).toBe(true);
+    }
+    const endpoint = handlers.find(row => operation === "leave" ? row.name.endsWith("/leave") : row.method === "DELETE")!;
+    const empty = new ReadableStream<Uint8Array>({ start(controller) { controller.close(); } });
+    const input = request(f, endpoint, operation === "leave" ? "partner" : "buyer", empty);
+    expect(input.body).not.toBeNull();
+    const response = await invoke(f, endpoint, input);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, data: operation === "leave" ? { href: "/?left=1" } : {} });
+    const stored = await snapshot(f);
+    if (operation === "leave") expect(stored.members.find(row => row.searchId === f.searchId && row.userId === f.actors.partner.userId)?.removedAt).toBeInstanceOf(Date);
+    else {
+      expect(stored.searches.find(row => row.id === f.searchId)?.deletionRequestId).toBeNull();
+      expect(stored.deletions).toHaveLength(1);
+      expect(stored.deletions[0]).toMatchObject({ state: "cancelled" });
+    }
+  });
+
   it("does not let a partner cookie or forged actor headers become the buyer", async () => {
     const f = await apiFixture(), handlers = await endpoints(f.searchId), before = await snapshot(f);
     const endpoint = handlers.find(row => row.method === "PATCH")!;

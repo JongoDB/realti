@@ -4,7 +4,7 @@ import { apiFixture, apiRoles } from "./fixtures";
 import { and, eq } from "drizzle-orm";
 import { homes, memberships, offerIntents, plans, searches, user } from "../../lib/db/schema";
 import { createSearch } from "../../lib/searches/create-search";
-import { scheduleSearchDeletion } from "../../lib/data-rights/deletion";
+import * as deletion from "../../lib/data-rights/deletion";
 import * as cardReader from "../../app/searches/cards";
 
 async function collectionApi() {
@@ -146,7 +146,7 @@ describe("docs/specs/native-apps.md", () => {
   it("returns recovery-only rows even with the flag off and never reads fenced card contents", async () => {
     vi.stubEnv("TRUST_DELETION_ENABLED", "true");
     const f = await apiFixture();
-    const scheduled = await scheduleSearchDeletion({ userId: f.actors.buyer.userId, sessionCreatedAt: new Date() }, f.searchId, "Fixture search", crypto.randomUUID());
+    const scheduled = await deletion.scheduleSearchDeletion({ userId: f.actors.buyer.userId, sessionCreatedAt: new Date() }, f.searchId, "Fixture search", crypto.randomUUID());
     expect(scheduled.ok).toBe(true);
     vi.stubEnv("TRUST_DELETION_ENABLED", "false");
     const spy = vi.spyOn(cardReader, "loadSearchCards");
@@ -180,5 +180,37 @@ describe("docs/specs/native-apps.md", () => {
       return cards;
     });
     expect((await readList(f, "partner")).rows).toEqual([]);
+  });
+
+  it.each(["undone", "rescheduled"] as const)("drops a recovery row %s while its status is being read", async transition => {
+    vi.stubEnv("TRUST_DELETION_ENABLED", "true");
+    const f = await apiFixture();
+    const actor = { userId: f.actors.buyer.userId, sessionCreatedAt: new Date() };
+    const first = await deletion.scheduleSearchDeletion(actor, f.searchId, "Fixture search", crypto.randomUUID());
+    expect(first.ok).toBe(true);
+    const [before] = await f.db.select().from(searches).where(eq(searches.id, f.searchId));
+    const actual = deletion.getSearchDeletionStatus;
+    vi.spyOn(deletion, "getSearchDeletionStatus").mockImplementationOnce(async (...args) => {
+      const stale = await actual(...args);
+      expect(stale).toMatchObject({ buyer: true, canUndo: true });
+      expect(await deletion.undoSearchDeletion(actor, f.searchId)).toEqual({ ok: true });
+      if (transition === "rescheduled") {
+        expect((await deletion.scheduleSearchDeletion(actor, f.searchId, "Fixture search", crypto.randomUUID())).ok).toBe(true);
+      }
+      return stale;
+    });
+    expect((await readList(f)).rows).toEqual([]);
+    const [after] = await f.db.select().from(searches).where(eq(searches.id, f.searchId));
+    expect(after.deletionRequestId).not.toBe(before.deletionRequestId);
+    const fresh = (await readList(f)).rows[0];
+    if (transition === "undone") {
+      expect(after.deletionRequestId).toBeNull();
+      expect(fresh).toMatchObject({ name: "Fixture search", homeCount: 1 });
+      expect(fresh).not.toHaveProperty("deletion");
+    } else {
+      const status = await actual(actor.userId, f.searchId);
+      expect(fresh.deletion).toMatchObject({ buyer: true, canUndo: true,
+        requestedAt: status!.requestedAt.toISOString(), purgeAfter: status!.purgeAfter.toISOString() });
+    }
   });
 });
