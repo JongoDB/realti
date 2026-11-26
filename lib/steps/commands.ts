@@ -1,4 +1,5 @@
 import "server-only";
+import { captureBarrier, journalChange } from "../notifications/capture";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -65,6 +66,7 @@ export async function createStep(actor: string | null, searchId: string, input: 
     const links = await validateLinks(tx, ctx, parsed.data);
     if (!links.ok) return links;
     const [step] = await tx.insert(steps).values({ ...parsed.data, planId: ctx.plan.id, createdByUserId: ctx.actor }).returning();
+    await journalChange(tx, await captureBarrier(tx), { searchId, kind: "step.created", originId: step.id, actorUserId: ctx.actor, stepId: step.id });
     return { ok: true as const, stepId: step.id };
   });
 }

@@ -1,4 +1,5 @@
 import { lockSearchFence, searchAvailable } from "../data-rights/guards";
+import { captureBarrier } from "../notifications/capture";
 // Shared by domain commands and local fixture seeders outside Next's RSC loader.
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
@@ -163,7 +164,10 @@ export async function withContext<T>(actor: string | null, searchId: string, dea
     const context = await planContext(tx, actor, searchId, dealId, stale, read === "render");
     return context.ok ? work(tx, context) : context;
   };
-  return read ? readTransaction(run, read === "render" ? "render" : "repair") : getDb().transaction(tx => run(tx));
+  return read ? readTransaction(run, read === "render" ? "render" : "repair") : getDb().transaction(async tx => {
+    await captureBarrier(tx);
+    return run(tx);
+  });
 }
 type ContextDenial = Exclude<Awaited<ReturnType<typeof planContext>>, { ok: true }>;
 class HouseholdContextDenied extends Error {
@@ -176,6 +180,7 @@ export async function withHouseholdContext<T>(actor: string | null, searchId: st
   if (!uuidPattern.test(searchId)) return denied("not_found");
   try {
     return await getDb().transaction(async tx => {
+      await captureBarrier(tx);
       if (!await lockSearchFence(tx, actor, searchId)) return denied("not_found");
       const member = await currentMember(tx, searchId, actor);
       const role = member ? toWorkspaceRole(member.role) : null;

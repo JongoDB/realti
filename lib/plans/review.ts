@@ -1,4 +1,5 @@
 import "server-only";
+import { captureBarrier, journalChange } from "../notifications/capture";
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
@@ -322,7 +323,10 @@ async function replacementContent(tx: DomainTx, ctx: Context, pending: Pending, 
 type Emit = (event: "plan.change_reviewed" | "plan.step_removed" | "step.date_changed", ctx: Context, stepId: string, mutationId: string) => void;
 async function write<T>(work: (tx: DomainTx, emit: Emit) => Promise<T>): Promise<T> {
   const diagnostics: Parameters<typeof logEvent>[0][] = [];
-  const result = await getDb().transaction(tx => work(tx, (event, ctx, stepId, mutationId) => diagnostics.push({ msg: "plan review command recorded", event, planId: ctx.plan.id, stepId, mutationId })));
+  const result = await getDb().transaction(async tx => {
+    await captureBarrier(tx);
+    return work(tx, (event, ctx, stepId, mutationId) => diagnostics.push({ msg: "plan review command recorded", event, planId: ctx.plan.id, stepId, mutationId }));
+  });
   for (const event of diagnostics) logEvent(event);
   return result;
 }
@@ -375,6 +379,7 @@ async function replace(tx: DomainTx, ctx: Context, pending: Pending, options: Me
     return { ok: true, next, notices: [], carriedDate: null };
   }
   [next] = await tx.insert(steps).values({ ...merged.content, planId: ctx.plan.id, dealId: null, createdByUserId: ctx.actor, dueOn: merged.manualDate?.on ?? null }).returning();
+  await journalChange(tx, await captureBarrier(tx), { searchId: ctx.searchId, kind: "step.created", originId: next.id, actorUserId: ctx.actor, stepId: next.id });
   await tx.insert(planStepOrigins).values({ stepId: next.id, planId: ctx.plan.id, contextKey: candidate.contextKey, semanticKey: candidate.semanticKey, originKind: candidate.originKind, originVersion: candidate.originVersion, phase: candidate.phase, inputHash: candidate.inputHash, generatedFields: candidate.generatedFields, dateProposal: candidate.dateProposal });
   if (!adoption) await tx.update(planStepOrigins).set({ supersededByStepId: next.id }).where(eq(planStepOrigins.stepId, pending.step.id));
   return { ok: true, next, notices: merged.notices, carriedDate: merged.manualDate?.sourceEventId ?? null };
