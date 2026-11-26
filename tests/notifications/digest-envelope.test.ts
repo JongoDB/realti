@@ -9,6 +9,7 @@ import { reconcileDigestAccess } from "../../lib/notifications/digest-access";
 import { activeRecipientHash } from "../../lib/email/keys";
 import { MailFailure } from "../../lib/email/failure";
 import { evaluateReminder, readReminderGroup } from "../../lib/notifications/reminders";
+import * as digestAccess from "../../lib/notifications/digest-access";
 import * as digestSources from "../../lib/notifications/digest-sources";
 import { evaluateDigest } from "../../lib/notifications/digest";
 import { queueDailyEnvelope, dispatchEnvelope } from "../../lib/notifications/envelopes";
@@ -141,6 +142,28 @@ describe("docs/specs/notifications.md: weekly changes share the daily envelope",
       expect(f.mailer.sent).toHaveLength(0); expect(await f.db.select().from(mailAttempts)).toHaveLength(0);
       expect(await f.db.select().from(notificationDigestItems)).toMatchObject([{ outcome: "selected", attemptedAt: null }]);
       expect((await f.db.select().from(notificationRuntime))[0].leaseToken).toBeNull();
+    } finally { observed.mockRestore(); }
+  });
+
+  it("dispatches durable reminders when digest access reconciliation exhausts discovery time", async () => {
+    const f = await fixture();
+    const [pref] = (await f.db.execute<{ id: string }>(sql`select id from notification_preferences where user_id=${f.owner.id}`)).rows;
+    const group = await f.db.transaction(tx => readReminderGroup(tx, pref.id, new Date()));
+    if (!group) throw new Error("fixture reminder group");
+    const envelope = await queueDailyEnvelope(group, { now: () => new Date(), transport: f.mailer,
+      evaluate: (tx, opportunity) => evaluateReminder(tx, opportunity, new Date()) });
+    expect(envelope?.reminders).toBe(true);
+    let spent = 0; const original = digestAccess.reconcileDigestAccessInTransaction;
+    const observed = vi.spyOn(digestAccess, "reconcileDigestAccessInTransaction").mockImplementation(async (...args) => {
+      spent = 190_000; return original(...args);
+    });
+    try {
+      await expect(runNotificationWorker({ now: () => new Date(), transport: f.mailer, elapsed: () => spent }))
+        .resolves.toMatchObject({ code: "deferred", groups: 0, accepted: 1 });
+      expect(observed).toHaveBeenCalled(); expect(f.mailer.sent).toHaveLength(1);
+      expect(f.mailer.sent[0].subject).toBe("Realti: Plan reminders");
+      expect(await f.db.select().from(notificationDigestItems)).toHaveLength(0);
+      expect(await f.db.select().from(mailAttempts)).toHaveLength(1);
     } finally { observed.mockRestore(); }
   });
 
