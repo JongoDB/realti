@@ -167,6 +167,20 @@ function flow(name: string) {
 }
 
 describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
+  it('accepts the first iOS control-link confirmation before waiting for its acknowledgment', () => {
+    const calls = commands(smoke());
+    const controls = calls.filter(call => call.command === 'xcrun' && call.args?.includes('openurl') && call.args.at(-1)?.startsWith('realti://smoke-csp/flush?'));
+    const confirmations = calls.filter(call => call.command === 'maestro' && call.args?.at(-1)?.endsWith('csp-confirmation.yaml'));
+    expect(confirmations).toHaveLength(1);
+    expect(calls.indexOf(confirmations[0])).toBe(calls.indexOf(controls[0]) + 1);
+    expect(calls.indexOf(confirmations[0])).toBeLessThan(calls.indexOf(controls[1]));
+  });
+  it('scopes the Open button to the exact iOS Realti confirmation, without optional taps', () => {
+    expect(flow('csp-confirmation')).toEqual([{runFlow:{
+      when:{visible:{text:'Open in “Realti”\\?'}},
+      commands:[{tapOn:{text:'^Open$'}},{assertNotVisible:{text:'Open in “Realti”\\?'}}],
+    }}]);
+  });
   it('a failed CSP flush after readiness cannot pass the smoke', () => {
     expect(smoke({}, 'csp-flush-noack').error).toContain('CSP flush');
   });
@@ -306,13 +320,14 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
     expect(harness.env.E2E_NEXT).toBe('start');
     expect(harness.env.E2E).toBe('1');
     const flows = calls.filter(call => call.command === 'maestro' && call.args?.includes('test'));
-    expect(flows.map(call => call.args!.at(-1)?.split('/').at(-1))).toEqual(['sign-in.yaml', 'complete-sign-in.yaml', 'native-list-open.yaml', 'scroll-top.yaml', 'native-home-detail.yaml', 'shell-pre-relaunch.yaml', 'shell.yaml', 'unreachable.yaml']);
+    expect(flows.map(call => call.args!.at(-1)?.split('/').at(-1))).toEqual(['sign-in.yaml', 'csp-confirmation.yaml', 'complete-sign-in.yaml', 'native-list-open.yaml', 'scroll-top.yaml', 'native-home-detail.yaml', 'shell-pre-relaunch.yaml', 'shell.yaml', 'unreachable.yaml']);
     expect(flows.every(call => call.args!.includes(ownUDID))).toBe(true);
-    expect(flows[1].args).toEqual(expect.arrayContaining(['-e', expect.stringMatching(/^CODE=\d{6}$/)]));
+    const completeSignIn = flows.find(call => call.args?.at(-1)?.endsWith('complete-sign-in.yaml'))!;
+    expect(completeSignIn.args).toEqual(expect.arrayContaining(['-e', expect.stringMatching(/^CODE=\d{6}$/)]));
     const request = calls.indexOf(flows[0]);
     const seed = calls.findIndex(call => call.args?.some(arg => arg.endsWith('seed-native-smoke.ts')) && call.args.includes('code'));
     expect(seed).toBeGreaterThan(request);
-    expect(seed).toBeLessThan(calls.indexOf(flows[1]));
+    expect(seed).toBeLessThan(calls.indexOf(completeSignIn));
     const seeds = calls.filter(call => call.args?.some(arg => arg.endsWith('seed-native-smoke.ts')));
     expect(seeds).toHaveLength(2);
     for (const seeded of seeds) {
