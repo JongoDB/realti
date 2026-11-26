@@ -13,7 +13,7 @@ describe("docs/specs/notifications.md: capture without digest delivery", () => {
     vi.stubEnv("MAIL_HASH_KEY", undefined); vi.stubEnv("MAIL_UNSUBSCRIBE_KEY", undefined);
     vi.stubEnv("AUTH_RESEND_KEY", undefined); vi.stubEnv("NOTIFY_POSTAL_ADDRESS", undefined);
   });
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
   async function fixture() {
     // This fixture opts into reminders before mail keys are intentionally absent.
     const f = await datedReminderFixture(1);
@@ -80,6 +80,8 @@ describe("docs/specs/notifications.md: capture without digest delivery", () => {
     expect(await f.db.select().from(notificationWarningObservations)).toHaveLength(420);
   });
   it("does not let a capture-only failure suppress existing reminder delivery", async () => {
+    const noon = new Date(); noon.setUTCHours(12, 0, 0, 0);
+    vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(noon);
     const f = await fixture();
     vi.stubEnv("CRON_SECRET", "synthetic-capture-cron"); vi.stubEnv("NOTIFY_SEND_ENABLED", "true");
     vi.stubEnv("MAIL_HASH_KEY", JSON.stringify({ active: "capture1", keys: { capture1: "synthetic-capture-hash-key-test-only-123" } }));
@@ -87,7 +89,6 @@ describe("docs/specs/notifications.md: capture without digest delivery", () => {
     vi.stubEnv("RESEND_WEBHOOK_SECRET", "synthetic-webhook"); vi.stubEnv("EMAIL_REPLY_TO", "support@example.invalid");
     const worker = await import("../../lib/notifications/worker");
     const realWorker = worker.runNotificationWorker;
-    const noon = new Date(); noon.setUTCHours(12, 0, 0, 0);
     const spy = vi.spyOn(worker, "runNotificationWorker").mockImplementation(() => realWorker({ now: () => noon }));
     await f.db.execute(sql`create function pg_temp.refuse_digest_capture() returns trigger language plpgsql as $$ begin
       if new.digest_access_baseline is not null then raise exception 'PRIVATE-CAPTURE-ERROR-CANARY'; end if; return new; end $$`);
