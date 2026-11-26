@@ -2,7 +2,6 @@ export type SourceFreshnessInput = {
   intervalDays: number;
   lastSuccessAt: Date | string | null;
   nextDueAt: Date | string | null;
-  createdAt?: Date | string;
 };
 
 function instant(value: Date | string | null | undefined): Date | null {
@@ -21,10 +20,10 @@ function endOfDay(date: Date): Date {
 // July 1 obligation is independent of its configurable interval deadline.
 export function sourceCheckWindow(source: SourceFreshnessInput, now: Date) {
   const success = instant(source.lastSuccessAt);
-  const baseline = success ?? instant(source.createdAt) ?? instant(source.nextDueAt) ?? now;
+  const baseline = success ?? instant(source.nextDueAt) ?? now;
   const intervalDay = startOfDay(baseline);
   if (success) intervalDay.setUTCDate(intervalDay.getUTCDate() + source.intervalDays);
-  const intervalDeadline = instant(source.nextDueAt) ?? endOfDay(intervalDay);
+  const intervalDeadline = endOfDay(intervalDay);
   const july = startOfDay(baseline);
   july.setUTCMonth(6, 1);
   if (july <= baseline) july.setUTCFullYear(july.getUTCFullYear() + 1);
@@ -48,12 +47,12 @@ export function sourceCheckWindow(source: SourceFreshnessInput, now: Date) {
 // still overdue. A successful later recovery must not erase a missed July 1.
 export function sourceOverdueDeadlines(source: SourceFreshnessInput, now: Date): Date[] {
   const success = instant(source.lastSuccessAt);
-  // Without a success/creation timestamp, the persisted initial deadline still
-  // establishes that this source existed before the next annual check day.
-  const baseline = success ?? instant(source.createdAt) ?? instant(source.nextDueAt) ?? now;
+  // A never-fetched source retains its real insertion/import timestamp in
+  // next_due_at. After a success, retrieval plus interval is authoritative.
+  const baseline = success ?? instant(source.nextDueAt) ?? now;
   const intervalDay = startOfDay(baseline);
   if (success) intervalDay.setUTCDate(intervalDay.getUTCDate() + source.intervalDays);
-  const intervalDeadline = instant(source.nextDueAt) ?? endOfDay(intervalDay);
+  const intervalDeadline = endOfDay(intervalDay);
   const july = startOfDay(baseline);
   july.setUTCMonth(6, 1);
   if (july <= baseline) july.setUTCFullYear(july.getUTCFullYear() + 1);
