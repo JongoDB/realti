@@ -114,7 +114,7 @@ describe("docs/specs/state-rules.md · RLT-39 cron boundary", () => {
     expect(db.end).toHaveBeenCalledTimes(1);
   });
 
-  it.each([["busy", 200], ["disabled", 200], ["retry", 503]] as const)("returns fixed counts for worker %s and closes its connection", async (code, status) => {
+  it.each([["busy", 200], ["disabled", 200], ["provider_unavailable", 200], ["retry", 503]] as const)("returns fixed counts for worker %s and closes its connection", async (code, status) => {
     adapter.run.mockResolvedValue({ code, attempted: 0, succeeded: 0, postponed: 0, failed: 0 });
     const response = await GET(request());
     expect(response.status).toBe(status);
@@ -145,7 +145,7 @@ describe("docs/specs/state-rules.md · RLT-39 cron boundary", () => {
       expect(streams.stderr).toHaveBeenCalledTimes(1);
       expect(streams.lines()).toHaveLength(1);
       const payload = JSON.parse(streams.lines()[0]);
-      expect(payload).toMatchObject({ level: "error", event: "rules.ingestion_failed", code: "ingestion_failed" });
+      expect(payload).toMatchObject({ level: "error", event: "rules.recrawl_failed", msg: "rules recrawl failed", code: "ingestion_failed" });
       expect(payload.error).toEqual({ nodes: [{ id: 0, type: "TypeError", code: "ingestion_failed", message: "TypeError: ingestion_failed", stack: [] }], truncated: false });
       expect(Object.keys(payload).sort()).toEqual(["code", "correlationId", "error", "event", "level", "msg", "release"].sort());
       expect(streams.lines().join("\n")).not.toContain("PRIVATE");
@@ -161,7 +161,7 @@ describe("docs/specs/state-rules.md · RLT-39 cron boundary", () => {
       expect(streams.stdout).not.toHaveBeenCalled();
       expect(streams.stderr).toHaveBeenCalledTimes(1);
       const payload = JSON.parse(streams.lines()[0]);
-      expect(payload).toMatchObject({ code: "ingestion_failed", error: { nodes: [{ type: "Error", code: "ingestion_failed", message: "Error: ingestion_failed", stack: [] }] } });
+      expect(payload).toMatchObject({ event: "rules.recrawl_failed", msg: "rules recrawl failed", code: "ingestion_failed", error: { nodes: [{ type: "Error", code: "ingestion_failed", message: "Error: ingestion_failed", stack: [] }] } });
       expect(streams.lines().join("\n")).not.toContain("PRIVATE");
     } finally { streams.restore(); }
   });

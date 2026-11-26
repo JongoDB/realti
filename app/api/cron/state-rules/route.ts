@@ -48,7 +48,7 @@ export async function GET(request: Request) {
     // its message, stack, causes, or provider response to a diagnostic sink.
     const name = [TypeError, RangeError, ReferenceError, SyntaxError, URIError, EvalError, AggregateError]
       .find(type => error instanceof type)?.name ?? "Error";
-    await logEvent({ event: "rules.ingestion_failed", level: "error", msg: "rules ingestion failed", code: "ingestion_failed", error: { name, code: "ingestion_failed" } });
+    await logEvent({ event: "rules.recrawl_failed", level: "error", msg: "rules recrawl failed", code: "ingestion_failed", error: { name, code: "ingestion_failed" } });
     return reply("retry", 503);
   }
 }

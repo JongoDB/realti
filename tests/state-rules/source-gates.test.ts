@@ -43,6 +43,20 @@ describe("docs/specs/state-rules.md: source rights and request gates", () => {
   it("treats robots 404 as no policy and rejects an oversize source", async () => {
     await expect(createPreflight(async (url) => url.pathname === "/robots.txt" ? new Response("", { status: 404 }) : new Response("", { headers: { "content-type": "application/pdf", "content-length": "20000001" } }))(publicPdf)).rejects.toThrow("source_too_large");
   });
+  it("allows a robots 404 with no crawl delay while still checking source headers", async () => {
+    const requests: { url: string; headersOnly: boolean }[] = [];
+    const preflight = createPreflight(async (url, headersOnly) => {
+      requests.push({ url: url.href, headersOnly });
+      return url.pathname === "/robots.txt"
+        ? new Response("User-agent: *\nDisallow: /\nCrawl-delay: 90", { status: 404 })
+        : new Response(null, { headers: { "content-type": "application/pdf", "content-length": "1000" } });
+    });
+    await expect(preflight(publicPdf)).resolves.toEqual({ finalUrl: publicPdf.canonicalUrl, kind: "pdf", crawlDelayMs: 0, robotsDecision: "allowed" });
+    expect(requests).toEqual([
+      { url: new URL("/robots.txt", publicPdf.canonicalUrl).href, headersOnly: false },
+      { url: publicPdf.canonicalUrl, headersOnly: true },
+    ]);
+  });
   it("gates source and robots redirect destinations before sending requests", async () => {
     for (const robotsRedirect of [true, false]) {
       const calls: string[] = [];

@@ -73,6 +73,7 @@ type LogEventName =
   | "rules.source_registered"
   | "rules.ingested"
   | "rules.ingestion_failed"
+  | "rules.recrawl_failed"
   | "rules.ingestion_postponed"
   | "rules.ai_drafted"
   | "rules.ai_checked"
@@ -120,6 +121,7 @@ const messages: Record<LogEventName, string> = {
   "rules.source_registered": "rules source registered",
   "rules.ingested": "rules ingested",
   "rules.ingestion_failed": "rules ingestion failed",
+  "rules.recrawl_failed": "rules recrawl failed",
   "rules.ingestion_postponed": "rules ingestion postponed",
   "rules.ai_drafted": "rules AI drafted",
   "rules.ai_checked": "rules AI checked",
