@@ -11,6 +11,7 @@ import type { Mailer } from "../../lib/email/mailer";
 import { MailFailure } from "../../lib/email/failure";
 import * as foundation from "../../lib/notifications/envelopes";
 import * as meter from "../../lib/email/meter";
+import * as capture from "../../lib/observability/capture";
 import { renderEnvelope } from "../../lib/notifications/template";
 import { queueDailyEnvelope } from "../../lib/notifications/envelopes";
 import { resetApp } from "../helpers/db";
@@ -18,6 +19,7 @@ import { fakeEligibility, selectedRuntime } from "./fixtures";
 import { datedReminderFixture } from "./reminder-fixtures";
 
 const start = new Date("2026-11-25T12:00:00Z");
+const scanComplete = "ffffffff-ffff-ffff-ffff-ffffffffffff";
 type Group = { preferenceId: string; searchId: string; userId: string; batchOn: string; opportunities: Parameters<typeof queueDailyEnvelope>[0]["opportunities"]; priority: 0 | 1 | 3; oldestOn: string };
 let clock: Date;
 let elapsed: number;
@@ -56,7 +58,7 @@ describe("docs/specs/notifications.md · bounded reminder worker and Cron", () =
     expect(policy.readReminderGroup).toHaveBeenCalledWith(expect.anything(), g.preferenceId, start, expect.any(Function));
     expect(policy.evaluateReminder.mock.calls.length).toBeGreaterThanOrEqual(206);
     const [runtime] = await getDb().select().from(notificationRuntime);
-    expect(runtime).toMatchObject({ cursor: null, batchOn: "2026-11-25", leaseToken: null, lastSuccessAt: clock });
+    expect(runtime).toMatchObject({ cursor: scanComplete, batchOn: "2026-11-25", leaseToken: null, lastSuccessAt: clock });
     expect(await getDb().select().from(mailAttempts)).toHaveLength(1);
   });
 
@@ -95,6 +97,63 @@ describe("docs/specs/notifications.md · bounded reminder worker and Cron", () =
     await (await worker()).runNotificationWorker({ ...options(), transport });
     expect(policy.readReminderGroup.mock.calls.map(call => call[1])).toEqual(sorted.map(g => g.preferenceId));
     expect(transport.send).toHaveBeenCalledTimes(2);
+  });
+
+  it("completed discovery is durable: a same-day owner retry scans no preferences, while a new day restarts", async () => {
+    const g = await group(1); const send = vi.fn<Mailer["send"]>();
+    await (await worker()).runNotificationWorker({ ...options(), transport: { send } });
+    expect((await getDb().select().from(notificationRuntime))[0].cursor).toBe(scanComplete);
+    policy.readReminderGroup.mockClear();
+    await (await worker()).runNotificationWorker({ ...options(), transport: { send } });
+    expect(policy.readReminderGroup).not.toHaveBeenCalled(); expect(send).toHaveBeenCalledTimes(1);
+    clock = new Date("2026-11-26T12:00:00Z"); vi.setSystemTime(clock); elapsed = 0;
+    await (await worker()).runNotificationWorker({ ...options(), transport: { send } });
+    expect(policy.readReminderGroup.mock.calls.map(call => call[1])).toEqual([g.preferenceId]);
+    expect((await getDb().select().from(notificationRuntime))[0]).toMatchObject({ batchOn: "2026-11-26", cursor: scanComplete });
+  });
+
+  it("reserves 60 seconds for sending discovered work and resumes partial discovery on the next run", async () => {
+    const gs = [await group(1), await group(1), await group(1)].sort((a, b) => a.preferenceId.localeCompare(b.preferenceId));
+    const send = vi.fn<Mailer["send"]>();
+    let discoveryMs = 0;
+    policy.readReminderGroup.mockImplementation(async (_tx, id) => { elapsed += 90_000; discoveryMs += 90_000; return groups.get(id); });
+    const first = await (await worker()).runNotificationWorker({ ...options(), transport: { send } });
+    expect(first).toMatchObject({ code: "deferred", groups: 1, firstAttempts: 1, accepted: 1 });
+    expect(discoveryMs).toBe(180_000);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect((await getDb().select().from(notificationRuntime))[0]).toMatchObject({ cursor: gs[0].preferenceId, lastSuccessAt: null });
+    expect(await getDb().select().from(notificationDeliveries)).toHaveLength(1);
+    policy.readReminderGroup.mockReset().mockImplementation(async (_tx, id) => groups.get(id)); elapsed = 0;
+    expect(await (await worker()).runNotificationWorker({ ...options(), transport: { send } })).toMatchObject({ code: "ok", firstAttempts: 2, accepted: 2 });
+    expect(policy.readReminderGroup.mock.calls.map(call => call[1])).toEqual(gs.slice(1).map(g => g.preferenceId));
+    expect(send).toHaveBeenCalledTimes(3);
+    expect((await getDb().select().from(notificationRuntime))[0].cursor).toBe(scanComplete);
+  });
+
+  it("a partial batch prioritizes only durable discovered groups; an unseen day-of group waits for resume", async () => {
+    const gs = [await group(1), await group(1), await group(1)].sort((a, b) => a.preferenceId.localeCompare(b.preferenceId));
+    gs[0].opportunities[0].lead = 3; gs[1].opportunities[0].lead = 1; gs[2].opportunities[0].lead = 0;
+    policy.readReminderGroup.mockImplementation(async (_tx, id) => { elapsed += 60_000; return groups.get(id); });
+    const send = vi.fn<Mailer["send"]>();
+    expect(await (await worker()).runNotificationWorker({ ...options(), transport: { send } })).toMatchObject({ code: "deferred", firstAttempts: 2 });
+    expect(send.mock.calls.map(([mail]) => mail.text)).toEqual([expect.stringContaining("Tomorrow: 1 step"), expect.stringContaining("3 days away: 1 step")]);
+    expect((await getDb().select().from(notificationRuntime))[0].cursor).toBe(gs[1].preferenceId);
+    policy.readReminderGroup.mockReset().mockImplementation(async (_tx, id) => groups.get(id)); elapsed = 0;
+    await (await worker()).runNotificationWorker({ ...options(), transport: { send } });
+    expect(send).toHaveBeenCalledTimes(3); expect(send.mock.calls[2][0].text).toContain("Due today in your Plan: 1 step");
+  });
+
+  it("refuses 09:59 UTC without altering yesterday's cursor or queue, then begins the new batch at 10:00", async () => {
+    await group(1); const priorCursor = crypto.randomUUID(); const priorSuccess = new Date("2026-11-24T12:00:00Z");
+    await getDb().update(notificationRuntime).set({ batchOn: "2026-11-24", cursor: priorCursor, lastSuccessAt: priorSuccess });
+    clock = new Date("2026-11-25T09:59:59.999Z"); vi.setSystemTime(clock);
+    const before = (await getDb().select().from(notificationRuntime))[0]; const send = vi.fn<Mailer["send"]>();
+    expect(await (await worker()).runNotificationWorker({ ...options(), transport: { send } })).toEqual({ code: "too_early", groups: 0, firstAttempts: 0, attempts: 0, accepted: 0 });
+    expect((await getDb().select().from(notificationRuntime))[0]).toEqual(before);
+    expect(send).not.toHaveBeenCalled(); expect(policy.readReminderGroup).not.toHaveBeenCalled();
+    clock = new Date("2026-11-25T10:00:00Z"); vi.setSystemTime(clock);
+    expect(await (await worker()).runNotificationWorker({ ...options(), transport: { send } })).toMatchObject({ code: "ok", firstAttempts: 1 });
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("does not checkpoint or finish after losing generation ownership", async () => {
@@ -263,10 +322,13 @@ describe("docs/specs/notifications.md · bounded reminder worker and Cron", () =
     expect(send).toHaveBeenCalledTimes(1); expect(await getDb().select().from(notificationDeliveries)).toHaveLength(1);
   });
   it.each([{ used: 224_999, sends: 1, code: "ok" }, { used: 225_000, sends: 0, code: "deferred" }])("admits a first attempt only with strictly more than 15 seconds remaining ($used ms used)", async ({ used, sends, code }) => {
-    await group(1);
-    policy.readReminderGroup.mockImplementation(async (_tx, id) => { elapsed = used; return groups.get(id); });
+    const g = await group(1);
+    await queueDailyEnvelope(g, { evaluate: policy.evaluateReminder, now: () => clock });
+    await getDb().update(notificationRuntime).set({ cursor: scanComplete, batchOn: g.batchOn });
+    let reads = 0;
     const send = vi.fn<Mailer["send"]>();
-    expect((await (await worker()).runNotificationWorker({ ...options(), transport: { send } })).code).toBe(code);
+    expect((await (await worker()).runNotificationWorker({ ...options(), elapsed: () => reads++ === 0 ? 0 : used, transport: { send } })).code).toBe(code);
+    expect(policy.readReminderGroup).not.toHaveBeenCalled();
     expect(send).toHaveBeenCalledTimes(sends);
     expect(await getDb().select().from(mailAttempts)).toHaveLength(sends);
   });
@@ -294,7 +356,22 @@ describe("docs/specs/notifications.md · bounded reminder worker and Cron", () =
     expect(await reply.json()).toEqual(result); expect(reply.headers.get("cache-control")).toBe("private, no-store");
     called.mockRejectedValueOnce(new Error("PRIVATE-PROVIDER-ERROR-CANARY"));
     const failed = await (await route()).GET(new Request("https://realti.example/api/cron/notifications", { headers: { authorization: "Bearer synthetic-cron-token" } }));
-    expect(failed.status).toBe(503); expect(await failed.json()).toEqual({ code: "retry" });
+    expect(failed.status).toBe(500); expect(await failed.json()).toEqual({ code: "retry" });
+  });
+  it("logs an unexpected worker failure through the structured logger with only safe error class and code", async () => {
+    vi.stubEnv("CRON_SECRET", "synthetic-cron-token");
+    const raw = Object.assign(new TypeError("PRIVATE-STEP-CANARY owner@example.com Bearer PRIVATE-TOKEN"), { code: "ECONNRESET", cause: new Error("PRIVATE-CAUSE-CANARY"), recipient: "private@example.com" });
+    vi.spyOn(await worker(), "runNotificationWorker").mockRejectedValueOnce(raw);
+    const monitored = vi.spyOn(capture, "captureError").mockResolvedValue();
+    const lines: string[] = [];
+    vi.spyOn(process.stderr, "write").mockImplementation(chunk => { lines.push(String(chunk)); return true; });
+    const response = await (await route()).GET(new Request("https://realti.example/api/cron/notifications", { headers: { authorization: "Bearer synthetic-cron-token" } }));
+    expect(response.status).toBe(500); expect(await response.json()).toEqual({ code: "retry" });
+    const events = lines.map(line => JSON.parse(line)).filter(event => event.event === "notification.failed");
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ event: "notification.failed", code: "ECONNRESET", error: { nodes: [{ type: "TypeError", code: "ECONNRESET", stack: [] }] } });
+    expect(monitored).toHaveBeenCalledWith({ name: "TypeError", code: "ECONNRESET" }, expect.anything());
+    expect(JSON.stringify([events, monitored.mock.calls])).not.toMatch(/PRIVATE-|owner@example|private@example/);
   });
   it("configures only the specified daily production Cron", async () => {
     expect(JSON.parse(await readFile("vercel.json", "utf8"))).toEqual(expect.objectContaining({ crons: expect.arrayContaining([{ path: "/api/cron/data-rights", schedule: "0 13 * * *" }, { path: "/api/cron/notifications", schedule: "0 12 * * *" }]) }));

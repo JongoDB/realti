@@ -1,5 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { runNotificationWorker } from "../../../../lib/notifications/worker";
+import { logEvent } from "../../../../lib/log";
+import { serializeError } from "../../../../lib/observability/serialize";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -18,5 +20,12 @@ export async function GET(request: Request) {
   try {
     const result = await runNotificationWorker();
     return Response.json(result, { status: result.code === "disabled" ? 503 : 200, headers });
-  } catch { return reply("retry", 503); }
+  } catch (error) {
+    const failure = serializeError(error)?.nodes[0];
+    const code = failure?.code ?? "unknown";
+    // The logger and monitoring receive only the allowlisted root class/code.
+    // Never pass the provider/SQL exception, its message, stack or cause graph.
+    await logEvent({ event: "notification.failed", msg: "", code, error: { name: failure?.type ?? "Error", code } });
+    return reply("retry", 500);
+  }
 }
