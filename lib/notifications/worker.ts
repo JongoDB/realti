@@ -1,0 +1,175 @@
+import { and, eq, gt, inArray, isNotNull, notInArray, sql } from "drizzle-orm";
+import { getDb } from "../db/client";
+import { notificationDeliveries as deliveries, notificationOpportunities as opportunities, notificationPreferences as preferences, notificationRuntime as runtimeTable } from "../db/schema";
+import { mailOrigin } from "../email/config";
+import { mailKeyring } from "../email/keys";
+import type { Mailer } from "../email/mailer";
+import { databaseNow, lockMailRuntime } from "../email/meter";
+import type { DomainTx } from "../plans/commands";
+import { claimNotificationRun, dispatchEnvelope, queueDailyEnvelope, type EnvelopeDependencies } from "./envelopes";
+import { evaluateReminder, readReminderGroup, ReminderScanInterrupted } from "./reminders";
+
+export type NotificationWorkerDependencies = {
+  transport?: Mailer;
+  now?: () => Date;
+  /** Monotonic milliseconds; independent of the authorization/database clock. */
+  elapsed?: () => number;
+  wait?: (milliseconds: number) => Promise<void>;
+  random?: () => number;
+};
+export type NotificationWorkerResult = {
+  code: "ok" | "disabled" | "busy" | "deferred" | "stale";
+  groups: number;
+  firstAttempts: number;
+  attempts: number;
+  accepted: number;
+};
+
+const budget = 240_000;
+const providerBound = 10_000;
+const dispatchMargin = providerBound + 5_000;
+const pageSize = 100;
+const firstAttemptLimit = 60;
+const enabled = () => process.env.VERCEL_ENV === "production" && process.env.NOTIFY_SEND_ENABLED === "true";
+
+/** Only a Cron/owner invocation calls this; never schedules its own continuation. */
+export async function runNotificationWorker(deps: NotificationWorkerDependencies = {}): Promise<NotificationWorkerResult> {
+  const result: NotificationWorkerResult = { code: "disabled", groups: 0, firstAttempts: 0, attempts: 0, accepted: 0 };
+  if (!enabled()) return result;
+  // These pure foundation parsers can fail closed without hiding SQL failures.
+  try { mailOrigin(); mailKeyring("MAIL_HASH_KEY"); mailKeyring("MAIL_UNSUBSCRIBE_KEY"); }
+  catch { return result; }
+  const elapsed = deps.elapsed ?? (() => performance.now());
+  const started = elapsed();
+  const remaining = () => budget - (elapsed() - started);
+  const moment = (tx: DomainTx) => deps.now ? Promise.resolve(deps.now()) : databaseNow(tx);
+  let dispatching = false;
+  const canDispatch = () => remaining() > dispatchMargin && enabled();
+  const canEvaluate = () => (dispatching ? canDispatch() : remaining() > 0 && enabled());
+  const foundation: EnvelopeDependencies = {
+    transport: deps.transport, now: deps.now, random: deps.random, canDispatch,
+    evaluate: async (tx, opportunity) => {
+      if (!canEvaluate()) throw new ReminderScanInterrupted();
+      const evaluation = await evaluateReminder(tx, opportunity, await moment(tx));
+      if (!canEvaluate()) throw new ReminderScanInterrupted();
+      return evaluation;
+    },
+  };
+  // The foundation owns all sender configuration validation and the 330-second
+  // DB-clock lease. Missing configuration cannot fall back to another sender.
+  const run = await claimNotificationRun(foundation);
+  if (!run) return { ...result, code: "busy" };
+  const ownedRun = run;
+  let batchOn: string | undefined;
+  let completed = false;
+  const owns = (runtime: typeof runtimeTable.$inferSelect, now: Date) =>
+    runtime.generation === ownedRun.generation && runtime.leaseToken === ownedRun.token &&
+    !!runtime.leaseExpiresAt && runtime.leaseExpiresAt > now;
+
+  // Every checkpoint/finish is serialized with sender selection and checked
+  // against token, generation, DB time and the invocation's UTC batch date.
+  async function checkpoint(cursor: string | null, finish = false) {
+    return getDb().transaction(async tx => {
+      const runtime = await lockMailRuntime(tx); const now = await moment(tx);
+      if (!owns(runtime, now) || (batchOn && now.toISOString().slice(0, 10) !== batchOn)) return false;
+      await tx.update(runtimeTable).set(finish
+        ? { leaseToken: null, leaseExpiresAt: null, ...(completed ? { lastSuccessAt: now } : {}) }
+        : { cursor, batchOn }).where(and(eq(runtimeTable.id, 1), eq(runtimeTable.leaseToken, ownedRun.token), eq(runtimeTable.generation, ownedRun.generation)));
+      return true;
+    });
+  }
+
+  result.code = "deferred";
+  try {
+    const initial = await getDb().transaction(async tx => {
+      const runtime = await lockMailRuntime(tx); const now = await moment(tx);
+      if (!owns(runtime, now)) return null;
+      batchOn = now.toISOString().slice(0, 10);
+      const cursor = runtime.batchOn === batchOn ? runtime.cursor : null;
+      await tx.update(runtimeTable).set({ batchOn, cursor }).where(eq(runtimeTable.id, 1));
+      return { cursor };
+    });
+    if (!initial) { result.code = "stale"; return result; }
+    let cursor = initial.cursor;
+    // Discovery commits complete groups before moving its sole UUID cursor.
+    // A crash can replay an enqueue, but cannot skip a group or split its mail.
+    for (;;) {
+      if (remaining() <= 0) return result;
+      const page = await getDb().select({ id: preferences.id }).from(preferences)
+        .where(and(eq(preferences.reminders, true), cursor ? gt(preferences.id, cursor) : undefined))
+        .orderBy(preferences.id).limit(pageSize);
+      if (!page.length) break;
+      for (const pref of page) {
+        if (remaining() <= 0 || !enabled()) return result;
+        const group = await getDb().transaction(async tx => {
+          const [runtime] = await tx.select().from(runtimeTable).where(eq(runtimeTable.id, 1));
+          const now = await moment(tx);
+          if (!runtime || !owns(runtime, now) || now.toISOString().slice(0, 10) !== batchOn) return { stale: true as const };
+          return { group: await readReminderGroup(tx, pref.id, now, () => remaining() > 0 && enabled()) };
+        });
+        if ("stale" in group) { result.code = "stale"; return result; }
+        if (remaining() <= 0) return result;
+        if (group.group) await queueDailyEnvelope(group.group, foundation);
+        if (!await checkpoint(pref.id)) { result.code = "stale"; return result; }
+        cursor = pref.id; result.groups++;
+      }
+    }
+    if (!await checkpoint(null)) { result.code = "stale"; return result; }
+
+    // All discovered groups now exist durably. UUID scan order must not choose
+    // who gets today's scarce first attempts. Frozen retries use the same rank.
+    const deferred = new Set<string>();
+    const wait = deps.wait ?? (ms => new Promise(resolve => setTimeout(resolve, ms)));
+    while (canDispatch()) {
+      const candidates = await getDb().select({ envelope: deliveries,
+        priority: sql<number>`coalesce(min(${opportunities.lead}), 4)`,
+        oldest: sql<string>`coalesce(min(${opportunities.dueOn}), ${deliveries.batchOn})`,
+      }).from(deliveries).leftJoin(opportunities, eq(opportunities.envelopeId, deliveries.id))
+        .where(and(inArray(deliveries.state, ["pending", "claimed"]),
+          deferred.size ? notInArray(deliveries.id, [...deferred]) : undefined,
+          result.firstAttempts >= firstAttemptLimit ? isNotNull(deliveries.firstAttemptAt) : undefined))
+        .groupBy(deliveries.id)
+        .orderBy(sql`coalesce(min(${opportunities.lead}), 4)`, sql`coalesce(min(${opportunities.dueOn}), ${deliveries.batchOn})`, deliveries.id)
+        .limit(pageSize);
+      if (!candidates.length) break;
+      const { envelope } = candidates[0];
+      const ready = await getDb().transaction(async tx => {
+        const [runtime] = await tx.select().from(runtimeTable).where(eq(runtimeTable.id, 1));
+        const now = await moment(tx);
+        if (!runtime || !owns(runtime, now) || now.toISOString().slice(0, 10) !== batchOn) return null;
+        return Math.max(0, Math.max(envelope.retryAt?.getTime() ?? 0, envelope.leaseExpiresAt?.getTime() ?? 0,
+          runtime.nextAttemptAt?.getTime() ?? 0, runtime.mailLeaseExpiresAt?.getTime() ?? 0) - now.getTime());
+      });
+      if (ready === null) { result.code = "stale"; return result; }
+      if (ready + dispatchMargin >= remaining()) { deferred.add(envelope.id); continue; }
+      if (ready > 0) {
+        // Short waits keep the invocation bounded and allow reauthorization on
+        // each loop; a long Retry-After stays persisted for the next invocation.
+        await wait(Math.min(ready, 1000)); continue;
+      }
+      let state: string;
+      dispatching = true;
+      try { state = await dispatchEnvelope(envelope.id, ownedRun, foundation); }
+      finally { dispatching = false; }
+      const [after] = await getDb().select().from(deliveries).where(eq(deliveries.id, envelope.id));
+      if (after) {
+        result.attempts += Math.max(0, after.attemptCount - envelope.attemptCount);
+        if (!envelope.firstAttemptAt && after.firstAttemptAt) result.firstAttempts++;
+      }
+      if (state === "accepted" || state === "delivered") result.accepted++;
+      if (state === "stale") { result.code = "stale"; return result; }
+      if (state === "pending" && after?.attemptCount === envelope.attemptCount) deferred.add(envelope.id);
+    }
+    const [pending] = await getDb().select({ id: deliveries.id }).from(deliveries)
+      .where(inArray(deliveries.state, ["pending", "claimed"])).limit(1);
+    completed = !pending && enabled() && remaining() > 0;
+    result.code = completed ? "ok" : "deferred";
+    return result;
+  } catch (error) {
+    if (!(error instanceof ReminderScanInterrupted)) throw error;
+    result.code = "deferred";
+    return result;
+  } finally {
+    if (!await checkpoint(null, true)) result.code = "stale";
+  }
+}
