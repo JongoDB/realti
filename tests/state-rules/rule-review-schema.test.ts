@@ -61,9 +61,10 @@ describe("docs/specs/state-rules.md: RLT-38 additive review schema", () => {
     const { applySchemaCli } = await api();
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
-      await applySchemaCli([], { DATABASE_URL: "postgresql://private:secret@127.0.0.1:1/test" });
+      await applySchemaCli([], { DATABASE_URL: "postgresql://usernameCanary:passwordCanary@127.0.0.1:1/test?application_name=optionCanary" });
       expect(log.mock.calls.flat().join("\n")).toContain("DRY RUN");
-      expect(log.mock.calls.flat().join("\n")).not.toContain("secret");
+      expect(log.mock.calls.flat().join("\n")).toContain('Target host: "127.0.0.1"; database: "test"');
+      for (const canary of ["usernameCanary", "passwordCanary", "optionCanary"]) expect(log.mock.calls.flat().join("\n")).not.toContain(canary);
       await expect(applySchemaCli(["--apply"], {})).rejects.toThrow(/explicit DATABASE_URL/);
       await expect(applySchemaCli(["--bad"], {})).rejects.toThrow(/Usage/);
     } finally { log.mockRestore(); }
@@ -134,7 +135,7 @@ describe("docs/specs/state-rules.md: RLT-38 complete definition guards", () => {
       await db.query("INSERT INTO rule_corrections(rule_id,version,submitter_id,submitter_attribution,submitter_role,category,field,resolved_by,resolved_attribution) VALUES ('TX.forms.review',1,$1,'recorded','agent','wording','statement',$1,'recorded')", [actorId]);
       await db.query("UPDATE rule_corrections SET field='private-field@example.invalid',suggested_value='{\"note\":\"private-submit@example.invalid\"}',locator='{\"note\":\"private-locator\"}',disposition_reason='private-resolution' WHERE submitter_id=$1",[actorId]);
       await db.query('DELETE FROM "user" WHERE id=$1', [actorId]);
-      expect((await db.query("SELECT field,suggested_value,locator,disposition_reason FROM rule_corrections")).rows).toEqual([{field:"erased",suggested_value:null,locator:null,disposition_reason:null}]);
+      expect((await db.query("SELECT field,suggested_value,locator,disposition_reason FROM rule_corrections")).rows).toEqual([{field:null,suggested_value:null,locator:null,disposition_reason:null}]);
       expect((await db.query("SELECT confirmed_by,attribution,basis FROM rule_status_projection")).rows).toEqual([{ confirmed_by: null, attribution: "erased", basis: "Recorded public review" }]);
       expect((await db.query("SELECT resolved_by,resolved_attribution FROM rule_review_items")).rows).toEqual([{ resolved_by: null, resolved_attribution: "erased" }]);
       expect((await db.query("SELECT submitter_id,submitter_attribution,resolved_by,resolved_attribution FROM rule_corrections")).rows).toEqual([{ submitter_id: null, submitter_attribution: "erased", resolved_by: null, resolved_attribution: "erased" }]);

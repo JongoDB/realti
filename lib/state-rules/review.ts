@@ -1,7 +1,8 @@
 import { logEvent } from "../log";
 import { z } from "zod";
-import { ruleContentHash, ruleSchema, type Rule } from "./model";
+import { ruleContentHash, ruleSchema, type Rule, type StatePack } from "./model";
 import { evidenceForRule, evidenceDigest, validateRuleDateEvidence } from "./review-evidence";
+import { operationalReviewCauses } from "./review-policy";
 import type { RulesConnection } from "./persistence";
 import type { ReviewActor, ReviewResult, RuleCandidateContext, RuleStatus } from "./review-types";
 
@@ -25,12 +26,12 @@ export async function reviewTransaction<T>(db: RulesConnection, work: () => Prom
 // Replay adds neither authority nor a new revision to an existing projection.
 export async function seedImportedRuleStatuses(db: RulesConnection) {
   if (!(await db.query<{ installed: string | null }>("SELECT to_regclass('public.rule_status_projection')::text AS installed")).rows[0]?.installed) return;
-  await db.query(`INSERT INTO rule_status_projection (rule_id,version,status,verification_badge,revision)
-    SELECT rule_id,version,'AI-drafted','AI-drafted',1 FROM state_rule_versions WHERE pack_id IS NOT NULL
+  await db.query(`INSERT INTO rule_status_projection (rule_id,version,status,verification_badge,revision,content_hash)
+    SELECT rule_id,version,'AI-drafted','AI-drafted',1,content_hash FROM state_rule_versions WHERE origin='import'
     ON CONFLICT (rule_id,version) DO NOTHING`);
-  await db.query(`INSERT INTO rule_status_events (rule_id,version,previous_status,next_status,actor_kind,attribution,reason,revision)
-    SELECT p.rule_id,p.version,NULL,'AI-drafted','import','not_recorded','Imported draft; independent check pending',1
-    FROM rule_status_projection p WHERE NOT EXISTS (SELECT 1 FROM rule_status_events e WHERE e.rule_id=p.rule_id AND e.version=p.version)
+  await db.query(`INSERT INTO rule_status_events (rule_id,version,previous_status,next_status,actor_kind,attribution,reason,revision,content_hash)
+    SELECT p.rule_id,p.version,NULL,'AI-drafted','import','not_recorded','Imported draft; independent check pending',1,v.content_hash
+    FROM rule_status_projection p JOIN state_rule_versions v USING(rule_id,version) WHERE v.origin='import' AND NOT EXISTS (SELECT 1 FROM rule_status_events e WHERE e.rule_id=p.rule_id AND e.version=p.version)
     ON CONFLICT (rule_id,version,revision) DO NOTHING`);
 }
 
@@ -48,21 +49,40 @@ async function lockedRule(db: RulesConnection, target: { ruleId: string; version
   return { ok: true as const, row, rule, context: row.pack };
 }
 
-export async function passingRuleCheck(db: RulesConnection, rule: Rule, context: RuleCandidateContext, now = new Date(), excludeReviewItemId?: string) {
+export type RuleCheckReadContext = {
+  calendarWarnings: ReadonlySet<string>;
+  needsRecheckAfter: ReadonlyMap<string, Date>;
+};
+// Request-scoped batch only: never cache authority across requests/transactions.
+export async function createRuleCheckReadContext(db: RulesConnection, packs?: Pick<StatePack,"calendars">[]): Promise<RuleCheckReadContext> {
+  const { importedRuleWarnings } = await import("./packs");
+  const warnings=await importedRuleWarnings(db,packs);
+  const fences=(await db.query<{rule_id:string;version:number;created_at:Date|string}>(`SELECT DISTINCT ON(rule_id,version) rule_id,version,created_at
+    FROM rule_status_events WHERE next_status='needs-re-check' ORDER BY rule_id,version,revision DESC`)).rows;
+  return {calendarWarnings:new Set(warnings.map(w=>`${w.ruleId}:${w.version}`)),needsRecheckAfter:new Map(fences.map(f=>[`${f.rule_id}:${f.version}`,new Date(f.created_at)]))};
+}
+
+export async function passingRuleCheck(db: RulesConnection, rule: Rule, context: RuleCandidateContext, now = new Date(), excludeReviewItemId?: string, readContext?: RuleCheckReadContext) {
   const contentHash = ruleContentHash(rule);
   const check = (await db.query<Check>(`SELECT id,result,evidence_hash,content_hash,findings,checked_at FROM rule_checks
     WHERE rule_id=$1 AND version=$2 AND stage='check' AND content_hash=$3 ORDER BY checked_at DESC,id DESC LIMIT 1`, [rule.ruleId, rule.version, contentHash])).rows[0];
   if (!check || check.result !== "pass" || !Array.isArray(check.findings) || check.findings.length) return { ok: false as const, code: "check_not_passed" };
+  const batch=readContext??await createRuleCheckReadContext(db);
+  const key=`${rule.ruleId}:${rule.version}`;
+  const fence=batch.needsRecheckAfter.get(key);
+  if(fence&&new Date(check.checked_at).getTime()<=fence.getTime())return {ok:false as const,code:"stale_check"};
   const evidence = await evidenceForRule(db, rule, context, now);
   if (!evidence.ok) return evidence;
   if (!validateRuleDateEvidence(rule,evidence.sections.map(s=>s.text))) return {ok:false as const,code:"dates_missing"};
   if (check.evidence_hash !== evidence.evidenceHash) return { ok: false as const, code: "stale_check" };
   if (["period", "fee", "tax"].includes(rule.effect.kind) && !rule.effectiveFrom) return { ok: false as const, code: "dates_missing" };
   // A fresh source check cannot clear an imported calendar dependency warning.
-  const { importedRuleWarnings } = await import("./packs");
-  if ((await importedRuleWarnings(db)).some(w => w.ruleId === rule.ruleId && w.version === rule.version)) return { ok: false as const, code: "unresolved_finding" };
-  const conflicts = (await db.query(`SELECT id FROM rule_review_items WHERE rule_id=$1 AND version=$2 AND state='pending'
-    AND cause<>'candidate' AND (content_hash IS NULL OR content_hash=$3) AND ($4::uuid IS NULL OR id<>$4) LIMIT 1`, [rule.ruleId, rule.version, contentHash, excludeReviewItemId ?? null])).rows;
+  if (batch.calendarWarnings.has(key)) return { ok: false as const, code: "unresolved_finding" };
+  // A fresh pass authorizes an owner's disposition of this one finding.
+  // Other findings remain pending and still block publication/confirmation;
+  // making them prerequisites for each other would create a resolution cycle.
+  const conflicts = excludeReviewItemId ? [] : (await db.query(`SELECT id FROM rule_review_items WHERE rule_id=$1 AND version=$2 AND state='pending'
+    AND cause<>'candidate' AND NOT(cause=ANY($4::text[])) AND ($3::uuid IS NULL OR id<>$3) LIMIT 1`, [rule.ruleId, rule.version, excludeReviewItemId ?? null, [...operationalReviewCauses]])).rows;
   if (conflicts.length) return { ok: false as const, code: "unresolved_finding" };
   return { ok: true as const, check, evidence };
 }

@@ -1,4 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
+import { eraseAccountCorrections } from "./account-corrections";
 
 // Closed registry: every scoped table shipped at RLT-140 has an explicit stage.
 // Public catalogs, auth, and global provider accounting are deliberately excluded.
@@ -52,3 +53,9 @@ export const erasureStages: readonly ErasureStage[] = [
 ];
 export const erasedScopeTables = [...new Set(erasureStages.filter(stage => stage.mode !== "adopt").map(stage => stage.table))];
 export function stageKey(stage: ErasureStage) { return sql.raw(`(${stage.key})::text COLLATE "C"`); }
+
+// Registered for RLT-71's future account phase only. Search erasure deliberately
+// does not iterate these steps: shared corrections have no household scope.
+export const accountErasureSteps = [
+  { table: "rule_corrections", phase: "account_cleanup", apply: eraseAccountCorrections },
+] as const;

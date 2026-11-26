@@ -26,3 +26,23 @@ describe("docs/specs/state-rules.md: physical quote locators",()=>{
   expect(validateRuleDateEvidence({...publicPack().rules[0],effectiveFrom:"2027-01-01"},["Record 2027-01-010."])).toBe(false);
  });
 });
+
+describe("docs/specs/state-rules.md: paragraph selection binds checker context",()=>{
+ it("uses the repeated quote inside paragraphs 6–8 and their adjacent context",async()=>{
+  const text=["Wrong preceding rule.","Exact quote.","Wrong following exception.","Divider.","Required adjacent before.","Correct section introduction.","Exact quote.","Correct exception.","Required adjacent after."].join("\n\n");
+  const {db,rule}=fixture(text,[]);rule.citations[0].locator={section:"paragraphs 6–8",page:null};
+  const result=await evidenceForRule(db,rule);expect(result.ok).toBe(true);if(!result.ok)throw new Error(result.code);
+  expect(result.sections[0].text).toBe(["Required adjacent before.","Correct section introduction.","Exact quote.","Correct exception.","Required adjacent after."].join("\n\n"));
+  expect(result.sections[0].text).not.toContain("Wrong");
+ });
+ it("rejects a quote that exists elsewhere but not at the claimed paragraph",async()=>{
+  const {db,rule}=fixture("Exact quote.\n\nDifferent claim.\n\nDifferent exception.",[]);rule.citations[0].locator={section:"paragraphs 2-3",page:null};
+  expect(await evidenceForRule(db,rule)).toMatchObject({ok:false,code:"quote_invalid"});
+ });
+ it("requires annual month and day to occur together in public evidence",()=>{
+  const rule={...publicPack().rules[0],effect:{kind:"period" as const,annual:{month:4,day:15},anchor:"events.closing",firstOccurrence:"on_or_after" as const,calendarId:null,calendarVersion:null,roll:"none" as const,cutoff:null,zone:"property" as const}};
+  expect(validateRuleDateEvidence(rule,["File by May 1 each year."])).toBe(false);
+  expect(validateRuleDateEvidence(rule,["File by April 15 each year."])).toBe(true);
+  expect(validateRuleDateEvidence(rule,["Annual deadline 04/15."])).toBe(true);
+ });
+});

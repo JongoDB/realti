@@ -24,6 +24,10 @@ describe("docs/specs/state-rules.md: lazy SDK and explicit request limits", () =
     expect(sdk.loaded).not.toHaveBeenCalled();
     await expect(disabled.check(rule, [section])).rejects.toMatchObject({ code: "disabled" });
     expect(sdk.loaded).not.toHaveBeenCalled();
+    const gateway = createLiveRuleAI({ RULES_LIVE_ENABLED: "true", RULES_AI_RETENTION_PATH: "gateway_zdr", RULES_AI_RETENTION_VERIFIED: "true", AI_GATEWAY_API_KEY: "synthetic-gateway-key", RULES_AI_MONTHLY_BUDGET_USD: "20" }, "monthly");
+    await expect(gateway.check(rule, [section])).rejects.toMatchObject({ code: "disabled" });
+    expect(sdk.loaded).not.toHaveBeenCalled();
+    expect(sdk.constructor).not.toHaveBeenCalled();
     const fetch = vi.fn();
     const enabled = createLiveRuleAI({ RULES_LIVE_ENABLED: "true", RULES_AI_RETENTION_PATH: "anthropic_zdr", RULES_AI_RETENTION_VERIFIED: "true", ANTHROPIC_API_KEY: "synthetic-key", RULES_AI_MONTHLY_BUDGET_USD: "20" }, "monthly", { fetch });
     expect(sdk.loaded).not.toHaveBeenCalled();

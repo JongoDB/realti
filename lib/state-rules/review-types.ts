@@ -48,13 +48,13 @@ export type RuleReviewItemView = {
   sourceDiffs: { sourceId: string; oldHash: string; newHash: string; oldText: string; newText: string }[];
 };
 export type RuleCorrectionView = {
-  id: string; ruleId: string; version: number; submitterRole: string; submitter: string;
-  category: string; field: string; suggestedValue: unknown; sourceId: string | null; locator: unknown;
+  id: string; ruleId: string; version: number; submitterRole: string | null;
+  category: string; field: string | null; suggestedValue: unknown; sourceId: string | null; locator: unknown;
   state: string; revision: number; createdAt: string; dispositionReason: string | null;
 };
 export type RuleReviewOverview = {
   rules: RuleReviewView[]; queue: RuleReviewItemView[]; corrections: RuleCorrectionView[];
-  budgets: { initial: { capMicros: number; usedMicros: number }; monthly: { capMicros: number; usedMicros: number; period: string } };
+  budgets: { initial: { capMicros: number; usedMicros: number; closedStates?:string[] }; monthly: { capMicros: number; usedMicros: number; period: string } };
   live: { enabled: boolean; path: string | null; disabledReasons: string[] };
   sources: { sourceId: string; snapshotHash: string; sourceUrl: string; publisher: string; retrievedAt: string;
     paragraphs: { index: number; text: string }[] }[];

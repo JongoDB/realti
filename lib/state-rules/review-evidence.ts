@@ -60,22 +60,28 @@ export async function evidenceForRule(db: RulesConnection, rule: Rule, context?:
     const evidence = await snapshotEvidence(db, citation.sourceId, citation.snapshotHash, now);
     if (!evidence.ok) return evidence;
     const { row } = evidence;
-    let start = row.normalized_text.indexOf(citation.quote);
-    // v2 page maps prove a physical span. A page number merely existing does
-    // not establish that this quote occurs on that page (or wholly within it).
-    if(citation.locator.page!==null && Array.isArray(row.page_map) && row.page_map.some(p=>typeof p==="object" && p!==null)) {
-      const page=row.page_map.find(p=>p && typeof p==="object" && p.page===citation.locator.page);
-      if(!page || !Number.isInteger(page.start) || !Number.isInteger(page.end) || page.start<0 || page.end>row.normalized_text.length || page.end<page.start) start=-1;
-      else {start=row.normalized_text.indexOf(citation.quote,page.start);if(start+ citation.quote.length>page.end)start=-1;}
-    }
-    if (start < 0 || !citation.quote || (citation.locator.page !== null && !pageNumbers(row.page_map).includes(citation.locator.page))) {
-      return { ok: false as const, code: "quote_invalid" };
-    }
     const paragraphs = sourceParagraphs(row.normalized_text);
-    const covering = paragraphs.filter(p => p.start < start + citation.quote.length && p.end > start);
-    if (!covering.length) return { ok: false as const, code: "quote_invalid" };
-    const first = paragraphs[Math.max(0, covering[0].index - 2)];
-    const last = paragraphs[Math.min(paragraphs.length - 1, covering.at(-1)!.index)];
+    const claimed = /^paragraphs?\s*(\d+)(?:\s*[-–—]\s*(\d+))?$/iu.exec(citation.locator.section.trim());
+    const range = claimed ? {first:Number(claimed[1]),last:Number(claimed[2]??claimed[1])} : null;
+    if(range && (range.first<1 || range.last<range.first || !paragraphs[range.first-1] || !paragraphs[range.last-1])) return {ok:false as const,code:"quote_invalid"};
+    let lower=range?paragraphs[range.first-1].start:0;
+    let upper=range?paragraphs[range.last-1].end:row.normalized_text.length;
+    if(citation.locator.page!==null) {
+      if(!pageNumbers(row.page_map).includes(citation.locator.page))return {ok:false as const,code:"quote_invalid"};
+      if(Array.isArray(row.page_map)&&row.page_map.some(p=>typeof p==="object"&&p!==null)){
+        const page=row.page_map.find(p=>p&&typeof p==="object"&&p.page===citation.locator.page);
+        if(!page||!Number.isInteger(page.start)||!Number.isInteger(page.end)||page.start<0||page.end>row.normalized_text.length||page.end<page.start)return {ok:false as const,code:"quote_invalid"};
+        lower=Math.max(lower,page.start);upper=Math.min(upper,page.end);
+      }
+    }
+    const start=row.normalized_text.indexOf(citation.quote,lower);
+    if(!citation.quote || start<lower || start+citation.quote.length>upper)return {ok:false as const,code:"quote_invalid"};
+    const covering=range?paragraphs.slice(range.first-1,range.last):paragraphs.filter(p=>p.start<start+citation.quote.length&&p.end>start);
+    if(!covering.length)return {ok:false as const,code:"quote_invalid"};
+    // The locator selects the public section, not the first same-text occurrence.
+    // Include the whole selected range and one adjacent paragraph on each side.
+    const first=paragraphs[Math.max(0,covering[0].index-2)];
+    const last=paragraphs[Math.min(paragraphs.length-1,covering.at(-1)!.index)];
     sections.push({ sourceId: citation.sourceId, snapshotHash: citation.snapshotHash,
       text: row.normalized_text.slice(first.start, last.end), start: first.start, end: last.end,
       locator: citation.locator, rights: row.rights as "public_government" | "permitted_public" });
@@ -95,10 +101,18 @@ export async function evidenceForRule(db: RulesConnection, rule: Rule, context?:
 export function validateRuleDateEvidence(rule: Rule, texts: string[]) {
   const text=texts.join("\n").normalize("NFC").toLowerCase().replace(/[,]/g,"");
   const months=["january","february","march","april","may","june","july","august","september","october","november","december"];
-  return [rule.effectiveFrom,rule.effectiveTo].every(date=>{
+  const datesValid = [rule.effectiveFrom,rule.effectiveTo].every(date=>{
     if(date===null)return true;
     const [year,month,day]=date.split("-").map(Number);
     const name=months[month-1];
     return new RegExp(`\\b${date}\\b`).test(text)||new RegExp(`\\b${name} ${day}(?:st|nd|rd|th)? ${year}\\b`).test(text)||new RegExp(`\\b${day}(?:st|nd|rd|th)? ${name} ${year}\\b`).test(text);
   });
+  if(!datesValid)return false;
+  if(rule.effect.kind!=="period" || !("annual" in rule.effect))return true;
+  const {month,day}=rule.effect.annual;
+  const name=months[month-1],short=name.slice(0,3);
+  const named=new RegExp(`\\b(?:${name}|${short}\\.?)\\s+${day}(?:st|nd|rd|th)?\\b`);
+  const reverse=new RegExp(`\\b${day}(?:st|nd|rd|th)?\\s+(?:${name}|${short}\\.?)\\b`);
+  const numeric=new RegExp(`\\b0?${month}[/-]0?${day}\\b`);
+  return named.test(text)||reverse.test(text)||numeric.test(text);
 }

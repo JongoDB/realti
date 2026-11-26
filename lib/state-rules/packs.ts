@@ -12,7 +12,7 @@ import {
 } from "./model";
 import { createRuleEngine, type RuleCheck } from "./evaluate";
 import { rulesTransaction, type RulesConnection } from "./persistence";
-import { passingRuleCheck, seedImportedRuleStatuses } from "./review";
+import { createRuleCheckReadContext, passingRuleCheck, seedImportedRuleStatuses } from "./review";
 
 // Runtime authority is never loaded from a file, including an exported/replayed one.
 export function importedEnvelope(rule: Rule): Rule {
@@ -520,34 +520,51 @@ const instant = (value: Date | string | null) => value === null ? null : new Dat
 
 // Runtime authority comes only from the exact loaded version and durable check,
 // never from a file or a review-only candidate. Reads do not mutate audit history.
-export async function readImportedPacks(
+export async function readImportedRuleState(
   db: RulesConnection,
-): Promise<StatePack[]> {
+): Promise<{ packs: StatePack[]; checks: RuleCheck[] }> {
   const releases = (
     await db.query<Release>(
       "SELECT id,pack,content_hash FROM state_pack_releases ORDER BY state,release",
     )
   ).rows;
   const packs = releases.map(release => immutablePack(statePackSchema.parse(release.pack)));
-  const warnings = await importedRuleWarnings(db, packs);
   const statuses = await importedStatuses(db);
+  // Batch calendar dependencies and status fences against the releases already
+  // loaded by this read. Older databases have neither status nor check tables.
+  const readContext = statuses.size ? await createRuleCheckReadContext(db, packs) : undefined;
+  const calendarWarnings = readContext?.calendarWarnings ?? new Set(
+    (await importedRuleWarnings(db, packs)).map(w => versionKey(w.ruleId, w.version)),
+  );
   const now = new Date();
   const projected: StatePack[] = [];
+  const checks = new Map<string, RuleCheck>();
+  const projectedVersions = new Map<string, Rule>();
   for (const pack of packs) {
     const rules: Rule[] = [];
     for (const rule of pack.rules) {
-      const row = statuses.get(versionKey(rule.ruleId, rule.version));
-      const warning = warnings.some(w => w.ruleId === rule.ruleId && w.version === rule.version);
-      if (!row) {
-        rules.push(warning ? { ...rule, status: "needs-re-check" } : rule);
+      const key = versionKey(rule.ruleId, rule.version);
+      const contentHash = ruleContentHash(rule);
+      const immutableKey = `${key}:${contentHash}`;
+      const prior = projectedVersions.get(immutableKey);
+      if (prior) {
+        rules.push(prior);
         continue;
       }
-      const contentMatches = row.loaded_content_hash === ruleContentHash(rule);
+      const row = statuses.get(key);
+      const warning = calendarWarnings.has(key);
+      if (!row) {
+        const projectedRule = warning ? { ...rule, status: "needs-re-check" as const } : rule;
+        projectedVersions.set(immutableKey, projectedRule);
+        rules.push(projectedRule);
+        continue;
+      }
+      const contentMatches = row.loaded_content_hash === contentHash;
       // A pending draft retains its lifecycle status. The engine receives no
       // pass until the independent check succeeds. A previously checked rule
       // loses eligibility immediately when evidence/checks are no longer current.
-      const pass = contentMatches && row.status !== "retired" && row.status !== "needs-re-check"
-        ? await passingRuleCheck(db, rule, pack, now) : null;
+      const pass = contentMatches && !warning && row.status !== "retired" && row.status !== "needs-re-check"
+        ? await passingRuleCheck(db, rule, pack, now, undefined, readContext) : null;
       const invalid = !contentMatches || (row.status === "Confirmed" && row.content_hash !== row.loaded_content_hash)
         || ((row.has_check || row.status === "Confirmed") && !pass?.ok);
       const status = row.status === "retired" ? "retired"
@@ -555,33 +572,33 @@ export async function readImportedPacks(
       const reviewer = row.attribution === "recorded" && row.confirmed_by && row.confirmed_at && row.basis
         ? { userId: row.confirmed_by, displayName: row.reviewer_name?.trim() || "Owner",
           confirmedAt: instant(row.confirmed_at)!, basis: row.basis } : null;
-      rules.push({ ...rule, status, reviewer,
-        lastVerifiedAt: pass?.ok ? pass.evidence.lastVerifiedAt : instant(row.last_verified_at) });
+      const projectedRule: Rule = { ...rule, status, reviewer,
+        lastVerifiedAt: pass?.ok ? pass.evidence.lastVerifiedAt : instant(row.last_verified_at) };
+      projectedVersions.set(immutableKey, projectedRule);
+      rules.push(projectedRule);
+      if (pass?.ok && status !== "needs-re-check" && status !== "retired") {
+        checks.set(key, { ruleId: rule.ruleId, version: rule.version, contentHash, result: "pass" });
+      }
     }
     projected.push({
       ...pack,
       rules,
     });
   }
-  return projected;
+  return { packs: projected, checks: [...checks.values()] };
 }
 
-// The optional pack snapshot must come from readImportedPacks. The durable row
-// and content hash are checked again here, so a caller-supplied file cannot grant
-// a check or bypass an owner warning/retirement.
+export async function readImportedPacks(db: RulesConnection): Promise<StatePack[]> {
+  return (await readImportedRuleState(db)).packs;
+}
+
+// An optional caller snapshot can only narrow database authority. File claims
+// cannot grant a check or bypass a current owner warning/retirement.
 export async function readImportedRuleChecks(db: RulesConnection, packs?: StatePack[]): Promise<RuleCheck[]> {
-  const loaded = packs ?? await readImportedPacks(db);
-  const statuses = await importedStatuses(db);
-  const checks = new Map<string, RuleCheck>();
-  const warnings = await importedRuleWarnings(db);
-  const now = new Date();
-  for (const pack of loaded) for (const rule of pack.rules) {
-    const key = versionKey(rule.ruleId, rule.version), row = statuses.get(key);
-    if (!row || ["needs-re-check", "retired"].includes(row.status) || ["needs-re-check", "retired"].includes(rule.status)
-      || row.loaded_content_hash !== ruleContentHash(rule)
-      || warnings.some(w => w.ruleId === rule.ruleId && w.version === rule.version)) continue;
-    const pass = await passingRuleCheck(db, rule, pack, now);
-    if (pass.ok) checks.set(key, { ruleId: rule.ruleId, version: rule.version, contentHash: row.loaded_content_hash, result: "pass" });
-  }
-  return [...checks.values()];
+  const { checks } = await readImportedRuleState(db);
+  if (!packs) return checks;
+  const allowed = new Set(packs.flatMap(pack => pack.rules
+    .filter(rule => rule.status !== "needs-re-check" && rule.status !== "retired")
+    .map(rule => `${versionKey(rule.ruleId, rule.version)}:${ruleContentHash(rule)}`)));
+  return checks.filter(check => allowed.has(`${versionKey(check.ruleId, check.version)}:${check.contentHash}`));
 }

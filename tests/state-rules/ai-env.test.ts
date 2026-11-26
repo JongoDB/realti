@@ -20,9 +20,13 @@ describe("docs/specs/state-rules.md: AI configuration is exact and defaults off"
     expect(usdToMicros("9007199254.740991")).toBe(Number.MAX_SAFE_INTEGER);
     expect(() => usdToMicros("9007199254.740992")).toThrow();
   });
-  it("requires each interlock and the matching allowance; gateway mapping is informational", () => {
-    const env = { RULES_LIVE_ENABLED: "true", RULES_AI_RETENTION_PATH: "gateway_zdr", RULES_AI_RETENTION_VERIFIED: "true", AI_GATEWAY_API_KEY: "synthetic", RULES_AI_INITIAL_BUDGET_USD: "150" };
-    expect(ruleAIAvailability(env, "initial")).toMatchObject({ enabled: true, budgetMicros: 150000000, warnings: ["gateway_evidence_unmapped"] });
+  it("disables unmapped Gateway evidence even with every live interlock and both allowances open", () => {
+    const env = { RULES_LIVE_ENABLED: "true", RULES_AI_RETENTION_PATH: "gateway_zdr", RULES_AI_RETENTION_VERIFIED: "true", AI_GATEWAY_API_KEY: "synthetic", RULES_AI_INITIAL_BUDGET_USD: "150", RULES_AI_MONTHLY_BUDGET_USD: "20" };
+    for (const allowance of ["initial", "monthly"] as const) expect(ruleAIAvailability(env, allowance)).toMatchObject({ enabled: false, disabledReasons: ["evidence_mapping_unverified"] });
+  });
+  it("requires each interlock and the matching allowance for the verified direct alternative", () => {
+    const env = { RULES_LIVE_ENABLED: "true", RULES_AI_RETENTION_PATH: "anthropic_zdr", RULES_AI_RETENTION_VERIFIED: "true", ANTHROPIC_API_KEY: "synthetic", RULES_AI_INITIAL_BUDGET_USD: "150" };
+    expect(ruleAIAvailability(env, "initial")).toMatchObject({ enabled: true, budgetMicros: 150000000, disabledReasons: [] });
     expect(ruleAIAvailability(env, "monthly").enabled).toBe(false);
     for (const key of Object.keys(env)) {
       const missing: Record<string, string> = { ...env }; delete missing[key];

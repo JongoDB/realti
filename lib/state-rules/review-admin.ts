@@ -4,10 +4,10 @@ import type { StatePack } from "./model";
 import type { ReviewResult } from "./review-types";
 import { requireRulesAdmin, requireRulesOrigin, withDb } from "./admin";
 import { confirmRule, setRuleStatus, editRuleCandidate, resolveRuleReviewItem, exportRuleCandidate, ruleReviewOverview } from "./review";
-import { draftRule, checkRule, retryRuleAI, settleRuleAICost } from "./ai";
+import { draftRule, checkRule, retryRuleAI, settleRuleAICost, closeInitialDrafting } from "./ai";
 import { createLiveRuleAI } from "./providers/ai-gateway";
 
-export type ReviewOperation="confirm"|"status"|"edit"|"resolve"|"export"|"draft"|"check"|"retry"|"settle";
+export type ReviewOperation="confirm"|"status"|"edit"|"resolve"|"export"|"draft"|"check"|"retry"|"settle"|"close-initial";
 
 export async function rulesReviewOverview() {
   const session=await requireRulesAdmin();
@@ -23,6 +23,7 @@ export async function reviewRuleCommand(operation:ReviewOperation,input:unknown)
   const env=process.env;
   return withDb(async db=>{
     switch(operation) {
+      case "close-initial":return closeInitialDrafting(db,actor,input as Parameters<typeof closeInitialDrafting>[2],env);
       case "settle":return settleRuleAICost(db,actor,input as Parameters<typeof settleRuleAICost>[2],env);
       case "retry":{
         const {jobId}=z.strictObject({jobId:z.uuid()}).parse(input);

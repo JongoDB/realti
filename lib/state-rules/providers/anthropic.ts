@@ -1,7 +1,7 @@
 import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
 import { ruleAIRequestTimeoutMs } from "../../limits";
-import { AIError, type AIAllowance, type AIPrivacyEvidence, type AIStageMetadata, type PreparedAIRequest, type RuleAI, type RuleDraftBrief, type SnapshotSection } from "../ai-types";
+import { AIError, type AIAllowance, type AIPrivacyEvidence, type AIStageMetadata, type AIRetentionPath, type PreparedAIRequest, type RuleAI, type RuleDraftBrief, type SnapshotSection } from "../ai-types";
 import { parseCheckOutput, parseDraftOutput, prepareCheckRequest, prepareDraftRequest } from "../ai-wire";
 import type { Rule } from "../model";
 
@@ -11,6 +11,13 @@ export type AITransportOptions = { fetch?: typeof globalThis.fetch };
 export { usdToMicros } from "../ai-types";
 export { ruleAIBudget, ruleAIAvailability } from "../ai-config";
 import { ruleAIAvailability } from "../ai-config";
+
+export function messagesRequestBody(prepared: PreparedAIRequest, path: AIRetentionPath) {
+  const body = structuredClone(prepared.body);
+  // Pure wire construction stays testable while Gateway dispatch is disabled.
+  // https://vercel.com/docs/ai-gateway/models-and-providers/provider-options.md
+  return path === "gateway_zdr" ? { ...body, providerOptions: { gateway: { zeroDataRetention: true, only: ["anthropic"] } } } : body;
+}
 
 function record(value: unknown): Record<string, unknown> { return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}; }
 function tokens(value: unknown): number | null { return Number.isSafeInteger(value) && (value as number) >= 0 ? value as number : null; }
@@ -64,9 +71,8 @@ export class AnthropicRuleAI implements RuleAI {
   private async execute(prepared: PreparedAIRequest) {
     const availability = ruleAIAvailability(this.env, this.allowance);
     if (this.paused || !availability.enabled || availability.path !== this.path) throw new AIError("disabled");
-    const body = structuredClone(prepared.body);
-    // https://vercel.com/docs/ai-gateway/models-and-providers/provider-options.md
-    const requestBody = this.path === "gateway_zdr" ? { ...body, providerOptions: { gateway: { zeroDataRetention: true, only: ["anthropic"] } } } : body;
+    const body = prepared.body;
+    const requestBody = messagesRequestBody(prepared, this.path);
     let raw: unknown;
     let requestId: string | undefined;
     // The SDK's own timeout ends at headers. Keep a caller signal alive through

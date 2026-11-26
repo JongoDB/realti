@@ -1,5 +1,5 @@
 {
-  "id": "872b5604-8ebf-4b2f-8311-a5b31158f644",
+  "id": "03bd8a52-c398-4ce9-9e5d-219156fbd910",
   "prevId": "146d2e3a-24f7-4594-8cfb-aba770c37f57",
   "version": "7",
   "dialect": "postgresql",
@@ -6184,7 +6184,7 @@
           "name": "submitter_role",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "category": {
           "name": "category",
@@ -6196,7 +6196,7 @@
           "name": "field",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "suggested_value": {
           "name": "suggested_value",

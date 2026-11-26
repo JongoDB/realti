@@ -5,7 +5,7 @@ import { searches, user } from "../db/schema";
 import type { Context } from "../deals/context";
 import { currentJurisdictions } from "../jurisdictions/model";
 import type { RuleCheck } from "../state-rules/evaluate";
-import { readImportedPacks, readImportedRuleChecks } from "../state-rules/packs";
+import { readImportedRuleState } from "../state-rules/packs";
 import type { RulesConnection } from "../state-rules/persistence";
 import type { DomainTx } from "./commands";
 import { readPlanHome } from "./context-home";
@@ -21,13 +21,12 @@ export async function loadGenerationEvidence(tx: DomainTx, state: string | null)
         if (!/^\$\d+$/.test(part)) return sql.raw(part);
         const index = Number(part.slice(1)) - 1;
         if (!params || index >= params.length) throw new Error("Missing generation evidence query parameter");
-        return sql`${params[index]}`;
+        return sql.param(params[index]);
       });
       return { rows: (await tx.execute(sql.join(chunks, sql.raw("")))).rows as T[] };
     },
   };
-  const packs = await readImportedPacks(connection);
-  return { packs, checks: await readImportedRuleChecks(connection, packs) };
+  return readImportedRuleState(connection);
 }
 // Server-only evidence seam. Neither commands nor actions accept client checks.
 export const generationEvidence = { load: loadGenerationEvidence };

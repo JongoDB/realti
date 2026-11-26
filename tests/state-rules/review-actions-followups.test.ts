@@ -1,0 +1,18 @@
+import {beforeEach,describe,expect,it,vi} from "vitest";
+const boundary=vi.hoisted(()=>({admin:vi.fn(),origin:vi.fn(),command:vi.fn(),refresh:vi.fn()}));
+vi.mock("../../lib/state-rules/admin",()=>({requireRulesAdmin:boundary.admin,requireRulesOrigin:boundary.origin}));
+vi.mock("../../lib/state-rules/review-admin",()=>({reviewRuleCommand:boundary.command}));
+vi.mock("next/cache",()=>({revalidatePath:boundary.refresh}));
+import {ruleReviewAction} from "../../app/admin/state-rules/review-actions";
+const form=(operation:string,extra:Record<string,string>={})=>{const f=new FormData();for(const[k,v]of Object.entries({operation,...extra}))f.set(k,v);return f;};
+const selections=(n:number)=>JSON.stringify(Array.from({length:n},(_,i)=>({sourceId:`public-${i}`,snapshotHash:'a'.repeat(64),firstParagraph:1,lastParagraph:1})));
+const draft=(n:number)=>form('draft',{requestId:crypto.randomUUID(),ruleId:'PA.notice',version:'1',state:'PA',topic:'disclosure',phase:'pre_offer',askRole:'agent',effectKind:'task',facts:'[]',budgetBucket:'initial',selections:selections(n)});
+describe("docs/specs/state-rules.md · RLT-38 review action follow-ups",()=>{
+ beforeEach(()=>{vi.resetAllMocks();boundary.admin.mockResolvedValue({user:{id:'owner',email:'owner@example.invalid'}});boundary.command.mockResolvedValue({ok:true});});
+ it("accepts twenty source selections and rejects twenty-one before dispatch",async()=>{expect(await ruleReviewAction(null,draft(20))).toMatchObject({ok:true});expect(boundary.command).toHaveBeenCalledOnce();boundary.command.mockClear();expect(await ruleReviewAction(null,draft(21))).toMatchObject({ok:false,code:'validation',field:'selections'});expect(boundary.command).not.toHaveBeenCalled();});
+ it.each([undefined,'',' ','0.0000000','-1'])("does not silently settle missing or malformed USD %s as zero",async amount=>{const f=form('settle',{jobId:crypto.randomUUID()});if(amount!==undefined)f.set('actualCostUsd',amount);expect(await ruleReviewAction(null,f)).toMatchObject({ok:false,code:'validation'});expect(boundary.command).not.toHaveBeenCalled();});
+ it.each([['0',0],['0.176836',176836]])("accepts explicitly typed billed amount %s",async(usd,micros)=>{const jobId=crypto.randomUUID();expect(await ruleReviewAction(null,form('settle',{jobId,actualCostUsd:usd as string}))).toMatchObject({ok:true});expect(boundary.command).toHaveBeenCalledWith('settle',{jobId,actualCostMicros:micros});});
+ it.each(['PA','MD','NC'])("closes initial drafting for %s with a deliberate reason",async state=>{expect(await ruleReviewAction(null,form('close-initial',{state,reason:' Initial drafting reviewed and complete '}))).toEqual({ok:true,operation:'close-initial'});expect(boundary.command).toHaveBeenCalledWith('close-initial',{state,reason:'Initial drafting reviewed and complete'});expect(boundary.refresh).toHaveBeenCalledWith('/admin/state-rules');});
+ it.each([{state:'TX',reason:'Done'},{state:'pa',reason:'Done'},{state:'PA',reason:''},{state:'MD',reason:' '}])("rejects invalid initial close %o",async input=>{expect(await ruleReviewAction(null,form('close-initial',input))).toMatchObject({ok:false,code:'validation'});expect(boundary.command).not.toHaveBeenCalled();});
+ it("guards owner and origin even for direct closure requests",async()=>{const f=form('close-initial',{state:'PA',reason:'Complete'});boundary.admin.mockRejectedValueOnce(new Error('NEXT_NOT_FOUND'));await expect(ruleReviewAction(null,f)).rejects.toThrow('NEXT_NOT_FOUND');boundary.origin.mockRejectedValueOnce(new Error('origin_denied'));await expect(ruleReviewAction(null,f)).rejects.toThrow('origin_denied');expect(boundary.command).not.toHaveBeenCalled();});
+});

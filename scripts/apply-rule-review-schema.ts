@@ -8,7 +8,7 @@ import type { RulesConnection } from "../lib/state-rules/persistence";
 import { rateLimitsSchemaShape } from "./apply-rate-limits-schema";
 import prerequisiteShape from "./rate-limits-schema-shape.json";
 import { SchemaScriptError, schemaScriptFailed } from "./schema-script-errors";
-import { isMain, targetClient } from "./state-pack-script";
+import { isMain, printTarget, targetClient } from "./state-pack-script";
 
 export const migration = "0023_solid_bullseye.sql";
 export const tables = ["rule_review_items", "rule_checks", "rule_status_events", "rule_status_projection", "rule_corrections"];
@@ -87,6 +87,7 @@ export async function applyRuleReviewSchema(db: RulesConnection) {
 
 export async function applySchemaCli(args: string[], env: Readonly<Record<string, string | undefined>> = process.env) {
   if (args.length > 1 || args.some(arg => arg !== "--apply")) throw new SchemaScriptError("Usage: apply-rule-review-schema.ts [--apply]");
+  printTarget(targetClient(env.DATABASE_URL));
   if (!args.includes("--apply")) {
     console.log(`DRY RUN: no connection or writes. Apply 0014–0022 first, then owner-reviewed 0023 before review consumers. Seeds imported versions as AI-drafted only. Keep all five additive tables on rollback.\n${schemaStatements().join("\n")}`);
     return;

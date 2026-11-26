@@ -23,9 +23,9 @@ export const ruleRequestTimeoutMs = 30_000;
 
 // docs/specs/state-rules.md · RLT-38. Output includes ALL billed thinking.
 export const ruleDraftInputTokens = 8_000;
-export const ruleCheckInputTokens = 4_000;
+export const ruleCheckInputTokens = 8_000;
 export const ruleAIOutputTokens = 8_192;
 export const ruleAIRequestTimeoutMs = 150_000;
 export const ruleAIMaxAttempts = 3;
 export const ruleDraftReservedCostMicros = 97_920;
-export const ruleCheckReservedCostMicros = 179_840;
+export const ruleCheckReservedCostMicros = 195_840;
