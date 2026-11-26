@@ -37,15 +37,20 @@ export class FirecrawlSourceIngestor implements SourceIngestor {
         headers:{"Content-Type":"application/json",Authorization:`Bearer ${this.env.FIRECRAWL_API_KEY!.trim()}`},
         body:JSON.stringify({url:source.canonicalUrl,formats:["markdown"],proxy:"basic",maxAge:0,storeInCache:false,onlyMainContent:false,parsers:[{type:"pdf",maxPages:limits.maxPages,pages:true}],timeout:limits.timeoutMs}),
       });
-      if([400,401,402,429].includes(response.status)) {await response.body?.cancel();return {ok:false,code:response.status===429?"provider_http_429":"provider_http_error",credits:0};}
+      if(response.status>=400&&response.status<500) {await response.body?.cancel();return {ok:false,code:response.status===429?"provider_http_429":"provider_http_error",credits:[400,401,402,429].includes(response.status)?0:null};}
       if(response.status>=500) {await response.body?.cancel();return {ok:false,code:"provider_unavailable",credits:null};}
-      const payload:unknown=JSON.parse(await boundedText(response,limits.maxTextBytes*4+100000));
+      const body=await boundedText(response,limits.maxTextBytes*4+100000);
+      let payload:unknown;
+      try{payload=JSON.parse(body);}catch{return {ok:false,code:"invalid_provider_result",credits};}
       credits=reportedCredits(payload,limits);
       if(!response.ok) return {ok:false,code:"provider_http_error",credits};
       const parsed=resultSchema.safeParse(payload);
       if(!parsed.success) return {ok:false,code:"invalid_provider_result",credits};
       const {data}=parsed.data;
-      if(data.metadata.error) return {ok:false,code:"source_http_error",credits};
+      if(data.metadata.statusCode===429)return {ok:false,code:"source_http_429",credits};
+      if(data.metadata.statusCode>=500&&data.metadata.statusCode<600)return {ok:false,code:"source_http_5xx",credits};
+      if(data.metadata.statusCode<200||data.metadata.statusCode>=300)return {ok:false,code:"source_http_error",credits};
+      if(data.metadata.error) return {ok:false,code:"source_error_page",credits};
       return {ok:true,evidence:{
         text:canonicalText(data.markdown),finalUrl:data.metadata.url,retrievedAt:new Date().toISOString(),
         providerVersion:"firecrawl-rest-v2",parserVersion:"firecrawl-pdf-default-v2",

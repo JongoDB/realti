@@ -30,6 +30,8 @@ function validateEvidence(e: FetchEvidence, source: Source, finalUrl: string, ki
   const url=checkSourceUrl(source,e.finalUrl);
   const expected=new URL(finalUrl);
   if (url.host!==expected.host || url.pathname!==expected.pathname || url.search!==expected.search) throw new IngestionError("redirect_mismatch");
+  if(e.statusCode===429) throw new IngestionError("source_http_429");
+  if(Number.isInteger(e.statusCode) && e.statusCode>=500 && e.statusCode<600) throw new IngestionError("source_http_5xx");
   if(!Number.isInteger(e.statusCode) || e.statusCode<200 || e.statusCode>=300) throw new IngestionError("source_http_error");
   const contentType=e.contentType.split(";")[0].trim().toLowerCase();
   if(kind==="pdf" ? contentType!=="application/pdf" : !["text/html","application/xhtml+xml"].includes(contentType)) throw new IngestionError("content_type");
@@ -40,7 +42,8 @@ function validateEvidence(e: FetchEvidence, source: Source, finalUrl: string, ki
   if(Buffer.byteLength(text,"utf8")>ruleTextMaxBytes) throw new IngestionError("text_too_large");
   if(!text.isWellFormed() || /[\u0000\ufffd]/.test(text)) throw new IngestionError("invalid_utf8");
   // Conservative challenge/error detection, never treat an error page as repeal.
-  if(/(?:^|\n)\s*(?:#{1,6}\s*)?(?:sign[ -]?in|log[ -]?in|not found|forbidden|internal server error|bad gateway|service unavailable)\s*(?:\n|$)|captcha|verify (?:that )?you are human|checking your browser|access denied|sign in to (?:continue|view)|log ?in (?:required|to (?:continue|view))|(?:^|\n)\s*(?:#{1,6}\s*)?(?:404(?: not found)?|500 internal server error|502 bad gateway|503 service unavailable|page not found)\s*(?:\n|$)/i.test(text)) throw new IngestionError("blocked_content");
+  if(/(?:^|\n)\s*(?:#{1,6}\s*)?(?:(?:error\s+)?(?:5\d\d|429)[\t :–-]+)?(?:internal server error|bad gateway|service unavailable|gateway time(?:out|d out)|not implemented|http version not supported|too many requests)\s*(?:\n|$)/i.test(text)) throw new IngestionError("source_error_page");
+  if(/(?:^|\n)\s*(?:#{1,6}\s*)?(?:sign[ -]?in|log[ -]?in|not found|forbidden)\s*(?:\n|$)|captcha|verify (?:that )?you are human|checking your browser|access denied|sign in to (?:continue|view)|log ?in (?:required|to (?:continue|view))|(?:^|\n)\s*(?:#{1,6}\s*)?(?:404(?: not found)?|page not found)\s*(?:\n|$)/i.test(text)) throw new IngestionError("blocked_content");
   if(!Number.isFinite(Date.parse(e.retrievedAt))) throw new IngestionError("invalid_metadata");
   if(pages.some(p=>p.page<1||p.page>maxPages||p.page>(e.totalPages ?? maxPages))||new Set(pages.map(p=>p.page)).size!==pages.length) throw new IngestionError("invalid_page_map");
   return {text,pages,normalizationVersion};

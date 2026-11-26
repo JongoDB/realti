@@ -112,6 +112,11 @@ async function initialDraftingOpen(db:RulesConnection,state:string,stableRuleId:
  if((await db.query("SELECT id FROM rule_review_items WHERE dedupe_key=$1 AND cause='initial_drafting_closed' LIMIT 1",[`initial-closed:${state}`])).rows.length)return false;
  return !(await db.query("SELECT rule_id FROM state_rule_versions WHERE rule_id=$1 LIMIT 1",[stableRuleId])).rows.length;
 }
+async function draftVersionReserved(db:RulesConnection,ruleId:string,version:number){
+ return (await db.query(`SELECT rule_id FROM state_rule_versions WHERE rule_id=$1 AND version=$2
+  UNION ALL SELECT rule_id FROM rule_review_items WHERE rule_id=$1 AND version=$2
+  AND cause='candidate' AND state='pending' AND context->>'origin'='recheck' LIMIT 1`,[ruleId,version])).rows.length>0;
+}
 async function run(db:RulesConnection,principal:Principal,work:Work,env:Environment,ai:RuleAI,now:Date,retry=false,expectedWorkHash?:string):Promise<ReviewResult<{jobId:string;itemId?:string;revision?:number;result?:string}>>{
  if(principal.kind==="owner"?!isRulesOwner(principal.actor,env):work.stage!=="check"||!("itemId" in work.input)||work.input.budgetBucket!=="monthly")return {ok:false,code:"not_found"};
  const available=ruleAIAvailability(env,work.input.budgetBucket);
@@ -126,7 +131,7 @@ async function run(db:RulesConnection,principal:Principal,work:Work,env:Environm
   if(privacy.length)return {ok:false as const,code:"privacy_evidence"};
   if(work.stage==="draft"){
    await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,38))",[work.input.brief.ruleId]);
-   if((await db.query("SELECT rule_id FROM state_rule_versions WHERE rule_id=$1 AND version=$2 LIMIT 1",[work.input.brief.ruleId,work.input.brief.version])).rows.length)return {ok:false as const,code:"version_exists"};
+   if(await draftVersionReserved(db,work.input.brief.ruleId,work.input.brief.version))return {ok:false as const,code:"version_exists"};
   }
   await db.query("UPDATE rule_jobs SET state='uncertain',error_code='lease_expired',finished_at=lease_until,lease_until=NULL WHERE job_type LIKE 'rule_ai_%' AND state='leased' AND lease_until<=$1",[now]);
   let selected:Target|undefined,sections:SnapshotSection[]=[];
@@ -210,7 +215,7 @@ async function run(db:RulesConnection,principal:Principal,work:Work,env:Environm
     // Complete quote/source validation uses persisted evidence, not model source objects.
     const evidence=await evidenceForRule(db,candidate,context,new Date());if(!evidence.ok)throw new AIError("invalid_output",metadata);
     await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,38))",[candidate.ruleId]);
-    if((await db.query("SELECT rule_id FROM state_rule_versions WHERE rule_id=$1 AND version=$2 LIMIT 1",[candidate.ruleId,candidate.version])).rows.length)throw new AIError("invalid_output",metadata);
+    if(await draftVersionReserved(db,candidate.ruleId,candidate.version))throw new AIError("invalid_output",metadata);
 
     itemId=(await db.query<{id:string}>(`INSERT INTO rule_review_items(rule_id,version,cause,dedupe_key,candidate,context,content_hash,evidence_hash,created_at,updated_at)
      VALUES($1,$2,'candidate',$3,$4,$5,$6,$7,$8,$8) RETURNING id`,[candidate.ruleId,candidate.version,`candidate:${workHash}`,JSON.stringify(candidate),JSON.stringify(context),ruleContentHash(candidate),evidence.evidenceHash,now])).rows[0].id;

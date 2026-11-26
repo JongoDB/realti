@@ -150,4 +150,36 @@ describe("docs/specs/state-rules.md: internal source rechecks use existing AI ga
     expect((await db.query("SELECT version FROM state_rule_versions")).rows).toEqual([{ version: 1 }]);
     expect(ai.calls.map(call => call.stage)).toEqual(["draft"]);
   });
+
+  it.each(["pending", "resolved"])("reserves only a pending recheck version against an owner draft: %s", async state => {
+    const f = await prepared(), candidate = f.item.candidate;
+    await db.query("UPDATE rule_review_items SET state=$2 WHERE id=$1", [f.item.id, state]);
+    const before = (await db.query("SELECT * FROM rule_review_items WHERE id=$1", [f.item.id])).rows;
+    const result = await api.draftRule(db, { userId: actorId, email: "owner@example.invalid" }, {
+      requestId: crypto.randomUUID(), brief: { ruleId: candidate.ruleId, version: candidate.version, state: candidate.scope.state, topic: candidate.topic, phase: candidate.phase, askRole: candidate.askRole, effectKind: candidate.effect.kind, facts: f.pack.facts },
+      selections: [{ sourceId: f.sourceId, snapshotHash: candidate.citations[0].snapshotHash, firstParagraph: 1, lastParagraph: 1 }], budgetBucket: "monthly",
+    }, { ...env, RULES_ADMIN_EMAIL: "owner@example.invalid" }, f.ai);
+    expect(result).toMatchObject(state === "pending" ? { ok: false, code: "version_exists" } : { ok: true });
+    expect(f.ai.calls).toHaveLength(state === "pending" ? 0 : 1);
+    expect((await db.query("SELECT id FROM rule_usage WHERE provider='rule_ai'")).rows).toHaveLength(state === "pending" ? 0 : 1);
+    expect((await db.query("SELECT * FROM rule_review_items WHERE id=$1", [f.item.id])).rows).toEqual(before);
+  });
+
+  it("rejects an in-flight owner draft when a recheck reserves its version before commit", async () => {
+    const f = await prepared(), candidate = { ...f.item.candidate, version: 3 };
+    const ai = new MemoryRuleAI({ candidate, result: "pass", findings: [], path: "anthropic_zdr" });
+    const draft = ai.draft.bind(ai);
+    ai.draft = async (...args) => {
+      await db.query(`INSERT INTO rule_review_items(rule_id,version,cause,dedupe_key,candidate,context,content_hash)
+        SELECT rule_id,3,'candidate','inflight-recheck-reservation',$2,context,$3 FROM rule_review_items WHERE id=$1`, [f.item.id, JSON.stringify(candidate), ruleContentHash(candidate)]);
+      return draft(...args);
+    };
+    expect(await api.draftRule(db, { userId: actorId, email: "owner@example.invalid" }, {
+      requestId: crypto.randomUUID(), brief: { ruleId: candidate.ruleId, version: candidate.version, state: candidate.scope.state, topic: candidate.topic, phase: candidate.phase, askRole: candidate.askRole, effectKind: candidate.effect.kind, facts: f.pack.facts },
+      selections: [{ sourceId: f.sourceId, snapshotHash: candidate.citations[0].snapshotHash, firstParagraph: 1, lastParagraph: 1 }], budgetBucket: "monthly",
+    }, { ...env, RULES_ADMIN_EMAIL: "owner@example.invalid" }, ai)).toMatchObject({ ok: false, code: "invalid_output" });
+    expect(ai.calls).toHaveLength(1);
+    expect((await db.query("SELECT context->>'origin' AS origin FROM rule_review_items WHERE cause='candidate' AND version=3")).rows).toEqual([{ origin: "recheck" }]);
+    expect((await db.query("SELECT version FROM state_rule_versions")).rows).toEqual([{ version: 1 }]);
+  });
 });

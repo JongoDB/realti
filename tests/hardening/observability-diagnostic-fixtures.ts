@@ -126,6 +126,9 @@ export const legacyMessages = [
   ]
 ] as const;
 export const ingestionCodes = [
+  "source_http_5xx",
+  "source_http_429",
+  "source_error_page",
   "provider_http_429",
   "rate_limited",
   "concurrency_limited",
