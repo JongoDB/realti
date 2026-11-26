@@ -12,7 +12,7 @@ function local(value, protocols) {
   } catch { return false; }
 }
 function empty() {
-  return { selects: 0, writes: 0, total: 0, sessions: 0, memberships: 0, backgroundMemberships: 0, batches: { photos: 0, votes: 0, comments: 0, offers: 0 } };
+  return { selects: 0, writes: 0, total: 0, sessions: 0, homesLists: 0, memberships: 0, backgroundMemberships: 0, batches: { photos: 0, votes: 0, comments: 0, offers: 0 } };
 }
 const key = Symbol.for("realti.e2e.query-counter");
 function state() {
@@ -69,6 +69,9 @@ export const queryLogger = {
     counts[select ? "selects" : "writes"]++;
     counts.total++;
     if (!select) return;
+    // listHomes reads full rows in creation order; detail/count/removal reads do not.
+    // Only retain the count, never SQL, parameters, session data or identifiers.
+    if (/\bfrom "homes" where .* order by "homes"\."created_at" desc$/i.test(query)) counts.homesLists++;
     if (/\bfrom "session"/i.test(query)) counts.sessions++;
     if (/^select "id", "search_id", "user_id", "role"/.test(query) && /\bfrom "memberships"/i.test(query)) {
       counts.memberships++;
