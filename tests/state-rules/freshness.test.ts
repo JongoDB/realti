@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sourceCheckWindow } from "@/lib/state-rules/freshness";
+import { sourceCheckWindow, sourceOverdueDeadlines } from "@/lib/state-rules/freshness";
 
 describe("docs/specs/state-rules.md: UTC source check windows", () => {
   it("requires a July 1 check despite a June 30 success and a later interval deadline", () => {
@@ -58,6 +58,26 @@ describe("docs/specs/state-rules.md: UTC source check windows", () => {
     const source = { intervalDays: 30, lastSuccessAt, nextDueAt: "2027-06-30T23:59:59Z" };
     expect(sourceCheckWindow(source, new Date("2027-06-30T12:00:00Z"))).toMatchObject({ scheduledDate: "2027-06-30", overdue: false });
     expect(sourceCheckWindow(source, new Date("2027-07-01T00:00:00Z"))).toMatchObject({ scheduledDate: "2027-07-01", due: true, overdue: true, deadline: new Date("2027-06-30T23:59:59Z") });
+  });
+
+  it("each new July gets its own identity while the earliest missed deadline remains visible", () => {
+    const source = { intervalDays: 30, lastSuccessAt: "2026-05-31T12:00:00Z", nextDueAt: "2026-06-30T23:59:59Z" };
+    expect(sourceCheckWindow(source, new Date("2027-06-30T12:00:00Z"))).toMatchObject({
+      scheduledDate: "2026-07-01", deadline: new Date("2026-06-30T23:59:59Z"), overdue: true,
+    });
+    expect(sourceCheckWindow(source, new Date("2027-07-01T00:00:00Z"))).toMatchObject({
+      scheduledDate: "2027-07-01", deadline: new Date("2026-06-30T23:59:59Z"), overdue: true,
+    });
+  });
+
+  it("retains every missed July audit but gives the latest annual check its whole UTC day", () => {
+    const source = { intervalDays: 30, lastSuccessAt: "2026-05-31T12:00:00Z", nextDueAt: "2026-06-30T23:59:59Z" };
+    expect(sourceOverdueDeadlines(source, new Date("2027-07-01T23:59:59Z"))).toEqual([
+      new Date("2026-06-30T23:59:59Z"), new Date("2026-07-01T23:59:59Z"),
+    ]);
+    expect(sourceOverdueDeadlines(source, new Date("2027-07-02T00:00:00Z"))).toEqual([
+      new Date("2026-06-30T23:59:59Z"), new Date("2026-07-01T23:59:59Z"), new Date("2027-07-01T23:59:59Z"),
+    ]);
   });
 
 });
