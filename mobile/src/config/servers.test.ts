@@ -26,7 +26,7 @@ describe('docs/specs/native-apps.md — local HTTPS smoke configuration', () => 
   });
 
   describe('app config', () => {
-    const keys = ['REALTI_SERVER', 'REALTI_LOCAL_PORT', 'REALTI_LOCAL_SCHEME', 'REALTI_SMOKE', 'APPLE_TEAM_ID'] as const;
+    const keys = ['REALTI_SERVER', 'REALTI_LOCAL_PORT', 'REALTI_LOCAL_SCHEME', 'REALTI_SMOKE', 'REALTI_SMOKE_CSP_PORT', 'APPLE_TEAM_ID'] as const;
     let previous: (string | undefined)[];
     beforeEach(() => {
       previous = keys.map(key => process.env[key]);
@@ -47,8 +47,8 @@ describe('docs/specs/native-apps.md — local HTTPS smoke configuration', () => 
 
     it('passes the HTTPS public origin into the local smoke config', () => {
       const result = config({ REALTI_SERVER: 'local', REALTI_LOCAL_PORT: '3340', REALTI_LOCAL_SCHEME: 'https',
-        REALTI_SMOKE: '1', APPLE_TEAM_ID: 'TEAM123456' });
-      expect(result.extra).toEqual({ server: 'local', serverOrigin: 'https://localhost:3340', minNativeApi: 2 });
+        REALTI_SMOKE: '1', REALTI_SMOKE_CSP_PORT:'55000', APPLE_TEAM_ID: 'TEAM123456' });
+      expect(result.extra).toEqual({ server: 'local', serverOrigin: 'https://localhost:3340', minNativeApi: 2, smokeCsp: true, smokeCspOrigin: 'http://localhost:55000' });
       expect(result.ios?.associatedDomains).toEqual(['applinks:localhost:3340', 'webcredentials:localhost:3340']);
       expect(result.ios?.entitlements).toEqual({
         'application-identifier': 'TEAM123456.com.jongodb.realti',
@@ -65,7 +65,8 @@ describe('docs/specs/native-apps.md — local HTTPS smoke configuration', () => 
     });
 
     it.each(['beta', 'production'])('preserves %s config with the local HTTPS variable set', name => {
-      const result = config({ REALTI_SERVER: name, REALTI_LOCAL_SCHEME: 'https' });
+      const result = config({ REALTI_SERVER: name, REALTI_LOCAL_SCHEME: 'https', REALTI_SMOKE: '1' });
+      expect(result.extra).not.toHaveProperty('smokeCsp');
       expect(result.extra?.serverOrigin).toBe(name === 'beta' ? 'https://realti-beta.jondevs.com' : 'https://realti.jondevs.com');
       expect(result.ios).not.toHaveProperty('entitlements');
       expect(result.ios?.infoPlist).not.toHaveProperty('ITSAppUsesNonExemptEncryption');

@@ -1,0 +1,5 @@
+appId: com.jongodb.realti
+---
+# Preserve the existing Homes assertions before restarting. The runner flushes
+# this process's CSP evidence after this flow and before shell.yaml stops it.
+- runFlow: homes-list.yaml

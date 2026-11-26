@@ -11,6 +11,8 @@ import { createSmokeCA } from './smoke-tls-ca.mjs';
 import { createSmokeResources, sweepSmokeResources } from './smoke-resources.mjs';
 import { startTlsProxy } from './smoke-tls-proxy.mjs';
 import { smokeLoadThreshold, waitForSmokeLoad } from './smoke-load.mjs';
+import { createCspCollector } from './smoke-csp-collector.mjs';
+import { smokeCspUploadSchema } from '../../lib/native/smoke-csp.ts';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
 const bundle = 'com.jongodb.realti';
@@ -60,8 +62,10 @@ async function checkPorts(ports) {
 
 // A different loopback origin from localhost is enough to exercise expo-web-browser. The page
 // has no subresources, redirects, scripts or external URLs, so this never reaches a real site.
-async function serveFixture({ port }) {
+export async function serveFixture({ port, origin, onCspReport }) {
+  const collector = createCspCollector({ origin, onReport: onCspReport });
   const server = httpServer((request, response) => {
+    if (collector.handle(request, response)) return;
     response.writeHead(request.url === '/source' ? 200 : 404, {
       'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
       'content-security-policy': "default-src 'none'",
@@ -70,7 +74,8 @@ async function serveFixture({ port }) {
   });
   await new Promise((accept, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', accept); });
   return { url: `http://127.0.0.1:${server.address().port}/source`,
-    stop: () => new Promise((accept, reject) => { server.close(error => error ? reject(error) : accept()); server.closeAllConnections(); }) };
+    waitForCspFlush: collector.waitForCspFlush,
+    stop: () => new Promise((accept, reject) => { collector.stop(); server.close(error => error ? reject(error) : accept()); server.closeAllConnections(); }) };
 }
 
 export function startSmokeProcess(command, args, { cwd, env, log, signal, registerProcess, forgetProcess }) {
@@ -162,6 +167,23 @@ export async function runSmoke({ root = repository, env: source = process.env, i
   let requestPhase = 'setup';
   const requestCounts = {};
   let scrollTopComparison;
+  const cspViolations = [];
+  let cspDocuments = 0;
+  const cspDocumentCounts = new Map();
+  let cspInvalidReports = 0;
+  const onCspReport = value => {
+    const parsed = smokeCspUploadSchema.safeParse(value);
+    if (!parsed.success) cspInvalidReports++;
+    else if (parsed.data.type === 'checkpoint') {
+      cspDocumentCounts.set(parsed.data.instance, parsed.data.documents);
+      cspDocuments = [...cspDocumentCounts.values()].reduce((sum, count) => sum + count, 0);
+      cspInvalidReports += parsed.data.invalidReports;
+    } else cspViolations.push({ directive: parsed.data.directive, blockedOrigin: parsed.data.blockedOrigin });
+  };
+  const checkCsp = () => {
+    if (cspViolations.length) throw new Error('A recorded web-view CSP violation failed the run; see csp-violations.json');
+    if (cspInvalidReports) throw new Error('Invalid web-view CSP evidence failed the run');
+  };
   const totalRequests = () => {
     const totals = {};
     for (const phase of Object.values(requestCounts)) for (const [key, count] of Object.entries(phase)) totals[key] = (totals[key] ?? 0) + count;
@@ -189,10 +211,11 @@ export async function runSmoke({ root = repository, env: source = process.env, i
       if ([env.E2E_APP_PORT, env.E2E_DB_PORT].includes(String(port))) continue;
       const listeners = await command('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t'], root, { acceptCodes: [0, 1] });
       if (listeners.trim()) continue;
-      try { fixture = await io.serveFixture({ port }); break; }
+      try { fixture = await io.serveFixture({ port, origin: `https://localhost:${env.E2E_APP_PORT}`, onCspReport }); break; }
       catch (error) { if (error.code !== 'EADDRINUSE') throw error; }
     }
     if (!fixture) throw new Error('No free fixture port in 55000–55999');
+    env.REALTI_SMOKE_CSP_PORT = new URL(fixture.url).port;
     ca = await io.createCA(command, { parentDirectory: resources.directory });
     const runtimes = JSON.parse(await command('xcrun', ['simctl', 'list', 'runtimes', '--json'])).runtimes;
     const runtime = runtimes.filter(item => item.isAvailable && /^27(?:\.|$)/.test(item.version) && /iOS/.test(item.name))
@@ -259,9 +282,27 @@ export async function runSmoke({ root = repository, env: source = process.env, i
       requestPhase = name; requestCounts[name] = {};
       const output = join(evidence, name);
       await mkdir(output, { recursive: true });
-      await command('maestro', ['--device', simulator, 'test', '--format', 'junit', '--output', join(output, 'report.xml'),
+      let flowFailure;
+      try { await command('maestro', ['--device', simulator, 'test', '--format', 'junit', '--output', join(output, 'report.xml'),
         '--test-output-dir', output, '--debug-output', output, '-e', `EMAIL=${email}`, '-e', `CODE=${code}`,
-        join(mobile, 'smoke', `${name}.yaml`)]);
+        join(mobile, 'smoke', `${name}.yaml`)]); } catch (error) { flowFailure = error; }
+      const checkpoint = randomUUID();
+      const acknowledged = fixture.waitForCspFlush(checkpoint, signal);
+      void acknowledged.catch(() => {});
+      const flushURL = new URL('realti://smoke-csp/flush');
+      flushURL.searchParams.set('checkpoint', checkpoint);
+      let report;
+      try {
+        await command('xcrun', ['simctl', 'openurl', simulator, flushURL.href]);
+        report = await acknowledged;
+      } catch (error) {
+        if (!flowFailure) throw error;
+        (receipt.cspFlushErrors ??= []).push(error.message);
+        throw flowFailure;
+      }
+      checkCsp();
+      if (flowFailure) throw flowFailure;
+      if (!['sign-in', 'unreachable'].includes(name) && !report.documents) throw new Error('Web-view CSP recorder did not start; zero violations is not evidence');
     };
     await flow('sign-in');
     // A real email request creates its own OTP; overwrite it only after the request completes.
@@ -293,7 +334,9 @@ export async function runSmoke({ root = repository, env: source = process.env, i
     if (['document', 'homes-document', 'homes-rsc'].some(kind => detail[`GET ${kind}`])) {
       throw new Error('Native home detail reloaded a document instead of retaining the web router');
     }
+    await flow('shell-pre-relaunch');
     await flow('shell');
+    if (!cspDocuments) throw new Error('Web-view CSP recorder did not start; zero violations is not evidence');
     await stopProxy();
     await stopHarness();
     await flow('unreachable');
@@ -318,6 +361,9 @@ export async function runSmoke({ root = repository, env: source = process.env, i
     // Keep the lease when cleanup failed so the next run can recover owned resources.
     if (!cleanupErrors.length) await clean(() => resources?.remove());
     if (cleanupErrors.length) { receipt.status = 'failed'; receipt.cleanupErrors = cleanupErrors.map(error => error.message); }
+    try { checkCsp(); } catch (error) { failure ??= error; receipt.status = 'failed'; receipt.error ??= error.message; }
+    receipt.csp = { documentsObserved: cspDocuments, violations: cspViolations.length, invalidReports: cspInvalidReports };
+    await writeFile(join(evidence, 'csp-violations.json'), `${JSON.stringify(cspViolations, null, 2)}\n`, { mode: 0o600 });
     if (scrollTopComparison) await writeFile(join(evidence, 'scroll-top-request-counts.json'), `${JSON.stringify(scrollTopComparison, null, 2)}\n`, { mode: 0o600 });
     await writeFile(join(evidence, 'request-counts.json'), `${JSON.stringify(requestCounts, null, 2)}\n`, { mode: 0o600 });
     await writeFile(join(evidence, 'receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`, { mode: 0o600 });

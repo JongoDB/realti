@@ -5,6 +5,11 @@ export const serverOrigins = {
 export type ServerName = keyof typeof serverOrigins | 'local';
 export const minNativeApi = 2;
 
+export function smokeCollectorOrigin(port: string | undefined): string {
+  if (!port || !/^55\d{3}$/.test(port)) throw new Error('Local smoke CSP collector requires a port in 55000–55999');
+  return `http://localhost:${port}`;
+}
+
 export function serverConfig(name = 'beta', port = '3340', scheme = 'http') {
   if (name === 'local') {
     if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) throw new Error('Invalid local server port');

@@ -1,6 +1,6 @@
 import type { ExpoConfig } from 'expo/config';
 import { version } from '../package.json';
-import { serverConfig } from './src/config/servers.ts';
+import { serverConfig, smokeCollectorOrigin } from './src/config/servers.ts';
 
 const server = serverConfig(process.env.REALTI_SERVER, process.env.REALTI_LOCAL_PORT, process.env.REALTI_LOCAL_SCHEME);
 const host = new URL(server.serverOrigin).host;
@@ -21,7 +21,7 @@ const config: ExpoConfig = {
       image: './assets/splash.png', resizeMode: 'contain', backgroundColor: '#f4f5f3',
     }],
   ],
-  extra: server,
+  extra: { ...server, ...(smoke ? { smokeCsp: true, smokeCspOrigin: smokeCollectorOrigin(process.env.REALTI_SMOKE_CSP_PORT) } : {}) },
   ios: {
     bundleIdentifier: 'com.jongodb.realti', supportsTablet: false,
     buildNumber: process.env.REALTI_BUILD_NUMBER ?? '1',

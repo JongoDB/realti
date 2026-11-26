@@ -25,6 +25,8 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
     let outcome;
     let caDirectory;
     let observeRequest;
+    let currentFlow = '';
+    let cspRecordSent = false;
     const caRemoved = () => caDirectory !== undefined && !existsSync(caDirectory);
     const controller = new AbortController();
     const record = (kind, command, args, options) => {
@@ -59,10 +61,20 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
           return {stop:async()=>events.push({kind:'tls-stop'})};
         },
         checkPorts: async ports => { events.push({kind:'ports', ports}); if (fail === 'ports') throw new Error('port occupied'); },
-        serveFixture: async ({port}) => {
+        serveFixture: async ({port,onCspReport}) => {
           events.push({kind:'fixture-listen', port});
           if (fail === 'fixturebusy' && port === 55001) throw Object.assign(new Error('bind race'), {code:'EADDRINUSE'});
-          return {url:'http://127.0.0.1:'+port+'/source', stop:async()=>events.push({kind:'fixture-stop'})};
+          return {url:'http://127.0.0.1:'+port+'/source', stop:async()=>events.push({kind:'fixture-stop'}),
+            waitForCspFlush:async checkpoint=>{
+              events.push({kind:'csp-wait',checkpoint});
+              if(fail === 'csp-flush-noack' && currentFlow === 'shell') throw new Error('CSP flush was not acknowledged');
+              if(fail.startsWith('csp-violation') && currentFlow === 'shell' && !cspRecordSent) {
+                cspRecordSent = true;
+                onCspReport({type:'violation',instance:'fake-run',index:0,directive:'script-src-elem',blockedOrigin:'https://blocked.example'});
+              }
+              const report = {type:'checkpoint',instance:'fake-run',checkpoint,count:cspRecordSent?1:0,documents:fail==='csp-missing'?0:1,invalidReports:0};
+              onCspReport(report);return report;
+            }};
         },
         waitReady: async (url, child) => { events.push({kind:'ready', url}); if (fail === 'ready') throw new Error('harness exited'); },
         start: async (command, args, options) => {
@@ -71,6 +83,8 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
         },
         run: async (command,args,options) => {
           record('run',command,args,options);
+          if (command === 'maestro' && args.at(-1)?.endsWith('.yaml')) currentFlow = args.at(-1).split('/').at(-1).replace('.yaml','');
+          if (command === 'maestro' && currentFlow === 'shell' && fail === 'csp-violation-and-ui') throw new Error('synthetic UI failure');
           if (command === 'maestro' && args.includes('hierarchy')) return 'element_num,depth,attributes,parent_num\\n0,0,native-homes-scroll,-1';
           if (command === 'maestro' && args.some(arg => arg.endsWith('native-list-open.yaml'))) {
             observeRequest({method:'GET',kind:'homes-api'});
@@ -127,7 +141,9 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
     const counts = directory && join(evidenceRoot, directory, 'request-counts.json');
     const scrollTop = directory && join(evidenceRoot, directory, 'scroll-top-request-counts.json');
     const hierarchy = directory && join(evidenceRoot, directory, 'native-list-hierarchy.csv');
+    const csp = directory && join(evidenceRoot, directory, 'csp-violations.json');
     return { ...JSON.parse(result.stdout.trim()), root,
+      cspViolations: csp && existsSync(csp) ? JSON.parse(readFileSync(csp, 'utf8')) : undefined,
       hierarchy: hierarchy && existsSync(hierarchy) ? readFileSync(hierarchy, 'utf8') : undefined,
       requestCounts: counts && existsSync(counts) ? JSON.parse(readFileSync(counts, 'utf8')) : {},
       scrollTopComparison: scrollTop && existsSync(scrollTop) ? JSON.parse(readFileSync(scrollTop, 'utf8')) : undefined,
@@ -151,6 +167,30 @@ function flow(name: string) {
 }
 
 describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
+  it('a failed CSP flush after readiness cannot pass the smoke', () => {
+    expect(smoke({}, 'csp-flush-noack').error).toContain('CSP flush');
+  });
+  it('a recorded web-view CSP violation fails the run', () => {
+    const result = smoke({}, 'csp-violation');
+    expect(result.error).toContain('web-view CSP violation');
+    expect(result.cspViolations).toEqual([{directive:'script-src-elem',blockedOrigin:'https://blocked.example'}]);
+    expect(JSON.stringify(result.cspViolations)).not.toContain('PRIVATE_CSP_CANARY');
+    expect(result.caRemoved).toBe(true);
+  });
+
+  it('flushes captured violations even when a UI assertion already failed', () => {
+    const result = smoke({}, 'csp-violation-and-ui');
+    expect(result.error).toContain('web-view CSP violation');
+    expect(result.cspViolations).toEqual([{directive:'script-src-elem',blockedOrigin:'https://blocked.example'}]);
+  });
+  it('refuses a smoke run without evidence that the web-view recorder started', () => {
+    expect(smoke({}, 'csp-missing').error).toContain('CSP recorder did not start');
+  });
+  it('writes an empty violation list for a clean, observed web view', () => {
+    const result = smoke();
+    expect(result.error).toBeUndefined();
+    expect(result.cspViolations).toEqual([]);
+  });
   it('warms and verifies the build before waiting for load, outside subprocess timers and before harness or UI setup', () => {
     const result = smoke({REALTI_SMOKE_LOAD_WAIT:'60'});
     expect(result.error).toBeUndefined();
@@ -266,7 +306,7 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
     expect(harness.env.E2E_NEXT).toBe('start');
     expect(harness.env.E2E).toBe('1');
     const flows = calls.filter(call => call.command === 'maestro' && call.args?.includes('test'));
-    expect(flows.map(call => call.args!.at(-1)?.split('/').at(-1))).toEqual(['sign-in.yaml', 'complete-sign-in.yaml', 'native-list-open.yaml', 'scroll-top.yaml', 'native-home-detail.yaml', 'shell.yaml', 'unreachable.yaml']);
+    expect(flows.map(call => call.args!.at(-1)?.split('/').at(-1))).toEqual(['sign-in.yaml', 'complete-sign-in.yaml', 'native-list-open.yaml', 'scroll-top.yaml', 'native-home-detail.yaml', 'shell-pre-relaunch.yaml', 'shell.yaml', 'unreachable.yaml']);
     expect(flows.every(call => call.args!.includes(ownUDID))).toBe(true);
     expect(flows[1].args).toEqual(expect.arrayContaining(['-e', expect.stringMatching(/^CODE=\d{6}$/)]));
     const request = calls.indexOf(flows[0]);
