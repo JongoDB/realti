@@ -33,7 +33,7 @@ const groups = `<key>keychain-access-groups</key><array><string>${appID}</string
 
 describe('docs/specs/native-apps.md — row 100b3 bounded simulator signing', () => {
   describe('app config', () => {
-    const keys = ['REALTI_SMOKE', 'REALTI_SERVER', 'REALTI_LOCAL_PORT', 'APPLE_TEAM_ID'] as const;
+    const keys = ['REALTI_SMOKE', 'REALTI_SERVER', 'REALTI_LOCAL_PORT', 'REALTI_SMOKE_CSP_PORT', 'APPLE_TEAM_ID'] as const;
     let previous: (string | undefined)[];
     beforeEach(() => {
       previous = keys.map(key => process.env[key]);
@@ -53,7 +53,7 @@ describe('docs/specs/native-apps.md — row 100b3 bounded simulator signing', ()
     }
 
     it('derives local smoke Keychain entitlements and appleTeamId from the same runtime prefix', () => {
-      const result = config({ REALTI_SMOKE: '1', REALTI_SERVER: 'local', APPLE_TEAM_ID: 'TEAM123456' });
+      const result = config({ REALTI_SMOKE: '1', REALTI_SERVER: 'local', REALTI_SMOKE_CSP_PORT: '55000', APPLE_TEAM_ID: 'TEAM123456' });
       expect(result.ios?.appleTeamId).toBe('TEAM123456');
       expect(result.ios?.entitlements).toEqual({
         'application-identifier': appID, 'keychain-access-groups': [appID],
