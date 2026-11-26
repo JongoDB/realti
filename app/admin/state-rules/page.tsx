@@ -44,18 +44,31 @@ export default async function RulesAdminPage({searchParams}: {searchParams?:Prom
           <section aria-labelledby="budget-heading" className={card}>
             <h2 id="budget-heading" className="font-display text-xl font-bold">{c.budget}</h2>
             <p className="mt-2 text-sm">{view.enabled?c.enabled:c.disabled}</p>
+            {view.providerUnavailable?<p role="status" className="mt-2 text-sm text-no-text">{rulesError("provider_account_unavailable")}</p>:null}
             <dl className="mt-4 grid grid-cols-2 gap-3 text-sm"><dt>{c.period}</dt><dd>{view.period}</dd><dt>{c.usage}</dt><dd>{view.usage}</dd><dt>{c.cap}</dt><dd>{view.cap}</dd><dt>{c.demand}</dt><dd>{view.sourceDemand}</dd></dl>
           </section>
           <section aria-labelledby="register-heading" className={card}>
             <h2 id="register-heading" className="mb-4 font-display text-xl font-bold">{c.register}</h2>
             <RegisterSourceForm existingDemand={view.sourceDemand}/>
           </section>
+          {!selectedSource&&view.jobs.some(job=>job.jobType==="ingest")?<section aria-labelledby="unsettled-ingestion-heading" className={card}>
+            <h2 id="unsettled-ingestion-heading" className="font-display text-xl font-bold">{c.unsettledReservations}</h2>
+            <ul className="mt-3 divide-y divide-line text-sm">{view.jobs.filter(job=>job.jobType==="ingest").map(job=><li key={job.id} className="min-w-0 py-3">
+              <h3 className="break-words font-semibold">{job.sourceId??c.notOnFile}</h3><p className="break-all font-mono text-xs">{job.id}</p>
+              <p>{c.states[job.state]??c.notOnFile} · {date(job.createdAt)}</p>
+              <p>{c.reservedCredits}: {view.reservations.find(reservation=>reservation.jobId===job.id)?.reservedCredits??c.notOnFile}</p>
+              {job.errorCode?<p>{rulesError(job.errorCode)}</p>:null}
+              {job.sourceId?<a className="inline-flex min-h-11 items-center text-brand underline" href={reviewHref({sourceId:job.sourceId})}>{c.viewSource}</a>:null}
+            </li>)}</ul>
+          </section>:null}
         </div>
         <div className="flex min-w-0 flex-col gap-6">
           <section aria-labelledby="sources-heading"><h2 id="sources-heading" className="mb-3 font-display text-xl font-bold">{c.registered}</h2>
             {selectedSource?<section aria-labelledby="selected-source-heading" className={`${card} mb-4`}>
               <h3 id="selected-source-heading" className="font-semibold break-words">{selectedSource.sourceId}</h3><a className="mt-1 block text-sm break-all text-brand underline" href={selectedSource.canonicalUrl} rel="noreferrer" target="_blank">{selectedSource.canonicalUrl}</a>
               <p className="mt-2 break-words text-sm">{selectedSource.publisher}</p><p className="mt-1 break-words text-sm text-muted [overflow-wrap:anywhere]">{selectedSource.permissionNotes}</p>
+              {selectedSource.hasUnsettledReservation?<p className="mt-2 text-sm font-semibold">{c.unsettledReservation}</p>:null}
+              {selectedSource.needsAttention?<p className="mt-2 text-sm text-no-text">{rulesError("source_needs_attention")}</p>:null}
               <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
                 <dt>{c.health}</dt><dd>{selectedSource.checkWindow.overdue?c.overdue:(c.states[selectedSource.health] ?? c.notOnFile)}</dd>
                 <dt>{c.attempted}</dt><dd className="break-words">{date(selectedSource.lastAttemptAt)}</dd><dt>{c.retrieved}</dt><dd>{date(selectedSource.lastSuccessAt)}</dd><dt>{c.due}</dt><dd>{date(selectedSource.checkWindow.deadline)}</dd>
@@ -65,6 +78,8 @@ export default async function RulesAdminPage({searchParams}: {searchParams?:Prom
             </section>:null}
             {!sources.length?<p className={card}>{c.empty}</p>:<ul className="flex flex-col gap-3">{sources.filter(source=>source.sourceId!==selectedSource?.sourceId).map((source) => <li key={source.id} className={card}>
               <h3 className="font-semibold break-words">{source.sourceId}</h3><p className="mt-2 text-sm">{source.checkWindow.overdue?c.overdue:(c.states[source.health]??c.notOnFile)}</p><p className="text-sm">{c.due}: {date(source.checkWindow.deadline)}</p>
+              {source.hasUnsettledReservation?<p className="mt-2 text-sm font-semibold">{c.unsettledReservation}</p>:null}
+              {source.needsAttention?<p className="mt-2 text-sm text-no-text">{rulesError("source_needs_attention")}</p>:null}
               <a className="inline-flex min-h-11 items-center text-sm text-brand underline" href={reviewHref({sourceId:source.sourceId})}>{c.viewSource}</a>
             </li>)}</ul>}
             <div className="mt-3 flex gap-4 text-sm">{(view.sourcePagination?.page??1)>1?<a className="inline-flex min-h-11 items-center text-brand underline" href={reviewHref({sourcePage:(view.sourcePagination?.page??1)-1})}>{reviewCopy.previousPage}</a>:null}{view.sourcePagination?.hasMore?<a className="inline-flex min-h-11 items-center text-brand underline" href={reviewHref({sourcePage:(view.sourcePagination?.page??1)+1})}>{reviewCopy.nextPage}</a>:null}</div>

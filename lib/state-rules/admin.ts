@@ -7,7 +7,7 @@ import { Client } from "pg";
 import { getSession } from "../auth";
 import { getDb } from "../db/client";
 import { ruleJobs, ruleSourceSnapshots, ruleSources, ruleUsage } from "../db/schema";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, isNull, or, sql } from "drizzle-orm";
 import { rulePdfMaxPages } from "../limits";
 import {pageNumbers} from "./source-text";
 import { settleReservation, liveFirecrawl } from "./jobs";
@@ -57,16 +57,30 @@ export async function rulesOverview(query:{sourcePage?:number;sourceId?:string}=
   await requireRulesAdmin();
   const db=getDb();const live=liveFirecrawl(process.env);const period=new Date().toISOString().slice(0,7);
   const sourcePage=Number.isSafeInteger(query.sourcePage)&&query.sourcePage!>0?Math.min(query.sourcePage!,100000):1;
-  const sourceRows=await db.select().from(ruleSources).orderBy(ruleSources.sourceId).limit(26).offset((sourcePage-1)*25);
+  const sourceFields={...getTableColumns(ruleSources),
+    hasUnsettledReservation:sql<boolean>`exists(select 1 from rule_jobs j join rule_usage u on u.job_id=j.id
+      where j.source_id="rule_sources"."source_id" and j.job_type='ingest' and u.provider='firecrawl' and u.settled_at is null)`,
+    needsAttention:sql<boolean>`exists(select 1 from rule_jobs j where j.source_id="rule_sources"."source_id"
+      and j.job_type='rule_source_recrawl' and j.state='failed' and j.error_code='source_needs_attention'
+      and ("rule_sources"."last_success_at" is null or "rule_sources"."last_success_at"<=coalesce(j.finished_at,j.created_at)))`};
+  const sourceRows=await db.select(sourceFields).from(ruleSources).orderBy(ruleSources.sourceId).limit(26).offset((sourcePage-1)*25);
   const parsedSource=z.string().regex(/^[A-Za-z0-9._-]{1,200}$/).safeParse(query.sourceId);
-  const selectedSource=parsedSource.success?(sourceRows.find(source=>source.sourceId===parsedSource.data)??(await db.select().from(ruleSources).where(eq(ruleSources.sourceId,parsedSource.data)).limit(1))[0]??null):null;
+  const selectedSource=parsedSource.success?(sourceRows.find(source=>source.sourceId===parsedSource.data)??(await db.select(sourceFields).from(ruleSources).where(eq(ruleSources.sourceId,parsedSource.data)).limit(1))[0]??null):null;
   const sources=sourceRows.slice(0,25);
   const [{demand}]=await db.select({demand:sql<number>`coalesce(sum(coalesce(${ruleSources.maxPdfPages},${rulePdfMaxPages})+1),0)::integer`}).from(ruleSources);
-  const jobs=selectedSource?await db.select().from(ruleJobs).where(and(eq(ruleJobs.jobType,"ingest"),eq(ruleJobs.sourceId,selectedSource.sourceId))).orderBy(desc(ruleJobs.createdAt)).limit(30):[];
+  const jobs=selectedSource?await db.select().from(ruleJobs).where(and(eq(ruleJobs.jobType,"ingest"),eq(ruleJobs.sourceId,selectedSource.sourceId))).orderBy(desc(ruleJobs.createdAt)).limit(30)
+    :await db.select({id:ruleJobs.id,sourceId:ruleJobs.sourceId,jobType:ruleJobs.jobType,state:ruleJobs.state,attempts:ruleJobs.attempts,errorCode:ruleJobs.errorCode,createdAt:ruleJobs.createdAt,leaseUntil:ruleJobs.leaseUntil})
+      .from(ruleJobs).where(and(eq(ruleJobs.jobType,"ingest"),sql`exists(select 1 from rule_usage u where u.job_id="rule_jobs"."id" and u.provider='firecrawl' and u.settled_at is null)`))
+      .orderBy(desc(ruleJobs.createdAt),desc(ruleJobs.id)).limit(25);
   const snapshots=selectedSource?await db.select({sourceId:ruleSourceSnapshots.sourceId,hash:ruleSourceSnapshots.hash,fetchedAt:ruleSourceSnapshots.fetchedAt,pages:ruleSourceSnapshots.pageMap}).from(ruleSourceSnapshots).where(eq(ruleSourceSnapshots.sourceId,selectedSource.sourceId)).orderBy(desc(ruleSourceSnapshots.fetchedAt)).limit(30):[];
   const [usage]=await db.select({used:sql<number>`coalesce(sum(case when ${ruleUsage.settledAt} is null then ${ruleUsage.reservedCredits} else ${ruleUsage.actualCredits} end),0)::integer`}).from(ruleUsage).where(sql`${ruleUsage.provider}='firecrawl' AND ${ruleUsage.period}=${period}`);
-  const reservations=jobs.length?await db.select().from(ruleUsage).where(inArray(ruleUsage.jobId,jobs.map(j=>j.id))):[];
-  return {sources,selectedSource,sourcePagination:{page:sourcePage,hasMore:sourceRows.length>25},sourceDemand:demand,jobs,reservations,snapshots:snapshots.map(s=>({...s,pages:pageNumbers(s.pages)})),usage:usage.used,cap:live.cap,enabled:live.enabled,period};
+  const reservationFilter=and(inArray(ruleUsage.jobId,jobs.map(j=>j.id)),eq(ruleUsage.provider,"firecrawl"),selectedSource?undefined:isNull(ruleUsage.settledAt));
+  const reservations=jobs.length?(selectedSource?await db.select().from(ruleUsage).where(reservationFilter)
+    :await db.select({jobId:ruleUsage.jobId,provider:ruleUsage.provider,reservedCredits:ruleUsage.reservedCredits,actualCredits:ruleUsage.actualCredits,settledAt:ruleUsage.settledAt}).from(ruleUsage).where(reservationFilter)):[];
+  const [providerOutcome]=await db.select({errorCode:ruleJobs.errorCode}).from(ruleJobs)
+    .where(and(eq(ruleJobs.jobType,"ingest"),or(eq(ruleJobs.errorCode,"provider_account_unavailable"),eq(ruleJobs.state,"succeeded"))))
+    .orderBy(desc(sql`coalesce(${ruleJobs.finishedAt},${ruleJobs.createdAt})`),desc(ruleJobs.id)).limit(1);
+  return {sources,selectedSource,sourcePagination:{page:sourcePage,hasMore:sourceRows.length>25},sourceDemand:demand,jobs,reservations,providerUnavailable:providerOutcome?.errorCode==="provider_account_unavailable",snapshots:snapshots.map(s=>({...s,pages:pageNumbers(s.pages)})),usage:usage.used,cap:live.cap,enabled:live.enabled,period};
 }
 
 export async function settlePublicReservation(input:unknown) {

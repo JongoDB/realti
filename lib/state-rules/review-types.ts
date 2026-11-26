@@ -73,6 +73,6 @@ export type RuleReviewOverview = {
 };
 export type RuleReviewSummary = Pick<RuleReviewItemView, "id" | "ruleId" | "version" | "state" | "kind" | "cause" | "revision" | "createdAt" | "updatedAt" | "dispositionReason" | "redraftRequired" | "proposalItemId"> & { regionState?: string };
 export type RuleReviewRuleSummary = Pick<RuleReviewView, "ruleId" | "version" | "status" | "verificationBadge" | "revision" | "lastVerifiedAt">;
-export type RuleReviewSourceSummary = { sourceId: string; snapshotHash: string; paragraphCount: number };
-export type RuleReviewSourceDetail = RuleReviewSourceSummary & { sourceUrl: string; publisher: string; retrievedAt: string; text: string; current: boolean; paragraphs: { index: number; text: string }[] };
+export type RuleReviewSourceSummary = { sourceId: string; snapshotHash: string; paragraphCount: number | null };
+export type RuleReviewSourceDetail = RuleReviewSourceSummary & { paragraphCount:number; sourceUrl: string; publisher: string; retrievedAt: string; text: string; current: boolean; paragraphs: { index: number; text: string }[] };
 export type RuleReviewQuery = { state?: string; cause?: string; status?: "pending" | "resolved" | "dismissed"; page?: number; historyPage?: number; rulePage?:number };

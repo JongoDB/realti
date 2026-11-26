@@ -44,7 +44,8 @@ describe("docs/specs/state-rules.md — RLT-39 bounded owner review overview", (
     const selected = await api.ruleReviewItem(db, actor, selectedId, env, now);
     expect(selected?.sourceDiffs).toEqual([expect.objectContaining({ oldText, newText })]);
     const source = overview.sources.find(value => value.sourceId === "large-fixture-0")!;
-    expect((await api.ruleReviewSource(db, actor, source, env, now))?.paragraphCount).toBe(source.paragraphCount);
+    expect(source.paragraphCount).toBeNull();
+    expect((await api.ruleReviewSource(db, actor, source, env, now))?.paragraphCount).toBe(2);
     await db.query("UPDATE rule_review_items SET state='resolved' WHERE id=$1", [selectedId]);
     const query=vi.spyOn(db,"query");
     expect(await api.ruleReviewItem(db, actor, selectedId, env, now)).toBeNull();

@@ -215,7 +215,7 @@ async function run(db:RulesConnection,principal:Principal,work:Work,env:Environm
     // Complete quote/source validation uses persisted evidence, not model source objects.
     const evidence=await evidenceForRule(db,candidate,context,new Date());if(!evidence.ok)throw new AIError("invalid_output",metadata);
     await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,38))",[candidate.ruleId]);
-    if(await draftVersionReserved(db,candidate.ruleId,candidate.version))throw new AIError("invalid_output",metadata);
+    if(await draftVersionReserved(db,candidate.ruleId,candidate.version))throw new AIError("version_taken",metadata);
 
     itemId=(await db.query<{id:string}>(`INSERT INTO rule_review_items(rule_id,version,cause,dedupe_key,candidate,context,content_hash,evidence_hash,created_at,updated_at)
      VALUES($1,$2,'candidate',$3,$4,$5,$6,$7,$8,$8) RETURNING id`,[candidate.ruleId,candidate.version,`candidate:${workHash}`,JSON.stringify(candidate),JSON.stringify(context),ruleContentHash(candidate),evidence.evidenceHash,now])).rows[0].id;

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import * as api from "../../lib/state-rules/ai";
 import { ruleContentHash, type Rule } from "../../lib/state-rules/model";
+import { ruleReviewError } from "../../lib/copy/state-rules";
 import { MemoryRuleAI } from "../../lib/state-rules/providers/memory-ai";
 import { resetStorage } from "./storage-fixtures";
 import { actorId } from "./storage-fixtures";
@@ -177,9 +178,12 @@ describe("docs/specs/state-rules.md: internal source rechecks use existing AI ga
     expect(await api.draftRule(db, { userId: actorId, email: "owner@example.invalid" }, {
       requestId: crypto.randomUUID(), brief: { ruleId: candidate.ruleId, version: candidate.version, state: candidate.scope.state, topic: candidate.topic, phase: candidate.phase, askRole: candidate.askRole, effectKind: candidate.effect.kind, facts: f.pack.facts },
       selections: [{ sourceId: f.sourceId, snapshotHash: candidate.citations[0].snapshotHash, firstParagraph: 1, lastParagraph: 1 }], budgetBucket: "monthly",
-    }, { ...env, RULES_ADMIN_EMAIL: "owner@example.invalid" }, ai)).toMatchObject({ ok: false, code: "invalid_output" });
+    }, { ...env, RULES_ADMIN_EMAIL: "owner@example.invalid" }, ai)).toMatchObject({ ok: false, code: "version_taken" });
     expect(ai.calls).toHaveLength(1);
     expect((await db.query("SELECT context->>'origin' AS origin FROM rule_review_items WHERE cause='candidate' AND version=3")).rows).toEqual([{ origin: "recheck" }]);
     expect((await db.query("SELECT version FROM state_rule_versions")).rows).toEqual([{ version: 1 }]);
+    expect((await db.query("SELECT j.error_code,j.state,u.actual_input_tokens,u.actual_output_tokens,u.actual_cost_micros,u.settled_at IS NOT NULL AS settled FROM rule_jobs j JOIN rule_usage u ON u.job_id=j.id WHERE j.job_type='rule_ai_draft'")).rows).toEqual([{ error_code: "version_taken", state: "failed", actual_input_tokens: 1, actual_output_tokens: 1, actual_cost_micros: 12, settled: true }]);
+    expect((await db.query("SELECT cause,context->>'kind' AS kind FROM rule_review_items WHERE cause='version_taken'")).rows).toEqual([{ cause: "version_taken", kind: "operational" }]);
+    expect(ruleReviewError("version_taken")).toBe("This version was taken while the draft was running. Use a new version and draft again. The completed provider attempt remains billed.");
   });
 });

@@ -18,12 +18,14 @@ export type SourceRecrawlOptions = {
   ai?: RuleAI;
 };
 export type SourceRecrawlResult = {
-  code: "ok" | "disabled" | "busy" | "retry";
+  code: "ok" | "disabled" | "busy" | "retry" | "provider_unavailable";
   attempted: number; succeeded: number; postponed: number; failed: number;
 };
 type Cursor = { schemaVersion: 1; after: string | null; leaseToken: string | null };
-type SourceRow = SourceFreshnessInput & { sourceId: string; lastAttemptAt: Date | null };
+type SourceRow = SourceFreshnessInput & { sourceId: string; allowedHost: string; lastAttemptAt: Date | null };
 const sourceLimit = 8;
+// Scan bounded metadata past a delayed host without starting extra work.
+const inventoryLimit = 64;
 const leaseMs = 180_000;
 const executionMs = 165_000;
 // Existing ingestion bounds: preflight30s + provider30s + commit10s. Leave
@@ -57,12 +59,15 @@ export async function runSourceRecrawlBatch(db: RulesConnection, options: Source
   if (!claim) return { ...result, code: "busy" };
   let cursor = claim.cursor;
   try {
-    const select = async (after: string | null) => (await db.query<SourceRow>(`SELECT source_id AS "sourceId",interval_days AS "intervalDays",last_success_at AS "lastSuccessAt",next_due_at AS "nextDueAt",last_attempt_at AS "lastAttemptAt"
-      FROM rule_sources WHERE ($1::text IS NULL OR source_id>$1) ORDER BY source_id LIMIT $2`, [after, sourceLimit])).rows;
+    const select = async (after: string | null) => (await db.query<SourceRow>(`SELECT source_id AS "sourceId",allowed_host AS "allowedHost",interval_days AS "intervalDays",last_success_at AS "lastSuccessAt",next_due_at AS "nextDueAt",last_attempt_at AS "lastAttemptAt"
+      FROM rule_sources WHERE ($1::text IS NULL OR source_id>$1) ORDER BY source_id LIMIT $2`, [after, inventoryLimit])).rows;
     let sources = await select(cursor.after);
     if (!sources.length && cursor.after !== null) sources = await select(null);
+    const delayedHosts = new Map<string, number>();
+    let deferredHead = false;
     for (const source of sources) {
-      if (performance.now() - started + attemptMs >= executionMs) break;
+      if (result.attempted >= sourceLimit || performance.now() - started + attemptMs >= executionMs) break;
+      if ((delayedHosts.get(source.allowedHost) ?? 0) > performance.now()) continue;
       const now = currentTime();
       const window = sourceCheckWindow(source, now);
       if (window.due) {
@@ -72,10 +77,16 @@ export async function runSourceRecrawlBatch(db: RulesConnection, options: Source
           result.attempted++;
           let code: string | null = "ingestion_failed";
           let retryFirst = false;
+          let crawlDelayMs = 0;
           try {
             const checked = await ingestSource(db, source.sourceId, {
               ...options, now: currentTime(), idempotencyKey: attempt.key,
               expectedLastAttemptAt: source.lastAttemptAt ? new Date(source.lastAttemptAt).toISOString() : null,
+              preflight: async target => {
+                const prepared = await options.preflight(target);
+                crawlDelayMs = prepared.crawlDelayMs;
+                return prepared;
+              },
             });
             code = checked.code ?? null;
             retryFirst = checked.status === "postponed" && ["crawl_delay", "rate_limited", "concurrency_limited", "ingestion_busy"].includes(code ?? "");
@@ -90,10 +101,20 @@ export async function runSourceRecrawlBatch(db: RulesConnection, options: Source
           } finally {
             if (!await finishRecrawlAttempt(db, attempt, code, currentTime())) throw new Error("recrawl_attempt_lease_lost");
           }
-          // Preserve the deferred head for the next hourly invocation.
-          if (retryFirst) break;
+          if (code === "provider_account_unavailable") {
+            result.code = "provider_unavailable";
+            break;
+          }
+          // Keep the earliest deferred head, but let other hosts use this
+          // batch's remaining slots. Shared admission limits still stop work.
+          if (retryFirst) {
+            deferredHead = true;
+            if (code === "crawl_delay") delayedHosts.set(source.allowedHost, performance.now() + crawlDelayMs);
+            if (code === "rate_limited" || code === "concurrency_limited") break;
+          }
         }
       }
+      if (deferredHead) continue;
       const next = { ...cursor, after: source.sourceId };
       const saved = await db.query("UPDATE rule_jobs SET cursor=$2 WHERE id=$1 AND state='leased' AND cursor=$3 RETURNING id", [claim.id, JSON.stringify(next), JSON.stringify(cursor)]);
       if (!saved.rows.length) throw new Error("recrawl_lease_lost");

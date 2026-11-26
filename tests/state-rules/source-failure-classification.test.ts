@@ -21,10 +21,10 @@ describe("docs/specs/state-rules.md I1: safe transient source failure codes", ()
     expect(result).toEqual({ ok: false, code: sourceCode(status), credits: 2 });
   });
 
-  it.each(statuses)("classifies provider HTTP %i before parsing any response body", async status => {
+  it.each(statuses)("classifies provider HTTP %i without retaining any response body", async status => {
     expect(await new FirecrawlSourceIngestor(env, async () => new Response("private provider error canary", { status })).fetch(publicPdf, limits)).toEqual({
-      ok: false, code: status === 429 ? "provider_http_429" : status >= 500 ? "provider_unavailable" : "provider_http_error",
-      credits: [400, 401, 402, 429].includes(status) ? 0 : null,
+      ok: false, code: status === 429 ? "provider_http_429" : [401,402,403].includes(status) ? "provider_account_unavailable" : status >= 500 ? "provider_unavailable" : "provider_http_error",
+      credits: [400, 401, 402, 403, 429].includes(status) ? 0 : null,
     });
   });
 
