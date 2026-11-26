@@ -53,11 +53,11 @@ export function localTopicGaps(pack: StatePack, facts: Facts, currentRules: Rule
   }
   return [...missing].map(([topic, labels]) => ({ text: localTopicGapText, ruleId: null, topic, askRole: "title", ...(displaysCoverageCauses(pack) ? { coverageCauses: coverageCausesSchema.parse([...new Set(labels)].sort()) } : {}) }));
 }
-function withLocalTopicGaps(gaps: StructuredGap[], local: StructuredGap[]): StructuredGap[] {
+function withLocalTopicGaps(gaps: StructuredGap[], local: StructuredGap[], presentation?: StructuredGap): StructuredGap[] {
   // Keep each declared topic's metadata even when tax coverage uses the same text.
   // With no missing local declaration, legacy ordering/deduplication is unchanged.
   if (!local.length) return gaps;
-  const causes = unionCoverageCauses([...gaps.filter(gap => gap.text === localTopicGapText), ...local]);
+  const causes = unionCoverageCauses([...gaps.filter(gap => gap.text === localTopicGapText), ...local, ...(presentation ? [presentation] : [])]);
   return [...gaps.filter(gap => gap.text !== localTopicGapText), ...local.map(gap => causes ? { ...gap, coverageCauses: causes } : gap)];
 }
 export function deduplicateGaps(gaps: StructuredGap[]): StructuredGap[] {
@@ -75,8 +75,9 @@ export function deduplicateGaps(gaps: StructuredGap[]): StructuredGap[] {
 export function readiness(pack: StatePack, facts: Facts, currentRules: Rule[], taxLines: ReturnType<typeof calculateTax>[] = [], combinedTaxes?: ReturnType<typeof combineTaxesWithCoverage>) {
   const coverage = displaysCoverageCauses(pack) ? combinedTaxes ?? combineTaxesWithCoverage(pack, taxLines, facts) : null;
   const kinds = coverage?.coverageGapKinds ?? [];
-  const taxGaps = coverage ? (kinds.length ? [localTopicGapText] : []) : taxCoverageGaps(pack, facts, taxLines);
-  const gaps = withLocalTopicGaps([...topicGaps(pack, facts), ...taxGaps.map(text => taxGap(pack, kinds, text))], localTopicGaps(pack, facts, currentRules));
+  // Labels annotate existing readiness gaps; they never change its decisions.
+  const taxGaps = taxCoverageGaps(pack, facts, taxLines);
+  const gaps = withLocalTopicGaps([...topicGaps(pack, facts), ...taxGaps.map(text => taxGap(pack, kinds, text))], localTopicGaps(pack, facts, currentRules), coverage ? taxGap(pack, kinds, localTopicGapText) : undefined);
   const entriesReady = pack.readiness.every(entry => (entry.status === "ready" || entry.key === "enrichment" && entry.status === "not-applicable") && entry.reviewer && entry.reviewedAt && entry.source);
   const relevantRules = pack.rules.filter(rule => evaluateScope(rule.scope, facts).value !== false);
   const rulesReady = pack.rules.length > 0 && [...new Set(relevantRules.map(rule => rule.ruleId))].every(id => currentRules.some(rule => rule.ruleId === id && rule.status === "Confirmed"));
