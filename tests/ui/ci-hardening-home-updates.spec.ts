@@ -30,6 +30,7 @@ test.describe("docs/specs/ci-hardening.md · RLT-32 sparse stale home forms", ()
     await setFact(page, "Beds", "Beds", "4");
     await setFact(page, "Stories", "Stories", "2");
     await setFact(second, "Baths", "Baths", "3");
+    await second.getByRole("button", { name: /^More facts/ }).click();
     await setFact(second, "Garage stalls", "Garage stalls", "0");
     await page.getByRole("button", { name: "Save home", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${detail}$`));

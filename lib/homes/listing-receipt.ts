@@ -8,6 +8,7 @@ import type { HomeFactsInput } from "./commands";
 const domain = "listing-read-receipt:v1\0";
 const lifetimeMs = 24 * 60 * 60 * 1000;
 const maxReceiptLength = 65_536;
+const maxDistinctReceipts = 32;
 const scalarKeys = [
   "addressLine", "city", "state", "zip", "priceCents", "beds", "baths", "sqft", "lotSqft",
   "hoaMonthlyCents", "taxAnnualCents", "yearBuilt", "daysOnMarket", "propertyType", "status",
@@ -72,6 +73,8 @@ export function issueListingReceipt(
 
 /** Invalid receipts downgrade origin without discarding submitted facts or fetching again.
  * Bindings forbid cross-actor/search/URL replay; receipts are stateless, not single-use.
+ * A string or an array of at most 32 receipt strings can prove fields from separate reads.
+ * Malformed arrays fail closed; invalid tokens grant nothing without losing valid siblings.
  * Revised fields are camelCase scalar keys or traits.<key>, including edits later reverted.
  * Never log the receipt, the signed facts, or verification failures.
  */
@@ -84,6 +87,21 @@ export function listingReceiptFields(
   now: number = Date.now(),
 ): Set<string> {
   const allowed = new Set<string>();
+  if (Array.isArray(receipt)) {
+    if (receipt.length > maxDistinctReceipts) return allowed;
+    const tokens = new Set<string>();
+    // Validate the whole container before granting any fields. Iteration includes
+    // sparse-array holes as undefined, so they cannot bypass the string check.
+    for (const token of receipt) {
+      if (typeof token !== "string") return allowed;
+      tokens.add(token);
+      if (tokens.size > maxDistinctReceipts) return allowed;
+    }
+    for (const token of tokens) {
+      for (const field of listingReceiptFields(token, binding, facts, revisedFields, secret, now)) allowed.add(field);
+    }
+    return allowed;
+  }
   if (typeof receipt !== "string" || receipt.length > maxReceiptLength || !secret || !Number.isSafeInteger(now)) return allowed;
   if (revisedFields !== undefined && (!Array.isArray(revisedFields) || !revisedFields.every(key => typeof key === "string"))) return allowed;
   const parts = /^([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]{43})$/.exec(receipt);

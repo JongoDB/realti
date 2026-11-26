@@ -88,7 +88,10 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
   const [link, setLink] = useState("");
   const [facts, setFacts] = useState<Facts>({ values: emptyFacts, read: noFields, uncertain: noFields });
   const factsNow = useRef(facts);
-  const [readReceipt, setReadReceipt] = useState<string | null>(null);
+  const [receiptProofs, setReceiptProofs] = useState<ReadonlyMap<FactName, string>>(new Map());
+  // At most one proof per form field: successive reads cannot grow an unbounded history.
+  const receiptTokens = [...new Set(receiptProofs.values())];
+  const readReceipt = receiptTokens.length === 1 ? receiptTokens[0] : receiptTokens.length ? JSON.stringify(receiptTokens) : null;
   const [revisedFields, setRevisedFields] = useState<ReadonlySet<string>>(new Set());
   const [read, setRead] = useState<Read>({ kind: "idle" });
   const [source, setSource] = useState<Source>("other");
@@ -149,11 +152,18 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
     timer.current = null;
   }
 
-  function applyIncoming(incoming: Partial<FactValues>, uncertain: ReadonlySet<FactName>) {
+  function applyIncoming(incoming: Partial<FactValues>, uncertain: ReadonlySet<FactName>, receipt: unknown) {
     const current = factsNow.current;
-    const supplied = new Set(Object.keys(incoming)
-      .filter(name => !current.values[name as FactName].trim())
-      .map(name => receiptNames[name as FactName] ?? name));
+    const adopted = (Object.keys(incoming) as FactName[]).filter(name => !current.values[name].trim());
+    const supplied = new Set(adopted.map(name => receiptNames[name] ?? name));
+    setReceiptProofs(proofs => {
+      const next = new Map(proofs);
+      for (const name of adopted) {
+        if (typeof receipt === "string") next.set(name, receipt);
+        else next.delete(name);
+      }
+      return next;
+    });
     // A fresh read may fill a value the person previously cleared. Values already
     // typed remain theirs, including values equal to this read's extraction.
     setRevisedFields(revisions => new Set([...revisions].filter(name => !supplied.has(name))));
@@ -190,16 +200,15 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
         return;
       }
       const address = factsFromRead({ ...postal, state: postal.state ?? undefined, zip: postal.zip ?? undefined }, {});
-      applyIncoming(address, noFields);
+      applyIncoming(address, noFields, "readReceipt" in result ? result.readReceipt : undefined);
       setRead({ kind: "read", site, notice: `${result.message} ${addCopy.addressFromLink}` });
       return;
     }
-    setReadReceipt("readReceipt" in result ? result.readReceipt : null);
     setImageUrl(result.imageUrl ?? "");
     setPhotoUrls(result.notice ? null : result.photoUrls);
     const incoming = factsFromRead(result.facts, result.traits);
     const uncertain = uncertainFields(result.uncertain);
-    applyIncoming(incoming, uncertain);
+    applyIncoming(incoming, uncertain, "readReceipt" in result ? result.readReceipt : undefined);
     setRead({ kind: "read", site, notice: result.notice });
   }
 
@@ -233,7 +242,7 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
     // Repeating the same link may be refused by the member budget. Keep its
     // existing facts and gallery; only a different link invalidates the read.
     if (changed) {
-      setReadReceipt(null);
+      setReceiptProofs(new Map());
       setImageUrl("");
       setPhotoUrls(null);
       factsNow.current = dropRead(factsNow.current);

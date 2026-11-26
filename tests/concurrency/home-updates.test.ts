@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { setTestDb, type AppDatabase } from "../../lib/db/client";
 import * as schema from "../../lib/db/schema";
 import { updateHome } from "../../lib/homes/commands";
+import { issueListingReceipt } from "../../lib/homes/listing-receipt";
 import { commandFixture } from "../deals/command-fixtures";
 import { createHardeningPool } from "./postgres";
 
@@ -37,12 +38,15 @@ describe("docs/specs/ci-hardening.md · RLT-32 transactional home patches", () =
 
   it("independent stale forms merge different scalar and trait keys against the locked latest row", async () => {
     const f = await commandFixture();
+    const extracted = { beds: 4, traits: { stories: 2 } };
+    const readReceipt = issueListingReceipt({ actorId: f.people.buyer, searchId: f.search.id,
+      canonicalUrl: f.home.canonicalUrl, facts: extracted }, process.env.AUTH_SECRET!);
     const clients = await Promise.all([pool.connect(), pool.connect()]);
     try {
       const pids = await Promise.all(clients.map(async c => (await c.query("select pg_backend_pid() as pid")).rows[0].pid));
       expect(new Set(pids).size).toBe(2);
       const results = await Promise.all([
-        using(clients[0], () => updateHome(f.people.buyer, f.search.id, f.home.id, { beds: 4, traits: { stories: 2 } })),
+        using(clients[0], () => updateHome(f.people.buyer, f.search.id, f.home.id, extracted, { readReceipt })),
         using(clients[1], () => updateHome(f.people.partner, f.search.id, f.home.id, { baths: 3, traits: { fenced: false } })),
       ]);
       expect(results.every(r => r.ok)).toBe(true);
@@ -50,7 +54,7 @@ describe("docs/specs/ci-hardening.md · RLT-32 transactional home patches", () =
       expect(Number(row.beds)).toBe(4);
       expect(Number(row.baths)).toBe(3);
       expect(row.trait_facts).toEqual({ stories: 2, fenced: false });
-      expect(row.field_provenance).toMatchObject({ beds: "user", baths: "user", "traits.stories": "user", "traits.fenced": "user" });
+      expect(row.field_provenance).toMatchObject({ beds: "listing", baths: "user", "traits.stories": "listing", "traits.fenced": "user" });
     } finally { clients.forEach(c => c.release()); }
   });
 
@@ -74,7 +78,7 @@ describe("docs/specs/ci-hardening.md · RLT-32 transactional home patches", () =
     let pending: Promise<unknown> | undefined;
     try {
       await holder.query("begin");
-      await holder.query("update homes set beds=2 where id=$1", [f.home.id]);
+      await holder.query("update homes set beds=2,field_provenance=$2 where id=$1", [f.home.id, { beds: "listing" }]);
       const pid = (await writer.query("select pg_backend_pid() as pid")).rows[0].pid;
       pending = using(writer, () => updateHome(f.people.buyer, f.search.id, f.home.id, { beds: 5 }));
       let waiting = false;
@@ -87,6 +91,7 @@ describe("docs/specs/ci-hardening.md · RLT-32 transactional home patches", () =
       await holder.query("commit");
       expect(await pending).toMatchObject({ ok: true });
       expect(Number((await pool.query("select beds from homes where id=$1", [f.home.id])).rows[0].beds)).toBe(5);
+      expect((await pool.query("select field_provenance from homes where id=$1", [f.home.id])).rows[0].field_provenance).toEqual({ beds: "user" });
     } finally {
       await holder.query("rollback");
       await pending?.catch(() => {});

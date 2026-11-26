@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — transactional home facts (RLT-32)
+
+Edit facts submits only intended changes, so stale forms preserve unrelated
+scalar and trait edits. Fresh verified listing values keep their source while
+typed values receive user attribution; existing history is not relabeled.
+
+No schema change. The owner deploys compatible code with tagging off, retires
+and drains older writers, then enables `LISTING_PROVENANCE_ENABLED`. Follow the
+[RLT-32 rollout and compatible rollback notes](docs/releases/rlt-32.md).
+
 ## v0.2.0 — production catch-up release
 
 ### What you'll notice

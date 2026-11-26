@@ -23,6 +23,7 @@ import {
 import { deleteHome, deleteHomes, normalizeHomeFacts, saveHome, updateHome, type HomeFactsInput } from "@/lib/homes/commands";
 import { getEnv } from "@/lib/env";
 import { issueListingReceipt } from "@/lib/homes/listing-receipt";
+import { postalFromListingUrl } from "@/lib/listings/address-match";
 import { parseListingUrl } from "@/lib/listings/parse-url";
 import { importHomes } from "@/lib/homes/import-list";
 import { homesMissingListingPhotos, listingPhotosPerRun, refreshListingPhotos } from "@/lib/homes/listing-photos";
@@ -226,6 +227,19 @@ function postedPhotoUrls(form: FormData): unknown {
   }
 }
 
+// A single signed token remains a plain string; multiple field proofs arrive as
+// a JSON array. The verifier owns element/count validation and rejects malformed input.
+function postedReceipt(form: FormData): unknown {
+  const raw = form.get("readReceipt");
+  if (typeof raw !== "string") return undefined;
+  if (!raw.trimStart().startsWith("[")) return raw;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return null;
+  }
+}
+
 function postedRevisions(form: FormData): unknown {
   const raw = form.get("revisedFields");
   if (typeof raw !== "string") return undefined;
@@ -255,10 +269,16 @@ export async function previewListingAction(searchId: string, url: string) {
   const access = await requireMember(session.user.id, searchId);
   if (!access.ok) return access;
   const result = await readForMember(access, { kind: "listing", url }, await listingFetch());
-  if (!result.ok || !result.fetched || !result.matched) return result;
+  if (!result.ok) return result;
   const parsed = parseListingUrl(url);
-  if (!parsed.ok) return result;
-  const normalized = normalizeHomeFacts({ ...result.facts, traits: result.traits });
+  if (!parsed.ok || parsed.source === "other") return result;
+  // A mismatched page supplies no facts. Only the accepted URL's postal address
+  // may receive proof for the Add form's existing address-from-link fallback.
+  const supplied = result.fetched
+    ? result.matched ? { ...result.facts, traits: result.traits } : null
+    : postalFromListingUrl(url);
+  if (!supplied) return result;
+  const normalized = normalizeHomeFacts(supplied);
   if (!normalized.ok) return result;
   const readReceipt = issueListingReceipt({
     actorId: session.user.id, searchId, canonicalUrl: parsed.canonicalUrl, facts: normalized.facts,
@@ -334,7 +354,7 @@ export async function saveHomeAction(_previous: HomeFormState, formData: FormDat
     facts: facts.facts,
     imageUrl: textOrNull(formData, "imageUrl"),
     photoUrls: postedPhotoUrls(formData),
-    readReceipt: formData.get("readReceipt") ?? undefined,
+    readReceipt: postedReceipt(formData),
     revisedFields: postedRevisions(formData),
   });
   if (!result.ok && result.code === "unauthenticated") redirect("/login");
@@ -362,7 +382,7 @@ export async function updateHomeAction(_previous: HomeFormState, formData: FormD
       ? {
           ...(formData.has("imageUrl") ? { imageUrl: textOrNull(formData, "imageUrl") } : {}),
           ...(formData.has("photoUrls") ? { photoUrls: postedPhotoUrls(formData) } : {}),
-          ...(formData.has("readReceipt") ? { readReceipt: formData.get("readReceipt") } : {}),
+          ...(formData.has("readReceipt") ? { readReceipt: postedReceipt(formData) } : {}),
           ...(formData.has("revisedFields") ? { revisedFields: postedRevisions(formData) } : {}),
         }
       : undefined;

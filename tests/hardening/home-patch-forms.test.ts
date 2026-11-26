@@ -106,7 +106,48 @@ async function readAgain(form: ReturnType<typeof edit>) {
   await (control(form.render(), node => typeof node.props.onClick === "function").onClick as () => Promise<void>)();
 }
 describe("docs/specs/ci-hardening.md · RLT-32 sparse form and receipt intent", () => {
-  beforeEach(() => { vi.clearAllMocks(); vi.mocked(previewListingAction).mockResolvedValue(read); });
+  beforeEach(() => { vi.clearAllMocks(); vi.mocked(previewListingAction).mockReset().mockResolvedValue(read); });
+  it("retains distinct proofs across disjoint Edit rereads and replaces only the freshly supplied keys", async () => {
+    vi.mocked(previewListingAction)
+      .mockResolvedValueOnce({ ...read, facts: { beds: 3 }, traits: {}, readReceipt: "beds-proof" })
+      .mockResolvedValueOnce({ ...read, facts: { baths: 2 }, traits: {}, readReceipt: "baths-proof" })
+      .mockResolvedValueOnce({ ...read, facts: { beds: 5 }, traits: {}, readReceipt: "new-beds-proof" });
+    const form = edit();
+    await readAgain(form); await readAgain(form);
+    submit(form.render());
+    expect(JSON.parse(String(form.submissions[0].get("readReceipt")))).toEqual(["beds-proof", "baths-proof"]);
+    expect(patch(form.submissions[0])).toEqual({ beds: "3", baths: "2" });
+    await readAgain(form);
+    facts(form.render()).onChange("beds", "5");
+    submit(form.render());
+    expect(JSON.parse(String(form.submissions[1].get("readReceipt")))).toEqual(["new-beds-proof", "baths-proof"]);
+    expect(revised(form.render())).toContain("beds");
+  });
+  it("Add retains a prior proof when a later read supplies a value it does not adopt", async () => {
+    vi.mocked(previewListingAction)
+      .mockResolvedValueOnce({ ...read, facts: { beds: 3 }, traits: {}, readReceipt: "beds-proof" })
+      .mockResolvedValueOnce({ ...read, facts: { beds: 9, baths: 2 }, traits: {}, readReceipt: "baths-proof" });
+    const form = session(() => AddHomeForm({ searchId: "search", names: [] }));
+    paste(form.render(), link); await form.settled();
+    paste(form.render(), link); await form.settled();
+    submit(form.render());
+    expect(patch(form.submissions[0])).toMatchObject({ beds: "3", baths: "2" });
+    expect(JSON.parse(String(form.submissions[0].get("readReceipt")))).toEqual(["beds-proof", "baths-proof"]);
+    vi.mocked(previewListingAction).mockResolvedValue({ ok: false, code: "listing_read_rate", retryAfter: 60 });
+    paste(form.render(), "https://www.redfin.com/TX/Austin/2-Main-St-78701/home/2"); await form.settled();
+    expect(nodes(form.render()).filter(node => node.props.name === "readReceipt" && node.props.value)).toHaveLength(0);
+  });
+  it("Add posts the postal-only proof returned with a mismatched-page refusal while Edit retains its refusal", async () => {
+    vi.mocked(previewListingAction).mockResolvedValue({ ok: true, fetched: false, message: "The listing site did not return the page.", readReceipt: "postal-proof" } as never);
+    const form = session(() => AddHomeForm({ searchId: "search", names: [] }));
+    paste(form.render(), link); await form.settled();
+    submit(form.render());
+    expect(form.submissions[0].get("readReceipt")).toBe("postal-proof");
+    expect(patch(form.submissions[0])).toMatchObject({ addressLine: "1 Main St", city: "Austin", state: "TX", zip: "78701", beds: "", price: "" });
+    const editing = edit(); await readAgain(editing); submit(editing.render());
+    expect(patch(editing.submissions[0])).toEqual({});
+    expect(editing.submissions[0].get("readReceipt")).toBeNull();
+  });
   it("two stale forms submit only their different scalar and trait keys", () => {
     const a = edit(), b = edit();
     facts(a.render()).onChange("city", "New city");
