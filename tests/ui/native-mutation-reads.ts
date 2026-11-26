@@ -38,7 +38,7 @@ export function nativeMutationReadTests() {
           }
           const context = await browser.newContext({ userAgent: client === "app" ? "Mozilla/5.0 (iPhone) RealtiApp/0.2.0 (4)" : "Mozilla/5.0 Safari/605.1.15", serviceWorkers: "block" });
           try {
-            await context.addCookies([{ ...cookie, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: sessionCookieSecure }]);
+            await context.addCookies([{ ...cookie, domain: new URL(appOrigin).hostname, path: "/", httpOnly: true, sameSite: "Lax", secure: sessionCookieSecure }]);
             if (client === "app") await context.addInitScript({ content: `window.ReactNativeWebView = { postMessage() {} }; ${nativeNavigationScript(appOrigin)}` });
             const page = await context.newPage();
             const destinations: string[] = [];
@@ -113,7 +113,7 @@ export function nativeMutationReadTests() {
             if (client === "app" && action === "Remove home") {
               const browserContext = await browser.newContext();
               try {
-                await browserContext.addCookies([{ ...seeded.cookies.buyer, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: sessionCookieSecure }]);
+                await browserContext.addCookies([{ ...seeded.cookies.buyer, domain: new URL(appOrigin).hostname, path: "/", httpOnly: true, sameSite: "Lax", secure: sessionCookieSecure }]);
                 const browserPage = await browserContext.newPage();
                 await browserPage.route("**/*", route => new URL(route.request().url()).origin === appOrigin ? route.continue() : route.abort());
                 await browserPage.goto(destination);
@@ -133,7 +133,7 @@ export function nativeMutationReadTests() {
         const seeded = await seedHousehold();
         const context = await browser.newContext(client === "app" ? { userAgent: "Mozilla/5.0 (iPhone) RealtiApp/0.2.0 (4)" } : {});
         try {
-          await context.addCookies([{ ...seeded.cookies.realtor, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: sessionCookieSecure }]);
+          await context.addCookies([{ ...seeded.cookies.realtor, domain: new URL(appOrigin).hostname, path: "/", httpOnly: true, sameSite: "Lax", secure: sessionCookieSecure }]);
           if (client === "app") await context.addInitScript({ content: `window.ReactNativeWebView = { postMessage() {} }; ${nativeNavigationScript(appOrigin)}` });
           const page = await context.newPage();
           await page.route("**/*", route => new URL(route.request().url()).origin === appOrigin ? route.continue() : route.abort());
@@ -161,7 +161,7 @@ export function nativeMutationReadTests() {
       const seeded = await seedHousehold();
       const context = await browser.newContext({ userAgent: "Mozilla/5.0 (iPhone) RealtiApp/0.2.0 (4)" });
       try {
-        await context.addCookies([{ ...seeded.cookies.realtor, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: sessionCookieSecure }]);
+        await context.addCookies([{ ...seeded.cookies.realtor, domain: new URL(appOrigin).hostname, path: "/", httpOnly: true, sameSite: "Lax", secure: sessionCookieSecure }]);
         await context.addInitScript({ content: `window.ReactNativeWebView = { postMessage() {} }; ${nativeNavigationScript(appOrigin)}` });
         const page = await context.newPage();
         let changed = false;
