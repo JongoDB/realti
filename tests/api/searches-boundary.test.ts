@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import { localNodeEnv } from "../helpers/local-node-env.mjs";
 
 describe("docs/specs/native-apps.md — 99b import boundary", () => {
   it("loads shared schemas outside the server while refusing the server-only reader", () => {
@@ -12,7 +13,7 @@ describe("docs/specs/native-apps.md — 99b import boundary", () => {
       assert.equal(schemas.searchesListResponseSchema.safeParse({ok:false,code:'future_code'}).success, true);
       await assert.rejects(import('./lib/api/v1/searches-list.ts'), /cannot be imported from a Client Component/);
       console.log('schemas-client-safe; reader-server-only');
-    `], { encoding: "utf8", env: { ...process.env, NODE_USE_SYSTEM_CA: undefined, NODE_ENV: undefined } });
+    `], { encoding: "utf8", env: localNodeEnv({ ...process.env, NODE_ENV: undefined }) as NodeJS.ProcessEnv });
     expect(child.status, child.stderr).toBe(0);
     expect(child.stdout.trim()).toBe("schemas-client-safe; reader-server-only");
   });
