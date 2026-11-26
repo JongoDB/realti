@@ -13,6 +13,7 @@ import { generationEvidence } from "../plans/evidence";
 import { stepReadOnlyReason } from "../plans/lifecycle";
 import { toRulesFacts } from "../state-rules/intake-adapter";
 import { countDigestEvents } from "./digest";
+import { reconcileDigestAccess } from "./digest-access";
 import { readDigestCandidates, type DigestSourceCursor, type DigestSourceRef } from "./digest-sources";
 import { checkDigestScan, digestWindow, latestTimestamp, timestampKey } from "./digest-window";
 import { digestFooterReady, type DigestFooterRuntime } from "./footer";
@@ -39,9 +40,11 @@ export type DigestFeedWindow = { start: string; end: string; current: boolean; p
 export type DigestView = { reminder: ReminderView; digest: boolean; service: ReminderView["service"];
   coverage: "not_on_file" | "gap"; asOf: string; feed: { status: "ready" | "unavailable" | "error"; windows: DigestFeedWindow[] } };
 
+type EvidenceCache = Map<string | null, ReturnType<typeof generationEvidence.load>>;
+
 /** CORE read mode and document authorization precede this explicit whitelist.
  * No search DTO, private derivation, person or assignment metadata is returned. */
-export async function readDigestStepDetail(tx: DomainTx, actor: string, searchId: string, stepId: string, now: Date): Promise<DigestStepDetail | null> {
+export async function readDigestStepDetail(tx: DomainTx, actor: string, searchId: string, stepId: string, now: Date, evidenceCache: EvidenceCache = new Map()): Promise<DigestStepDetail | null> {
   const access = await stepAccess(tx, actor, searchId, stepId, "read", Object.assign(new Set<string>(), { render: true }));
   if (!access.ok || access.ctx.deal?.status === "terminated" || await stepReadOnlyReason(tx, access.ctx, access.step)) return null;
   const { ctx, step } = access;
@@ -62,7 +65,9 @@ export async function readDigestStepDetail(tx: DomainTx, actor: string, searchId
       .innerJoin(statePackReleases, eq(statePackReleases.id, stateRuleVersions.packId))
       .where(and(eq(stateRuleVersions.ruleId, step.sourceRuleKey!), eq(sql`${stateRuleVersions.version}::text`, step.sourceRuleVersion!))).limit(1);
     const state = (home ? currentJurisdictions(home).jurisdictionState : null) ?? pin?.state ?? null;
-    const loaded = await generationEvidence.load(tx, state);
+    let loading = evidenceCache.get(state);
+    if (!loading) { loading = generationEvidence.load(tx, state); evidenceCache.set(state, loading); }
+    const loaded = await loading;
     const declarations = [...new Map(loaded.packs.filter(pack => pack.state === state).sort((a, b) => a.release - b.release)
       .flatMap(pack => pack.facts).map(fact => [fact.key, fact])).values()];
     const overdue = await tx.select({ source: ruleVersionSources.sourceId }).from(ruleVersionSources)
@@ -100,23 +105,26 @@ export async function getDigestView(actor: string, searchId: string, options: { 
     coverage: (metadata.runtime?.captureGeneration ?? 0) > 1 ? "gap" : "not_on_file", asOf: now.toISOString(), feed: { status: "unavailable", windows: [] } };
   const began = performance.now(), continuing = () => performance.now() - began < 5000 && (options.continueScan?.() ?? true);
   try {
+    // Access tracking commits before the stable read snapshot. Concurrent capture
+    // observations cannot turn this feed into a repeatable-read baseline writer.
+    await reconcileDigestAccess(actor, searchId, { continueScan: continuing });
     result.feed = await getDb().transaction(async tx => {
       const range = digestWindow(now), events: DigestSourceRef[] = [];
       let cursor: DigestSourceCursor | null = null, coverageFrom = range.retentionFrom;
       while (true) {
         checkDigestScan(continuing);
         const page = await readDigestCandidates(tx, { actorId: actor, searchId, from: range.retentionFrom,
-          to: now.toISOString(), now, mode: "feed", cursor, limit: 100, continueScan: continuing });
+          to: now.toISOString(), now, mode: "feed", readOnlyBaseline: true, cursor, limit: 100, continueScan: continuing });
         if (!page.available) return { status: "unavailable" as const, windows: [] };
         events.push(...page.events); coverageFrom = latestTimestamp(coverageFrom, page.coverageFrom);
         if (page.complete) break;
         if (!page.cursor) throw new Error("digest_cursor_missing");
         cursor = page.cursor;
       }
-      const details = new Map<string, DigestStepDetail | null>();
+      const details = new Map<string, DigestStepDetail | null>(), evidenceCache: EvidenceCache = new Map();
       for (const id of new Set(events.flatMap(event => !reminder.household && event.stepId ? [event.stepId] : []))) {
         checkDigestScan(continuing);
-        details.set(id, await readDigestStepDetail(tx, actor, searchId, id, now));
+        details.set(id, await readDigestStepDetail(tx, actor, searchId, id, now, evidenceCache));
       }
       const visible = events.filter(event => !event.stepId || reminder.household || details.get(event.stepId) !== null);
       const windows: DigestFeedWindow[] = [];

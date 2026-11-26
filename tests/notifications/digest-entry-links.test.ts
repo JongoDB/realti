@@ -1,3 +1,5 @@
+import { isValidElement, type ReactNode } from "react";
+import { AccountMenu } from "../../components/realti/account-menu";
 import { renderToStaticMarkup } from "react-dom/server";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,6 +25,18 @@ describe("docs/specs/notifications.md — What's new entry points", () => {
     const html = renderToStaticMarkup(await SettingsPage({ params: Promise.resolve({ searchId }) }));
     expect(links(html)).toContainEqual({ name: "What's new", href: `/notifications?searchId=${searchId}#updates` });
     expect(links(html)).toContainEqual({ name: "Email preferences", href: `/notifications?searchId=${searchId}` });
+  });
+  it("targets the real scope chooser from the generic account menu and retains the scoped updates anchor", async () => {
+    function hrefs(node: ReactNode): string[] {
+      if (Array.isArray(node)) return node.flatMap(hrefs);
+      if (!isValidElement<{ href?: string; children?: ReactNode }>(node)) return [];
+      return [...(typeof node.props.href === "string" ? [node.props.href] : []), ...hrefs(node.props.children)];
+    }
+    const generic = hrefs(AccountMenu({ user: { id: actor, email: "digest-entry@example.com" } })).find(href => href.startsWith("/notifications#"));
+    expect(generic).toBeDefined();
+    const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({}) }));
+    expect(html).toContain(`id="${generic!.split("#")[1]}"`);
+    expect(hrefs(AccountMenu({ user: { id: actor, email: "digest-entry@example.com" }, searchId }))).toContain(`/notifications?searchId=${searchId}#updates`);
   });
   it("offers only current authorized scope choices without aggregating a cross-search inbox or subscribing", async () => {
     const other = await insertUser("entry-other@example.com"), otherSearch = await createSearch(other.id, "PRIVATE-OTHER-SCOPE-CANARY");

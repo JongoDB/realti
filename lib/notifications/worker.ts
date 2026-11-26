@@ -6,6 +6,7 @@ import { mailKeyring } from "../email/keys";
 import type { Mailer } from "../email/mailer";
 import { databaseNow, lockMailRuntime, type MailRuntimeSubset } from "../email/meter";
 import type { DomainTx } from "../plans/commands";
+import { logEvent } from "../log";
 import { claimNotificationRun, dispatchEnvelope, queueDailyEnvelope, type EnvelopeDependencies } from "./envelopes";
 import { evaluateReminder, readReminderGroup, ReminderScanInterrupted } from "./reminders";
 import { evaluateDigest, DigestScanInterrupted } from "./digest";
@@ -81,6 +82,7 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
   let batchOn: string | undefined;
   let frozenOnly = false;
   let completed = false;
+  let workFailed = false;
   const owns = (runtime: MailRuntimeSubset, now: Date) =>
     runtime.generation === ownedRun.generation && runtime.leaseToken === ownedRun.token &&
     !!runtime.leaseExpiresAt && runtime.leaseExpiresAt > now;
@@ -116,13 +118,32 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
     let cursor = initial.cursor;
     let discoveryComplete = !frozenOnly && cursor === SCAN_COMPLETE;
     const scanStart = frozenOnly ? null : notificationScanStart(batchOn!);
+    const failedGroups = new Set<string>();
+    async function discoverGroup(preferenceId: string, includeDigest: boolean) {
+      const group = await getDb().transaction(async tx => {
+        const [runtime] = await tx.select().from(runtimeTable).where(eq(runtimeTable.id, 1));
+        const now = await moment(tx);
+        if (!runtime || !owns(runtime, now) || now.toISOString().slice(0, 10) !== batchOn) return { stale: true as const };
+        const [current] = await tx.select({ searchId: preferences.searchId, userId: preferences.userId, digest: preferences.digest })
+          .from(preferences).where(eq(preferences.id, preferenceId));
+        return { group: await readReminderGroup(tx, preferenceId, now, canDiscover), current };
+      });
+      if ("stale" in group) return false;
+      if (!canDiscover()) throw new ReminderScanInterrupted();
+      if (group.group || (includeDigest && group.current?.digest)) await queueDailyEnvelope({
+        searchId: group.group?.searchId ?? group.current!.searchId,
+        userId: group.group?.userId ?? group.current!.userId,
+        batchOn: batchOn!, opportunities: group.group?.opportunities ?? [], includeDigest,
+      }, foundation);
+      return true;
+    }
     // Discovery commits complete groups before moving its sole UUID cursor.
     // A crash can replay an enqueue, but cannot skip a group or split its mail.
     discovery: while (!frozenOnly && !discoveryComplete) {
       if (!canDiscover()) break;
       const range = notificationScanRange(scanStart!, cursor);
       if (range.phase === "complete") {
-        if (!await checkpoint(SCAN_COMPLETE)) { result.code = "stale"; return result; }
+        if (!failedGroups.size && !await checkpoint(SCAN_COMPLETE)) { result.code = "stale"; return result; }
         discoveryComplete = true;
         break;
       }
@@ -132,35 +153,36 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
         .orderBy(preferences.id).limit(pageSize);
       if (!page.length) {
         const next = range.phase === "suffix" ? SCAN_WRAP : SCAN_COMPLETE;
-        if (!await checkpoint(next)) { result.code = "stale"; return result; }
+        if (!failedGroups.size && !await checkpoint(next)) { result.code = "stale"; return result; }
         cursor = next;
         discoveryComplete = next === SCAN_COMPLETE;
         continue;
       }
       for (const pref of page) {
         if (!canDiscover()) break discovery;
+        if (failedGroups.has(pref.id)) continue;
+        let processed = false;
         try {
-          const group = await getDb().transaction(async tx => {
-            const [runtime] = await tx.select().from(runtimeTable).where(eq(runtimeTable.id, 1));
-            const now = await moment(tx);
-            if (!runtime || !owns(runtime, now) || now.toISOString().slice(0, 10) !== batchOn) return { stale: true as const };
-            const [current] = await tx.select({ searchId: preferences.searchId, userId: preferences.userId, digest: preferences.digest })
-              .from(preferences).where(eq(preferences.id, pref.id));
-            return { group: await readReminderGroup(tx, pref.id, now, canDiscover), current };
-          });
-          if ("stale" in group) { result.code = "stale"; return result; }
-          if (!canDiscover()) break discovery;
-          if (group.group || group.current?.digest) await queueDailyEnvelope({
-            searchId: group.group?.searchId ?? group.current!.searchId,
-            userId: group.group?.userId ?? group.current!.userId,
-            batchOn: batchOn!, opportunities: group.group?.opportunities ?? [], includeDigest: true,
-          }, foundation);
-          if (!await checkpoint(pref.id)) { result.code = "stale"; return result; }
-          cursor = pref.id; result.groups++;
+          if (!await discoverGroup(pref.id, true)) { result.code = "stale"; return result; }
+          if (!failedGroups.size && !await checkpoint(pref.id)) { result.code = "stale"; return result; }
+          processed = true;
         } catch (error) {
           if (scanInterrupted(error)) break discovery;
-          throw error;
+          workFailed = true; failedGroups.add(pref.id);
+          logEvent({ event: "notification.failed", msg: "", code: "unknown" });
+          try {
+            // Re-read in a fresh transaction after a failed/aborted digest TX.
+            if (!await discoverGroup(pref.id, false)) { result.code = "stale"; return result; }
+            processed = true;
+          } catch (fallbackError) {
+            if (scanInterrupted(fallbackError)) break discovery;
+            logEvent({ event: "notification.failed", msg: "", code: "unknown" });
+          }
         }
+        // Continue locally, but never checkpoint over a failed preference. The
+        // next invocation resumes from the last durable successful prefix.
+        cursor = pref.id;
+        if (processed) result.groups++;
       }
     }
 
@@ -196,15 +218,23 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
         // each loop; a long Retry-After stays persisted for the next invocation.
         await wait(Math.min(ready, 1000)); continue;
       }
-      let state: string;
+      let state: string | undefined;
       dispatching = true;
       try { state = await dispatchEnvelope(envelope.id, ownedRun, foundation); }
+      catch (error) {
+        if (scanInterrupted(error)) throw error;
+        workFailed = true; deferred.add(envelope.id);
+        logEvent({ event: "notification.failed", msg: "", code: "unknown" });
+      }
       finally { dispatching = false; }
       const [after] = await getDb().select().from(deliveries).where(eq(deliveries.id, envelope.id));
       if (after) {
         result.attempts += Math.max(0, after.attemptCount - envelope.attemptCount);
         if (!envelope.firstAttemptAt && after.firstAttemptAt) result.firstAttempts++;
       }
+      // A dispatch may have committed its attempt before a later exception.
+      // Its durable row still counts toward this invocation's 60-first cap.
+      state ??= after?.state;
       if (state === "accepted" || state === "delivered") result.accepted++;
       if (state === "stale") { result.code = "stale"; return result; }
       if (state === "pending" && after?.attemptCount === envelope.attemptCount) deferred.add(envelope.id);
@@ -212,8 +242,8 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
     const [pending] = await getDb().select({ id: deliveries.id }).from(deliveries)
       .where(and(inArray(deliveries.state, pendingStates), frozenOnly ? previousFrozen(batchOn!) : undefined)).limit(1);
     const drained = !pending && enabled() && remaining() > 0;
-    completed = !frozenOnly && discoveryComplete && drained;
-    result.code = completed || (frozenOnly && drained) ? "ok" : "deferred";
+    completed = !workFailed && !frozenOnly && discoveryComplete && drained;
+    result.code = completed || (!workFailed && frozenOnly && drained) ? "ok" : "deferred";
     return result;
   } catch (error) {
     if (!scanInterrupted(error)) throw error;

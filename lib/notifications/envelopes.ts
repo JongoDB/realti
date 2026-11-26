@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client";
-import { mailAttempts, notificationDeliveries as deliveries, notificationOpportunities as opportunities, notificationPreferences as preferences, notificationRuntime as runtimeTable, user, type NotificationCounts, type NotificationDigestCounts } from "../db/schema";
+import { mailAttempts, notificationDeliveries as deliveries, notificationDigestItems as digestItems, notificationOpportunities as opportunities, notificationPreferences as preferences, notificationRuntime as runtimeTable, user, type NotificationCounts, type NotificationDigestCounts } from "../db/schema";
 import { uuidPattern } from "../deals/context";
 import { mailOrigin } from "../email/config";
 import { MailFailure, safeMailFailure } from "../email/failure";
@@ -19,6 +19,7 @@ import { releaseUnusedDigestItems, markDigestItemsAttempted, settleDigestItems }
 
 type Opportunity = typeof opportunities.$inferSelect;
 type Delivery = typeof deliveries.$inferSelect;
+type DigestPrepared = import("./digest").DigestPrepared;
 export type EnvelopeDependencies = {
   // 55b/56 supply authoritative eligibility and current safe digest counts. There
   // is deliberately no permissive default, HTTP endpoint, scan or scheduler.
@@ -80,6 +81,10 @@ async function evaluateGroup(tx: DomainTx, rows: Opportunity[], deps: EnvelopeDe
 
 export async function queueDailyEnvelope(input: { searchId: string; userId: string; batchOn: string; opportunities: Draft[]; includeDigest?: boolean }, deps: EnvelopeDependencies) {
   if (!uuidPattern.test(input.searchId) || !validDate(input.batchOn) || (!input.opportunities.length && !input.includeDigest)) throw new MailFailure("schema");
+  const wantsDigest = input.includeDigest && !!(await configuredDigestFooter());
+  // Commit tracking separately: no user/Plan lock may span the full source scan,
+  // and the established runtime -> user lock order remains unchanged below.
+  if (wantsDigest) await (await import("./digest-access")).reconcileDigestAccess(input.userId, input.searchId, { continueScan: deps.continueDigestScan });
   return getDb().transaction(async tx => {
     if (input.includeDigest) {
       await tx.execute(sql`set local lock_timeout='2s'`);
@@ -87,14 +92,28 @@ export async function queueDailyEnvelope(input: { searchId: string; userId: stri
       await captureBarrier(tx);
     }
     if (!await lockSearchFence(tx, input.userId, input.searchId)) return null;
+    let prepared: DigestPrepared | null = null;
+    if (wantsDigest) {
+      const [candidatePref] = await tx.select().from(preferences).where(and(eq(preferences.searchId, input.searchId), eq(preferences.userId, input.userId)));
+      if (candidatePref?.digest) {
+        const digest = await import("./digest");
+        prepared = await digest.prepareDigestSelection(tx, { preferenceId: candidatePref.id, batchOn: input.batchOn, now: await time(tx, deps),
+          continueScan: deps.continueDigestScan, readOnlyBaseline: true, persistEmpty: false });
+        if (prepared.kind === "ready") prepared = await digest.revalidatePreparedDigest(tx, prepared, await time(tx, deps), deps.continueDigestScan);
+      }
+    }
     await lockMailRuntime(tx);
     const auth = await personalAuthorization(tx, input.searchId, input.userId);
     if (!auth || await isSuppressed(tx, auth.email)) return null;
     const now = await time(tx, deps);
     const [existing] = await tx.select().from(deliveries).where(and(eq(deliveries.searchId, input.searchId), eq(deliveries.userId, input.userId), eq(deliveries.batchOn, input.batchOn)));
     if (existing?.firstAttemptAt || existing?.signingIssuedAt || (existing && !["pending", "skipped"].includes(existing.state))) return existing;
-    const prepared = input.includeDigest && auth.pref.digest && (await configuredDigestFooter())
-      ? await (await import("./digest")).prepareDigestSelection(tx, { preferenceId: auth.pref.id, batchOn: input.batchOn, now, continueScan: deps.continueDigestScan }) : null;
+    if (prepared && (prepared.kind === "ready" || prepared.kind === "empty")
+      && (prepared.preferenceId !== auth.pref.id || prepared.preferenceRevision !== auth.pref.revision || !auth.pref.digest)) prepared = null;
+    if (prepared?.kind === "empty") await (await import("./digest")).closeEmptyDigestSelection(tx, prepared);
+    // Explicit fallback seals only an unsigned digest. Ordinary 55a callers
+    // omit this flag and retain their existing merge behavior.
+    if (input.includeDigest === false && existing?.digest) await releaseUnusedDigestItems(tx, existing.id);
     const drafts = [...input.opportunities, ...(prepared?.kind === "ready" ? [prepared.opportunity] : [])];
     const selected: Opportunity[] = [];
     for (const draft of drafts) {
@@ -245,7 +264,12 @@ async function claimEnvelope(id: string, run: NotificationRun, deps: EnvelopeDep
     }
     if (envelope.attemptCount >= 3) return skip(tx, envelope, "attempt_limit", now);
     if ((envelope.retryAt && envelope.retryAt > now) || (runtime.nextAttemptAt && runtime.nextAttemptAt > now) || (runtime.mailLeaseExpiresAt && runtime.mailLeaseExpiresAt > now)) return { state: "pending" };
-    const selected = await tx.select().from(opportunities).where(eq(opportunities.envelopeId, id)).orderBy(opportunities.id);
+    let selected = await tx.select().from(opportunities).where(eq(opportunities.envelopeId, id)).orderBy(opportunities.id);
+    if (!isFrozen && deps.digestLifecycle && auth.pref.digest && (await configuredDigestFooter())) {
+      for (const row of selected) if (row.kind === "digest")
+        await (await import("./digest")).refreshUnattemptedDigest(tx, row, now, deps.continueDigestScan);
+      selected = await tx.select().from(opportunities).where(eq(opportunities.envelopeId, id)).orderBy(opportunities.id);
+    }
     if (!isFrozen && selected.length && selected.every(row => row.kind === "digest") && auth.pref.digest && !(await configuredDigestFooter()))
       return { state: "pending" };
     const group = await evaluateGroup(tx, selected, deps, now, auth.pref);
@@ -277,6 +301,33 @@ async function claimEnvelope(id: string, run: NotificationRun, deps: EnvelopeDep
   });
 }
 
+/** This invocation did not hand off HTTP. An admission SQL/commit failure
+ * must never turn its unused reservation into an uncertain provider attempt. */
+async function deferUnusedAdmission(claim: Claimed) {
+  return getDb().transaction(async tx => {
+    await tx.execute(sql`set local lock_timeout='2s'`);
+    await tx.execute(sql`set local statement_timeout='5s'`);
+    const runtime = await lockMailRuntime(tx);
+    const removed = await tx.delete(mailAttempts).where(and(eq(mailAttempts.id, claim.attemptId), eq(mailAttempts.outcome, "reserved"))).returning({ id: mailAttempts.id });
+    const [envelope] = await tx.select().from(deliveries).where(eq(deliveries.id, claim.envelope.id)).for("update");
+    if (runtime.mailLeaseToken === claim.claimToken) await tx.update(runtimeTable).set({ mailLeaseToken: null, mailLeaseExpiresAt: null }).where(eq(runtimeTable.id, 1));
+    if (!envelope || envelope.leaseToken !== claim.claimToken) return "stale";
+    const [prior] = await tx.select({ id: mailAttempts.id }).from(mailAttempts).where(eq(mailAttempts.envelopeId, envelope.id)).limit(1);
+    const unused = removed.length > 0 && !prior && !envelope.providerId;
+    const state = envelope.state === "claimed" ? "pending" : envelope.state;
+    await tx.update(deliveries).set({ state, leaseToken: null, leaseExpiresAt: null,
+      attemptCount: Math.max(0, envelope.attemptCount - removed.length),
+      ...(unused && state === "pending" ? { firstAttemptAt: null, attemptCount: 0, retryAt: null } : {}),
+    }).where(eq(deliveries.id, envelope.id));
+    if (unused && state === "pending") {
+      await tx.update(opportunities).set({ attemptedAt: null }).where(eq(opportunities.envelopeId, envelope.id));
+      if (envelope.digest) await tx.update(digestItems).set({ outcome: "selected", attemptedAt: null }).where(eq(digestItems.envelopeId, envelope.id));
+    }
+    // Keep signing inputs and payload frozen under this same idempotency key.
+    return state;
+  });
+}
+
 export async function dispatchEnvelope(id: string, run: NotificationRun, deps: EnvelopeDependencies): Promise<string> {
   await maintainMail(deps.now?.());
   let claim: Awaited<ReturnType<typeof claimEnvelope>>;
@@ -284,10 +335,13 @@ export async function dispatchEnvelope(id: string, run: NotificationRun, deps: E
   catch (error) { if (error instanceof MailFailure && error.code === "budget") return "pending"; throw error; }
   if (!("mail" in claim)) return claim.state;
   let receipt: void | MailReceipt = undefined; let failure: MailFailure | undefined;
-  try {
-    const transport = deps.transport ?? getMailTransport();
-    // The final admission commit is the provider handoff boundary. Network stays outside SQL locks.
-    const admission = await getDb().transaction(async tx => {
+  let transport: Mailer | undefined;
+  try { transport = deps.transport ?? getMailTransport(); }
+  catch (error) { failure = safeMailFailure(error); }
+  if (transport) {
+    let admission: string;
+    try {
+      admission = await getDb().transaction(async tx => {
       if (deps.digestLifecycle) {
       await tx.execute(sql`set local lock_timeout='2s'`);
       await tx.execute(sql`set local statement_timeout='5s'`);
@@ -329,10 +383,13 @@ export async function dispatchEnvelope(id: string, run: NotificationRun, deps: E
       if (resetUnusedFreeze) await tx.update(opportunities).set({ attemptedAt: null }).where(eq(opportunities.envelopeId, id));
       return "pending";
     });
+    } catch {
+      return deferUnusedAdmission(claim);
+    }
     if (admission !== "admitted") return admission;
-    receipt = await dispatchTransport(transport, claim.mail);
+    try { receipt = await dispatchTransport(transport, claim.mail); }
+    catch (error) { failure = safeMailFailure(error); }
   }
-  catch (error) { failure = safeMailFailure(error); }
   return getDb().transaction(async tx => {
     const runtime = await lockMailRuntime(tx); const now = await time(tx, deps);
     await finalizeMailAttempt(tx, claim.attemptId, receipt, failure, now);
