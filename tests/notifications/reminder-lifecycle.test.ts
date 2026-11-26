@@ -106,13 +106,14 @@ describe("docs/specs/notifications.md — real reminder lifecycle acceptance", (
   });
   afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllEnvs(); });
 
-  it("done excludes a queued opportunity; reopening unsent current work permits its first email", async () => {
+  it("done excludes a queued opportunity; reopening before discovery permits its first email", async () => {
     const f = await datedReminderFixture(1);
     const selected = await queue(f);
     expect(await transitionStep(f.owner.id, f.searchId, f.steps[0].id, "complete")).toMatchObject({ ok: true });
     expect(await group(f)).toBeNull();
     expect(await f.db.transaction(tx => evaluateReminder(tx, selected.opportunity, clock))).toBeNull();
-    expect((await worker()).accepted).toBe(0);
+    // Discovery is deliberately still unstarted: after a completed batch, a
+    // reopen is eligible but is not newly discovered until the next batch.
     expect(app.mailer.sent).toHaveLength(0);
     expect(await f.db.select().from(mailAttempts)).toEqual([]);
     expect(await transitionStep(f.owner.id, f.searchId, f.steps[0].id, "reopen")).toMatchObject({ ok: true });
@@ -250,10 +251,22 @@ describe("docs/specs/notifications.md — real reminder lifecycle acceptance", (
     expect.soft(current?.opportunities).toMatchObject([{ warning: false, dueOn: "2026-11-25", lead: 0, expiresAt: new Date("2026-11-26T05:00:00Z") }]);
     expect.soft(current?.opportunities[0].fingerprint).toBe(selected.opportunity.fingerprint);
     expect.soft(await f.db.transaction(tx => evaluateReminder(tx, selected.opportunity, clock))).toEqual({ fingerprint: selected.opportunity.fingerprint });
-    expect.soft(await worker()).toMatchObject({ accepted: 1 });
-    expect.soft(app.mailer.sent).toHaveLength(1);
-    expect.soft((await f.db.select().from(notificationDeliveries))[0]).toMatchObject({ id: frozen.id, state: "accepted", attemptCount: 2, signingIssuedAt: frozen.signingIssuedAt, fingerprint: frozen.fingerprint });
-    expect.soft(await f.db.select().from(mailAttempts)).toHaveLength(2);
+    expect(await worker()).toEqual({ code: "too_early", groups: 0, firstAttempts: 0, attempts: 0, accepted: 0 });
+    expect(app.mailer.sent).toHaveLength(0);
+    expect(await f.db.select().from(notificationDeliveries)).toEqual([frozen]);
+    expect(await f.db.select().from(mailAttempts)).toHaveLength(1);
+
+    // The worker cannot retry before 10:00 UTC. This New York day-of
+    // opportunity has expired by then, so keep the original uncertain charge
+    // and record no new handoff rather than catch up or alter the frozen key.
+    at("2026-11-26T10:00:00Z");
+    expect(await group(f)).toBeNull();
+    expect(await f.db.transaction(tx => evaluateReminder(tx, selected.opportunity, clock))).toBeNull();
+    expect(await worker()).toMatchObject({ code: "ok", attempts: 0, accepted: 0 });
+    expect(app.mailer.sent).toHaveLength(0);
+    expect((await f.db.select().from(notificationDeliveries))[0]).toMatchObject({ id: frozen.id, state: "unknown", attemptCount: 1 });
+    expect((await f.db.select().from(notificationOpportunities))[0]).toMatchObject({ id: selected.opportunity.id, state: "unknown" });
+    expect(await f.db.select().from(mailAttempts)).toHaveLength(1);
   });
 
   it.each((["missing", "changed", "retired", "overdue"] as const).flatMap(kind => (["manual", "confirmed"] as const).map(evidence => [kind, evidence] as const)))("qualifies %s RULES warning on a %s saved date without cancelling it", async (kind, evidence) => {
