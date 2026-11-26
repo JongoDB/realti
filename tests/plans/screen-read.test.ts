@@ -1,0 +1,329 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { eq, isNull } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/pglite";
+import type { PGlite } from "@electric-sql/pglite";
+import * as schema from "@/lib/db/schema";
+import { homes, memberships, participants, plans, planEvents, planStepOrigins, searches, ruleSources, ruleSourceSnapshots, ruleVersionSources, stateRules, stateRuleVersions, statePackReleases, steps, user } from "@/lib/db/schema";
+import { setTestDb, type AppDatabase } from "@/lib/db/client";
+import { createStep, transitionStep, updateStep } from "@/lib/steps/commands";
+import { createDeal, closeDeal, terminateDeal } from "@/lib/deals/commands";
+import { createDocument, deleteDocument } from "@/lib/documents/commands";
+import { createSearch } from "@/lib/searches/create-search";
+import { confirmStepDate, readStepDateProposal } from "@/lib/plans/dates";
+import { hash } from "@/lib/plans/proposals";
+import { planCopy } from "@/lib/copy/plan";
+import { usePlanHome } from "@/lib/plans/intake";
+import { addressKey } from "@/lib/jurisdictions/model";
+import { commandFixture } from "../deals/command-fixtures";
+import { resetApp } from "../helpers/db";
+import { changesFixture, mutation } from "./changes-fixtures";
+
+type Fixture = Awaited<ReturnType<typeof commandFixture>>;
+async function api() {
+  const path = "../../lib/plans/screen";
+  const loaded = await import(path).catch(() => ({})) as Partial<typeof import("../../lib/plans/screen")>;
+  expect(loaded.readPlanScreen, "the Plan screen reader is exported").toBeTypeOf("function");
+  expect(loaded.readPlanStepDetail, "the household detail reader is exported").toBeTypeOf("function");
+  return loaded as typeof import("../../lib/plans/screen");
+}
+async function snapshot(f: Fixture) {
+  return Promise.all([f.db.select().from(plans), f.db.select().from(steps), f.db.select().from(planStepOrigins), f.db.select().from(planEvents), f.db.select().from(participants), f.db.select().from(memberships)]);
+}
+async function otherHome(f: Fixture) {
+  return (await f.db.insert(homes).values({ searchId: f.search.id, source: "other", sourceUrl: "https://example.com/second", canonicalUrl: "https://example.com/second", savedByUserId: f.people.buyer, addressLine: "2 Main St" }).returning())[0];
+}
+async function manual(f: Fixture, title: string, on?: string, dealId: string | null = null) {
+  const made = await createStep(f.people.buyer, f.search.id, { title, reason: "Household follow-up", ownerRole: "buyer", domain: "general", dealId });
+  if (!made.ok) throw new Error(made.code);
+  if (on) expect(await updateStep(f.people.partner, f.search.id, made.stepId, { dueOn: on })).toMatchObject({ ok: true });
+  return made.stepId;
+}
+
+describe("docs/specs/plan.md — household screen and identity-free previews", () => {
+  beforeEach(resetApp);
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllEnvs(); });
+
+  it("repeated legacy GETs return a national preview without provisioning, events or repairs", async () => {
+    const f = await commandFixture(), read = await api(), before = await snapshot(f);
+    for (const actor of [f.people.buyer, f.people.partner]) {
+      for (let i = 0; i < 2; i++) {
+        const result = await read.readPlanScreen(actor, f.search.id);
+        expect(result).toMatchObject({ ok: true, mode: "preview", searchName: "Home", context: null, activeHome: null, phase: "before_contract", built: false, household: true, revision: 0, canBuild: true, canRefresh: false });
+        if (!result.ok || result.mode !== "preview") throw new Error("Expected preview");
+        expect(result.preview.steps.some(row => row.title === "Review the buyer agreement and agent pay")).toBe(true);
+        expect(result).not.toHaveProperty("counts");
+      }
+    }
+    expect(await snapshot(f)).toEqual(before);
+  });
+
+  it("another-home GET stays an identity-free preview until the real Use this home command commits", async () => {
+    const f = await changesFixture(), b = await otherHome(f), read = await api(), before = await snapshot(f);
+    const preview = await read.readPlanScreen(f.people.partner, f.search.id, b.id);
+    expect(preview).toMatchObject({ ok: true, mode: "preview", context: { id: b.id }, activeHome: { id: f.home.id }, canUseHome: true, canBuild: false, canRefresh: false });
+    expect(JSON.stringify(preview)).not.toMatch(/stepId|semanticKey|inputHash|completion|history|recordedByUserId|inputReferences/);
+    expect(await snapshot(f)).toEqual(before);
+    expect(await usePlanHome(f.people.partner, f.search.id, { ...mutation(), homeId: b.id, addressKey: addressKey(b) })).toMatchObject({ ok: true });
+    const selected = await read.readPlanScreen(f.people.partner, f.search.id);
+    expect(selected).toMatchObject({ ok: true, mode: "stored", context: { id: b.id } });
+    if (!selected.ok || selected.mode !== "stored") throw new Error("Expected stored Plan");
+    expect(selected.groups.earlier.find(row => row.id === f.step.id)).toMatchObject({ readOnlyReason: "inactive_context", canChange: false });
+  });
+
+  it("agents get previews only, including built Plans, and cannot open household Step detail", async () => {
+    const f = await changesFixture(), read = await api();
+    const privateId = await manual(f, "PRIVATE-STEP-CANARY");
+    await transitionStep(f.people.partner, f.search.id, privateId, "complete", { ...mutation(), note: "PRIVATE-HISTORY-CANARY" });
+    const before = await snapshot(f), result = await read.readPlanScreen(f.people.agent, f.search.id);
+    expect(result).toMatchObject({ ok: true, mode: "preview", household: false, revision: null, canUseHome: false, canBuild: false, canRefresh: false });
+    expect(result).not.toHaveProperty("groups"); expect(result).not.toHaveProperty("counts");
+    expect(JSON.stringify(result)).not.toMatch(/PRIVATE-|stepId|semanticKey|inputHash|completion|history|recordedByUserId|inputReferences/);
+    expect(JSON.stringify(result)).not.toContain(privateId);
+    expect(await read.readPlanStepDetail(f.people.agent, f.search.id, privateId)).toEqual({ ok: false, code: "not_found" });
+    expect(await snapshot(f)).toEqual(before);
+  });
+
+  it("retains full public period and gap text in household and agent previews without Step identities or raw inputs", async () => {
+    const f = await changesFixture(), read = await api(), pack = f.pack(), b = await otherHome(f);
+    await f.db.update(homes).set({ jurisdictionAddressKey: addressKey(b), jurisdictionState: "PA", stateFips: "42", countyFips: "42101", countyName: "Philadelphia", jurisdictionLookup: f.home.jurisdictionLookup }).where(eq(homes.id, b.id));
+    const statement = "Public period guidance for the household. ".repeat(12), anchorLabel = "Public planning anchor ".repeat(9).slice(0, 190);
+    f.setPack({ ...pack, release: 2, facts: pack.facts.map(fact => ({ ...fact, label: anchorLabel })), rules: [...pack.rules, { ...pack.rules[0], version: 2, statement }] });
+    const before = await snapshot(f);
+    for (const actor of [f.people.buyer, f.people.partner, f.people.agent]) {
+      const result = await read.readPlanScreen(actor, f.search.id, b.id);
+      if (!result.ok || result.mode !== "preview") throw new Error("Expected preview");
+      const guide = result.preview.steps.find(row => row.source.pin?.ruleVersion === "2");
+      expect(guide?.title).toHaveLength(200);
+      expect(guide).toMatchObject({ fullText: statement });
+      const gap = result.preview.steps.find(row => row.title.startsWith("Not on file: confirm Public planning anchor"));
+      expect(gap?.title).toHaveLength(200);
+      expect(gap).toMatchObject({ fullText: `Not on file: confirm ${anchorLabel} with your agent.` });
+      expect(result.preview.later.find(row => row.title === "Check homestead filing after closing")).toMatchObject({ fullText: "Check homestead filing after closing" });
+      for (const row of [...result.preview.steps, ...result.preview.later]) {
+        expect(row).not.toHaveProperty("id");
+        expect(JSON.stringify(row)).not.toMatch(/stepId|semanticKey|inputHash|completion|history|recordedByUserId|inputReferences|"inputs"|"convention"/);
+      }
+    }
+    expect(await snapshot(f)).toEqual(before);
+  });
+
+  it.each(["family", "other", "removed", "fenced"] as const)("denies %s before returning any Plan payload or counts", async kind => {
+    const f = await changesFixture(), read = await api();
+    if (kind === "removed") await f.db.update(memberships).set({ removedAt: new Date() }).where(eq(memberships.userId, f.people.partner));
+    if (kind === "fenced") await f.db.update(searches).set({ deletionRequestId: crypto.randomUUID() }).where(eq(searches.id, f.search.id));
+    const actor = kind === "removed" ? f.people.partner : kind === "fenced" ? f.people.buyer : f.people[kind];
+    const before = await snapshot(f);
+    expect(await read.readPlanScreen(actor, f.search.id)).toEqual({ ok: false, code: "not_found" });
+    expect(await read.readPlanStepDetail(actor, f.search.id, f.step.id)).toEqual({ ok: false, code: "not_found" });
+    expect(await snapshot(f)).toEqual(before);
+  });
+
+  it("denies real foreign searches and foreign preview homes without returning national fallback payload", async () => {
+    const f = await changesFixture(), read = await api();
+    const foreign = await createSearch(f.people.other, "Other household");
+    if (!foreign.ok) throw new Error(foreign.code);
+    const [home] = await f.db.insert(homes).values({ searchId: foreign.searchId, source: "other", sourceUrl: "https://example.com/foreign", canonicalUrl: "https://example.com/foreign", savedByUserId: f.people.other, addressLine: "Foreign address" }).returning();
+    expect(await read.readPlanScreen(f.people.buyer, foreign.searchId)).toEqual({ ok: false, code: "not_found" });
+    expect(await read.readPlanScreen(f.people.buyer, f.search.id, home.id)).toEqual({ ok: false, code: "not_found" });
+    expect(await read.readPlanStepDetail(f.people.buyer, foreign.searchId, f.step.id)).toEqual({ ok: false, code: "not_found" });
+  });
+
+  it("fixes the active Deal home, disallows Use on another-home preview, and never reconciles stale participation", async () => {
+    const f = await changesFixture(), b = await otherHome(f), read = await api();
+    const deal = await createDeal(f.people.buyer, f.search.id, { homeId: f.home.id, effectiveOn: "2026-11-01" });
+    if (!deal.ok) throw new Error(deal.code);
+    const assigned = await createStep(f.people.buyer, f.search.id, { title: "Agent work", reason: "Review", ownerRole: "agent", assignedUserId: f.people.agent, domain: "general", dealId: deal.dealId });
+    if (!assigned.ok) throw new Error(assigned.code);
+    await f.db.update(participants).set({ legacyInviteEpoch: crypto.randomUUID() }).where(eq(participants.dealId, deal.dealId));
+    const before = await snapshot(f);
+    expect(await read.readPlanScreen(f.people.partner, f.search.id)).toMatchObject({ ok: true, mode: "stored", phase: "under_contract", context: { id: f.home.id } });
+    expect(await read.readPlanScreen(f.people.partner, f.search.id, b.id)).toMatchObject({ ok: true, mode: "preview", context: { id: b.id }, activeHome: { id: f.home.id }, canUseHome: false });
+    expect(await snapshot(f)).toEqual(before);
+  });
+
+  it("honours manual dates, treats legacy dates as unresolved, and keeps every gap in ordering group five", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime("2026-11-20T17:00:00Z");
+    const f = await changesFixture(), read = await api();
+    await f.db.update(user).set({ name: "Partner" }).where(eq(user.id, f.people.partner));
+    const past = await manual(f, "Manual past", "2026-11-18"), today = await manual(f, "Manual today", "2026-11-20"), future = await manual(f, "Manual future", "2026-11-23");
+    const legacy = await createStep(f.people.buyer, f.search.id, { title: "Legacy", reason: "Review", ownerRole: "buyer", domain: "general", dueOn: "2026-01-01" });
+    if (!legacy.ok) throw new Error(legacy.code);
+    const [gap] = await f.db.select().from(planStepOrigins).where(eq(planStepOrigins.originKind, "gap"));
+    await updateStep(f.people.partner, f.search.id, gap.stepId, { dueOn: "2020-01-01" });
+    const result = await read.readPlanScreen(f.people.buyer, f.search.id);
+    if (!result.ok || result.mode !== "stored") throw new Error("Expected stored Plan");
+    const ids = [past, today, future, legacy.stepId, gap.stepId];
+    expect(result.groups.open.filter(row => ids.includes(row.id)).map(row => row.id)).toEqual(ids);
+    expect(result.groups.open.find(row => row.id === past)).toMatchObject({ orderingGroup: 1, dueState: "past_due", date: { kind: "manual", attribution: { actor: "Partner" } } });
+    expect(result.groups.open.find(row => row.id === legacy.stepId)).toMatchObject({ orderingGroup: 4, dueState: null, date: { kind: "legacy" } });
+    expect(result.groups.open.find(row => row.id === gap.stepId)).toMatchObject({ orderingGroup: 5, dueState: null });
+  });
+
+  it("keeps closed unfinished work actionable after main work, closed done in Completed, and terminated work Earlier", async () => {
+    const f = await changesFixture(), read = await api();
+    const closed = await createDeal(f.people.buyer, f.search.id, { homeId: f.home.id, effectiveOn: "2026-11-01" });
+    if (!closed.ok) throw new Error(closed.code);
+    const after = await manual(f, "After closing", "2026-11-01", closed.dealId), done = await manual(f, "Closed done", undefined, closed.dealId);
+    await transitionStep(f.people.buyer, f.search.id, done, "complete", mutation());
+    await closeDeal(f.people.buyer, f.search.id, closed.dealId, "2026-11-02");
+    const terminated = await createDeal(f.people.buyer, f.search.id, { homeId: f.home.id, effectiveOn: "2026-11-03" });
+    if (!terminated.ok) throw new Error(terminated.code);
+    const earlier = await manual(f, "Terminated", undefined, terminated.dealId);
+    await terminateDeal(f.people.buyer, f.search.id, terminated.dealId, "2026-11-04");
+    let result = await read.readPlanScreen(f.people.buyer, f.search.id);
+    if (!result.ok || result.mode !== "stored") throw new Error("Expected stored Plan");
+    expect(result.groups.afterClosing.map(row => row.id)).toEqual([after]);
+    expect(result.groups.completed.some(row => row.id === done)).toBe(true);
+    expect(result.groups.earlier.find(row => row.id === earlier)).toMatchObject({ canChange: false, readOnlyReason: "terminated" });
+    expect(result.nextUp?.dealId).toBeNull();
+    for (const step of await f.db.select().from(steps).where(isNull(steps.dealId))) await transitionStep(f.people.buyer, f.search.id, step.id, "complete", { ...mutation(), note: "Reviewed" });
+    result = await read.readPlanScreen(f.people.buyer, f.search.id);
+    if (!result.ok || result.mode !== "stored") throw new Error("Expected stored Plan");
+    expect(result.nextUp?.id).toBe(after);
+  });
+
+  it("leads with active Deal work before Before-contract work and preserves date order in each section", async () => {
+    const f = await changesFixture(), read = await api();
+    const beforePast = await manual(f, "Before contract past", "2020-01-01"), beforeFuture = await manual(f, "Before contract future", "2030-01-01");
+    const deal = await createDeal(f.people.buyer, f.search.id, { homeId: f.home.id, effectiveOn: "2026-11-01" });
+    if (!deal.ok) throw new Error(deal.code);
+    const activePast = await manual(f, "Active contract past", "2021-01-01", deal.dealId), activeFuture = await manual(f, "Active contract future", "2031-01-01", deal.dealId);
+    const result = await read.readPlanScreen(f.people.buyer, f.search.id);
+    if (!result.ok || result.mode !== "stored") throw new Error("Expected stored Plan");
+    const ids = [activePast, activeFuture, beforePast, beforeFuture];
+    expect(result.groups.open.filter(row => ids.includes(row.id)).map(row => row.id)).toEqual(ids);
+    expect(result.nextUp?.id).toBe(activePast);
+  });
+
+  it.each([["needs-re-check", false], ["needs-re-check", true], ["retired", false], ["retired", true]] as const)("preserves original verification badges when the trusted exact pin is %s and previously confirmed is %s", async (status, confirmed) => {
+    const f = await changesFixture(), read = await api(), pack = f.pack();
+    const reviewer = { userId: f.people.buyer, displayName: "Reviewer", confirmedAt: "2026-11-01T00:00:00Z", basis: "Reviewed exact pinned evidence" };
+    f.setPack({ ...pack, rules: [{ ...pack.rules[0], status, reviewer: confirmed ? reviewer : null, lastVerifiedAt: "2026-11-02T00:00:00Z" }] });
+    const result = await read.readPlanStepDetail(f.people.buyer, f.search.id, f.step.id);
+    expect(result).toMatchObject({ ok: true, row: { source: { originalStatus: confirmed ? "Confirmed" : "AI-drafted", status } } });
+  });
+
+  it("warns only for overdue dependencies of the exact pinned source, including completed work", async () => {
+    const f = await changesFixture(), read = await api(), rule = f.pack().rules[0];
+    await f.db.transaction(async tx => {
+      await tx.insert(stateRules).values({ ruleId: rule.ruleId, effectiveAt: rule.effectiveAt });
+      await tx.insert(stateRuleVersions).values([1, 2].map(version => ({ ruleId: rule.ruleId, version, envelope: { ...rule, version }, contentHash: hash({ ...rule, version }), origin: "import" })));
+      for (const version of [1, 2]) {
+        const sourceId = `pinned-source-${version}`, snapshotHash = hash(sourceId);
+        await tx.insert(ruleSources).values({ sourceId, canonicalUrl: `https://agency.example.gov/${version}`, publisher: "Synthetic public agency", rights: "public_government", permissionNotes: "Synthetic public fixture", allowedHost: "agency.example.gov", allowedPath: `/${version}`, nextDueAt: new Date(version === 1 ? "2099-01-01T00:00:00Z" : "2020-01-01T00:00:00Z") });
+        await tx.insert(ruleSourceSnapshots).values({ sourceId, hash: snapshotHash, normalizedText: "Public rule evidence", fetchedAt: new Date("2019-01-01T00:00:00Z"), pageMap: [] });
+        await tx.insert(ruleVersionSources).values({ ruleId: rule.ruleId, version, sourceId, snapshotHash, quote: "Public rule evidence", locator: { kind: "text", start: 0, end: 20 } });
+      }
+    });
+    expect(await transitionStep(f.people.buyer, f.search.id, f.step.id, "complete", { ...mutation(), note: "Reviewed" })).toMatchObject({ ok: true });
+    let result = await read.readPlanScreen(f.people.buyer, f.search.id);
+    if (!result.ok || result.mode !== "stored") throw new Error("Expected stored Plan");
+    expect(result.groups.completed.find(row => row.id === f.step.id)?.source.warnings).not.toContain("Source check overdue");
+    await f.db.update(ruleSources).set({ nextDueAt: new Date("2020-01-01T00:00:00Z") }).where(eq(ruleSources.sourceId, "pinned-source-1"));
+    const before = await f.db.select().from(ruleSources);
+    result = await read.readPlanScreen(f.people.buyer, f.search.id);
+    if (!result.ok || result.mode !== "stored") throw new Error("Expected stored Plan");
+    expect(result.groups.completed.find(row => row.id === f.step.id)?.source.warnings).toContain("Source check overdue");
+    expect(await read.readPlanStepDetail(f.people.buyer, f.search.id, f.step.id)).toMatchObject({ ok: true, row: { source: { originalStatus: "AI-drafted", status: "AI-drafted", warnings: expect.arrayContaining(["Source check overdue"]) } } });
+    const preview = await read.readPlanScreen(f.people.agent, f.search.id);
+    if (!preview.ok || preview.mode !== "preview") throw new Error("Expected preview");
+    expect(preview.preview.steps.find(row => row.source.pin?.ruleId === rule.ruleId)?.source.warnings).toContain("Source check overdue");
+    expect(await f.db.select().from(ruleSources)).toEqual(before);
+  });
+
+  it("keeps exact pinned source status and unknown health honest, and puts completion history only in detail", async () => {
+    const f = await changesFixture(), read = await api();
+    const old = f.pack();
+    f.setPack({ ...old, release: 2, rules: [...old.rules, { ...old.rules[0], version: 2, status: "Confirmed" }] });
+    const manualId = await manual(f, "PRIVATE-DETAIL-CANARY");
+    await transitionStep(f.people.partner, f.search.id, manualId, "complete", { ...mutation(), note: "PRIVATE-NOTE-CANARY" });
+    const result = await read.readPlanScreen(f.people.buyer, f.search.id);
+    if (!result.ok || result.mode !== "stored") throw new Error("Expected stored Plan");
+    const all = [...result.groups.open, ...result.groups.completed];
+    expect(all.find(row => row.id === f.step.id)?.source).toMatchObject({ pin: { ruleId: "PA.plan.review", ruleVersion: "1" }, originalStatus: "AI-drafted", status: "AI-drafted", checkStatus: "pass" });
+    expect(all.find(row => row.id === manualId)?.source).toMatchObject({ originalStatus: null, status: null, checkStatus: null });
+    expect(JSON.stringify(result)).not.toContain("PRIVATE-NOTE-CANARY");
+    expect(JSON.stringify(result)).not.toMatch(/countingConvention|inputReferences|generatedFields|inputHash/);
+    const detail = await read.readPlanStepDetail(f.people.buyer, f.search.id, manualId);
+    expect(detail).toMatchObject({ ok: true, mode: "stored", row: { id: manualId }, completion: { history: expect.arrayContaining([expect.objectContaining({ note: "PRIVATE-NOTE-CANARY" })]) } });
+  });
+
+  it("projects real confirmed dates and attribution without returning their raw input maps", async () => {
+    const f = await changesFixture(), read = await api(), pack = f.pack();
+    await f.db.update(user).set({ name: "Partner" }).where(eq(user.id, f.people.partner));
+    await f.db.insert(statePackReleases).values({ state: pack.state, release: pack.release, schemaVersion: 1, fixtureOnly: false, pack, contentHash: hash(pack) }).onConflictDoNothing();
+    const { saveIntake } = await import("@/lib/plans/intake");
+    expect(await saveIntake(f.people.buyer, f.search.id, { ...mutation(), homeId: f.home.id, addressKey: addressKey(f.home), answers: { "events.contractEffective": { on: "2026-11-02", at: null, zone: null } } })).toMatchObject({ ok: true });
+    const proposed = await readStepDateProposal(f.people.partner, f.search.id, f.step.id);
+    if (!proposed.ok || !proposed.expectedProposalHash) throw new Error("Expected date proposal");
+    expect(await confirmStepDate(f.people.partner, f.search.id, f.step.id, { ...mutation(), expectedVersion: proposed.expectedVersion, expectedProposalHash: proposed.expectedProposalHash })).toMatchObject({ ok: true });
+    const before = await snapshot(f), result = await read.readPlanScreen(f.people.buyer, f.search.id);
+    if (!result.ok || result.mode !== "stored") throw new Error("Expected stored Plan");
+    const row = result.groups.open.find(row => row.id === f.step.id)!;
+    expect(row.date).toMatchObject({ kind: "confirmed", on: "2026-11-07", zone: "America/New_York", attribution: { actor: "Partner" }, derivation: expect.arrayContaining([{ label: "Days", value: "5" }]) });
+    expect(JSON.stringify(row)).not.toMatch(/countingConvention|inputHash|"inputs"/);
+    expect(await snapshot(f)).toEqual(before);
+  });
+
+  it("presents the fresh proposal with full safe derivation labels and no database work", async () => {
+    const f = await changesFixture(), read = await api(), pack = f.pack();
+    await f.db.insert(statePackReleases).values({ state: pack.state, release: pack.release, schemaVersion: 1, fixtureOnly: false, pack, contentHash: hash(pack) }).onConflictDoNothing();
+    const { saveIntake } = await import("@/lib/plans/intake");
+    await saveIntake(f.people.buyer, f.search.id, { ...mutation(), homeId: f.home.id, addressKey: addressKey(f.home), answers: { "events.contractEffective": { on: "2026-11-02", at: null, zone: null } } });
+    const prepared = await readStepDateProposal(f.people.buyer, f.search.id, f.step.id);
+    if (!prepared.ok || !prepared.proposal) throw new Error("Expected proposal");
+    expect(read.presentPlanDateProposal, "the shared pure date presenter is exported").toBeTypeOf("function");
+    const view = read.presentPlanDateProposal(prepared.proposal);
+    expect(view).toMatchObject({ kind: "proposed", on: "2026-11-07", zone: "America/New_York" });
+    expect(view.derivation).toEqual(expect.arrayContaining([
+      { label: "Anchor", value: "events.contractEffective" }, { label: "Counts from", value: "2026-11-02" },
+      { label: "Direction", value: "after" }, { label: "Include anchor", value: "false" }, { label: "Day basis", value: "calendar" },
+      { label: "Days", value: "5" }, { label: "Calendar coverage", value: null }, { label: "Roll", value: "none" },
+      { label: "Input provenance (events.contractEffective)", value: "household_confirmed" },
+    ]));
+    expect(view.derivation.some(row => row.label === "Input as of (events.contractEffective)" && row.value !== null)).toBe(true);
+    expect(JSON.stringify(view)).not.toMatch(/inputHash|recordedByUserId|"inputs"|"convention"/);
+    expect(read.presentPlanDateProposal(null, ["Confirm the anchor"])).toMatchObject({ kind: "unresolved", on: null, missing: ["Confirm the anchor"] });
+  });
+
+  it("uses the document guard to suppress a removed source quote and metadata", async () => {
+    const f = await changesFixture(), read = await api();
+    const doc = await createDocument(f.people.buyer, f.search.id, { type: "buyer_agreement", title: "PRIVATE-SOURCE-TITLE" });
+    if (!doc.ok) throw new Error(doc.code);
+    const made = await createStep(f.people.buyer, f.search.id, { title: "Document work", reason: "Review", ownerRole: "buyer", domain: "general", sourceKind: "document", sourceDocumentId: doc.documentId, sourceQuote: "PRIVATE-DOCUMENT-QUOTE", sourceLocator: "PRIVATE-LOCATOR" });
+    if (!made.ok) throw new Error(made.code);
+    expect(await deleteDocument(f.people.buyer, f.search.id, doc.documentId)).toMatchObject({ ok: true });
+    const result = await read.readPlanStepDetail(f.people.buyer, f.search.id, made.stepId);
+    expect(result).toMatchObject({ ok: true, row: { source: { kind: "document", available: false, quote: null, locator: null } } });
+    expect(JSON.stringify(result)).not.toMatch(/PRIVATE-SOURCE-TITLE|PRIVATE-DOCUMENT-QUOTE|PRIVATE-LOCATOR/);
+  });
+
+  it("retains canonical ambiguous-replacement notices in preview and stored screens", async () => {
+    const f = await changesFixture(), read = await api(), pack = f.pack();
+    f.setPack({ ...pack, release: 2, rules: [...pack.rules, ...["first", "second"].map(suffix => ({ ...pack.rules[0], ruleId: `PA.successor.${suffix}`, replacesRuleIds: ["PA.plan.review"] }))] });
+    const preview = await read.readPlanScreen(f.people.agent, f.search.id);
+    expect(preview).toMatchObject({ ok: true, mode: "preview", preview: { reviewGaps: [planCopy.ambiguousReplacement] } });
+    expect(await read.readPlanScreen(f.people.buyer, f.search.id)).toMatchObject({ ok: true, mode: "stored", reviewGaps: [planCopy.ambiguousReplacement] });
+  });
+
+  it("batches list source/date reads rather than issuing one query per Step", async () => {
+    const f = await changesFixture(), read = await api();
+    async function addDocumentStep(index: number) {
+      const doc = await createDocument(f.people.buyer, f.search.id, { type: "buyer_agreement", title: `Document ${index}` });
+      if (!doc.ok) throw new Error(doc.code);
+      return createStep(f.people.buyer, f.search.id, { title: `Document work ${index}`, reason: "Review", ownerRole: "buyer", domain: "general", sourceKind: "document", sourceDocumentId: doc.documentId, sourceQuote: "Household excerpt" });
+    }
+    await addDocumentStep(0);
+    const queries: string[] = [], logged = drizzle((f.db as unknown as { $client: PGlite }).$client, { schema, logger: { logQuery(query) { queries.push(query); } } });
+    setTestDb(logged as unknown as AppDatabase);
+    try {
+      await read.readPlanScreen(f.people.buyer, f.search.id);
+      const first = queries.length;
+      for (let i = 1; i <= 8; i++) await addDocumentStep(i);
+      queries.length = 0;
+      await read.readPlanScreen(f.people.buyer, f.search.id);
+      expect(queries.length).toBe(first);
+      expect(queries.filter(query => /from "documents"/.test(query))).toHaveLength(1);
+    } finally { setTestDb(f.db); }
+  });
+});
