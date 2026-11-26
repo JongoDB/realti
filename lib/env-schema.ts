@@ -71,6 +71,7 @@ export const envSchema = z.object({
   NEXT_PUBLIC_SENTRY_DSN: optionalBlank,
   MAIL_HASH_KEY: optionalBlank,
   MAIL_UNSUBSCRIBE_KEY: optionalBlank,
+  // RLT-32 rollout gate: strict spelling, default off; transactions are always on.
   LISTING_PROVENANCE_ENABLED: z.string().optional(),
   TRUST_DELETION_ENABLED: z.enum(["true", "false"]).optional(),
   TRUST_CLEANUP_ENABLED: z.enum(["true", "false"]).optional(),

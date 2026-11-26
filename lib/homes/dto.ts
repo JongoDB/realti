@@ -57,13 +57,12 @@ export function mapHomeFacts(row: {
   };
 }
 
-export function userProvenance(value: unknown): Record<string, "user"> {
+export function userProvenance(value: unknown): Record<string, "user" | "listing"> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  const provenance: Record<string, "user"> = {};
-  for (const [key, item] of Object.entries(value)) {
-    if (item === "user") provenance[key] = "user";
-  }
-  return provenance;
+  // Read only recognized source labels. The writer preserves untouched historical
+  // JSON directly; this filtered DTO must never be used to rebuild stored history.
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, "user" | "listing"] =>
+    entry[1] === "user" || entry[1] === "listing"));
 }
 
 // Stored images passed the allowlist on save. Checking again keeps any other write off the page.
