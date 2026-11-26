@@ -43,7 +43,7 @@ function assertRawResponse(raw: HomesListResponse) {
   }
   exactKeys(raw, ["ok", "data"]);
   const data = raw.data;
-  exactKeys(data, ["searchId", "searchName", "nav", "viewer", "state", "homes", "groups", "savers", "counts", "briefActive", "briefSaved", "briefChips", "buyerName", "householdRail"]);
+  exactKeys(data, ["searchId", "searchName", "nav", "allSearches", "viewer", "state", "homes", "groups", "savers", "counts", "briefActive", "briefSaved", "briefChips", "buyerName", "householdRail"]);
   for (const item of data.nav ?? []) exactKeys(item, item.badge === undefined ? ["key", "label", "href", "current"] : ["key", "label", "href", "current", "badge"]);
   exactKeys(data.viewer, ["userId", "name", "role"]);
   exactKeys(data.state, ["q", "view", "sort", "group", "filters"]);
