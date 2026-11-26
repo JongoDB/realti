@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, ActivityIndicator, AppState, FlatList, Pressable, RefreshControl, Text, TextInput, View } from 'react-native';
 import { openBrowserAsync } from 'expo-web-browser';
 import * as Clipboard from 'expo-clipboard';
@@ -38,6 +38,8 @@ function rateMessage(error: HomesFailure) { return error.status === 503 ? native
 export function HomesList({ path, origin, headers, getCookie, navigate, unauthorized, refreshRequest, scrollRequest, bottomInset = 0, onSelectionChange, onData, onNav }: HomesListProps) {
   const client = useMemo(() => createHomesClient({ origin, headers, getCookie }), [origin, headers, getCookie]);
   const [data, setData] = useState<HomesListData | null>(null);
+  const hasListData = useRef(false);
+  useLayoutEffect(() => { hasListData.current = data !== null; }, [data]);
   const [error, setError] = useState<HomesFailure | null>(null);
   const [menu, setMenu] = useState<Home | null>(null);
   const [confirmation, setConfirmation] = useState<Home | 'bulk' | null>(null);
@@ -72,7 +74,14 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
   const firstScroll = useRef(scrollRequest);
   const disabled = retryAt > now;
   function announce(text: string) { setNotice(text); AccessibilityInfo.announceForAccessibility(text); }
-  const load = useCallback(() => {
+  const handleLoadFailure = useCallback((failure: HomesFailure, purpose: 'page' | 'vote') => {
+    if (failure.status === 401) { callbacks.current.unauthorized(); return; }
+    setRetryAt(failure.retryAt); setNow(Date.now());
+    if (purpose === 'vote' && hasListData.current && failure.status !== 403 && failure.status !== 404) {
+      setNotice(nativeHomesCopy.voteUncertain); AccessibilityInfo.announceForAccessibility(nativeHomesCopy.voteUncertain);
+    } else setError(failure);
+  }, []);
+  const load = useCallback((purpose: 'page' | 'vote' = 'page') => {
     const current = ++revision.current;
     const unknownAtStart = new Set(unknownVoteIds.current);
     loadAbort.current?.abort();
@@ -91,15 +100,9 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
     }).catch(caught => {
       if (abort.signal.aborted || current !== revision.current) return;
       const failure = caught instanceof HomesFailure ? caught : new HomesFailure(0, 'unexpected');
-      if (failure.status === 401) callbacks.current.unauthorized();
-      else {
-        setRetryAt(failure.retryAt); setNow(Date.now());
-        if (unknownVoteIds.current.size) {
-          setNotice(nativeHomesCopy.voteUncertain); AccessibilityInfo.announceForAccessibility(nativeHomesCopy.voteUncertain);
-        } else setError(failure);
-      }
+      handleLoadFailure(failure, purpose);
     });
-  }, [client, path]);
+  }, [client, path, handleLoadFailure]);
   const reload = useCallback(async (clear = false) => {
     if (clear && !unknownVoteIds.current.size) { setError(null); setData(null); }
     await load();
@@ -205,7 +208,7 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
           if (signal.aborted) return;
           const actual = recovered.homes.find(row => row.id === home.id);
           if (actual) setData(current => current && ({ ...current, homes: current.homes.map(row => row.id === home.id ? withVote(row, actual.myVote) : row) }));
-          await reload();
+          await load('vote');
           if (signal.aborted) return;
           if (unknownVoteIds.current.has(home.id)) return;
           const value = actual?.myVote;
@@ -214,9 +217,7 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
         } catch (caughtRead) {
           if (signal.aborted) return;
           const readFailure = caughtRead instanceof HomesFailure ? caughtRead : new HomesFailure(0, 'unexpected');
-          if (readFailure.status === 401) callbacks.current.unauthorized();
-          setRetryAt(readFailure.retryAt); setNow(Date.now());
-          announce(nativeHomesCopy.voteUncertain);
+          handleLoadFailure(readFailure, 'vote');
         }
         return;
       }
