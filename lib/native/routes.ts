@@ -22,6 +22,47 @@ export function nativeNavigationScript(origin: string): string {
     if (window.__realtiNativeRouting) return;
     window.__realtiNativeRouting = true;
     const origin = ${JSON.stringify(origin)};
+    if (window.history && window.ReactNativeWebView && window.crypto?.randomUUID) {
+      const history = window.history;
+      const stamp = value => {
+        const valueStamp = value?.__realtiNativeHistory;
+        return valueStamp && typeof valueStamp.documentId === 'string' && /^[0-9a-f-]{36}$/i.test(valueStamp.documentId) && Number.isSafeInteger(valueStamp.position) && valueStamp.position >= 0 ? valueStamp : null;
+      };
+      const initial = stamp(history.state);
+      const documentId = initial?.documentId ?? window.crypto.randomUUID();
+      let position = initial?.position ?? 0;
+      let maximum = position;
+      const publish = (action, value) => {
+        if (window.location.origin !== undefined && window.location.origin !== origin) return;
+        const url = new URL(window.location.href);
+        const href = url.pathname + url.search + url.hash;
+        if (url.origin !== origin || href.length > 2048 || ['api', '_next'].includes(url.pathname.split('/')[1])) return;
+        window.ReactNativeWebView.postMessage(JSON.stringify({ version: 1, type: 'history', action, href, documentId: value.documentId, position: value.position }));
+      };
+      for (const [method, action] of [['pushState', 'push'], ['replaceState', 'replace']]) {
+        const original = history[method];
+        history[method] = function(data, title, href) {
+          // Next uses objects/null. Other state types retain their exact browser behavior.
+          if (data !== null && data !== undefined && Object.prototype.toString.call(data) !== '[object Object]') return original.apply(this, arguments);
+          const next = action === 'push' ? maximum + 1 : position;
+          if (!Number.isSafeInteger(next)) return original.apply(this, arguments);
+          const value = { documentId, position: next };
+          const args = Array.from(arguments);
+          args[0] = { ...data, __realtiNativeHistory: value };
+          const result = original.apply(this, args);
+          position = next; maximum = Math.max(maximum, next);
+          // RNC's original wrapper queues its notification; this hint arrives first.
+          publish(action, value);
+          return result;
+        };
+      }
+      window.addEventListener('popstate', event => {
+        const value = stamp(event.state);
+        if (!value) return;
+        position = value.position; maximum = Math.max(maximum, position);
+        publish('pop', value);
+      }, true);
+    }
     const homes = new RegExp(${JSON.stringify(homesPath.source)}, 'i');
     const nativeURL = value => {
       try {

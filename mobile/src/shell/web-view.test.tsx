@@ -35,21 +35,223 @@ describe('docs/specs/native-apps.md', () => {
     const getCookie = async () => 'better-auth.session_token=fixture';
     return function NativeHomes(options: NativePageOptions) { return <HomesList {...options} key={new URL(options.path, origin).pathname} origin={origin} headers={headers} getCookie={getCookie} unauthorized={props.unauthorized} />; };
   };
-  async function openPendingDetail() {
+  async function openPendingDetail(stampRetainedPage = false, retainedURL = props.source.uri) {
     const data = homesFixture();
     const nativePath = `/s/${data.searchId}?view=turn`;
     const detail = `/s/${data.searchId}/homes/${data.homes[0].id}`;
     const recordPage = jest.fn();
+    const source = retainedURL === props.source.uri ? props.source : { uri: retainedURL };
     jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ ok: true, data }), { headers: { 'content-type': 'application/json' } }));
-    const rendered = await render(<ShellWebView {...props} recordPage={recordPage} renderNativePage={nativeRenderer()} />);
+    const rendered = await render(<ShellWebView {...props} source={source} recordPage={recordPage} renderNativePage={nativeRenderer()} />);
     const view = screen.getByTestId('realti-web-view');
-    await act(async () => view.props.onMessage({ nativeEvent: { url: props.source.uri, data: chrome } }));
-    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: props.source.uri } }));
+    if (stampRetainedPage) await historyHint(view, new URL(source.uri).pathname + new URL(source.uri).search, 'replace', 0);
+    await act(async () => view.props.onMessage({ nativeEvent: { url: source.uri, data: chrome } }));
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: source.uri } }));
     await act(async () => view.props.onShouldStartLoadWithRequest({ url: `${origin}${nativePath}`, isTopFrame: true }));
     await fireEvent.press(await screen.findByRole('button', { name: 'Open home, 123 Pine St' }));
-    await act(async () => view.props.onLoadStart({ nativeEvent: { url: `${origin}${detail}`, navigationType: 'other' } }));
+    if (source.uri !== `${origin}${detail}`) await act(async () => view.props.onLoadStart({ nativeEvent: { url: `${origin}${detail}`, navigationType: 'other' } }));
     return { rendered, view, nativePath, detail, recordPage };
   }
+  const documentId = '11111111-1111-4111-8111-111111111111';
+  const historyHint = (view: ReturnType<typeof screen.getByTestId>, href: string, action: 'push' | 'replace' | 'pop', position: number) => act(async () => view.props.onMessage({ nativeEvent: { url: `${origin}${href}`, data: JSON.stringify({ version: 1, type: 'history', action, href, documentId, position }) } }));
+
+  it('retains tabs and bridge readiness through repeated same-position fragment pop hints', async () => {
+    const path = `${root}/plan/intake`;
+    const source = { uri: `${origin}${path}` };
+    await render(<ShellWebView {...props} source={source} />);
+    const view = screen.getByTestId('realti-web-view');
+    await historyHint(view, path, 'replace', 0);
+    await act(async () => view.props.onMessage({ nativeEvent: { url: source.uri, data: chrome } }));
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: source.uri } }));
+    for (let tap = 0; tap < 2; tap++) {
+      const fragment = `${path}#confirmation-one`;
+      await act(async () => view.props.onLoadStart({ nativeEvent: { url: `${origin}${fragment}`, navigationType: 'click' } }));
+      await historyHint(view, fragment, 'pop', 0);
+      await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${fragment}`, navigationType: 'backforward' } }));
+      await act(async () => view.props.onNavigationStateChange({ url: `${origin}${fragment}`, navigationType: 'backforward' }));
+      expect(screen.getByRole('button', { name: 'Homes', selected: true })).toBeTruthy();
+    }
+    await act(async () => view.props.onOpenWindow({ nativeEvent: { targetUrl: `${origin}/account` } }));
+    expect(mockInjectJavaScript).toHaveBeenLastCalledWith(navigateScript('/account', 'push'));
+  });
+  it('retains pathname chrome and bridge readiness during query-only traversal between different positions', async () => {
+    const path = `${root}/plan`;
+    const source = { uri: `${origin}${path}` };
+    await render(<ShellWebView {...props} source={source} />);
+    const view = screen.getByTestId('realti-web-view');
+    await historyHint(view, path, 'replace', 0);
+    await act(async () => view.props.onMessage({ nativeEvent: { url: source.uri, data: chrome } }));
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: source.uri } }));
+    const query = `${path}?homeId=fixture`;
+    await historyHint(view, query, 'push', 1);
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${query}`, navigationType: 'other' } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${query}`, navigationType: 'other' }));
+    await historyHint(view, path, 'pop', 0);
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: source.uri, navigationType: 'backforward' } }));
+    await act(async () => view.props.onNavigationStateChange({ url: source.uri, navigationType: 'backforward' }));
+    expect(screen.getByRole('button', { name: 'Homes', selected: true })).toBeTruthy();
+    await act(async () => view.props.onOpenWindow({ nativeEvent: { targetUrl: `${origin}/account` } }));
+    expect(mockInjectJavaScript).toHaveBeenLastCalledWith(navigateScript('/account', 'push'));
+  });
+
+  it('drops a known retained-document pop while native Homes is visible', async () => {
+    const data = homesFixture();
+    const recordPage = jest.fn();
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ ok: true, data }), { headers: { 'content-type': 'application/json' } }));
+    await render(<ShellWebView {...props} recordPage={recordPage} renderNativePage={nativeRenderer()} />);
+    const view = screen.getByTestId('realti-web-view');
+    await historyHint(view, '/account', 'replace', 0);
+    await act(async () => view.props.onMessage({ nativeEvent: { url: props.source.uri, data: chrome } }));
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: props.source.uri } }));
+    const nativePath = `/s/${data.searchId}`;
+    await act(async () => view.props.onShouldStartLoadWithRequest({ url: `${origin}${nativePath}`, isTopFrame: true }));
+    expect(await screen.findByRole('button', { name: 'Open home, 123 Pine St' })).toBeTruthy();
+    const calls = recordPage.mock.calls.length;
+    await historyHint(view, '/account', 'pop', 0);
+    expect(screen.getByTestId('native-homes-list')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Homes', selected: true })).toBeTruthy();
+    expect(recordPage).toHaveBeenCalledTimes(calls);
+    expect(mockInjectJavaScript).not.toHaveBeenCalled();
+  });
+
+  it('rebinds a retained stamped physical slot to the pending web page across native Homes', async () => {
+    const navigations = jest.spyOn(HybridHistory.prototype, 'navigate');
+    const data = homesFixture();
+    const { view, detail, nativePath, recordPage } = await openPendingDetail(true, `${origin}/s/${data.searchId}/homes/${data.homes[0].id}`);
+    await historyHint(view, detail, 'replace', 0);
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${detail}` } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${detail}`, navigationType: 'other' }));
+    const final = `${detail}?tab=photos`;
+    await historyHint(view, final, 'replace', 0);
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${final}`, navigationType: 'other' } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${final}`, navigationType: 'other' }));
+    expect(screen.getByTestId('native-hybrid-back')).toBeTruthy();
+    const history = navigations.mock.contexts.at(-1);
+    expect(history?.direction({ documentId, position: 0 })).toBe('stay');
+    expect(history?.current()).toEqual({ kind: 'web', path: final });
+    await fireEvent.press(screen.getByTestId('native-hybrid-back'));
+    expect(await screen.findByRole('button', { name: 'Open home, 123 Pine St' })).toBeTruthy();
+    expect(recordPage).toHaveBeenLastCalledWith(nativePath);
+    expect(history?.direction({ documentId, position: 0 })).toBe('forward');
+  });
+
+  it('admits a known full-document forward request before its pop hint when the current page follows native Homes', async () => {
+    const navigations = jest.spyOn(HybridHistory.prototype, 'navigate');
+    const { view, detail } = await openPendingDetail();
+    await historyHint(view, detail, 'replace', 0);
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${detail}` } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${detail}`, navigationType: 'other' }));
+    await act(async () => view.props.onMessage({ nativeEvent: { url: `${origin}${detail}`, data: JSON.stringify({ version: 1, type: 'chrome', nav: null }) } }));
+    const next = `/s/${homesFixture().searchId}/plan`;
+    const nextDocumentId = '22222222-2222-4222-8222-222222222222';
+    await act(async () => view.props.onOpenWindow({ nativeEvent: { targetUrl: `${origin}${next}` } }));
+    await act(async () => view.props.onShouldStartLoadWithRequest({ url: `${origin}${next}`, isTopFrame: true }));
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: `${origin}${next}` } }));
+    const nextHint = (action: 'replace' | 'pop') => act(async () => view.props.onMessage({ nativeEvent: { url: `${origin}${next}`, data: JSON.stringify({ version: 1, type: 'history', action, href: next, documentId: nextDocumentId, position: 0 }) } }));
+    await nextHint('replace');
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${next}` } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${next}`, navigationType: 'other' }));
+    await historyHint(view, detail, 'pop', 0);
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${detail}`, navigationType: 'backforward' } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${detail}`, navigationType: 'backforward' }));
+    expect(screen.getByTestId('native-hybrid-back')).toBeTruthy();
+    await act(async () => { expect(view.props.onShouldStartLoadWithRequest({ url: `${origin}${next}`, isTopFrame: true, navigationType: 'backforward' })).toBe(true); });
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: `${origin}${next}`, navigationType: 'backforward' } }));
+    await nextHint('pop');
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${next}`, navigationType: 'backforward' } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${next}`, navigationType: 'backforward' }));
+    expect(screen.queryByTestId('native-homes-list')).toBeNull();
+    expect(navigations.mock.contexts.at(-1)?.current()).toEqual({ kind: 'web', path: next });
+    expect(navigations.mock.contexts.at(-1)?.previous()).toEqual({ kind: 'web', path: detail });
+  });
+
+  it.each(['plan', 'detail'] as const)('keeps native Back after a %s replace hint before RNC other callbacks', async target => {
+    const { view, nativePath, detail, recordPage } = await openPendingDetail();
+    const start = target === 'plan' ? `/s/${homesFixture().searchId}/plan?homeId=${homesFixture().homes[0].id}` : detail;
+    if (start !== detail) {
+      await act(async () => view.props.onShouldStartLoadWithRequest({ url: `${origin}${start}`, isTopFrame: true }));
+      await act(async () => view.props.onLoadStart({ nativeEvent: { url: `${origin}${start}` } }));
+    }
+    await historyHint(view, start, 'replace', 0);
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${start}` } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${start}`, navigationType: 'other' }));
+    const final = target === 'plan' ? start.split('?')[0] : `${detail}?tab=photos`;
+    await historyHint(view, final, 'replace', 0);
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${final}`, navigationType: 'other' } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${final}`, navigationType: 'other' }));
+    expect(screen.getByTestId('native-hybrid-back')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('native-hybrid-back'));
+    expect(await screen.findByRole('button', { name: 'Open home, 123 Pine St' })).toBeTruthy();
+    expect(recordPage).toHaveBeenLastCalledWith(nativePath);
+  });
+
+  it('uses positions for forward traversal after a web query-only push instead of treating every pop as back', async () => {
+    const navigations = jest.spyOn(HybridHistory.prototype, 'navigate');
+    const { view, detail } = await openPendingDetail();
+    await historyHint(view, detail, 'replace', 0);
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${detail}` } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${detail}`, navigationType: 'other' }));
+    const pushed = `${detail}?tab=photos`;
+    await historyHint(view, pushed, 'push', 1);
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${pushed}`, navigationType: 'other' } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${pushed}`, navigationType: 'other' }));
+    expect(navigations.mock.contexts.at(-1)?.previous()).toMatchObject({ kind: 'web', path: detail });
+    await historyHint(view, detail, 'pop', 0);
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${detail}`, navigationType: 'backforward' } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${detail}`, navigationType: 'backforward' }));
+    await historyHint(view, pushed, 'pop', 1);
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${pushed}`, navigationType: 'backforward' } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${pushed}`, navigationType: 'backforward' }));
+    expect(screen.queryByTestId('native-homes-list')).toBeNull();
+    expect(navigations.mock.contexts.at(-1)?.current()).toMatchObject({ kind: 'web', path: pushed });
+    expect(navigations.mock.contexts.at(-1)?.previous()).toMatchObject({ kind: 'web', path: detail });
+  });
+  it('accepts a new push reusing a discarded forward position after back and reload', async () => {
+    const navigations = jest.spyOn(HybridHistory.prototype, 'navigate');
+    const { view, detail } = await openPendingDetail();
+    await historyHint(view, detail, 'replace', 0);
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${detail}` } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${detail}`, navigationType: 'other' }));
+    const photos = `${detail}?tab=photos`;
+    await historyHint(view, photos, 'push', 1);
+    await historyHint(view, detail, 'pop', 0);
+    // Reload reuses the current entry's namespace/position; its new script starts at zero.
+    await historyHint(view, detail, 'replace', 0);
+    const comments = `${detail}?tab=comments`;
+    await historyHint(view, comments, 'push', 1);
+    const history = navigations.mock.contexts.at(-1);
+    expect(history?.current()).toEqual({ kind: 'web', path: comments });
+    expect(history?.previous()).toEqual({ kind: 'web', path: detail });
+    expect(history?.direction({ documentId, position: 1 })).toBe('stay');
+    expect(history?.forward()).toBeNull();
+  });
+
+  it('adopts a validated SPA final URL while an explicit web path is pending and then accepts its chrome', async () => {
+    const { view, detail, recordPage } = await openPendingDetail();
+    const final = `${detail}?tab=photos`;
+    await historyHint(view, final, 'push', 1);
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${final}`, navigationType: 'other' } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${final}`, navigationType: 'other' }));
+    await act(async () => view.props.onMessage({ nativeEvent: { url: `${origin}${final}`, data: JSON.stringify({ version: 1, type: 'chrome', nav: [{ key: 'offers', label: 'Offers', href: `${root}/offers`, current: true }] }) } }));
+    expect(recordPage).toHaveBeenLastCalledWith(final);
+    expect(screen.getByRole('button', { name: 'Offers', selected: true })).toBeTruthy();
+    expect(screen.getByTestId('native-hybrid-back')).toBeTruthy();
+  });
+
+  it('leaves x=10 taps and vertical movement to the page and claims only horizontal edge movement', async () => {
+    const { view, detail } = await openPendingDetail();
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${detail}` } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${detail}`, navigationType: 'other' }));
+    const surface = screen.getByTestId('native-web-back-swipe');
+    expect(surface.children).toContain(view);
+    expect(surface.props.onStartShouldSetResponderCapture({ nativeEvent: { pageX: 10, pageY: 400 } })).toBe(false);
+    await fireEvent(surface, 'touchStart', { nativeEvent: { pageX: 10, pageY: 400 } });
+    expect(surface.props.onMoveShouldSetResponderCapture({ nativeEvent: { pageX: 12, pageY: 450 } })).toBe(false);
+    expect(screen.queryByTestId('native-homes-list')).toBeNull();
+    expect(surface.props.onMoveShouldSetResponderCapture({ nativeEvent: { pageX: 40, pageY: 401 } })).toBe(true);
+    await fireEvent(surface, 'responderRelease', { nativeEvent: { pageX: 350, pageY: 401 } });
+    expect(await screen.findByRole('button', { name: 'Open home, 123 Pine St' })).toBeTruthy();
+  });
 
   it.each(['finish', 'error'] as const)('ignores a stale retained-page %s without cancelling the pending detail timeout', async callback => {
     jest.useFakeTimers();

@@ -68,6 +68,69 @@ describe('docs/specs/native-apps.md · hybrid homes routing', () => {
     history.navigate({ kind: 'web', path: '/brief' }, 'replace');
     expect(history.previous()).toBeNull();
   });
+  it('retains forward entries with a cursor and discards them only after a new push', () => {
+    const history = new HybridHistory();
+    history.navigate({ kind: 'web', path: '/account' }, 'push');
+    history.navigate({ kind: 'web', path: '/offers' }, 'push');
+    expect(history.back()).toEqual({ kind: 'web', path: '/account' });
+    expect(history.forward()).toEqual({ kind: 'web', path: '/offers' });
+    history.back();
+    history.navigate({ kind: 'web', path: '/brief' }, 'push');
+    expect(history.forward()).toBeNull();
+  });
+
+  it('posts replace/push/pop positions synchronously before the pinned RNC delayed history callback and preserves Next state', () => {
+    const messages: Record<string, unknown>[] = [];
+    const delayed: (() => void)[] = [];
+    const events = new Map<string, (event: { state: unknown }) => void>();
+    const location = { href: `${origin}/account`, assign: jest.fn() };
+    let state: unknown = { __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: ['tree'], custom: 'keep' };
+    const history = {
+      get state() { return state; },
+      replaceState(data: unknown, _title: string, href?: string) { delayed.push(() => messages.push({ rnc: 'other' })); state = data; if (href) location.href = new URL(href, location.href).href; },
+      pushState(data: unknown, _title: string, href?: string) { delayed.push(() => messages.push({ rnc: 'other' })); state = data; if (href) location.href = new URL(href, location.href).href; },
+    };
+    const window = { history, location, crypto: { randomUUID: () => '11111111-1111-4111-8111-111111111111' }, fetch: jest.fn(), ReactNativeWebView: { postMessage: (value: string) => messages.push(JSON.parse(value)) }, addEventListener: (name: string, callback: (event: { state: unknown }) => void) => events.set(name, callback) };
+    runInNewContext(nativeNavigationScript(origin), { window, document: { addEventListener: jest.fn() }, URL, Response, Promise, Headers, DOMException });
+    const initial = history.state;
+    history.replaceState(initial, '', '/account?tab=profile');
+    const replaced = history.state;
+    history.pushState(initial, '', '/account?tab=security');
+    expect(messages.map(message => message.action)).toEqual(['replace', 'push']);
+    expect(messages.map(message => message.position)).toEqual([0, 1]);
+    expect(state).toMatchObject({ __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: ['tree'], custom: 'keep' });
+    location.href = `${origin}/account?tab=profile`;
+    events.get('popstate')!({ state: replaced });
+    expect(messages.at(-1)).toMatchObject({ type: 'history', action: 'pop', position: 0, href: '/account?tab=profile' });
+    delayed.forEach(callback => callback());
+    expect(messages[0]).toMatchObject({ type: 'history', action: 'replace' });
+    expect(messages.at(-1)).toEqual({ rnc: 'other' });
+  });
+  it('reuses a stamped entry across reload without changing Next fields or primitive state behavior', () => {
+    const documentId = '11111111-1111-4111-8111-111111111111';
+    const initial = { __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: ['tree'], custom: 'keep', __realtiNativeHistory: { documentId, position: 7 } };
+    let state: unknown = initial;
+    const location = { href: `${origin}/account`, assign: jest.fn() };
+    const messages: Record<string, unknown>[] = [];
+    const randomUUID = jest.fn(() => '22222222-2222-4222-8222-222222222222');
+    const history = {
+      get state() { return state; },
+      replaceState(data: unknown, _title: string, href?: string) { state = data; if (href) location.href = new URL(href, location.href).href; },
+      pushState(data: unknown, _title: string, href?: string) { state = data; if (href) location.href = new URL(href, location.href).href; },
+    };
+    const window = { history, location, crypto: { randomUUID }, fetch: jest.fn(), ReactNativeWebView: { postMessage: (value: string) => messages.push(JSON.parse(value)) }, addEventListener: jest.fn() };
+    runInNewContext(nativeNavigationScript(origin), { window, document: { addEventListener: jest.fn() }, URL, Response, Promise, Headers, DOMException });
+    history.replaceState(initial, '', '/account?reloaded=1');
+    expect(randomUUID).not.toHaveBeenCalled();
+    expect(messages[0]).toMatchObject({ documentId, position: 7, action: 'replace' });
+    history.pushState(initial, '', '/account?next=1');
+    expect(messages[1]).toMatchObject({ documentId, position: 8, action: 'push' });
+    expect(history.state).toMatchObject({ __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: ['tree'], custom: 'keep' });
+    expect(initial.__realtiNativeHistory.position).toBe(7);
+    history.replaceState('literal state', '', '/account?literal=1');
+    expect(history.state).toBe('literal state');
+    expect(messages).toHaveLength(2);
+  });
   it('captures native anchor clicks and blocks native-page prefetch without issuing navigation or network I/O', async () => {
     const fetcher = jest.fn(async (input: string, _init?: RequestInit) => new Response(input));
     const assign = jest.fn();

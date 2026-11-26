@@ -6,6 +6,13 @@ const href = "/s/123e4567-e89b-42d3-a456-426614174000";
 const item = { key: "homes", label: "Homes", href, current: true };
 
 describe("docs/specs/native-apps.md", () => {
+  it("validates bounded app history positions without treating metadata as sender authentication", () => {
+    const hint = { version: 1, type: "history", action: "replace", href: `${href}/plan?homeId=fixture`, documentId: "11111111-1111-4111-8111-111111111111", position: 2 };
+    for (const action of ["push", "replace", "pop"]) expect(pageMessageSchema.parse({ ...hint, action })).toEqual({ ...hint, action });
+    for (const invalid of [{ action: "back" }, { position: -1 }, { position: 1.5 }, { position: Number.MAX_SAFE_INTEGER + 1 }, { documentId: "not-an-id" }, { href: "//foreign.test/path" }, { href: "/api/native/handoff" }, { href: "/" + "x".repeat(2048) }, { extra: true }]) {
+      expect(pageMessageSchema.safeParse({ ...hint, ...invalid }).success).toBe(false);
+    }
+  });
   it("detects the app token without treating normal browsers as the shell", () => {
     for (const ua of ["RealtiApp/0.3.0-rc.1 (12)", "RealtiApp/0.2.0 (4)", "Mozilla/5.0 RealtiApp/1.2.3 (10; iPhone; iOS 27)"]) expect(isNativeShell(ua)).toBe(true);
     for (const ua of [null, "", "Safari/1.2.3", "NotRealtiApp/0.2.0 (4)", "RealtiApp/nope", "RealtiApp/0.2.0 (x)"]) expect(isNativeShell(ua)).toBe(false);
