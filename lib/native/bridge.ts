@@ -25,7 +25,7 @@ export const navItemsResponseSchema = z.array(z.unknown()).max(5).transform(item
 export const hapticKindSchema = z.enum(["selection", "light", "medium", "success", "error"]);
 export type HapticKind = z.infer<typeof hapticKindSchema>;
 
-function isLocalPagePath(href: string) {
+export function isLocalPagePath(href: string) {
   if (!/^\/(?!\/)/.test(href) || /[\s\\]/.test(href)) return false;
   try {
     const url = new URL(href, "https://native.invalid");
