@@ -77,8 +77,8 @@ function evidenceCoverage(tuple: CoverageTuple, snapshot: CoverageSnapshot, pack
   tuple.gaps = [];
   if (!scopes || tuple.taxes.some(row => !["cited_zero", "cited_component"].includes(row.status))) tuple.gaps.push({ ...localGap });
   // Reuse 36c verbatim; no price, settlement event or household term is invented.
-  const topicRules = usable.filter(rule => pack.coverage.topics.some(row => row.ruleIds.includes(rule.ruleId) && current(row.citations)));
-  for (const gap of localTopicGaps(pack, facts, topicRules)) tuple.gaps.push({ kind: "topic", askRole: "title", text: gap.text, ...(gap.topic ? { topic: gap.topic } : {}) });
+  const currentTopicPack = { ...pack, coverage: { ...pack.coverage, topics: pack.coverage.topics.filter(row => current(row.citations)) } };
+  for (const gap of localTopicGaps(currentTopicPack, facts, usable)) tuple.gaps.push({ kind: "topic", askRole: "title", text: gap.text, ...(gap.topic ? { topic: gap.topic } : {}) });
 }
 
 export async function createCoverageReport(repository: CoverageRepository, options: { clock?: () => Date } = {}) {
