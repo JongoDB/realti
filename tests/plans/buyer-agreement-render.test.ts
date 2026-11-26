@@ -17,7 +17,14 @@ const source: RuleSourceView = {
   url: "https://example.com/synthetic-buyer-rule", quote: "Synthetic public task evidence.", locator: "Synthetic section 1", warnings: [], askRole: "agent",
 };
 const task = { title: "Synthetic state agreement task", reason: "Discuss this synthetic task with your agent.", fullText: "The complete synthetic task statement.", source };
-const render = (view: BuyerAgreementView, currentPin?: RuleSourceView["pin"]) => renderToStaticMarkup(createElement(BuyerAgreementGuide, { view, currentPin }));
+type Audience = { household: boolean; hasActiveAgent: boolean };
+const audiences = [
+  { name: "household without an active agent", household: true, hasActiveAgent: false },
+  { name: "household with an active agent", household: true, hasActiveAgent: true },
+  { name: "agent preview with no active-agent flag", household: false, hasActiveAgent: false },
+  { name: "agent preview with an active-agent flag", household: false, hasActiveAgent: true },
+];
+const render = (view: BuyerAgreementView, currentPin?: RuleSourceView["pin"], audience: Audience = { household: true, hasActiveAgent: false }) => renderToStaticMarkup(createElement(BuyerAgreementGuide, { view, currentPin, ...audience }));
 const decoded = (html: string) => html.replaceAll("&#x27;", "'").replaceAll("&quot;", '"');
 
 describe("docs/specs/plan.md — RLT-47 buyer agreement guide", () => {
@@ -28,14 +35,23 @@ describe("docs/specs/plan.md — RLT-47 buyer agreement guide", () => {
     expect(html).toContain('dateTime="2026-11-12"'); expect(html).toContain("November 12, 2026");
     expect(html).not.toContain("Independent check"); expect(html).not.toContain("Passed");
   });
-  it("always retains neutral no-agent and missing signed-copy guidance without membership or completion inputs", () => {
+  it("retains missing signed-copy guidance across roles and active-agent states", () => {
     for (const stateRuleOnFile of [false, true]) {
-      const html = render({ stateRuleOnFile, stateTasks: stateRuleOnFile ? [task] : [] });
-      expect(html).toContain("Ask an agent about services and pay; ask an attorney about terms you do not understand.");
-      expect(html).toContain("Signed copy: Not on file · Ask your agent for a copy");
-      expect(html).not.toMatch(/signed copy (?:on file|available|verified)/i);
-      expect(html).not.toContain("Mark done"); expect(html).not.toContain("<form"); expect(html).not.toContain("mailto:");
+      for (const audience of audiences) {
+        const html = render({ stateRuleOnFile, stateTasks: stateRuleOnFile ? [task] : [] }, null, audience);
+        expect(html).toContain("Signed copy: Not on file · Ask your agent for a copy");
+        expect(html).not.toMatch(/signed copy (?:on file|available|verified)/i);
+        expect(html).not.toContain("Mark done"); expect(html).not.toContain("<form"); expect(html).not.toContain("mailto:");
+      }
     }
+  });
+  it.each(audiences)("limits no-agent guidance and the question dialog for $name", audience => {
+    const html = render({ stateRuleOnFile: false, stateTasks: [] }, null, audience);
+    expect.soft(html.includes("Ask an agent about services and pay; ask an attorney about terms you do not understand.")).toBe(audience.household && !audience.hasActiveAgent);
+    expect.soft(html.includes(">Ask your agent</button>")).toBe(audience.household);
+    for (const paragraph of national) expect(decoded(html)).toContain(paragraph);
+    expect(html).toContain("Signed copy: Not on file · Ask your agent for a copy");
+    expect(html).toContain("State buyer-agreement rule: Not on file · Ask your agent or attorney");
   });
   it("keeps the state gap alongside an eligible custom task instead of hiding the task or inventing state law", () => {
     const html = render({ stateRuleOnFile: false, stateTasks: [{ ...task, source: { ...source, authorityKind: "custom" } }] });

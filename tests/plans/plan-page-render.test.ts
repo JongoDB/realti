@@ -13,7 +13,9 @@ import { resetApp } from "../helpers/db";
 import { changesFixture } from "./changes-fixtures";
 
 const f = vi.hoisted(() => ({ session: vi.fn() }));
-vi.mock("@/lib/request-reads", () => ({ getRenderSession: f.session }));
+vi.mock("@/lib/request-reads", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/request-reads")>(), getRenderSession: f.session,
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }), notFound: () => { throw new Error("NEXT_NOT_FOUND"); }, redirect: () => { throw new Error("NEXT_REDIRECT"); } }));
 function elements(node: ReactNode): ReactElement<{ children?: ReactNode; view?: unknown }>[] {
   return Children.toArray(node).flatMap(child => isValidElement<{ children?: ReactNode; view?: unknown }>(child) ? [child, ...elements(child.props.children)] : []);

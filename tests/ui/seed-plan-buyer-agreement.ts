@@ -50,6 +50,11 @@ export async function removeAgreementPartner(fixture: AgreementFixture) {
     .where(and(eq(memberships.searchId, fixture.searchId), eq(memberships.userId, fixture.users.partner)));
 }
 
+export async function removeAgreementAgent(fixture: AgreementFixture) {
+  await getDb().update(memberships).set({ removedAt: new Date() })
+    .where(and(eq(memberships.searchId, fixture.searchId), eq(memberships.userId, fixture.users.realtor)));
+}
+
 export async function fenceAgreementSearch(fixture: AgreementFixture) {
   await fenceDeleteSearch(fixture.searchId, fixture.users.buyer);
 }

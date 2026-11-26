@@ -5,15 +5,15 @@ import { AskAgentQuestions } from "./ask-agent-questions";
 
 export type { BuyerAgreementView } from "@/lib/plans/buyer-agreement";
 
-export function BuyerAgreementGuide({ view, currentPin }: { view: BuyerAgreementView; currentPin?: RuleSourceView["pin"] }) {
+export function BuyerAgreementGuide({ view, currentPin, household, hasActiveAgent }: { view: BuyerAgreementView; currentPin?: RuleSourceView["pin"]; household: boolean; hasActiveAgent: boolean }) {
   return <div className="grid min-w-0 gap-4">
     <section className="grid min-w-0 gap-3 rounded-card border border-line bg-surface p-4 lg:p-[18px]">
       <h2 className="font-display text-[19px] font-bold tracking-[-0.02em]">{copy.nationalHeading}</h2>
       {copy.paragraphs.map((paragraph, index) => <p key={index} className="text-sm leading-relaxed">{paragraph}</p>)}
       <p className="text-sm"><a href={copy.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-brand underline underline-offset-4 hover:decoration-brand focus-visible:rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">{copy.sourceLabel}</a> · {copy.checked} <EvidenceDate value={copy.checkedOn} /></p>
-      <p className="text-sm leading-relaxed">{copy.noAgent}</p>
+      {household && !hasActiveAgent ? <p className="text-sm leading-relaxed">{copy.noAgent}</p> : null}
       <p className="text-sm leading-relaxed">{copy.signedCopy}</p>
-      <div><AskAgentQuestions /></div>
+      {household ? <div><AskAgentQuestions /></div> : null}
     </section>
     <section className="grid min-w-0 gap-3">
       <h2 className="font-display text-[19px] font-bold tracking-[-0.02em]">{copy.stateHeading}</h2>
