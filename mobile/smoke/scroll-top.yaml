@@ -1,0 +1,13 @@
+appId: com.jongodb.realti
+---
+# The request-budget phase leaves the list at its private photo. Restore the
+# header with the current-tab behavior; the runner compares request counters.
+- assertVisible:
+    id: native-tab-homes
+    selected: true
+- tapOn:
+    id: native-tab-homes
+- assertVisible:
+    id: native-homes-header
+- assertVisible: People
+- takeScreenshot: native-header-after-scroll-top
