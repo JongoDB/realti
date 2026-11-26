@@ -1,14 +1,6 @@
 appId: com.jongodb.realti
 ---
-# Continue the prelude's running app. Relaunching here would lose the native email screen.
-- assertVisible: Check your email
-- tapOn:
-    id: sign-in-code
-- inputText: ${CODE}
-- extendedWaitUntil:
-    visible:
-      id: native-tab-bar
-    timeout: 30000
+# Continue the code completion flow without restarting the app.
 - assertVisible:
     id: native-tab-homes
     selected: true
@@ -33,6 +25,7 @@ appId: com.jongodb.realti
 - assertNotVisible:
     id: native-tab-people
 - takeScreenshot: native-homes
+- runFlow: homes-list.yaml
 # A fresh process must recover the native session from SecureStore without signing in again.
 - stopApp
 - launchApp:
@@ -88,6 +81,11 @@ appId: com.jongodb.realti
 - takeScreenshot: people-header
 - tapOn:
     id: native-tab-homes
+- scrollUntilVisible:
+    element:
+      text: Open home, Smoke fixture home
+    direction: DOWN
+- tapOn: Open home, Smoke fixture home
 - tapOn: Your account, Bea
 - tapOn: Search settings
 - scrollUntilVisible:
@@ -186,7 +184,10 @@ appId: com.jongodb.realti
 - takeScreenshot: same-fragment-second-tap
 - tapOn:
     id: native-tab-homes
-- tapOn: Your account, Bea
+- scrollUntilVisible:
+    element:
+      text: Account
+    direction: UP
 - tapOn: Account
 - extendedWaitUntil:
     visible: Profile

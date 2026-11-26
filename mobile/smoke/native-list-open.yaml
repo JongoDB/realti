@@ -1,0 +1,17 @@
+appId: com.jongodb.realti
+---
+# The runner counts this phase independently: one API, one photo, no document or RSC.
+- tapOn:
+    id: native-tab-homes
+- extendedWaitUntil:
+    visible:
+      id: native-homes-list
+    timeout: 15000
+- assertVisible:
+    id: native-tab-homes
+    selected: true
+- scrollUntilVisible:
+    element:
+      text: Photo of Smoke fixture home
+    direction: DOWN
+- takeScreenshot: native-request-budget

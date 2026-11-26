@@ -1,0 +1,56 @@
+appId: com.jongodb.realti
+---
+# The enclosing shell flow signs in with the real native code screen first.
+- assertVisible:
+    id: native-homes-list
+- scrollUntilVisible:
+    element:
+      text: Open home, Smoke fixture home
+    direction: DOWN
+- longPressOn: Open home, Smoke fixture home
+- assertVisible: Open home
+- assertVisible: View Plan for this home
+- assertVisible: Copy address
+- assertVisible: Edit facts
+- assertVisible: Select
+- assertVisible: Remove home
+- assertNotVisible: Open in new tab
+- takeScreenshot: native-home-actions
+- tapOn: Cancel
+- scrollUntilVisible:
+    element:
+      text: Yes, Smoke fixture home
+    direction: DOWN
+- tapOn: Yes, Smoke fixture home
+- scrollUntilVisible:
+    element:
+      text: Voted yes
+    direction: UP
+- scrollUntilVisible:
+    element:
+      text: Yes, Smoke fixture home
+    direction: DOWN
+- assertVisible:
+    text: Yes, Smoke fixture home
+    selected: true
+- takeScreenshot: native-home-voted
+- scrollUntilVisible:
+    element:
+      text: More actions for Native removal home
+    direction: UP
+- tapOn: More actions for Native removal home
+- tapOn: Remove home
+- assertVisible: Remove Native removal home?
+- takeScreenshot: native-remove-confirmation
+- tapOn: Remove home
+- scrollUntilVisible:
+    element:
+      text: Removed 1 home.
+    direction: UP
+- assertNotVisible: Open home, Native removal home
+- assertVisible:
+    id: native-homes-list
+- assertVisible:
+    id: native-tab-homes
+    selected: true
+- takeScreenshot: native-home-removed
