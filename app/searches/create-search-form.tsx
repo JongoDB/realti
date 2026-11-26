@@ -1,22 +1,29 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { dataRightsCopy } from "@/lib/copy/data-rights";
 import { switcherCopy } from "@/lib/copy/rest";
+import { isLocalPagePath } from "@/lib/native/bridge";
 import { errorMessage } from "@/lib/errors";
 import { createSearchAction, type CreateSearchResult } from "./actions";
 
 // One field and Create search (docs/specs/ui-overhaul.md § Switcher). The name stays on an error.
 export function CreateSearchForm({ titled, deletionEnabled = false }: { titled: boolean; deletionEnabled?: boolean }) {
   const copy = switcherCopy.create;
+  const router = useRouter();
   const [name, setName] = useState("");
   const [result, action, pending] = useActionState<CreateSearchResult | null, FormData>(createSearchAction, null);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (result) input.current?.focus(); }, [result]);
-  const error = result ? result.code === "search_cap" && deletionEnabled ? dataRightsCopy.searchCap : errorMessage(result.code) : null;
+  useEffect(() => {
+    if (result?.ok) {
+      if (isLocalPagePath(result.href)) router.push(result.href);
+    } else if (result) input.current?.focus();
+  }, [result, router]);
+  const error = result && !result.ok ? result.code === "search_cap" && deletionEnabled ? dataRightsCopy.searchCap : errorMessage(result.code) : null;
   return (
     <section
       aria-labelledby={titled ? "create-search-title" : undefined}
