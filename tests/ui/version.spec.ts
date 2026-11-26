@@ -19,6 +19,22 @@ test.describe("docs/specs/native-apps.md", () => {
     expect(await response.json()).toEqual({ appVersion: version, appCommit: expect.stringMatching(/^(?:[a-f0-9]{7})?$/), nativeApi: 2, minAppBuild: 0 });
   });
 
+  test("v1 reaches its native request guard through the proxy without browser redirects or CORS", async ({ request }) => {
+    const path = "/api/v1/searches/00000000-0000-0000-0000-000000000001/homes";
+    for (const [headers, status, code] of [
+      [{}, 403, "forbidden"],
+      [{ "X-Realti-App": `${version}/4` }, 401, "unauthenticated"],
+      [{ "X-Realti-App": `${version}/4`, Origin: "null" }, 403, "forbidden"],
+    ] as const) {
+      const response = await request.get(path, { headers, maxRedirects: 0 });
+      expect(response.status()).toBe(status);
+      expect(await response.json()).toEqual({ ok: false, code });
+      expect(response.headers()["location"]).toBeUndefined();
+      expect(response.headers()["access-control-allow-origin"]).toBeUndefined();
+      expect(response.headers()["cache-control"]).toBe("no-store");
+    }
+  });
+
   test("Account shows the iPhone version below the server version in the app", async ({ page, context }) => {
     const seeded = await seedAccount();
     await context.addCookies([{ ...seeded.devices.current, domain: new URL(appOrigin).hostname, path: "/", httpOnly: true, sameSite: "Lax", secure: sessionCookieSecure }]);
