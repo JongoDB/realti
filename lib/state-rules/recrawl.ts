@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { sourceCheckWindow, sourceOverdueDeadlines, type SourceFreshnessInput } from "./freshness";
+import { IngestionError } from "./source-types";
 import { liveFirecrawl } from "./jobs";
 import { ingestionTransaction, type RulesConnection } from "./persistence";
 import { ingestSource } from "./sources";
@@ -69,19 +70,28 @@ export async function runSourceRecrawlBatch(db: RulesConnection, options: Source
         const attempt = await beginRecrawlAttempt(db, source.sourceId, window.scheduledDate, now);
         if (attempt) {
           result.attempted++;
-          let code: string | null = "recrawl_failed";
+          let code: string | null = "ingestion_failed";
+          let retryFirst = false;
           try {
             const checked = await ingestSource(db, source.sourceId, {
               ...options, now: currentTime(), idempotencyKey: attempt.key,
               expectedLastAttemptAt: source.lastAttemptAt ? new Date(source.lastAttemptAt).toISOString() : null,
             });
             code = checked.code ?? null;
+            retryFirst = checked.status === "postponed" && ["crawl_delay", "rate_limited", "concurrency_limited", "ingestion_busy"].includes(code ?? "");
             if (checked.status === "success") result.succeeded++;
             else if (checked.status === "failure") result.failed++;
             else result.postponed++;
+          } catch (error) {
+            code = error instanceof IngestionError ? error.code : "ingestion_failed";
+            if (["stale_source", "ingestion_busy"].includes(code)) result.postponed++;
+            else result.failed++;
+            if (code === "ingestion_busy") retryFirst = true;
           } finally {
             if (!await finishRecrawlAttempt(db, attempt, code, currentTime())) throw new Error("recrawl_attempt_lease_lost");
           }
+          // Preserve the deferred head for the next hourly invocation.
+          if (retryFirst) break;
         }
       }
       const next = { ...cursor, after: source.sourceId };
