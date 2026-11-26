@@ -8,10 +8,13 @@ const run = promisify(execFile);
 const cwd = fileURLToPath(new URL("../../", import.meta.url));
 
 function child(source: string) {
+  const childEnv: NodeJS.ProcessEnv = { ...localNodeEnv(), NODE_ENV: "test" };
+  Reflect.deleteProperty(childEnv, "NODE_ENV");
+  Reflect.deleteProperty(childEnv, "NODE_OPTIONS");
   return run(process.execPath, ["node_modules/tsx/dist/cli.mjs", "-e", source], {
     cwd,
     // Bypass Vitest's server-only alias and inherited Node loader/condition flags.
-    env: localNodeEnv({ ...process.env, NODE_ENV: undefined, NODE_OPTIONS: undefined }),
+    env: childEnv,
   });
 }
 
