@@ -1,3 +1,5 @@
+import { getEnv } from "../env-runtime";
+import { listingReceiptFields } from "./listing-receipt";
 import { lockSearchFence } from "../data-rights/guards";
 import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { requireMember, requireRenderMember, type Role } from "../authz";
@@ -137,7 +139,7 @@ export type HomeDetail = {
     summary: string | null;
   };
   traits: TraitFacts;
-  provenance: Record<string, "user">;
+  provenance: Record<string, "user" | "listing">;
   attribution: null;
   added: { userId: string; name: string; formerMember: boolean; createdAt: string };
   // The household's uploads in position order, after the listing photos in the gallery
@@ -378,7 +380,7 @@ function readFacts(input: HomeFactsInput | undefined, mode: "insert" | "patch") 
   const values: Partial<Record<FactKey, FactValue>> = {};
   if (!input) return { ok: true as const, values };
   for (const [key] of factFields) {
-    if (!Object.prototype.hasOwnProperty.call(input, key)) continue;
+    if (!Object.prototype.hasOwnProperty.call(input, key) || input[key] === undefined) continue;
     const normalized = normalizeFact(key, input[key]);
     if (!normalized.ok) return { ok: false as const, code: "validation" as const };
     if (mode === "insert" && normalized.value == null) continue;
@@ -387,14 +389,46 @@ function readFacts(input: HomeFactsInput | undefined, mode: "insert" | "patch") 
   return { ok: true as const, values };
 }
 
-function applyFacts(provenance: Record<string, "user">, values: Partial<Record<FactKey, FactValue>>) {
+const traitKeys = ["hvac", "foundation", "garageStalls", "stories", "neighbors", "hoa", "subdivision", "jurisdiction", "carpet", "road", "outbuilding", "fenced", "finishedBasement", "appliances"] as const;
+
+// Preserve intent: normalization must not turn an absent key into a clear.
+export function normalizeHomeFacts(input: HomeFactsInput = {}) {
+  if (immutableKeys.some(key => Object.prototype.hasOwnProperty.call(input, key))) return { ok: false as const, code: "validation" as const };
+  const read = readFacts(input, "patch");
+  if (!read.ok) return read;
+  const facts = { ...read.values } as HomeFactsInput;
+  if (input.traits !== undefined) {
+    const normalized = normalizeTraits(input.traits);
+    if (!normalized.ok) return { ok: false as const, code: "validation" as const };
+    if (input.traits === null) facts.traits = null;
+    else {
+      facts.traits = {};
+      for (const key of traitKeys) {
+        if (input.traits[key] === undefined) continue;
+        (facts.traits as Record<string, unknown>)[key] = normalized.traits[key] ?? null;
+      }
+    }
+  }
+  return { ok: true as const, facts };
+}
+
+export type HomeReadOrigin = { readReceipt?: unknown; revisedFields?: unknown };
+
+function origins(actorId: string, searchId: string, canonicalUrl: string, facts: HomeFactsInput, context: HomeReadOrigin) {
+  const env = getEnv();
+  return env.LISTING_PROVENANCE_ENABLED
+    ? listingReceiptFields(context.readReceipt, { actorId, searchId, canonicalUrl }, facts, context.revisedFields, env.AUTH_SECRET)
+    : new Set<string>();
+}
+
+function applyFacts(provenance: Record<string, "user" | "listing">, values: Partial<Record<FactKey, FactValue>>, listing = new Set<string>()) {
   const next = { ...provenance };
   const columns: Partial<Record<FactColumn, FactValue>> = {};
   for (const [key, value] of Object.entries(values) as [FactKey, FactValue][]) {
     const column = columnFor(key);
     columns[column] = value;
     if (value == null) delete next[column];
-    else next[column] = "user";
+    else next[column] = listing.has(key) ? "listing" : "user";
   }
   return { provenance: next, columns };
 }
@@ -528,7 +562,7 @@ async function findByCanonical(tx: Pick<ReturnType<typeof getDb>, "select">, sea
 export async function saveHome(
   actorUserId: string | null,
   searchId: string,
-  input: { url: string; facts?: HomeFactsInput; imageUrl?: unknown; photoUrls?: unknown },
+  input: { url: string; facts?: HomeFactsInput; imageUrl?: unknown; photoUrls?: unknown } & HomeReadOrigin,
 ): Promise<SaveResult> {
   const access = await member(actorUserId, searchId);
   if (!access.ok) return access;
@@ -543,7 +577,15 @@ export async function saveHome(
     if (!normalized.ok) return { ok: false as const, code: "validation" as const };
     traitFacts = normalized.traits;
   }
-  const applied = applyFacts({}, facts.values);
+  const normalized = normalizeHomeFacts(input.facts);
+  if (!normalized.ok) return normalized;
+  const listing = origins(access.userId, searchId, parsed.canonicalUrl, normalized.facts, input);
+  const applied = applyFacts({}, facts.values, listing);
+  if (getEnv().LISTING_PROVENANCE_ENABLED) {
+    for (const [key, value] of Object.entries(traitFacts)) {
+      if (value != null) applied.provenance[`traits.${key}`] = listing.has(`traits.${key}`) ? "listing" : "user";
+    }
+  }
   // A posted image and gallery are user-controlled. A URL the allowlist refuses is dropped, not an
   // error. Only a read posts a gallery, and a gallery with photos sets the cover to its first
   // (docs/specs/listing-gallery.md § Store).
@@ -641,103 +683,60 @@ export async function updateHome(
   searchId: string,
   homeId: string,
   patch: HomeFactsInput,
-  reread?: { imageUrl?: unknown; photoUrls?: unknown },
+  reread?: { imageUrl?: unknown; photoUrls?: unknown } & HomeReadOrigin,
   onAddressChanged?: (homeId: string) => void,
 ) {
   const access = await member(actorUserId, searchId, ["buyer", "partner"]);
   if (!access.ok) return access;
   if (!uuidPattern.test(homeId)) return { ok: false as const, code: "not_found" as const };
-  const result = await getDb().transaction(async (tx) => {
+  const normalized = normalizeHomeFacts(patch);
+  if (!normalized.ok) return normalized;
+  const facts = normalized.facts;
+  const result = await getDb().transaction(async tx => {
     if (!await lockSearchFence(tx, access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
     const [row] = await tx.select().from(homes).where(and(eq(homes.id, homeId), eq(homes.searchId, searchId))).for("update");
     if (!row) return { ok: false as const, code: "not_found" as const };
-    if (immutableKeys.some((key) => Object.prototype.hasOwnProperty.call(patch, key))) {
-      return { ok: false as const, code: "validation" as const };
+    const listing = origins(access.userId, searchId, row.canonicalUrl, facts, reread ?? {});
+    const provenance = { ...row.fieldProvenance };
+    const changes: Partial<typeof homes.$inferInsert> = {};
+    const current = mapHomeFacts(row);
+    for (const [key, column] of factFields) {
+      if (!Object.prototype.hasOwnProperty.call(facts, key)) continue;
+      const value = facts[key] as FactValue;
+      if (value !== current[key]) (changes as Record<string, unknown>)[key] = value;
+      if (value === null) delete provenance[column];
+      else provenance[column] = listing.has(key) ? "listing" : "user";
     }
-    const facts = readFacts(patch, "patch");
-    if (!facts.ok) return facts;
-    const applied = applyFacts(userProvenance(row.fieldProvenance), facts.values);
-    let nextTraits: TraitFacts | undefined;
-    if (Object.prototype.hasOwnProperty.call(patch, "traits")) {
-      const normalized = normalizeTraits(patch.traits);
-      if (!normalized.ok) return { ok: false as const, code: "validation" as const };
-      nextTraits = normalized.traits;
+    if (facts.traits !== undefined) {
+      const next = { ...row.traitFacts };
+      const keys = facts.traits === null ? Object.keys(next) : Object.keys(facts.traits);
+      for (const key of keys) {
+        const value = facts.traits === null ? null : (facts.traits as Record<string, unknown>)[key];
+        if (value === null) { delete (next as Record<string, unknown>)[key]; delete provenance[`traits.${key}`]; }
+        else {
+          (next as Record<string, unknown>)[key] = value;
+          if (getEnv().LISTING_PROVENANCE_ENABLED) provenance[`traits.${key}`] = listing.has(`traits.${key}`) ? "listing" : "user";
+          else delete provenance[`traits.${key}`];
+        }
+      }
+      if (JSON.stringify(next) !== JSON.stringify(row.traitFacts)) changes.traitFacts = next;
     }
-    // Only a re-read replaces the image and the gallery, and only with URLs the allowlist accepts. A
-    // gallery with photos sets the cover to its first; a read with none stores {} and keeps the cover.
-    const nextGallery = reread ? acceptListingPhotoUrls(reread.photoUrls, row.source as Source) : null;
-    const nextImage =
-      nextGallery?.[0] ?? (reread ? acceptListingImageUrl(reread.imageUrl, row.source as Source) : null);
-    const nextAddress = {
-      addressLine: Object.prototype.hasOwnProperty.call(applied.columns, "address_line") ? applied.columns.address_line as string | null : row.addressLine,
-      city: Object.prototype.hasOwnProperty.call(applied.columns, "city") ? applied.columns.city as string | null : row.city,
-      state: Object.prototype.hasOwnProperty.call(applied.columns, "state") ? applied.columns.state as string | null : row.state,
-      zip: Object.prototype.hasOwnProperty.call(applied.columns, "zip") ? applied.columns.zip as string | null : row.zip,
-    };
+    if (JSON.stringify(provenance) !== JSON.stringify(row.fieldProvenance)) changes.fieldProvenance = provenance;
+    // Origin metadata alone is not a photo re-read. Empty listing galleries retain the cover.
+    const nextGallery = reread && Object.prototype.hasOwnProperty.call(reread, "photoUrls")
+      ? acceptListingPhotoUrls(reread.photoUrls, row.source as Source) : null;
+    const nextImage = nextGallery?.[0] ?? (reread ? acceptListingImageUrl(reread.imageUrl, row.source as Source) : null);
+    if (nextGallery && JSON.stringify(nextGallery) !== JSON.stringify(row.listingPhotoUrls)) changes.listingPhotoUrls = nextGallery;
+    if (nextImage && nextImage !== row.imageUrl) changes.imageUrl = nextImage;
+    const nextAddress = { addressLine: row.addressLine, city: row.city, state: row.state, zip: row.zip, ...changes };
     const addressChanged = addressKey(row) !== addressKey(nextAddress);
-    try {
-      await tx
-        .update(homes)
-        .set({
-          updatedAt: new Date(),
-          ...(addressChanged ? clearedJurisdictions : {}),
-          fieldProvenance: applied.provenance,
-          ...nextAddress,
-          priceCents: Object.prototype.hasOwnProperty.call(applied.columns, "price_cents")
-            ? (applied.columns.price_cents as number | null)
-            : row.priceCents,
-          beds: Object.prototype.hasOwnProperty.call(applied.columns, "beds")
-            ? (applied.columns.beds as number | null)
-            : row.beds,
-          baths: Object.prototype.hasOwnProperty.call(applied.columns, "baths")
-            ? (applied.columns.baths as number | null)
-            : row.baths,
-          sqft: Object.prototype.hasOwnProperty.call(applied.columns, "sqft")
-            ? (applied.columns.sqft as number | null)
-            : row.sqft,
-          lotSqft: Object.prototype.hasOwnProperty.call(applied.columns, "lot_sqft")
-            ? (applied.columns.lot_sqft as number | null)
-            : row.lotSqft,
-          hoaMonthlyCents: Object.prototype.hasOwnProperty.call(applied.columns, "hoa_monthly_cents")
-            ? (applied.columns.hoa_monthly_cents as number | null)
-            : row.hoaMonthlyCents,
-          taxAnnualCents: Object.prototype.hasOwnProperty.call(applied.columns, "tax_annual_cents")
-            ? (applied.columns.tax_annual_cents as number | null)
-            : row.taxAnnualCents,
-          yearBuilt: Object.prototype.hasOwnProperty.call(applied.columns, "year_built")
-            ? (applied.columns.year_built as number | null)
-            : row.yearBuilt,
-          daysOnMarket: Object.prototype.hasOwnProperty.call(applied.columns, "days_on_market")
-            ? (applied.columns.days_on_market as number | null)
-            : row.daysOnMarket,
-          propertyType: Object.prototype.hasOwnProperty.call(applied.columns, "property_type")
-            ? (applied.columns.property_type as string | null)
-            : row.propertyType,
-          status: Object.prototype.hasOwnProperty.call(applied.columns, "status")
-            ? (applied.columns.status as string | null)
-            : row.status,
-          parkingSpaces: Object.prototype.hasOwnProperty.call(applied.columns, "parking_spaces")
-            ? (applied.columns.parking_spaces as number | null)
-            : row.parkingSpaces,
-          garage: Object.prototype.hasOwnProperty.call(applied.columns, "garage")
-            ? (applied.columns.garage as boolean | null)
-            : row.garage,
-          summary: Object.prototype.hasOwnProperty.call(applied.columns, "summary")
-            ? (applied.columns.summary as string | null)
-            : row.summary,
-          ...(nextTraits ? { traitFacts: nextTraits } : {}),
-          ...(nextImage ? { imageUrl: nextImage } : {}),
-          ...(nextGallery ? { listingPhotoUrls: nextGallery } : {}),
-        })
-        .where(eq(homes.id, row.id));
-    } catch (error) {
-      if (pgCode(error) === "23514") return { ok: false as const, code: "validation" as const };
-      throw error;
-    }
-    logEvent({ msg: "home updated", event: "home.updated", userId: access.userId, searchId, homeId: row.id });
-    return { ok: true as const, homeId: row.id, addressChanged };
+    if (!Object.keys(changes).length) return { ok: true as const, homeId: row.id, addressChanged: false, changed: false };
+    await tx.update(homes).set({ ...changes, ...(addressChanged ? clearedJurisdictions : {}), updatedAt: new Date() })
+      .where(and(eq(homes.id, row.id), eq(homes.searchId, searchId)));
+    return { ok: true as const, homeId: row.id, addressChanged, changed: true };
   });
   if (!result.ok) return result;
+  if (result.changed) await logEvent({ msg: "home updated", event: "home.updated", userId: access.userId, searchId, homeId: result.homeId });
   if (result.addressChanged) onAddressChanged?.(result.homeId);
   return { ok: true as const, homeId: result.homeId };
 }

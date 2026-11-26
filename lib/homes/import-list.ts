@@ -1,3 +1,5 @@
+import { getEnv } from "../env-runtime";
+import { issueListingReceipt } from "./listing-receipt";
 import { requireMember } from "../authz";
 import { and, eq } from "drizzle-orm";
 import type { TraitFacts } from "../brief/model";
@@ -11,7 +13,7 @@ import { parseListingUrl } from "../listings/parse-url";
 import type { ReadListingResult } from "../listings/read-listing";
 import { isListingLimitFailure, readForMember } from "../listings/read-for-member";
 import type { ListingLimitFailure } from "../rate-limits";
-import { saveHome, type HomeFactsInput } from "./commands";
+import { normalizeHomeFacts, saveHome, type HomeFactsInput } from "./commands";
 
 const linkCap = 40;
 const readCap = 3;
@@ -223,7 +225,11 @@ export async function importHomes(
       fromLink = Boolean(facts);
     }
     // saveHome checks the image and gallery against this link's site again before storing them.
-    const saved = await saveHome(actorUserId, searchId, { url, facts, imageUrl, photoUrls });
+    const normalized = normalizeHomeFacts(facts);
+    const readReceipt = facts && normalized.ok ? issueListingReceipt({
+      actorId: access.userId, searchId, canonicalUrl: parsed.canonicalUrl, facts: normalized.facts,
+    }, getEnv().AUTH_SECRET) : undefined;
+    const saved = await saveHome(actorUserId, searchId, { url, facts, imageUrl, photoUrls, readReceipt });
     if (!saved.ok && saved.code === "duplicate_home") {
       counts.already += 1;
       continue;
