@@ -1,5 +1,5 @@
 import { getEnv } from "../env-runtime";
-import { listingReceiptFields } from "./listing-receipt";
+import { listingReceiptFields } from "./listing-receipt-core";
 import { lockSearchFence } from "../data-rights/guards";
 import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { requireMember, requireRenderMember, type Role } from "../authz";
@@ -703,7 +703,8 @@ export async function updateHome(
     for (const [key, column] of factFields) {
       if (!Object.prototype.hasOwnProperty.call(facts, key)) continue;
       const value = facts[key] as FactValue;
-      if (value !== current[key]) (changes as Record<string, unknown>)[key] = value;
+      if (value === current[key]) continue;
+      (changes as Record<string, unknown>)[key] = value;
       if (value === null) delete provenance[column];
       else provenance[column] = listing.has(key) ? "listing" : "user";
     }
@@ -712,6 +713,7 @@ export async function updateHome(
       const keys = facts.traits === null ? Object.keys(next) : Object.keys(facts.traits);
       for (const key of keys) {
         const value = facts.traits === null ? null : (facts.traits as Record<string, unknown>)[key];
+        if (value === ((next as Record<string, unknown>)[key] ?? null)) continue;
         if (value === null) { delete (next as Record<string, unknown>)[key]; delete provenance[`traits.${key}`]; }
         else {
           (next as Record<string, unknown>)[key] = value;
