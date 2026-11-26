@@ -54,4 +54,10 @@ describe("docs/specs/state-rules.md: UTC source check windows", () => {
       scheduledDate: "2027-12-31", due: true, overdue: true, annual: false,
     });
   });
+  it.each(["2027-05-31T12:00:00Z", null])("the July 1 identity is independent of an earlier missed interval with success %s", lastSuccessAt => {
+    const source = { intervalDays: 30, lastSuccessAt, nextDueAt: "2027-06-30T23:59:59Z" };
+    expect(sourceCheckWindow(source, new Date("2027-06-30T12:00:00Z"))).toMatchObject({ scheduledDate: "2027-06-30", overdue: false });
+    expect(sourceCheckWindow(source, new Date("2027-07-01T00:00:00Z"))).toMatchObject({ scheduledDate: "2027-07-01", due: true, overdue: true, deadline: new Date("2027-06-30T23:59:59Z") });
+  });
+
 });

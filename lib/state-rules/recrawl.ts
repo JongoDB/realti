@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { sourceCheckWindow, type SourceFreshnessInput } from "./freshness";
+import { sourceCheckWindow, sourceOverdueDeadlines, type SourceFreshnessInput } from "./freshness";
 import { liveFirecrawl } from "./jobs";
 import { ingestionTransaction, type RulesConnection } from "./persistence";
 import { ingestSource } from "./sources";
@@ -65,7 +65,7 @@ export async function runSourceRecrawlBatch(db: RulesConnection, options: Source
       const now = currentTime();
       const window = sourceCheckWindow(source, now);
       if (window.due) {
-        if (window.overdue) await ingestionTransaction(db, () => recordSourceOverdue(db, source.sourceId, window.deadline, now));
+        for (const deadline of sourceOverdueDeadlines(source, now)) await ingestionTransaction(db, () => recordSourceOverdue(db, source.sourceId, deadline, now));
         const attempt = await beginRecrawlAttempt(db, source.sourceId, window.scheduledDate, now);
         if (attempt) {
           result.attempted++;
