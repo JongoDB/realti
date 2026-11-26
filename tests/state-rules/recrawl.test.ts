@@ -107,7 +107,7 @@ describe("docs/specs/state-rules.md: scheduled public-source checks", () => {
       await local.query("UPDATE rule_sources SET last_success_at=$1,next_due_at=$2", [new Date("2027-05-31T12:00:00Z"), new Date("2027-06-30T23:59:59Z")]);
       await tick(0); await tick(1); await tick(2); await tick(3);
       expect(calls).toHaveLength(3);
-      expect((await local.query("SELECT state,attempts FROM rule_jobs WHERE job_type='rule_source_recrawl'")).rows).toEqual([{ state: "failed", attempts: 3 }]);
+      expect((await local.query("SELECT state,attempts FROM rule_jobs WHERE job_type='rule_source_recrawl'")).rows).toEqual([{ state: "postponed", attempts: 3 }]);
       await tick(24);
       expect(calls).toHaveLength(4);
       expect((await local.query("SELECT idempotency_key FROM rule_jobs WHERE job_type='rule_source_recrawl' ORDER BY idempotency_key")).rows).toEqual([

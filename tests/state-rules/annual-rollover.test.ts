@@ -37,7 +37,7 @@ describe("docs/specs/state-rules.md: independent annual source checks across yea
       expect(await tick(new Date(`2026-07-01T0${hour}:07:00Z`))).toMatchObject({ code: "ok", attempted: 1, failed: 1 });
     }
     expect((await db.query("SELECT idempotency_key,state,attempts FROM rule_jobs WHERE job_type='rule_source_recrawl'")).rows)
-      .toEqual([{ idempotency_key: `${fixture.sourceId}:2026-07-01`, state: "failed", attempts: 3 }]);
+      .toEqual([{ idempotency_key: `${fixture.sourceId}:2026-07-01`, state: "postponed", attempts: 3 }]);
     expect(await tick(new Date("2026-07-01T03:07:00Z"))).toMatchObject({ code: "ok", attempted: 0 });
     expect(calls).toHaveLength(3);
 
@@ -47,8 +47,9 @@ describe("docs/specs/state-rules.md: independent annual source checks across yea
     ]);
     expect((await db.query("SELECT idempotency_key,state,attempts FROM rule_jobs WHERE job_type='rule_source_recrawl' ORDER BY idempotency_key")).rows)
       .toEqual([
-        { idempotency_key: `${fixture.sourceId}:2026-07-01`, state: "failed", attempts: 3 },
-        { idempotency_key: `${fixture.sourceId}:2027-07-01`, state: "succeeded", attempts: 1 },
+        { idempotency_key: `${fixture.sourceId}:2026-07-01`, state: "succeeded", attempts: 3 },
+        { idempotency_key: `${fixture.sourceId}:2027-07-01`, state: "succeeded", attempts: 0 },
+        { idempotency_key: `${fixture.sourceId}:2027-07-01:retry:2027-07-02`, state: "succeeded", attempts: 1 },
       ]);
     const deadlines = [
       { deadline: "2026-06-30T23:59:59.000Z" }, { deadline: "2026-07-01T23:59:59.000Z" }, { deadline: "2027-07-01T23:59:59.000Z" },
