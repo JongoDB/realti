@@ -118,7 +118,7 @@ export function calculateTax(pack: StatePack, raw: Tax, facts: Facts): TaxLine {
   return line;
 }
 export type TaxTotals = { lines: TaxLine[]; totalCents: number | null; buyerCents: number | null; sellerCents: number | null; label: "Estimate" | "Known costs subtotal"; gaps: string[]; conflicts: string[] };
-function componentMayApply(pack: StatePack, componentId: string, facts: Facts): boolean {
+export function componentMayApply(pack: StatePack, componentId: string, facts: Facts): boolean {
   const versions = pack.rules.filter(rule => rule.effect.kind === "tax" && rule.effect.componentId === componentId).sort((a, b) => b.version - a.version);
   const effect = versions[0]?.effect;
   if (effect?.kind !== "tax") return true;
@@ -132,21 +132,27 @@ function componentMayApply(pack: StatePack, componentId: string, facts: Facts): 
   return evaluateScope(selected.scope, facts).value !== false
     && evaluateCondition(pack, selected.appliesWhen, factsWithoutInvalidAllocations(pack, facts)).value !== false;
 }
-export function taxCoverageGaps(pack: StatePack, facts: Facts, lines: TaxLine[]): string[] {
-  const gap = "Local rule not on file: ask your title company.";
-  if (factValue(facts, "home.state") !== pack.state) return [gap];
-  const scopes: Scope[] = [{ state: pack.state }];
+// Jurisdiction inventory only: the calculator retains its priced-line checks.
+export function taxCoverageScopes(state: string, facts: Facts): Scope[] | null {
+  if (factValue(facts, "home.state") !== state) return null;
+  const scopes: Scope[] = [{ state: state }];
   for (const field of ["countyFips", "placeGeoid"]) {
     if (field === "placeGeoid" && knownNoPlace(facts)) continue;
     const value = factValue(facts, `home.${field}`);
-    if (typeof value !== "string") return [gap];
-    scopes.push({ state: pack.state, [field]: value });
+    if (typeof value !== "string") return null;
+    scopes.push({ state: state, [field]: value });
   }
   // Additional legal districts/subdivisions accumulate independently when present.
   for (const field of ["countySubdivisionGeoid", "schoolDistrictGeoid", "elementarySchoolDistrictGeoid", "secondarySchoolDistrictGeoid", "tractGeoid"]) {
     const value = factValue(facts, `home.${field}`);
-    if (typeof value === "string") scopes.push({ state: pack.state, [field]: value });
+    if (typeof value === "string") scopes.push({ state: state, [field]: value });
   }
+  return scopes;
+}
+export function taxCoverageGaps(pack: StatePack, facts: Facts, lines: TaxLine[]): string[] {
+  const gap = "Local rule not on file: ask your title company.";
+  const scopes = taxCoverageScopes(pack.state, facts);
+  if (!scopes) return [gap];
   if (pack.coverage.taxes.some(row => evaluateScope(row.scope, facts).value === "unknown" && (row.zero || row.componentIds.some(id => componentMayApply(pack, id, facts))))) return [gap];
   for (const scope of scopes) for (const taxKind of ["transfer", "recordation", "excise"] as const) {
     const row = pack.coverage.taxes.find(row => canonicalJson(row.scope) === canonicalJson(scope) && row.taxKind === taxKind);
