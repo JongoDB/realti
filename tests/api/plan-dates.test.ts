@@ -186,4 +186,21 @@ describe("docs/specs/native-apps.md — 99d fresh date consent and confirmation"
     }
     expect(revalidatePath).not.toHaveBeenCalled();
   });
+
+  it("identifies invalid date guard fields without assigning an unknown-key refusal to a field", async () => {
+    const f = await fixture(), { POST } = await api();
+    const valid = { ...mutation(), expectedVersion: f.detail.completion.version, expectedProposalHash: "0".repeat(64) };
+    const before = await Promise.all([f.db.select().from(steps), f.db.select().from(planEvents)]);
+    for (const [patch, field] of [
+      [{ mutationId: "invalid", expectedVersion: "", actor: "FORGED_ACTOR" }, "mutationId"],
+      [{ expectedVersion: "", extra: true }, "expectedVersion"],
+      [{ actor: "FORGED_ACTOR" }, undefined],
+    ] as const) {
+      const response = await POST(f.request("buyer", "POST", "", { ...valid, ...patch }), f.context());
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ ok: false, code: "validation", ...(field ? { field } : {}) });
+    }
+    expect(await Promise.all([f.db.select().from(steps), f.db.select().from(planEvents)])).toEqual(before);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
 });
