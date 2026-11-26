@@ -56,6 +56,12 @@ async function blockingViolations(page: Page) {
     .map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`);
 }
 
+// Arm before an action. Optimistic state and Undo-window expiry are not commit barriers.
+function mutationResponse(page: Page) {
+  const path = new URL(page.url()).pathname;
+  return page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === path);
+}
+
 function card(page: Page, title: string) {
   return page.getByRole("region", { name: title, exact: true });
 }
@@ -168,15 +174,19 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await expect(page.getByText(detailCopy.voted("yes"))).toBeVisible();
     await expect(card(page, detailCopy.verdictTitle)).toContainText("Bea (you)Yes");
     await expect(card(page, detailCopy.verdictTitle)).toContainText("1 yes");
+    const undoResponse = mutationResponse(page);
     await page.getByRole("button", { name: detailCopy.undo }).click();
     await expect(yes).toHaveAttribute("aria-pressed", "false");
     await expect(card(page, detailCopy.verdictTitle)).toContainText("No votes yet");
+    expect((await undoResponse).ok()).toBe(true);
     await page.reload();
     await expect(bar.getByRole("button", { name: "Yes", exact: true })).toHaveAttribute("aria-pressed", "false");
 
     // A vote that saves stays after a reload.
+    const voteResponse = mutationResponse(page);
     await bar.getByRole("button", { name: "Maybe", exact: true }).click();
     await expect(page.getByText(detailCopy.voted("maybe"))).toBeVisible();
+    expect((await voteResponse).ok()).toBe(true);
     await page.reload();
     await expect(bar.getByRole("button", { name: "Maybe", exact: true })).toHaveAttribute("aria-pressed", "true");
   });
@@ -217,7 +227,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await expect(panel.getByRole("button", { name: "Yes", exact: true })).toHaveAttribute("aria-pressed", "false");
     await expect(page.getByText(detailCopy.voteCleared)).toBeVisible();
     // The pressed state is optimistic; reload only after the Undo mutation commits.
-    const undoResponse = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === home("dogwood"));
+    const undoResponse = mutationResponse(page);
     await page.getByRole("button", { name: detailCopy.undo }).click();
     expect((await undoResponse).ok()).toBe(true);
     await expect(panel.getByRole("button", { name: "Yes", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -261,9 +271,11 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await page.getByRole("button", { name: detailCopy.undo }).click();
     await expect(conversation.getByText("Can we see it Saturday?")).toBeVisible();
     await conversation.getByRole("button", { name: detailCopy.threadActions("Pat") }).click();
+    const deleteResponse = mutationResponse(page);
     await page.getByRole("menuitem", { name: detailCopy.deleteComment }).click();
     await expect(page.getByText(detailCopy.commentDeleted)).toBeVisible();
     await expect(page.getByText(detailCopy.commentDeleted)).toHaveCount(0, { timeout: 10_000 });
+    expect((await deleteResponse).ok()).toBe(true);
     await page.reload();
     await expect(conversation.getByText("Can we see it Saturday?")).toHaveCount(0);
     await expect(conversation.getByRole("tab", { name: detailCopy.commentsTab(0) })).toBeVisible();
