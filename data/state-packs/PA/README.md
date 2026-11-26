@@ -44,3 +44,64 @@ Only the 1% **state** transfer component is supplied, rate-only, with a separate
 Normal source rechecks use the existing single scheduler. This candidate adds no cron, provider, budget, account, key, purchase or deployment.
 
 A dated flood-notice candidate must pass the pack invariant in `pa-flood.test.ts`: its effective date is the later of December 21, 2026 and an evidenced official Department posting date. Add a non-synthetic posting citation and a joined `evidence.sources` record with `evidenceRole: "act74_posting"`, `postingDate`, status 200, raw response hash and exact snapshot hash. Generic flood guidance, enactment text and synthetic test evidence cannot satisfy it. The present candidate has no posting proof and retains a null date.
+
+## Release 2: RLT-42 transfer-tax candidate and cited local gaps
+
+`2.json` is the next strict import envelope; **`1.json` and its rule versions remain unchanged**. `2.evidence.json` is the new research/review sidecar, not an import, permission attestation or authority projection. Release 2 contains 37 unchecked rule versions, 48 fact declarations and 30 sources. AI coding agent Codex authored the additions outside the disabled RULES drafter; they are **not human-authored** and are not checked drafter output. Drafting and checking stayed off, with no model/provider calls and $0 spend. The owner must review each rule, independently check it and explicitly confirm the loaded version. All eight readiness entries remain pending, and actual household in-use coverage has **not been measured**.
+
+Only `PA.tax.transfer` changes to version 2; all other release-1 rule content, including `PA.tax.liability` and its joint-liability explanation, is preserved. Its state component remains `PA.state.transfer`, 1%, with `liability: null`, its existing component-specific allocation and exactly `events.closingPlanned` as the effective-date selector. The only new attestation is `taxAttestations.paStateFamilyTransfer`: `eligible`, `ineligible` or `unknown`, confirmed by the title company. Actual Act 85 of 2012 section 10 supports the complete relationships, including stepparent/stepchild and child/grandchild spouses, and the one-year subsequent-transfer condition. Section 31(5) and July 2 approval establish the 2012 amendment date. Version 2 keeps January 1, 2014, the later material basis of its existing rate wording and that exclusion; neither 1988 nor retrieval dates are substituted. Unknown eligibility retains the ordinary state estimate with an unconfirmed possible reduction. First-time-buyer status alone waives nothing; the separate estate exception is not presumed to be a family transfer.
+
+The only numeric local component is `PA.municipality.4210160000.transfer`: the certified Philadelphia ordinance's 3.578% city rate from July 1, 2025, at the exact county-subdivision scope. It uses the separately confirmed local taxable base and municipal allocation key. It has no automatic exemption and no invented statutory buyer/seller split. The existing Bulletin IV.C citation supports its separately labeled customary equal-allocation estimate. A state family attestation cannot waive this city line. Certified Bill 250211, physical pages 1–2, establishes the stated rate/date; its enactment record and physical page 3 supply passage/signature metadata, not invented law quotations. Later-current-law reconciliation and rights review remain pending. The city rate does **not** establish an additional school levy or a school zero.
+
+### Local coverage is incomplete
+
+**Pittsburgh City Finance lists 2% municipal; Allegheny recorder lists 3% municipal.** That exact official-source conflict remains unresolved. No rate is selected, combined or assigned an invented commencement date. Pittsburgh School District (`4219170`) and Baldwin-Whitehall School District (`4202970`) remain separate scoped tasks within Pittsburgh (`4200361000`), with no operative school rate. Collector guidance also lacks enacted component dates for Shaler; Radnor's combined local guidance lacks a confirmed municipal/school breakdown and dates. No neighboring row's date, page update, recorder transition, budget fiscal year or Census identifier establishes a levy.
+
+The following are explanatory **task gaps**, never null-start taxes or zero assertions:
+
+- `PA.municipality.4200361000.transfer-review` — Pittsburgh municipal conflict.
+- `PA.school.unified.4219170.transfer-review` and `PA.school.unified.4202970.transfer-review` — distinct Pittsburgh-area school components.
+- `PA.municipality.4200369584.transfer-review` and `PA.school.unified.4221200.transfer-review` — Shaler and Shaler Area school components.
+- `PA.municipality.4204563264.transfer-review` and `PA.school.unified.4219920.transfer-review` — Radnor breakdown and school component.
+- `PA.school.unified.4218990.transfer-review` — Philadelphia school/no-additional-school-tax decision not on file.
+
+`coverage.taxes` has exactly two positive rows: state transfer and Philadelphia municipal transfer. It supplies no additional county, school, recording or excise zeros. New state review tasks are `PA.tax.family-review`, `PA.tax.local-authority` and `PA.tax.home-rule-review`. The last stays undated because the actual statutory commencement clause was not captured; unrelated amendment dates do not date subsection 2962(b). A statutory grant alone establishes no municipality's actual charter, district class, rate, commencement, split agreement or exemption. Section 2901(b) excludes first-class cities/counties; home-rule power is not inferred from Census LSADC/FUNCSTAT and is not Philadelphia authority.
+
+The sidecar's `review.authorities` binds the sole numeric local rule to the certified ordinance as `special_statute`, with its cited rational ceiling `3578/100000`; `agreements` is empty. Cited gap tasks are the approved way to retain unsupported jurisdictions, not an exception to rate-cap review. The ordinary LTEA combined 1% limit, default taxing-body half rates and cited different-division agreement rule remain review invariants; a taxing-body split is not a buyer/seller allocation.
+
+### Final research boundaries and owner handoff
+
+The last bounded public-source pass added no operative local proof. DCED returned a selection form and `ReportViewerConfigurationError`, not rate rows. Baldwin-Whitehall's official budget link supplied a redirect, but its PDF target was not fetched. Pittsburgh School District's finance target was **not attempted** after the request cap; it is not described as blocked. A Pittsburgh government PDF route returned self-referential `ObjectMoved` HTML, not a PDF or verified Legistar referral. The possible 2017-1476 legislation is an **unretrieved lead**, not a reconciliation of the 2%/3% conflict. All response URLs, UTC times, statuses, raw hashes and these limits are recorded in `2.evidence.json`. Official explanatory guidance is research metadata only, not registered or quoted as enacted law.
+
+Source rights remain **pending owner review before import**. New snapshots retain their actual statutory context; each citation is limited to at most 25 words. No editorial/source/authority notes, licensed text or household data are included. Raw HTTP hashes and pinned excerpt hashes are distinct. The sidecar joins each source to real successful response metadata and bounded complete-response research text sizes; no provider ingestion or independent check is claimed. Full Title 23 and the full Tax Reform Code remain research-only and are not new registered sources.
+
+Use the existing owner Sources workflow to pre-register new law-source IDs with **90-day** intervals: `PA.public.state-family-transfer`, `PA.public.local-transfer-authority`, `PA.public.local-transfer-authority-effective`, `PA.public.school-transfer-authority`, `PA.public.home-rule-authority` and `PA.public.home-rule-scope`. Register the certified local ordinance source `PA.public.philadelphia-transfer` with **30 days** and a **3-page** PDF limit. No interval fields are invented in the import envelope. Resolve rights and any pre-existing registration mismatch through the established reviewed owner workflow.
+
+The existing offline dry-run can inspect this candidate without a database or provider:
+
+```sh
+env -u NODE_USE_SYSTEM_CA -u NODE_ENV -u DATABASE_URL \
+  AI_GATEWAY_API_KEY= ANTHROPIC_API_KEY= FIRECRAWL_API_KEY= \
+  RULES_LIVE_ENABLED=false RULES_AI_INITIAL_BUDGET_USD=0 RULES_AI_MONTHLY_BUDGET_USD=0 \
+  npx tsx scripts/import-state-pack.ts data/state-packs/PA/2.json
+```
+
+No schema change, automatic import, source registration, live call or deployment is performed here. The owner still measures actual in-use municipalities/districts with the separately reviewed read-only report, resolves gaps/conflicts/rights, reviews the target and dry-run, imports explicitly, independently checks and confirms. Empty inventory cannot pass, and a file, merge or import grants no confirmation or readiness.
+
+### Owner-run inventory report
+
+The default command is disconnected and prints `measured: false`, `reason: "not_measured"` and pending readiness, even when `DATABASE_URL` is configured:
+
+```sh
+node --import tsx scripts/state-rules/coverage-report.ts
+```
+
+After reviewing the target, the owner may supply their explicit `DATABASE_URL` and opt into the read-only snapshot:
+
+```sh
+node --import tsx scripts/state-rules/coverage-report.ts --read-db
+```
+
+The script loads no `.env` file and performs no import, source fetch, repair or write. It includes all saved-home statuses and under-contract Deals, rejects stale address-key geography and deleted-home snapshots, and outputs only geographic keys, sanitized public labels, counts and missing evidence. Addresses and private search, home, Deal and user identifiers stay off the output. Do not commit actual household inventory or include it in public PR evidence. This work exercised the connected mode only against isolated local fixtures; it did not measure the shared inventory.
+
+Coverage is an evidence inventory at the report's date, not a transaction estimate: no taxable base, planned closing or allocation is invented. Current checked rule versions and current cited zero decisions are required; unchecked, changed, expired and absent evidence leave gaps. The report reuses the calculator's national scopes and version selection and RULES 36c's local-topic check. Missing coverage sorts before evidence needing re-review. `complete` describes only that nonempty measured inventory's coverage and cannot attest readiness; the report always labels readiness pending. Resolve every missing scope and actual in-use candidate, perform owner review/check/confirmation and satisfy the separate readiness gates before any attestation.
