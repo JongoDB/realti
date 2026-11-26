@@ -11,6 +11,12 @@ export class HybridHistory {
     if (current?.kind === entry.kind && current.path === entry.path) return;
     if (mode === 'replace' && this.entries.length) this.entries[this.entries.length - 1] = entry;
     else this.entries.push(entry);
+    if (this.entries.length > 50) this.entries.splice(0, this.entries.length - 50);
+  }
+  restore(entry: HybridEntry) {
+    const index = this.entries.findLastIndex(value => value.kind === entry.kind && value.path === entry.path);
+    if (index >= 0) this.entries.splice(index + 1);
+    else this.navigate(entry, 'replace');
   }
   back() {
     if (this.entries.length < 2) return null;
