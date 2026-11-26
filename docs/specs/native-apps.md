@@ -97,6 +97,9 @@ Web view settings: `allowsBackForwardNavigationGestures`, `pullToRefreshEnabled`
 - **Press and hold.** The panels of `ui-facelift.md` and `search-management.md` (RLT-136) work unchanged. Opening one sends `medium`.
 
 **Bridge.** `lib/native/bridge.ts` holds the shared zod schemas, version 1.
+
+Navigation keys are additive. The app ignores items with unknown navigation keys, validates every known item, and enforces the five-item limit on the received array before filtering. Claude settled this in review on 2026-11-25, under the owner's standing instruction to work autonomously; the owner can reverse it.
+
 - **Page to app** (`window.ReactNativeWebView.postMessage`): `chrome {nav: NavItem[] | null}` on every pathname change (`searchNavItems` on section pages, else `null`; each `href` must match `/s/<uuid>/…`), `haptic {kind}` (§ Haptics), `share {url, title}` (same-origin only) and `add-passkey {}`.
 - **App to page** (`injectJavaScript`): `window.__realti.navigate(href, "replace" | "push")` through the Next router, `refresh()` and `scrollTop()`. Arguments are built with `JSON.stringify`, never by concatenation.
 - The app ignores messages that don't parse or aren't from the main frame on the server origin.

@@ -132,6 +132,11 @@ test.describe("docs/specs/plan.md · docs/specs/ui-overhaul.md", () => {
     await page.locator('[data-slot="app-header"]').getByRole("link", { name: "People", exact: true }).click();
     await expect(page).toHaveURL(`/s/${household.searchId}/members`);
     await expect(page.getByRole("heading", { name: "People", exact: true })).toBeVisible();
+    const people = page.locator('[data-slot="app-header"]').getByRole("link", { name: "People", exact: true });
+    await expect(people).toHaveAttribute("aria-current", "page");
+    await sectionNav(page).getByRole("link", { name: "Brief", exact: true }).click();
+    await expect(people).not.toHaveAttribute("aria-current");
+
   });
 
   test("phone Offers tab counts waiting requests for the realtor only", async ({ page, context }) => {
@@ -263,7 +268,7 @@ test.describe("docs/specs/plan.md · docs/specs/ui-overhaul.md", () => {
     ["phone", phone],
     ["desktop", desktop],
   ] as const) {
-    test(`account menu lists the account, settings, and sign out on ${label}`, async ({ page, context }) => {
+    test(`account menu lists the account, settings, and sign out on ${label}`, async ({ page, context }, testInfo) => {
       await page.setViewportSize(viewport);
       await signInAs(context, household.cookies.buyer);
       await page.goto(`/s/${household.searchId}`);
@@ -290,7 +295,7 @@ test.describe("docs/specs/plan.md · docs/specs/ui-overhaul.md", () => {
         .filter((violation) => violation.impact === "serious" || violation.impact === "critical")
         .map((violation) => ({ id: violation.id, targets: violation.nodes.map((node) => node.target.join(" ")) }));
       expect(blocking).toEqual([]);
-      await page.screenshot({ path: `.superpowers/sdd/rlt111/frame-${label}.png` });
+      await page.screenshot({ path: testInfo.outputPath(`frame-account-${label}.png`) });
       await page.keyboard.press("Escape");
       await expect(menu).toBeHidden();
 
@@ -341,7 +346,7 @@ test.describe("docs/specs/plan.md · docs/specs/ui-overhaul.md", () => {
     ["phone", phone],
     ["desktop", desktop],
   ] as const) {
-    test(`frame has no serious or critical axe violations on ${label}`, async ({ page, context }) => {
+    test(`frame has no serious or critical axe violations on ${label}`, async ({ page, context }, testInfo) => {
       await page.setViewportSize(viewport);
       await signInAs(context, household.cookies.realtor);
       await page.goto(`/s/${household.searchId}`);
@@ -356,7 +361,7 @@ test.describe("docs/specs/plan.md · docs/specs/ui-overhaul.md", () => {
           targets: violation.nodes.map((node) => node.target.join(" ")),
         }));
       expect(blocking).toEqual([]);
-      await page.screenshot({ path: `.superpowers/sdd/rlt111/frame-${label}.png` });
+      await page.screenshot({ path: testInfo.outputPath(`frame-axe-${label}.png`) });
     });
   }
 

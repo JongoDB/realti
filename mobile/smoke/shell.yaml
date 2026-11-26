@@ -14,6 +14,7 @@ appId: com.jongodb.realti
     selected: true
 - assertVisible: Offers
 - assertVisible: Add home
+- assertVisible: Plan
 - assertVisible: Brief
 - assertVisible: People
 - assertVisible: Homes
@@ -27,8 +28,10 @@ appId: com.jongodb.realti
     id: native-tab-brief
     selected: false
 - assertVisible:
-    id: native-tab-people
+    id: native-tab-plan
     selected: false
+- assertNotVisible:
+    id: native-tab-people
 - takeScreenshot: native-homes
 # A fresh process must recover the native session from SecureStore without signing in again.
 - stopApp
@@ -42,6 +45,21 @@ appId: com.jongodb.realti
     id: native-tab-homes
     selected: true
 - takeScreenshot: session-after-relaunch
+- tapOn:
+    id: native-tab-plan
+- extendedWaitUntil:
+    visible: Your Plan
+    timeout: 15000
+- assertVisible: Your Plan
+- assertVisible:
+    id: native-tab-plan
+    selected: true
+- assertVisible:
+    id: native-tab-homes
+    selected: false
+- takeScreenshot: plan-selected
+- tapOn:
+    id: native-tab-homes
 - tapOn:
     id: native-tab-brief
 - extendedWaitUntil:
@@ -60,6 +78,14 @@ appId: com.jongodb.realti
     duration: 500
 - assertVisible: What the household needs. Every home is scored against these rules.
 - takeScreenshot: brief-replaces-homes
+# People is a web header link; visit only after the native replace/back-gesture proof.
+- tapOn: People
+- extendedWaitUntil:
+    visible: In this search
+    timeout: 15000
+- assertNotVisible:
+    id: native-tab-people
+- takeScreenshot: people-header
 - tapOn:
     id: native-tab-homes
 - tapOn: Your account, Bea
@@ -110,7 +136,7 @@ appId: com.jongodb.realti
     direction: DOWN
     # The initial long-page scroll exhausted 20 s under load with the label visible.
     timeout: 60000
-# Intake is outside the five primary routes, so the page marks every tab unselected.
+# Intake belongs to Plan, so Plan remains selected while same-page fragments keep the tabs.
 - repeat:
     times: 2
     commands:
@@ -153,8 +179,8 @@ appId: com.jongodb.realti
           id: native-tab-brief
           selected: false
       - assertVisible:
-          id: native-tab-people
-          selected: false
+          id: native-tab-plan
+          selected: true
 - assertVisible:
     id: native-tab-bar
 - takeScreenshot: same-fragment-second-tap

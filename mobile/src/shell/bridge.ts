@@ -1,4 +1,4 @@
-import { pageMessageSchema, type PageMessage } from '../../../lib/native/bridge';
+import { navItemSchema, pageMessageSchema, type PageMessage } from '../../../lib/native/bridge';
 
 export function isServerPage(value: string, origin: string): boolean {
   try {
@@ -13,7 +13,18 @@ export function readPageMessage(event: { data: string; url: string }, origin: st
   // means a server-origin sender is the main frame (webview-contract.test.ts).
   if (!isServerPage(event.url, origin)) return null;
   try {
-    const parsed = pageMessageSchema.safeParse(JSON.parse(event.data));
+    let message: unknown = JSON.parse(event.data);
+    if (message && typeof message === 'object' && 'type' in message && message.type === 'chrome' && 'nav' in message && Array.isArray(message.nav)) {
+      // Bound what arrived before dropping additive keys this app cannot render.
+      if (message.nav.length > 5) return null;
+      const known = [];
+      for (const item of message.nav) {
+        if (!item || typeof item !== 'object' || typeof item.key !== 'string') return null;
+        if (navItemSchema.shape.key.safeParse(item.key).success) known.push(item);
+      }
+      message = { ...message, nav: known };
+    }
+    const parsed = pageMessageSchema.safeParse(message);
     if (!parsed.success) return null;
     if (parsed.data.type === 'share' && (!isServerPage(parsed.data.url, origin) || new URL(parsed.data.url).protocol !== 'https:')) return null;
     return parsed.data;

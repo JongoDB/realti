@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 import { TabBar } from './tab-bar';
+import { readPageMessage } from './bridge';
 import { playHaptic } from './haptics';
 import type { NavItem } from '../../../lib/native/bridge';
 
@@ -56,6 +57,20 @@ describe('docs/specs/native-apps.md', () => {
     await view.rerender(<TabBar nav={nav.filter(item => item.key !== 'offers' && item.key !== 'plan')} bottomInset={0} navigate={go} scrollTop={scrollTop} />);
     expect(screen.queryByRole('button', { name: 'Offers, 2 waiting' })).toBeNull();
     expect(screen.getAllByRole('button')).toHaveLength(3);
+  });
+
+  it('renders and navigates the recognized tabs from an additive chrome message', async () => {
+    const known = [nav[0], nav[4]];
+    const parsed = readPageMessage({ data: JSON.stringify({ version: 1, type: 'chrome', nav: [known[0], { key: 'future-tab', label: 'Future', href: `${root}/future`, current: false }, known[1]] }), url: 'https://realti.example/' }, 'https://realti.example');
+    if (parsed?.type !== 'chrome') throw new Error('Valid known tabs were lost');
+    const go = jest.fn();
+    await render(<TabBar nav={parsed.nav} bottomInset={0} navigate={go} scrollTop={jest.fn()} />);
+    expect(screen.getAllByRole('button')).toHaveLength(2);
+    expect(screen.getByTestId('native-tab-homes')).toBeTruthy();
+    expect(screen.getByTestId('native-tab-brief')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Future' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Brief' }));
+    expect(go).toHaveBeenCalledWith(`${root}/criteria`, 'replace');
   });
 
   it.each([null, []])('hides the entire bar for %s', async nav => {
