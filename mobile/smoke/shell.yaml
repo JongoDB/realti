@@ -92,6 +92,12 @@ appId: com.jongodb.realti
     id: native-tab-bar
 - takeScreenshot: in-app-browser
 - tapOn: Done
+# Maestro can snapshot the dying SafariViewService during dismissal. Activate the running
+# app without stopping it or clearing state; the earlier stop/launch proves persistence.
+- launchApp:
+    appId: com.jongodb.realti
+    stopApp: false
+    clearState: false
 - assertVisible:
     id: native-tab-bar
 # Real WebKit same-fragment regression: both taps must hit the read-only time-zone field's

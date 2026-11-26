@@ -238,6 +238,19 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
     expect(flow('unreachable')).toContainEqual({ assertVisible: "Couldn't reach Realti" });
   });
 
+  it('re-activates after browser dismissal without restarting or clearing the session, separately from the relaunch proof', () => {
+    const shell = flow('shell');
+    const close = shell.findIndex(step => step.tapOn === 'Done');
+    expect(close).toBeGreaterThan(0);
+    expect(shell[close + 1]).toEqual({launchApp:{appId:'com.jongodb.realti',stopApp:false,clearState:false}});
+    expect(shell[close + 2]).toEqual({assertVisible:{id:'native-tab-bar'}});
+    const stop = shell.findIndex(step => (step as unknown) === 'stopApp');
+    // The earlier process restart remains a different operation and still proves persistence.
+    expect(stop).toBeGreaterThan(-1);
+    expect(stop).toBeLessThan(close);
+    expect(shell[stop + 1]).toEqual({launchApp:{clearState:false}});
+  });
+
   it('the E2E seed entry refuses nonlocal runs before loading database/auth modules', () => {
     const result = spawnSync(process.execPath, ['--import', 'tsx', resolve(__dirname, '../../tests/ui/seed-native-smoke.ts'), '--apply', 'household', 'https://example.com'], {
       cwd: resolve(__dirname, '../..'), encoding: 'utf8', env: minimalEnv(),
