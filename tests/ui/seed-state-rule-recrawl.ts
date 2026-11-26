@@ -70,7 +70,7 @@ async function seed() {
       if (change && (!root || (variant === "unique" ? !candidate : candidate || !root.context.redraftRequired))) throw new Error("recrawl review fixture mismatch");
       if (!change && (root || candidate)) throw new Error("unchanged source has a review transition");
       const row = { variant, state, sourceId, ruleId, changed: change, rootId: root?.id ?? "", candidateId: candidate?.id ?? null, quote, oldText: large ? "" : oldText, newText: large ? "" : newText, canary, oldBytes: Buffer.byteLength(oldText), newBytes: Buffer.byteLength(newText), newHash: hashText(newText) };
-      const existing = rows.findIndex(value => value.sourceId === sourceId);
+      const existing: number = rows.findIndex(value => value.sourceId === sourceId);
       if (existing < 0) rows.push(row); else rows[existing] = row;
     }
     const overview = await ruleReviewOverview(db, { userId: owner.id, email: "buyer@example.com" }, { ...process.env, RULES_ADMIN_EMAIL: "buyer@example.com", RULES_LIVE_ENABLED: "false" });
