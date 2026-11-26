@@ -14,6 +14,7 @@ describe("docs/specs/plan.md and docs/specs/state-rules.md — generation eviden
           return { rows: [{ id: crypto.randomUUID(), pack, content_hash: "a".repeat(64) }] as T[] };
         }
         if (statement.includes("FROM rule_version_calendars")) return { rows: [] as T[] };
+        if (statement.includes("to_regclass('public.rule_status_projection')")) return { rows: [{ installed: null }] as T[] };
         throw new Error("Unexpected query");
       },
     };

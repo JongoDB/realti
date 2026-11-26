@@ -2,6 +2,8 @@ import Link from "next/link";
 import { SiteHeader } from "@/components/realti/site-header";
 import { rulesCopy as c,rulesError } from "@/lib/copy/state-rules";
 import { requireRulesAdmin,rulesOverview } from "@/lib/state-rules/admin";
+import { rulesReviewOverview } from "@/lib/state-rules/review-admin";
+import { RuleReviewPanel } from "./review-panel";
 import { rulePdfMaxPages } from "@/lib/limits";
 import { IngestSourceForm,RegisterSourceForm,SettleReservationForm } from "./source-forms";
 
@@ -9,15 +11,19 @@ export const maxDuration=180;
 export const dynamic="force-dynamic";
 const date=(value:Date|null) => value ? new Date(value).toISOString().replace("T"," ").replace(/\.\d{3}Z$/," UTC"):c.notOnFile;
 const card="rounded-card border border-line bg-surface p-[18px]";
-export default async function RulesAdminPage() {
+export default async function RulesAdminPage({searchParams}: {searchParams?:Promise<Record<string,string|string[]|undefined>>} = {}) {
   const session=await requireRulesAdmin();
   const view=await rulesOverview();
+  const review=await rulesReviewOverview();
+  const params=await searchParams ?? {};
+  const filters={state:typeof params.state==="string"?params.state:undefined,cause:typeof params.cause==="string"?params.cause:undefined,status:typeof params.status==="string"?params.status:undefined};
   return <div className="min-h-dvh">
     <SiteHeader user={{id:session.user.id,name:session.user.name,email:session.user.email}}/>
     <main className="mx-auto w-full max-w-[1280px] px-4 pb-10 lg:px-8 lg:pt-4 lg:pb-16">
       <Link href="/" className="inline-flex min-h-11 items-center font-semibold text-brand">{c.back}</Link>
       <h1 className="font-display text-[34px] leading-tight font-bold tracking-[-0.035em] text-ink lg:text-[40px]">{c.title}</h1>
       <p className="mt-2 text-muted">{c.intro}</p>
+      <RuleReviewPanel view={review} filters={filters}/>
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
         <div className="flex min-w-0 flex-col gap-6">
           <section aria-labelledby="budget-heading" className={card}>

@@ -28,7 +28,7 @@ export async function requireRulesOrigin() {
   const env=getEnv();
   if(!origin || origin!==new URL(env.BETTER_AUTH_URL).origin) throw new IngestionError("origin_denied");
 }
-async function withDb<T>(work: (db:RulesConnection) => Promise<T>) {
+export async function withDb<T>(work: (db:RulesConnection) => Promise<T>) {
   const env=getEnv();
   const db=new Client({connectionString:env.DATABASE_URL,connectionTimeoutMillis:5000,query_timeout:35000});
   await db.connect();try{return await work(db);}finally{await db.end();}
