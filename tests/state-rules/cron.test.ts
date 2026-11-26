@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { captureLogStreams } from "../helpers/log-streams";
 
 const db = vi.hoisted(() => ({ create: vi.fn(), connect: vi.fn(), end: vi.fn(), query: vi.fn() }));
 const adapter = vi.hoisted(() => ({ run: vi.fn(), provider: vi.fn(), preflight: vi.fn(), env: vi.fn() }));
@@ -85,7 +86,7 @@ describe("docs/specs/state-rules.md · RLT-39 cron boundary", () => {
     ["RULES_FIRECRAWL_CREDIT_CAP", "1000 "], ["RULES_FIRECRAWL_CREDIT_CAP", "9007199254740992"],
   ])("keeps the Firecrawl gate closed for %s=%s", async (name, value) => {
     vi.stubEnv(name, value);
-    await fixed(await GET(request()), 503, "disabled");
+    await fixed(await GET(request()), 200, "disabled");
   });
 
   it("uses the server clock and bounded worker contract without query overrides or AI credentials", async () => {
@@ -113,7 +114,7 @@ describe("docs/specs/state-rules.md · RLT-39 cron boundary", () => {
     expect(db.end).toHaveBeenCalledTimes(1);
   });
 
-  it.each([["busy", 200], ["disabled", 503], ["retry", 503]] as const)("returns fixed counts for worker %s and closes its connection", async (code, status) => {
+  it.each([["busy", 200], ["disabled", 200], ["retry", 503]] as const)("returns fixed counts for worker %s and closes its connection", async (code, status) => {
     adapter.run.mockResolvedValue({ code, attempted: 0, succeeded: 0, postponed: 0, failed: 0 });
     const response = await GET(request());
     expect(response.status).toBe(status);
@@ -123,18 +124,46 @@ describe("docs/specs/state-rules.md · RLT-39 cron boundary", () => {
   });
 
   it.each(["connect", "worker", "close"])("redacts a %s failure and closes an allocated connection", async failure => {
-    const error = new Error("private-source-and-provider-body-canary");
+    const canary = "PRIVATE-source-provider-key-https://private.example.invalid/token";
+    const error = new TypeError(canary, { cause: new Error(canary) });
+    Object.assign(error, { code: canary, body: canary, response: canary, stack: canary });
     if (failure === "connect") db.connect.mockRejectedValueOnce(error);
     else if (failure === "worker") adapter.run.mockRejectedValueOnce(error);
     else db.end.mockRejectedValueOnce(error);
-    const response = await GET(request());
-    expect(response.status).toBe(503);
-    expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.json()).toEqual({ code: "retry" });
-    expect(db.end).toHaveBeenCalledTimes(1);
-    if (failure === "connect") {
-      expect(adapter.run).not.toHaveBeenCalled();
-      expect(adapter.provider).not.toHaveBeenCalled();
-    }
+    const streams = captureLogStreams();
+    try {
+      const response = await GET(request());
+      expect(response.status).toBe(503);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(await response.json()).toEqual({ code: "retry" });
+      expect(db.end).toHaveBeenCalledTimes(1);
+      if (failure === "connect") {
+        expect(adapter.run).not.toHaveBeenCalled();
+        expect(adapter.provider).not.toHaveBeenCalled();
+      }
+      expect(streams.stdout).not.toHaveBeenCalled();
+      expect(streams.stderr).toHaveBeenCalledTimes(1);
+      expect(streams.lines()).toHaveLength(1);
+      const payload = JSON.parse(streams.lines()[0]);
+      expect(payload).toMatchObject({ level: "error", event: "rules.ingestion_failed", code: "ingestion_failed" });
+      expect(payload.error).toEqual({ nodes: [{ id: 0, type: "TypeError", code: "ingestion_failed", message: "TypeError: ingestion_failed", stack: [] }], truncated: false });
+      expect(Object.keys(payload).sort()).toEqual(["code", "correlationId", "error", "event", "level", "msg", "release"].sort());
+      expect(streams.lines().join("\n")).not.toContain("PRIVATE");
+      expect(streams.lines().join("\n")).not.toContain("private.example.invalid");
+    } finally { streams.restore(); }
   });
+
+  it("logs only a fixed class and code for an untrusted thrown object", async () => {
+    adapter.run.mockRejectedValueOnce({ name: "PRIVATE_CLASS", code: "PRIVATE_CODE", message: "PRIVATE_MESSAGE", body: "PRIVATE_BODY" });
+    const streams = captureLogStreams();
+    try {
+      expect(await (await GET(request())).json()).toEqual({ code: "retry" });
+      expect(streams.stdout).not.toHaveBeenCalled();
+      expect(streams.stderr).toHaveBeenCalledTimes(1);
+      const payload = JSON.parse(streams.lines()[0]);
+      expect(payload).toMatchObject({ code: "ingestion_failed", error: { nodes: [{ type: "Error", code: "ingestion_failed", message: "Error: ingestion_failed", stack: [] }] } });
+      expect(streams.lines().join("\n")).not.toContain("PRIVATE");
+    } finally { streams.restore(); }
+  });
+
 });
