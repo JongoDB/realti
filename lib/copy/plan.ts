@@ -73,7 +73,10 @@ export const planCopy = {
   noGuidance: "State guidance: Not on file · Ask your agent or attorney",
   guideNotReady: "State guide not ready · Some steps are not on file",
   householdRefresh: "The household can refresh this Plan",
-  gapReason: (role: string) => `Some information is not on file. Ask your ${role} to confirm it before relying on this part of the Plan.`,
+  gapReason: (role: string, causes?: readonly string[]) => {
+    const reason = `Some information is not on file. Ask your ${role} to confirm it before relying on this part of the Plan.`;
+    return causes?.length ? `${reason} Missing guidance: ${causes.join("; ")}.` : reason;
+  },
   intro: "Answer what you know. You can leave any answer Not sure and keep using your Plan.",
   privacy: "Your answers shape steps that invited professionals can see. A step may reveal which circumstances apply. Leave an answer Not sure if you do not want it used.",
   tooMuch: "Too much saved intake data. Clear unused answers before saving more",

@@ -130,7 +130,7 @@ Review decision 2026-11-13: only Build my Plan and Use this home perform the fir
 
 ### Structured gaps
 
-RLT-45a changes Evaluation.gaps in lib/state-rules/evaluate.ts to **{text, ruleId:string|null, topic:string|null, askRole}**, with RULES' professional-role enum. Set metadata at creation; text stays **byte-identical** to today's strings. Callers read .text; none parses prose. Internal calculator strings can remain, with metadata attached at the evaluator boundary. Deduplicate identical text: prefer rule metadata, then RULES topic order, then rule ID; other causes remain in unknown and detail. Evaluation.conflicts becomes the same structured-gap array type as Evaluation.gaps, referencing those objects. The first failing test belongs to the state-rules suite and names its spec.
+RLT-45a changes Evaluation.gaps in lib/state-rules/evaluate.ts to **{text, ruleId:string|null, topic:string|null, askRole, coverageCauses?:string[]}**, with RULES' professional-role enum. Set metadata at creation; text stays **byte-identical** to today's strings. Callers read .text; none parses prose. Internal calculator strings can remain, with metadata attached at the evaluator boundary. Deduplicate identical text: prefer rule metadata, then RULES topic order, then rule ID; other causes remain in unknown and detail. Evaluation.conflicts becomes the same structured-gap array type as Evaluation.gaps, referencing those objects. The first failing test belongs to the state-rules suite and names its spec.
 
 Add generic topic-phase metadata alongside RULES' current coverage list (which has none); no pack meaning changes. A referenced rule's phase wins, otherwise topic phase below, otherwise pre_offer.
 
@@ -139,6 +139,12 @@ Add generic topic-phase metadata alongside RULES' current coverage list (which h
 | disclosure, sale_prices, property_regime, buyer_agreement | pre_offer |
 | attorney_review, option_due_diligence, periods | under_contract |
 | funding, taxes | closing |
+
+RLT-43's optional coverageCauses list is validated by RULES: 1–16 unique, sorted plain strings of 1–80 characters from code or pack display labels only. Union it before text deduplication and render it as text in the existing shared gap reason/full-text details. No PA IDs, topic-to-PA wording switch, source/prose parsing or new UI are needed. Other gap reasons remain unchanged. This presentation list changes no applicability, eligibility or phase.
+
+When causes change on an existing shared Step (for example, tax becomes covered while local disclosure remains missing), retain the semantic key `gap:<SHA-256(text)>` and property context. Refresh creates no second active Step and silently rewrites neither open nor completed material fields. Reason changes enter the existing 45b comparison/review flow. Explicit adoption uses the existing replacement/history rules; any predecessor retains its completion/history, and the unique active semantic origin remains enforced. Keep preserves the current work and suppresses the unchanged proposal. Completion supplies no shared fact, check, confirmation or readiness.
+
+Claude settled this in review on 2026-11-26, under the owner's standing instruction to work autonomously; the owner can reverse it.
 
 Gap Step contract: owner_role **buyer**, domain **general** (CORE has no Ask domain), unassigned, phase above, ordering group **5**, all date and counting fields null. AskRole identifies the professional to consult. Reason: **Some information is not on file. Ask your <role> to confirm it before relying on this part of the Plan.** Persist text as title if ≤200 Unicode characters; otherwise first 199 plus ellipsis, retaining full text on origin. Completion supplies no fact and clears no coverage gap. Only pre_offer gaps materialize; others preview in Later. Missing local requirements always include **Local rule not on file: ask your title company**.
 

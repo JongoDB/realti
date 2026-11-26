@@ -149,16 +149,24 @@ export function taxCoverageScopes(state: string, facts: Facts): Scope[] | null {
   }
   return scopes;
 }
-export function taxCoverageGaps(pack: StatePack, facts: Facts, lines: TaxLine[]): string[] {
-  const gap = "Local rule not on file: ask your title company.";
+// Both APIs traverse the same policy. The legacy string API stops at the first
+// failure, preserving its ordering and short-circuit behavior.
+function* taxCoverageFailures(pack: StatePack, facts: Facts, lines: TaxLine[]): Generator<Tax["taxKind"]> {
   const scopes = taxCoverageScopes(pack.state, facts);
-  if (!scopes) return [gap];
-  if (pack.coverage.taxes.some(row => evaluateScope(row.scope, facts).value === "unknown" && (row.zero || row.componentIds.some(id => componentMayApply(pack, id, facts))))) return [gap];
+  if (!scopes) { yield* ["transfer", "recordation", "excise"] as const; return; }
+  for (const row of pack.coverage.taxes) {
+    if (evaluateScope(row.scope, facts).value === "unknown" && (row.zero || row.componentIds.some(id => componentMayApply(pack, id, facts)))) yield row.taxKind;
+  }
   for (const scope of scopes) for (const taxKind of ["transfer", "recordation", "excise"] as const) {
     const row = pack.coverage.taxes.find(row => canonicalJson(row.scope) === canonicalJson(scope) && row.taxKind === taxKind);
-    if (!row || (!row.zero && row.componentIds.filter(id => componentMayApply(pack, id, facts)).some(componentId => !lines.some(line => line.componentId === componentId && line.amountCents !== null)))) return [gap];
+    if (!row || (!row.zero && row.componentIds.filter(id => componentMayApply(pack, id, facts)).some(componentId => !lines.some(line => line.componentId === componentId && line.amountCents !== null)))) yield taxKind;
   }
-  return [];
+}
+export function taxCoverageGaps(pack: StatePack, facts: Facts, lines: TaxLine[]): string[] {
+  return taxCoverageFailures(pack, facts, lines).next().done ? [] : ["Local rule not on file: ask your title company."];
+}
+export function taxCoverageGapKinds(pack: StatePack, facts: Facts, lines: TaxLine[]): Tax["taxKind"][] {
+  return [...new Set([...taxCoverageFailures(pack, facts, lines), ...lines.filter(line => evaluateScope(line.scope, facts).value === "unknown").map(line => line.taxKind)])];
 }
 export function combineTaxes(pack: StatePack, suppliedLines: TaxLine[], facts: Facts): TaxTotals {
   const gaps: string[] = [], excluded = new Set<string>(), conflicts = new Set<string>();
