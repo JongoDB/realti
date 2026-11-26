@@ -7,6 +7,7 @@ import { playHaptic } from './haptics';
 import { HomesList } from '../screens/homes-list';
 import { homesFixture } from '../screens/homes-list.fixture';
 import { HybridHistory } from './routes';
+import { SessionController, type AuthGateway } from '../auth/session';
 
 const mockInjectJavaScript = jest.fn();
 const mockReload = jest.fn();
@@ -56,6 +57,130 @@ describe('docs/specs/native-apps.md', () => {
   }
   const documentId = '11111111-1111-4111-8111-111111111111';
   const historyHint = (view: ReturnType<typeof screen.getByTestId>, href: string, action: 'push' | 'replace' | 'pop', position: number) => act(async () => view.props.onMessage({ nativeEvent: { url: `${origin}${href}`, data: JSON.stringify({ version: 1, type: 'history', action, href, documentId, position }) } }));
+
+  async function pageSession() {
+    const gateway: AuthGateway = {
+      initialize: async () => {}, hasSession: async () => true, clear: async () => {}, verifyLink: async () => {},
+      handoff: async to => ({ uri: `${origin}/api/native/handoff?to=${encodeURIComponent(to)}`, headers: { 'X-Realti-Handoff': 'once' } }),
+    };
+    const session = new SessionController(gateway, origin);
+    await session.start();
+    const source = session.snapshot().source!;
+    const recordPage = jest.fn((path: string) => session.recordPage(path));
+    return { session, source, recordPage };
+  }
+
+  it("a download's address is never saved as the page to reopen", async () => {
+    const { session, source, recordPage } = await pageSession();
+    await render(<ShellWebView {...props} source={source} recordPage={recordPage} retryHandoff={() => { void session.retry(); }} />);
+    const view = screen.getByTestId('realti-web-view');
+    const url = `${origin}/download?file=homes`;
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: source.uri } }));
+    await act(async () => view.props.onShouldStartLoadWithRequest({ url, isTopFrame: true }));
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url } }));
+    await act(async () => view.props.onNavigationStateChange({ url, loading: true }));
+    await act(async () => view.props.onFileDownload({ nativeEvent: { downloadUrl: url } }));
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url } }));
+    expect(screen.getByText("Downloads aren't in the app yet")).toBeTruthy();
+    await session.retry();
+    expect(new URL(session.snapshot().source!.uri).searchParams.get('to')).toBe('/');
+    expect(recordPage).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(new URL(session.snapshot().source!.uri).searchParams.get('to')).toBe('/');
+  });
+
+  it.each([
+    ['/download?file=homes', 'download', 'before'],
+    ['/download?file=homes', 'shown', 'after'],
+    ['/account?download=homes', 'download', 'after'],
+    ['/account?download=homes', 'shown', 'before'],
+  ])('reopens the shown page after %s with %s load-end and %s download state', async (downloadPath, finish, stateOrder) => {
+    const { session, source, recordPage } = await pageSession();
+    const shown = '/account?section=devices';
+    await render(<ShellWebView {...props} source={source} recordPage={recordPage} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: source.uri } }));
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: `${origin}${shown}` } }));
+    await act(async () => view.props.onMessage({ nativeEvent: { url: `${origin}${shown}`, data: chrome } }));
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${shown}` } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${shown}`, loading: false }));
+    await session.unauthorized();
+    expect(new URL(session.snapshot().source!.uri).searchParams.get('to')).toBe(shown);
+    const url = `${origin}${downloadPath}`;
+    await act(async () => view.props.onShouldStartLoadWithRequest({ url, isTopFrame: true }));
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url } }));
+    if (stateOrder === 'before') await act(async () => view.props.onNavigationStateChange({ url, loading: true }));
+    await act(async () => view.props.onFileDownload({ nativeEvent: { downloadUrl: url } }));
+    const finishURL = finish === 'download' ? url : `${origin}${shown}`;
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: finishURL } }));
+    if (stateOrder === 'after') await act(async () => view.props.onNavigationStateChange({ url, loading: false }));
+    await session.unauthorized();
+    expect(new URL(session.snapshot().source!.uri).searchParams.get('to')).toBe(shown);
+    expect(recordPage.mock.calls).not.toContainEqual([downloadPath]);
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    await session.retry();
+    expect(new URL(session.snapshot().source!.uri).searchParams.get('to')).toBe(shown);
+    expect(screen.getByRole('button', { name: 'Homes', selected: true })).toBeTruthy();
+  });
+
+  it('keeps shown SPA history paths for handoff without acknowledging the handoff early', async () => {
+    const { session, source, recordPage } = await pageSession();
+    const committed = jest.fn();
+    await render(<ShellWebView {...props} source={source} recordPage={recordPage} committed={committed} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: source.uri } }));
+    await historyHint(view, '/account', 'replace', 0);
+    expect(committed).not.toHaveBeenCalled();
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}/account` } }));
+    expect(committed).toHaveBeenCalledTimes(1);
+    for (const [path, action, position] of [
+      ['/account?section=devices', 'push', 1],
+      ['/account?section=passkeys', 'replace', 1],
+      ['/account', 'pop', 0],
+    ] as const) {
+      await historyHint(view, path, action, position);
+      await session.retry();
+      expect(new URL(session.snapshot().source!.uri).searchParams.get('to')).toBe(path);
+    }
+    expect(committed).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns from a download to a shown SPA query without reverting the saved page', async () => {
+    const { session, source, recordPage } = await pageSession();
+    await render(<ShellWebView {...props} source={source} recordPage={recordPage} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: source.uri } }));
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: `${origin}/account` } }));
+    await act(async () => view.props.onMessage({ nativeEvent: { url: `${origin}/account`, data: chrome } }));
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}/account` } }));
+    await historyHint(view, '/account?section=devices', 'push', 1);
+    await act(async () => view.props.onFileDownload({ nativeEvent: { downloadUrl: `${origin}/download` } }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    await session.retry();
+    expect(new URL(session.snapshot().source!.uri).searchParams.get('to')).toBe('/account?section=devices');
+    expect(screen.getByRole('button', { name: 'Homes', selected: true })).toBeTruthy();
+  });
+
+  it('keeps the last shown page through failed and API loads rather than saving their addresses', async () => {
+    const { session, source, recordPage } = await pageSession();
+    await render(<ShellWebView {...props} source={source} recordPage={recordPage} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: source.uri } }));
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: `${origin}/account` } }));
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}/account` } }));
+    expect(recordPage).toHaveBeenLastCalledWith('/account');
+    for (const path of ['/unreachable', '/api/photos/123', '/api/native/handoff?to=%2Fdownload']) {
+      const url = `${origin}${path}`;
+      await act(async () => view.props.onLoadStart({ nativeEvent: { url } }));
+      await act(async () => view.props.onNavigationStateChange({ url, loading: true }));
+      if (path === '/unreachable') await act(async () => view.props.onError({ nativeEvent: { url } }));
+      await act(async () => view.props.onLoadEnd({ nativeEvent: { url } }));
+      if (path.startsWith('/api/')) await historyHint(view, path, 'replace', 0);
+      await session.retry();
+      expect(new URL(session.snapshot().source!.uri).searchParams.get('to')).toBe('/account');
+    }
+    expect(recordPage.mock.calls.every(([path]) => path === '/account')).toBe(true);
+  });
 
   it('keeps the native Back bar and swipe policy while same-URL web sheets open and close', async () => {
     const { view, detail } = await openPendingDetail();
