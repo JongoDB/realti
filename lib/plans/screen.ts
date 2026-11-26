@@ -219,7 +219,14 @@ function readOnlyReason(origin: Origin | undefined, activeContext: string, termi
   if (origin.earlierAt) return "earlier";
   return origin.contextKey !== "household" && origin.contextKey !== activeContext ? "inactive_context" : null;
 }
-function dateView(step: Step, state: StepDateState, origin: Origin | undefined, input: ReturnType<typeof preparedInput>, ctx: Context) {
+function currentDateProposal(step: Step, origin: Origin | undefined, input: ReturnType<typeof preparedInput>) {
+  if (!origin || origin.originKind !== "rule" || step.dealId !== null || step.sourceKind !== "state_rule"
+    || step.sourceRuleKey !== origin.semanticKey || step.sourceRuleVersion !== origin.originVersion
+    || origin.contextKey !== contextKey(input.input.home) || !/^[1-9]\d*$/.test(step.sourceRuleVersion ?? "")) return null;
+  const version = Number(step.sourceRuleVersion);
+  return Number.isSafeInteger(version) ? calculateDateProposal(input.input, { ruleId: origin.semanticKey, version }) : null;
+}
+function dateView(step: Step, state: StepDateState, origin: Origin | undefined, input: ReturnType<typeof preparedInput>, ctx: Context, calculated: ReturnType<typeof currentDateProposal>) {
   const date = blankDate();
   date.zone = input.zone;
   if (state.kind !== "none") {
@@ -234,11 +241,10 @@ function dateView(step: Step, state: StepDateState, origin: Origin | undefined, 
     }
     return date;
   }
-  if (origin?.originKind === "rule" && step.sourceKind === "state_rule" && step.sourceRuleKey && step.sourceRuleVersion === origin.originVersion && step.sourceRuleKey === origin.semanticKey) {
-    const calculated = calculateDateProposal(input.input, { ruleId: step.sourceRuleKey, version: Number(step.sourceRuleVersion) });
+  if (calculated) {
     if (calculated.eligible) {
       Object.assign(date, presentPlanDateProposal(calculated.proposal, calculated.questions));
-    } else if (origin.dateProposal) {
+    } else if (origin?.dateProposal) {
       date.kind = "unresolved";
       date.missing = calculated.questions;
     }
@@ -334,13 +340,14 @@ async function snapshot(tx: DomainTx, actor: string | null, searchId: string, re
     const assignment = await effectiveAssignment(tx, stepCtx, step);
     const permission = await stepActionPermission(tx, stepCtx, step, "complete", assignment);
     const readOnly = readOnlyReason(origin, activeContext, deal?.status === "terminated");
-    const date = dateView(step, dates.get(step.id) ?? { kind: "none" }, origin, currentInput, ctx);
+    const calculated = currentDateProposal(step, origin, currentInput);
+    const date = dateView(step, dates.get(step.id) ?? { kind: "none" }, origin, currentInput, ctx, calculated);
     const source = sourceView({ kind: step.sourceKind as RuleSourceView["kind"], url: step.sourceUrl, quote: step.sourceQuote, locator: step.sourceLocator, ruleId: step.sourceRuleKey, ruleVersion: step.sourceRuleVersion }, evidence, currentInput, origin?.generatedFields, available);
     if (!available) source.warnings.push(step.sourceKind === "manual" ? dealCopy.sourceNotOnFile : dealCopy.sourceUnavailable);
     const row: PlanScreenRow = { id: step.id, dealId: step.dealId, title: step.title, reason: step.reason, domain: step.domain, ownerRole: step.ownerRole, assignedUserId: assignment,
       ownerLabel: assignment ? ctx.people.get(assignment)?.name ?? label(step.ownerRole) : label(step.ownerRole), status: step.status, dueOn: step.dueOn, completedAt: step.completedAt?.toISOString() ?? null,
       origin: origin ? originView(origin) : null, source, date, readOnlyReason: readOnly, canChange: permission.ok && readOnly === null,
-      canRemove: !!origin && readOnly === null, canConfirmDate: readOnly === null && date.kind === "proposed", orderingGroup: 5, dueState: null };
+      canRemove: !!origin && readOnly === null, canConfirmDate: readOnly === null && calculated?.eligible === true && calculated.proposal.on !== null, orderingGroup: 5, dueState: null };
     order(row, currentInput, now); rows.set(row.id, row);
     if (readOnly) groups.earlier.push(row);
     else if (row.status === "done") groups.completed.push(row);

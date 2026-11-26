@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { StepActionControls } from "@/app/s/[searchId]/plan/step-actions";
 import { eq, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import type { PGlite } from "@electric-sql/pglite";
@@ -17,6 +20,9 @@ import { addressKey } from "@/lib/jurisdictions/model";
 import { commandFixture } from "../deals/command-fixtures";
 import { resetApp } from "../helpers/db";
 import { changesFixture, mutation } from "./changes-fixtures";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("@/app/s/[searchId]/plan/review-actions", () => ({ confirmStepDateAction: vi.fn(), readDateConfirmationAction: vi.fn(), removePlanStepAction: vi.fn() }));
 
 type Fixture = Awaited<ReturnType<typeof commandFixture>>;
 async function api() {
@@ -263,6 +269,49 @@ describe("docs/specs/plan.md — household screen and identity-free previews", (
     expect(row.date).toMatchObject({ kind: "confirmed", on: "2026-11-07", zone: "America/New_York", attribution: { actor: "Partner" }, derivation: expect.arrayContaining([{ label: "Days", value: "5" }]) });
     expect(JSON.stringify(row)).not.toMatch(/countingConvention|inputHash|"inputs"/);
     expect(await snapshot(f)).toEqual(before);
+  });
+
+  it.each(["legacy", "manual"] as const)("offers explicit confirmation for an eligible exact pin while preserving its %s date display", async kind => {
+    const f = await changesFixture(), read = await api(), pack = f.pack();
+    await f.db.insert(statePackReleases).values({ state: pack.state, release: pack.release, schemaVersion: 1, fixtureOnly: false, pack, contentHash: hash(pack) }).onConflictDoNothing();
+    await f.db.update(user).set({ name: "Partner" }).where(eq(user.id, f.people.partner));
+    const { saveIntake } = await import("@/lib/plans/intake");
+    expect(await saveIntake(f.people.buyer, f.search.id, { ...mutation(), homeId: f.home.id, addressKey: addressKey(f.home), answers: { "events.contractEffective": { on: "2026-11-02", at: null, zone: null } } })).toMatchObject({ ok: true });
+    if (kind === "manual") expect(await updateStep(f.people.partner, f.search.id, f.step.id, { dueOn: "2030-01-01" })).toMatchObject({ ok: true });
+    else await f.db.update(steps).set({ dueOn: "2030-01-01" }).where(eq(steps.id, f.step.id));
+    const fresh = await readStepDateProposal(f.people.partner, f.search.id, f.step.id);
+    expect(fresh).toMatchObject({ ok: true, eligible: true, proposal: { on: "2026-11-07" } });
+    const before = await snapshot(f), detail = await read.readPlanStepDetail(f.people.partner, f.search.id, f.step.id);
+    if (!detail.ok) throw new Error("Expected detail");
+    expect(detail.row).toMatchObject({ dueOn: "2030-01-01", date: { kind, on: "2030-01-01", attribution: kind === "manual" ? { actor: "Partner", at: expect.any(String) } : null } });
+    const html = renderToStaticMarkup(createElement(StepActionControls, { searchId: f.search.id, stepId: f.step.id, expectedVersion: detail.completion.version, canConfirmDate: detail.row.canConfirmDate, canRemove: detail.row.canRemove }));
+    expect(html).toContain("Confirm date");
+    expect(detail.row.canConfirmDate).toBe(true);
+    const screen = await read.readPlanScreen(f.people.partner, f.search.id);
+    if (!screen.ok || screen.mode !== "stored") throw new Error("Expected stored Plan");
+    expect(screen.groups.open.find(row => row.id === f.step.id)).toMatchObject({ canConfirmDate: true, date: { kind, on: "2030-01-01" } });
+    expect(await snapshot(f)).toEqual(before);
+  });
+
+  it("withholds confirmation for read-only, fenced, ineligible and unsourced work", async () => {
+    const f = await changesFixture(), read = await api(), pack = f.pack();
+    await f.db.insert(statePackReleases).values({ state: pack.state, release: pack.release, schemaVersion: 1, fixtureOnly: false, pack, contentHash: hash(pack) }).onConflictDoNothing();
+    const { saveIntake } = await import("@/lib/plans/intake");
+    expect(await saveIntake(f.people.buyer, f.search.id, { ...mutation(), homeId: f.home.id, addressKey: addressKey(f.home), answers: { "events.contractEffective": { on: "2026-11-02", at: null, zone: null } } })).toMatchObject({ ok: true });
+    const unsourced = await manual(f, "Household date", "2030-01-01");
+    expect(await readStepDateProposal(f.people.buyer, f.search.id, unsourced)).toMatchObject({ ok: false, code: "date_ineligible" });
+    expect(await read.readPlanStepDetail(f.people.buyer, f.search.id, unsourced)).toMatchObject({ ok: true, row: { canConfirmDate: false, date: { kind: "manual" } } });
+    f.setPack({ ...pack, rules: pack.rules.map(rule => ({ ...rule, status: "needs-re-check" })) });
+    expect(await readStepDateProposal(f.people.buyer, f.search.id, f.step.id)).toMatchObject({ ok: true, eligible: false });
+    expect(await read.readPlanStepDetail(f.people.buyer, f.search.id, f.step.id)).toMatchObject({ ok: true, row: { canConfirmDate: false } });
+    f.setPack(pack);
+    expect(await readStepDateProposal(f.people.buyer, f.search.id, f.step.id)).toMatchObject({ ok: true, eligible: true, proposal: { on: "2026-11-07" } });
+    expect(await read.readPlanStepDetail(f.people.buyer, f.search.id, f.step.id)).toMatchObject({ ok: true, row: { canConfirmDate: true } });
+    await f.db.update(planStepOrigins).set({ earlierAt: new Date() }).where(eq(planStepOrigins.stepId, f.step.id));
+    expect(await readStepDateProposal(f.people.buyer, f.search.id, f.step.id)).toMatchObject({ ok: false, code: "step_read_only" });
+    expect(await read.readPlanStepDetail(f.people.buyer, f.search.id, f.step.id)).toMatchObject({ ok: true, row: { canConfirmDate: false, readOnlyReason: "earlier" } });
+    await f.db.update(searches).set({ deletionRequestId: crypto.randomUUID() }).where(eq(searches.id, f.search.id));
+    expect(await read.readPlanStepDetail(f.people.buyer, f.search.id, f.step.id)).toEqual({ ok: false, code: "not_found" });
   });
 
   it("presents the fresh proposal with full safe derivation labels and no database work", async () => {
