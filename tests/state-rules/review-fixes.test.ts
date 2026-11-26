@@ -1,4 +1,4 @@
-import {afterAll,beforeAll,describe,expect,it,vi} from "vitest";
+import {afterAll,beforeAll,beforeEach,describe,expect,it,vi} from "vitest";
 import type {PGlite} from "@electric-sql/pglite";
 import {historicalDatabase} from "./storage-fixtures";
 import {fixturePreflight,pdfResult,publicPdf} from "./source-fixtures";
@@ -6,14 +6,20 @@ import {ingestSource,registerSource,sourceById} from "../../lib/state-rules/sour
 import {MemorySourceIngestor} from "../../lib/state-rules/providers/memory";
 import {settleReservation} from "../../lib/state-rules/jobs";
 import type {RulesConnection} from "../../lib/state-rules/persistence";
+import type {FetchResult} from "../../lib/state-rules/source-types";
 let db:PGlite;
-const now=new Date("2026-11-15T12:00:00Z");
-const options=(ingestor=new MemorySourceIngestor(pdfResult)) => ({ingestor,now,env:{},preflight:fixturePreflight,idempotencyKey:crypto.randomUUID()});
+let now=new Date("2026-11-15T12:00:00Z");
+const dated=(result:FetchResult,at=now):FetchResult => result.ok?{...result,evidence:{...result.evidence,retrievedAt:at.toISOString()}}:result;
+const memory=(result:FetchResult=pdfResult,at=now)=>new MemorySourceIngestor(dated(result,at));
+const options=(ingestor?:MemorySourceIngestor,at=now) => ({ingestor:ingestor??memory(pdfResult,at),now:at,env:{},preflight:fixturePreflight,idempotencyKey:crypto.randomUUID()});
 async function fresh(){const source={...publicPdf,sourceId:crypto.randomUUID()};await registerSource(db,source);return source;}
 describe("docs/specs/state-rules.md: independent review fixes",()=>{
  beforeAll(async()=>{db=await historicalDatabase();});afterAll(async()=>{await db?.close();});
+ // Keep independent tests beyond the preceding test's latest 24h retry plus
+ // the rolling minute, while preserving every within-test cooldown/lease boundary.
+ beforeEach(()=>{now=new Date(now.getTime()+86400000+61000);});
  it("unknown billing retains credits for 24h, and owner settlement allows immediate retry",async()=>{
-  const source=await fresh();const uncertain=new MemorySourceIngestor({ok:false,code:"provider_unavailable",credits:null});
+  const source=await fresh();const uncertain=memory({ok:false,code:"provider_unavailable",credits:null});
   const first=await ingestSource(db,source.sourceId,options(uncertain));
   const next=options();expect(await ingestSource(db,source.sourceId,next)).toMatchObject({status:"postponed",code:"billing_cooldown"});
   expect(next.ingestor.calls).toHaveLength(0);
@@ -24,8 +30,8 @@ describe("docs/specs/state-rules.md: independent review fixes",()=>{
   expect(await ingestSource(db,source.sourceId,options())).toMatchObject({status:"success"});
  });
  it("an uncertain source can retry after 24h while its old reservation remains counted",async()=>{
-  const source=await fresh();const first=await ingestSource(db,source.sourceId,options(new MemorySourceIngestor({ok:false,code:"provider_unavailable",credits:null})));
-  expect(await ingestSource(db,source.sourceId,{...options(),now:new Date(now.getTime()+86400001)})).toMatchObject({status:"success"});
+  const source=await fresh();const first=await ingestSource(db,source.sourceId,options(memory({ok:false,code:"provider_unavailable",credits:null})));
+  expect(await ingestSource(db,source.sourceId,options(undefined,new Date(now.getTime()+86400001)))).toMatchObject({status:"success"});
   expect((await db.query<{settled_at:unknown}>("SELECT settled_at FROM rule_usage WHERE job_id=$1",[first.jobId])).rows[0].settled_at).toBeNull();
  });
  it("an expired lease is failed as uncertain and is reclaimable after cooldown",async()=>{
@@ -45,7 +51,7 @@ describe("docs/specs/state-rules.md: independent review fixes",()=>{
  it("builds canonical text and exact page offsets from physical page output",async()=>{
   const source=await fresh();if(!pdfResult.ok)throw new Error("fixture");
   const evidence={...pdfResult.evidence,text:"Provider assembled text can differ.",numPages:2,totalPages:2,pages:[{pageNumber:2,markdown:"Second\r\n"},{pageNumber:1,markdown:"Cafe\u0301"}]};
-  const result=await ingestSource(db,source.sourceId,options(new MemorySourceIngestor({ok:true,evidence})));
+  const result=await ingestSource(db,source.sourceId,options(memory({ok:true,evidence})));
   expect(result.status).toBe("success");
   expect((await db.query("SELECT normalized_text,page_map,normalization_version FROM rule_source_snapshots WHERE source_id=$1",[source.sourceId])).rows[0]).toEqual({normalized_text:"Café\n\nSecond\n",page_map:[{page:1,start:0,end:4},{page:2,start:6,end:13}],normalization_version:2});
  });
@@ -59,12 +65,12 @@ describe("docs/specs/state-rules.md: independent review fixes",()=>{
  it.each(["unknown","members_only"])("denies persisted %s rights at fetch before real preflight",async(rights)=>{
   const source={...publicPdf,sourceId:crypto.randomUUID()};await db.query("INSERT INTO rule_sources(source_id,canonical_url,publisher,rights,permission_notes,allowed_host,allowed_path) VALUES ($1,$2,$3,$4,$5,$6,$7)",[source.sourceId,source.canonicalUrl,source.publisher,rights,source.permissionNotes,source.allowedHost,source.allowedPath]);
   await expect(sourceById(db,source.sourceId)).rejects.toThrow("rights_denied");
-  const {createPreflight}=await import("../../lib/state-rules/source-preflight");const request=vi.fn();const ingestor=new MemorySourceIngestor(pdfResult);
+  const {createPreflight}=await import("../../lib/state-rules/source-preflight");const request=vi.fn();const ingestor=memory(pdfResult);
   await expect(ingestSource(db,source.sourceId,{...options(ingestor),preflight:createPreflight(request)})).rejects.toThrow("rights_denied");expect(request).not.toHaveBeenCalled();expect(ingestor.calls).toHaveLength(0);
  });
  it("falls back to document text and unknown pages when physical pages have gaps",async()=>{
   const source=await fresh();if(!pdfResult.ok)throw new Error("fixture");
-  const result=await ingestSource(db,source.sourceId,options(new MemorySourceIngestor({ok:true,evidence:{...pdfResult.evidence,text:"Complete document text.",numPages:5,totalPages:5,pages:[1,2,4,5].map(pageNumber=>({pageNumber,markdown:`Physical page ${pageNumber}.`}))}})));
+  const result=await ingestSource(db,source.sourceId,options(memory({ok:true,evidence:{...pdfResult.evidence,text:"Complete document text.",numPages:5,totalPages:5,pages:[1,2,4,5].map(pageNumber=>({pageNumber,markdown:`Physical page ${pageNumber}.`}))}})));
   expect(result.status).toBe("success");expect((await db.query("SELECT normalized_text,page_map,normalization_version FROM rule_source_snapshots WHERE source_id=$1",[source.sourceId])).rows[0]).toEqual({normalized_text:"Complete document text.",page_map:[],normalization_version:1});
  });
  it("settling an expired leased job marks it failed and records its dashboard credits",async()=>{
@@ -83,7 +89,7 @@ describe("docs/specs/state-rules.md: independent review fixes",()=>{
  });
 
  it("rejects a stale attempt CAS without storing paid evidence under another attempt",async()=>{
-  const source=await fresh();const ingestor={kind:"memory" as const,fetch:async()=>{await db.query("UPDATE rule_jobs SET attempts=2 WHERE source_id=$1",[source.sourceId]);return pdfResult;}};
+  const source=await fresh();const ingestor={kind:"memory" as const,fetch:async()=>{await db.query("UPDATE rule_jobs SET attempts=2 WHERE source_id=$1",[source.sourceId]);return dated(pdfResult);}};
   const result=await ingestSource(db,source.sourceId,{...options(),ingestor});expect(result.status).toBe("failure");
   expect((await db.query("SELECT * FROM rule_source_snapshots WHERE source_id=$1",[source.sourceId])).rows).toHaveLength(0);
   expect((await db.query<{actual_credits:number}>("SELECT actual_credits FROM rule_usage WHERE job_id=$1",[result.jobId])).rows[0].actual_credits).toBe(2);
