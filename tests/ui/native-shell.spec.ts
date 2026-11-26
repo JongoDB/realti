@@ -46,10 +46,15 @@ test.describe("docs/specs/native-apps.md", () => {
         { key: "homes", label: "Homes", href: base, current: true },
         ...(role === "family" ? [] : [{ key: "offers", label: "Offers", href: `${base}/offers`, current: false, ...(role === "realtor" ? { badge: 1 } : {}) }]),
         { key: "add", label: "Add home", href: `${base}/homes/new`, current: false },
+        ...(role === "family" ? [] : [{ key: "plan", label: "Plan", href: `${base}/plan`, current: false }]),
         { key: "brief", label: "Brief", href: `${base}/criteria`, current: false },
-        { key: "people", label: "People", href: `${base}/members`, current: false },
       ];
       await expect.poll(() => messages(page)).toContainEqual({ version: 1, type: "chrome", nav: items });
+      const people = page.locator('[data-slot="app-header"]').getByRole("link", { name: "People", exact: true });
+      await expect(people).toBeVisible();
+      await expect(people).toHaveAttribute("href", `${base}/members`);
+      await expect(people.locator('[data-slot="avatar"]')).toHaveCount(3);
+
       await context.close();
     }
   });

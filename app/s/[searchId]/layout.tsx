@@ -4,6 +4,7 @@ import {
   getRenderSession,
   getRenderSearchName,
   listRenderSearchSwitcher,
+  listRenderMembers,
 } from "@/lib/request-reads";
 import { headers } from "next/headers";
 import { isNativeShell } from "@/lib/native/shell";
@@ -13,6 +14,7 @@ import { isFreshSession } from "@/lib/auth";
 import { readRenderMemberState, requireRenderMember } from "@/lib/authz";
 import { countSentIntents } from "@/lib/searches/counts";
 import { redirectsHome } from "@/lib/searches/switcher";
+import { personName } from "@/lib/names";
 
 export default async function SearchLayout({
   children,
@@ -38,10 +40,11 @@ export default async function SearchLayout({
   const shell = isNativeShell((await headers()).get("user-agent"));
   const role = access.role;
   const offers = role !== "family";
-  const [searchName, offersBadge, switcher] = await Promise.all([
+  const [searchName, offersBadge, switcher, members] = await Promise.all([
     getRenderSearchName(searchId),
     role === "realtor" ? countSentIntents(searchId) : undefined,
     listRenderSearchSwitcher(session.user.id),
+    listRenderMembers(searchId),
   ]);
   const user = { id: session.user.id, name: session.user.name, email: session.user.email };
   // "/" sends an owner with no other active membership straight to their search (app/page.tsx),
@@ -59,6 +62,7 @@ export default async function SearchLayout({
         user={user}
         allSearches={allSearches}
         switcher={switcher}
+        people={members.slice(0, 3).map(member => ({ id: member.userId, name: personName(member) }))}
       >
         {children}
       </SearchChrome>

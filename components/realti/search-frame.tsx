@@ -2,9 +2,10 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 import type { AccountUser } from "@/components/realti/account-menu";
+import type { PeopleAvatar } from "@/components/realti/app-header";
 
 // What the phone header and tab bar are drawn from (components/realti/search-chrome.tsx).
-export type PhoneChrome = { user: AccountUser; allSearches: boolean; offers: boolean; offersBadge?: number };
+export type PhoneChrome = { user: AccountUser; allSearches: boolean; offers: boolean; offersBadge?: number; people: readonly PeopleAvatar[] };
 
 type FramedSearchValue = {
   searchId: string;

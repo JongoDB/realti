@@ -4,15 +4,18 @@ import { TabBar } from './tab-bar';
 import { playHaptic } from './haptics';
 import type { NavItem } from '../../../lib/native/bridge';
 
-jest.mock('expo-symbols', () => ({ SymbolView: jest.requireActual('react-native').View }));
+jest.mock('expo-symbols', () => ({ SymbolView: ({ name }: { name?: string }) => {
+  const { View } = jest.requireActual('react-native');
+  return <View testID={`symbol-${name ?? 'missing'}`} />;
+} }));
 jest.mock('./haptics', () => ({ playHaptic: jest.fn() }));
 const root = '/s/12345678-1234-1234-1234-123456789abc';
 const nav: NavItem[] = [
   { key: 'homes', label: 'Homes', href: root, current: true },
   { key: 'offers', label: 'Offers', href: `${root}/offers`, current: false, badge: 2 },
   { key: 'add', label: 'Add home', href: `${root}/new`, current: false },
-  { key: 'brief', label: 'Brief', href: `${root}/brief`, current: false },
-  { key: 'people', label: 'People', href: `${root}/people`, current: false },
+  { key: 'plan', label: 'Plan', href: `${root}/plan`, current: false },
+  { key: 'brief', label: 'Brief', href: `${root}/criteria`, current: false },
 ];
 describe('docs/specs/native-apps.md', () => {
   afterEach(() => { jest.restoreAllMocks(); });
@@ -37,6 +40,8 @@ describe('docs/specs/native-apps.md', () => {
     expect(screen.getByTestId('native-tab-bar').props.accessible).not.toBe(true);
     expect(screen.getByTestId('native-tab-homes')).toBe(screen.getByRole('button', { name: 'Homes', selected: true }));
     expect(screen.getByTestId('native-tab-brief')).toBe(screen.getByRole('button', { name: 'Brief', selected: false }));
+    expect(screen.getByTestId('symbol-list.bullet.rectangle')).toBeTruthy();
+    expect(screen.getByTestId('native-tab-plan')).toBe(screen.getByRole('button', { name: 'Plan', selected: false }));
     expect(screen.getByRole('button', { name: 'Homes', selected: true })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Offers, 2 waiting' }));
     expect(go).toHaveBeenLastCalledWith(`${root}/offers`, 'replace');
@@ -44,11 +49,13 @@ describe('docs/specs/native-apps.md', () => {
     expect(go).toHaveBeenLastCalledWith(`${root}/new`, 'push');
     await fireEvent.press(screen.getByRole('button', { name: 'Homes' }));
     expect(scrollTop).toHaveBeenCalledTimes(1);
-    expect(go).toHaveBeenCalledTimes(2);
-    expect(playHaptic).toHaveBeenCalledTimes(2);
-    await view.rerender(<TabBar nav={nav.filter(item => item.key !== 'offers')} bottomInset={0} navigate={go} scrollTop={scrollTop} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Plan' }));
+    expect(go).toHaveBeenLastCalledWith(`${root}/plan`, 'replace');
+    expect(go).toHaveBeenCalledTimes(3);
+    expect(playHaptic).toHaveBeenCalledTimes(3);
+    await view.rerender(<TabBar nav={nav.filter(item => item.key !== 'offers' && item.key !== 'plan')} bottomInset={0} navigate={go} scrollTop={scrollTop} />);
     expect(screen.queryByRole('button', { name: 'Offers, 2 waiting' })).toBeNull();
-    expect(screen.getAllByRole('button')).toHaveLength(4);
+    expect(screen.getAllByRole('button')).toHaveLength(3);
   });
 
   it.each([null, []])('hides the entire bar for %s', async nav => {

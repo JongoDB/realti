@@ -32,7 +32,7 @@ export function DesktopNav({
   className?: string;
 }) {
   const path = usePathname() ?? "";
-  const items = searchNavItems(searchId, path, { offers, offersBadge });
+  const items = searchNavItems(searchId, path, { offers, offersBadge, surface: "desktop" });
   const add = items.find((item) => item.key === "add");
   const sections = items.filter((item) => item.key !== "add");
   return (

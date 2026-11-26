@@ -33,6 +33,8 @@ async function signInAs(context: BrowserContext, cookie: SessionCookie) {
 async function tabToAccount(page: Page) {
   await page.getByRole("link", { name: "Realti, home" }).focus();
   await page.keyboard.press("Tab");
+  await expect(page.locator('[data-slot="app-header"]').getByRole("link", { name: "People", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Your account, Bea" })).toBeFocused();
 }
 
@@ -60,7 +62,7 @@ async function expectSignedOut(page: Page, searchId: string) {
   await expect(sectionNav(page)).toHaveCount(0);
 }
 
-test.describe("docs/specs/ui-overhaul.md", () => {
+test.describe("docs/specs/plan.md · docs/specs/ui-overhaul.md", () => {
   let household: Household;
   let outbound: string[];
 
@@ -80,7 +82,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
 
     const nav = sectionNav(page);
     await expect(nav).toBeVisible();
-    const names = ["Homes", "Offers", "Add home", "Brief", "People"];
+    const names = ["Homes", "Offers", "Add home", "Plan", "Brief"];
     await expect(nav.getByRole("link")).toHaveCount(names.length);
     for (const name of names) {
       const link = nav.getByRole("link", { name, exact: true });
@@ -91,6 +93,15 @@ test.describe("docs/specs/ui-overhaul.md", () => {
       expect(box.height, name).toBeGreaterThanOrEqual(44);
     }
     await expect(nav.getByRole("link", { name: "Homes", exact: true })).toHaveAttribute("aria-current", "page");
+    const people = page.locator('[data-slot="app-header"]').getByRole("link", { name: "People", exact: true });
+    await expect(people).toBeVisible();
+    await expect(people).toHaveAttribute("href", `/s/${household.searchId}/members`);
+    await expect(people.locator('[data-slot="avatar"]')).toHaveCount(3);
+    const peopleBox = await people.boundingBox();
+    expect(peopleBox?.width).toBeGreaterThanOrEqual(44);
+    expect(peopleBox?.height).toBeGreaterThanOrEqual(44);
+    await expect(nav.getByRole("link", { name: "People", exact: true })).toHaveCount(0);
+
   });
 
   test("a missing home keeps the phone header and tab bar", async ({ page, context }) => {
@@ -115,8 +126,12 @@ test.describe("docs/specs/ui-overhaul.md", () => {
 
     const nav = sectionNav(page);
     await expect(nav).toBeVisible();
-    await expect(nav.getByRole("link")).toHaveCount(4);
+    await expect(nav.getByRole("link")).toHaveCount(3);
     await expect(nav.getByRole("link", { name: /Offers/ })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "Plan", exact: true })).toHaveCount(0);
+    await page.locator('[data-slot="app-header"]').getByRole("link", { name: "People", exact: true }).click();
+    await expect(page).toHaveURL(`/s/${household.searchId}/members`);
+    await expect(page.getByRole("heading", { name: "People", exact: true })).toBeVisible();
   });
 
   test("phone Offers tab counts waiting requests for the realtor only", async ({ page, context }) => {
@@ -152,7 +167,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     const banner = page.getByRole("banner");
     const nav = banner.getByRole("navigation", { name: "Search sections" });
     await expect(nav).toBeVisible();
-    for (const name of ["Homes", "Offers", "Brief", "People"]) {
+    for (const name of ["Homes", "Offers", "Plan", "Brief", "People"]) {
       await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
     }
     // The nav's Add home, in the banner: an empty homes list has its own Add home link in <main>.
@@ -275,6 +290,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
         .filter((violation) => violation.impact === "serious" || violation.impact === "critical")
         .map((violation) => ({ id: violation.id, targets: violation.nodes.map((node) => node.target.join(" ")) }));
       expect(blocking).toEqual([]);
+      await page.screenshot({ path: `.superpowers/sdd/rlt111/frame-${label}.png` });
       await page.keyboard.press("Escape");
       await expect(menu).toBeHidden();
 
@@ -340,6 +356,7 @@ test.describe("docs/specs/ui-overhaul.md", () => {
           targets: violation.nodes.map((node) => node.target.join(" ")),
         }));
       expect(blocking).toEqual([]);
+      await page.screenshot({ path: `.superpowers/sdd/rlt111/frame-${label}.png` });
     });
   }
 
