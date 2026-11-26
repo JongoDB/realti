@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { DigestAccessBaselineV1 } from "../notifications/digest-access";
 import {
   bigint,
   boolean,
@@ -1388,6 +1389,9 @@ export const notificationRuntime = pgTable("notification_runtime", {
   cursor: uuid("cursor"),
   batchOn: date("batch_on"),
   captureStartedAt: mailTime("capture_started_at"),
+  captureProtocol: integer("capture_protocol"),
+  captureGeneration: integer("capture_generation"),
+  digestFooterReady: boolean("digest_footer_ready"),
   nextAttemptAt: mailTime("next_attempt_at"),
   mailLeaseToken: uuid("mail_lease_token"),
   mailLeaseExpiresAt: mailTime("mail_lease_expires_at"),
@@ -1397,6 +1401,9 @@ export const notificationRuntime = pgTable("notification_runtime", {
 }, t => [check("notification_runtime_key_checks", sql`jsonb_typeof(${t.hashKeyChecks}) = 'object'`),
   check("notification_runtime_singleton", sql`${t.id} = 1`),
   check("notification_runtime_generation", sql`${t.generation} >= 0`),
+  check("notification_runtime_capture_protocol", sql`${t.captureProtocol} is null or ${t.captureProtocol} = 1`),
+  check("notification_runtime_capture_generation", sql`${t.captureGeneration} is null or ${t.captureGeneration} >= 1`),
+  check("notification_runtime_capture_state", sql`${t.captureProtocol} is null or (${t.captureGeneration} is not null and ${t.captureGeneration} >= 1 and ${t.captureStartedAt} is not null)`),
   check("notification_runtime_pause_reason", sql`${t.pauseReason} in ('daily_quota','monthly_quota','configuration','payload_mismatch')`)]);
 
 export const notificationUsers = pgTable("notification_users", {
@@ -1418,8 +1425,23 @@ export const notificationPreferences = pgTable("notification_preferences", {
   digestCopyVersion: integer("digest_copy_version"),
   revision: integer("revision").notNull().default(0),
   accessEpoch: jsonb("access_epoch").$type<NotificationAccessEpoch>(),
+  digestAccessBaseline: jsonb("digest_access_baseline").$type<DigestAccessBaselineV1>(),
 }, t => [unique("notification_preferences_search_user").on(t.searchId, t.userId),
   index("notification_preferences_user").on(t.userId),
+  check("notification_preferences_digest_baseline", sql`${t.digestAccessBaseline} is null or coalesce((
+    jsonb_typeof(${t.digestAccessBaseline}) = 'object'
+    and ${t.digestAccessBaseline}->'version' = '1'::jsonb
+    and jsonb_typeof(${t.digestAccessBaseline}->'captureGeneration') = 'number'
+    and (${t.digestAccessBaseline}->>'captureGeneration') ~ '^[1-9][0-9]*$'
+    and jsonb_typeof(${t.digestAccessBaseline}->'observedAt') = 'string'
+    and jsonb_typeof(${t.digestAccessBaseline}->'membership') in ('object','null')
+    and case when jsonb_typeof(${t.digestAccessBaseline}->'participants') = 'array'
+      then jsonb_array_length(${t.digestAccessBaseline}->'participants') <= 500
+        and not jsonb_path_exists(${t.digestAccessBaseline}, '$.participants[*] ? (@.type() != "object")') else false end
+    and case when jsonb_typeof(${t.digestAccessBaseline}->'assignments') = 'array'
+      then jsonb_array_length(${t.digestAccessBaseline}->'assignments') <= 2000
+        and not jsonb_path_exists(${t.digestAccessBaseline}, '$.assignments[*] ? (@.type() != "object")') else false end
+  ),false)`),
   check("notification_preferences_copies", sql`not ${t.copies} or ${t.reminders}`),
   check("notification_preferences_consent", sql`(not ${t.reminders} or (${t.remindersEnabledAt} is not null and ${t.reminderCopyVersion} is not null)) and (not ${t.digest} or (${t.digestEnabledAt} is not null and ${t.digestCopyVersion} is not null))`)]);
 
@@ -1489,6 +1511,78 @@ export const notificationOpportunities = pgTable("notification_opportunities", {
   index("notification_opportunities_envelope").on(t.envelopeId),
   check("notification_opportunities_state", sql`${t.state} in ('pending','selected','accepted','delivered','skipped','failed','unknown')`),
   check("notification_opportunities_kind", sql`(${t.kind} = 'reminder' and ${t.stepId} is not null and ${t.dueOn} is not null and ${t.lead} is not null and ${t.lead} in (0,1,3) and ${t.windowStart} is null and ${t.windowEnd} is null and ${t.reportingFrom} is null) or (${t.kind} = 'digest' and ${t.stepId} is null and ${t.dueOn} is null and ${t.lead} is null and ${t.zone} is null and ${t.cutoff} is null and ${t.windowStart} is not null and ${t.windowEnd} is not null and ${t.windowEnd} > ${t.windowStart} and ${t.reportingFrom} is not null)`)]);
+
+// docs/specs/notifications.md — RLT-56 content-free capture and selection identities.
+export const searchChanges = pgTable("search_changes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  searchId: uuid("search_id").notNull().references(() => searches.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  occurredAt: mailTime("occurred_at").notNull().default(sql`clock_timestamp()`),
+  captureGeneration: integer("capture_generation").notNull(),
+  actorUserId: text("actor_user_id").references(() => user.id, { onDelete: "set null" }),
+  originId: uuid("origin_id").notNull(),
+  homeId: uuid("home_id").references(() => homes.id, { onDelete: "cascade" }),
+  commentId: uuid("comment_id").references(() => comments.id, { onDelete: "cascade" }),
+  stepId: uuid("step_id").references(() => steps.id, { onDelete: "cascade" }),
+  voteSubjectKey: uuid("vote_subject_key"),
+  warningKind: text("warning_kind"),
+}, t => [
+  uniqueIndex("search_changes_origin_uidx").on(t.searchId, t.kind, t.originId),
+  index("search_changes_search_time_idx").on(t.searchId, t.occurredAt, t.id),
+  index("search_changes_time_idx").on(t.occurredAt, t.id),
+  index("search_changes_home_idx").on(t.homeId).where(sql`${t.homeId} is not null`),
+  index("search_changes_comment_idx").on(t.commentId).where(sql`${t.commentId} is not null`),
+  index("search_changes_step_idx").on(t.stepId).where(sql`${t.stepId} is not null`),
+  index("search_changes_actor_idx").on(t.actorUserId).where(sql`${t.actorUserId} is not null`),
+  index("search_changes_vote_pair_idx").on(t.homeId, t.actorUserId, t.occurredAt.desc()).where(sql`${t.kind} = 'vote.changed'`),
+  check("search_changes_kind", sql`${t.kind} in ('home.added','home.updated','vote.changed','comment.added','step.created','warning.added','warning.removed')`),
+  check("search_changes_generation", sql`${t.captureGeneration} >= 1`),
+  check("search_changes_warning", sql`${t.warningKind} is null or ${t.warningKind} in ('needs_recheck','rule_updated','retired','source_check_overdue')`),
+  check("search_changes_resource", sql`(
+    (${t.kind} in ('home.added','home.updated') and ${t.homeId} is not null and ${t.commentId} is null and ${t.stepId} is null and ${t.voteSubjectKey} is null and ${t.warningKind} is null)
+    or (${t.kind} = 'vote.changed' and ${t.homeId} is not null and ${t.voteSubjectKey} is not null and ${t.commentId} is null and ${t.stepId} is null and ${t.warningKind} is null)
+    or (${t.kind} = 'comment.added' and ${t.homeId} is not null and ${t.commentId} is not null and ${t.stepId} is null and ${t.voteSubjectKey} is null and ${t.warningKind} is null)
+    or (${t.kind} = 'step.created' and ${t.stepId} is not null and ${t.homeId} is null and ${t.commentId} is null and ${t.voteSubjectKey} is null and ${t.warningKind} is null)
+    or (${t.kind} in ('warning.added','warning.removed') and ${t.stepId} is not null and ${t.warningKind} is not null and ${t.homeId} is null and ${t.commentId} is null and ${t.voteSubjectKey} is null)
+  )`),
+]);
+
+export const notificationWarningObservations = pgTable("notification_warning_observations", {
+  stepId: uuid("step_id").notNull().references(() => steps.id, { onDelete: "cascade" }),
+  warningKind: text("warning_kind").notNull(),
+  present: boolean("present").notNull(),
+  evidenceRevision: text("evidence_revision").notNull(),
+  captureGeneration: integer("capture_generation").notNull(),
+  revision: bigint("revision", { mode: "number" }).notNull().default(0),
+  firstObservedAt: mailTime("first_observed_at").notNull(),
+  observedAt: mailTime("observed_at").notNull(),
+}, t => [
+  primaryKey({ columns: [t.stepId, t.warningKind] }),
+  index("notification_warning_observations_time_idx").on(t.observedAt, t.stepId, t.warningKind),
+  index("notification_warning_observations_generation_idx").on(t.captureGeneration, t.stepId),
+  check("notification_warning_observations_valid", sql`${t.warningKind} in ('needs_recheck','rule_updated','retired','source_check_overdue') and ${t.evidenceRevision} ~ '^[a-f0-9]{64}$' and ${t.captureGeneration} >= 1 and ${t.revision} >= 0`),
+]);
+
+export const notificationDigestItems = pgTable("notification_digest_items", {
+  searchId: uuid("search_id").notNull().references(() => searches.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  source: text("source").notNull(),
+  eventId: uuid("event_id").notNull(),
+  opportunityId: uuid("opportunity_id").notNull().references(() => notificationOpportunities.id, { onDelete: "cascade" }),
+  envelopeId: uuid("envelope_id").notNull().references(() => notificationDeliveries.id, { onDelete: "cascade" }),
+  occurredAt: mailTime("occurred_at"),
+  selectedAt: mailTime("selected_at").notNull().default(sql`clock_timestamp()`),
+  attemptedAt: mailTime("attempted_at"),
+  outcome: text("outcome").notNull().default("selected"),
+}, t => [
+  primaryKey({ columns: [t.searchId, t.userId, t.source, t.eventId] }),
+  index("notification_digest_items_user_idx").on(t.userId),
+  index("notification_digest_items_opportunity_idx").on(t.opportunityId),
+  index("notification_digest_items_envelope_idx").on(t.envelopeId),
+  check("notification_digest_items_source", sql`${t.source} in ('plan_events','search_changes')`),
+  check("notification_digest_items_outcome", sql`${t.outcome} in ('selected','attempted','accepted','delivered','failed','unknown')`),
+  check("notification_digest_items_attempt", sql`(${t.outcome} = 'selected' and ${t.attemptedAt} is null) or (${t.outcome} <> 'selected' and ${t.attemptedAt} is not null)`),
+]);
 
 export const mailAttempts = pgTable("mail_attempts", {
   id: uuid("id").primaryKey().defaultRandom(),

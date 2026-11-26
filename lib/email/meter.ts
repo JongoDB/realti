@@ -1,6 +1,6 @@
 import { and, count, eq, gt, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { mailAttempts, mailSuppressions, mailWebhookReceipts, notificationRuntime, notificationDeliveries } from "../db/schema";
+import { mailAttempts, mailSuppressions, mailWebhookReceipts, notificationRuntime, notificationDeliveries, searchChanges, notificationDigestItems } from "../db/schema";
 import { logEvent } from "../log";
 import type { DomainTx } from "../plans/commands";
 import { activeRecipientHash, recipientHashes, mailHashKeyChecks, constantTimeEqual } from "./keys";
@@ -171,5 +171,24 @@ export async function cleanupMail(tx: DomainTx, now: Date) {
   const payloads = await tx.select({ id: notificationDeliveries.id }).from(notificationDeliveries).where(and(lt(notificationDeliveries.expiresAt, now), isNotNull(notificationDeliveries.counts))).limit(100);
   if (payloads.length) await tx.update(notificationDeliveries).set({ counts: null, fingerprint: null, senderFingerprint: null, recipientHash: null, hashKeyVersion: null, evaluatedAt: null,
     signingIssuedAt: null, signingKeyVersion: null }).where(inArray(notificationDeliveries.id, payloads.map(r => r.id)));
+  // Four complete weekly windows plus the current Monday 11:45 UTC window.
+  // Before Monday's boundary the previous window is still current.
+  const windowStart = new Date(now);
+  windowStart.setUTCHours(11,45,0,0);
+  windowStart.setUTCDate(windowStart.getUTCDate() - (windowStart.getUTCDay() + 6) % 7);
+  if (windowStart > now) windowStart.setUTCDate(windowStart.getUTCDate() - 7);
+  const retainFrom = new Date(windowStart.getTime() - 28 * dayMs);
+  const changes = await tx.select({ id: searchChanges.id }).from(searchChanges)
+    .where(lt(searchChanges.occurredAt, retainFrom)).orderBy(searchChanges.occurredAt, searchChanges.id).limit(100);
+  if (changes.length) await tx.delete(searchChanges).where(inArray(searchChanges.id,changes.map(row => row.id)));
+  // Expired content loses its event time; the selection PK survives journal
+  // cleanup, so uncertain or accepted consumption cannot become eligible again.
+  const digestTimes = await tx.select({searchId:notificationDigestItems.searchId,userId:notificationDigestItems.userId,
+    source:notificationDigestItems.source,eventId:notificationDigestItems.eventId}).from(notificationDigestItems)
+    .innerJoin(notificationDeliveries,eq(notificationDigestItems.envelopeId,notificationDeliveries.id))
+    .where(and(lt(notificationDeliveries.expiresAt,now),isNotNull(notificationDigestItems.occurredAt))).limit(100);
+  if (digestTimes.length) await tx.update(notificationDigestItems).set({occurredAt:null}).where(or(...digestTimes.map(row => and(
+    eq(notificationDigestItems.searchId,row.searchId),eq(notificationDigestItems.userId,row.userId),
+    eq(notificationDigestItems.source,row.source),eq(notificationDigestItems.eventId,row.eventId)))));
   return { attempts: attempts.length, receipts: receipts.length, payloads: payloads.length };
 }

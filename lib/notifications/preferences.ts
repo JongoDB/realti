@@ -17,7 +17,8 @@ export async function lockNotificationUser(tx: DomainTx, userId: string) {
   const [state] = await tx.select().from(notificationUsers).where(eq(notificationUsers.userId, userId)).for("update");
   return state;
 }
-export async function notificationAccess(tx: DomainTx, userId: string, searchId: string) {
+export async function notificationAccess(tx: DomainTx, userId: string, searchId: string, continueScan?: () => void) {
+  continueScan?.();
   if (!await searchAvailable(tx, searchId)) return null;
   const member = await currentMember(tx, searchId, userId);
   const inviteEpoch = await currentInviteEpoch(tx, searchId, userId);
@@ -26,7 +27,9 @@ export async function notificationAccess(tx: DomainTx, userId: string, searchId:
     .from(participants).innerJoin(deals, eq(deals.id, participants.dealId)).innerJoin(plans, eq(plans.id, deals.planId))
     .where(and(eq(plans.searchId, searchId), eq(participants.userId, userId))).orderBy(participants.id);
   for (const candidate of candidates) {
+    continueScan?.();
     const context = await planContext(tx, userId, searchId, candidate.dealId, new Set());
+    continueScan?.();
     if (context.ok && context.active.some(p => p.id === candidate.id)) effective.push({ id: candidate.id, dealId: candidate.dealId, grantedAt: candidate.createdAt.toISOString() });
   }
   if (!member && !effective.length) return null;

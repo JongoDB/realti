@@ -29,7 +29,7 @@ describe("docs/specs/notifications.md", () => {
     expect(await db.select().from(notificationDeliveries)).toHaveLength(0);
     expect((await db.select().from(mailAttempts))[0]).toMatchObject({ userId: null, envelopeId: null, providerId: null });
     expect(await db.select().from(mailSuppressions)).toHaveLength(1);
-    expect(notificationDataRights).toHaveLength(8);
+    expect(notificationDataRights).toHaveLength(11);
     expect(await db.select().from(mailAttempts).where(eq(mailAttempts.recipientHash, hash.hash))).toHaveLength(1);
   });
   it("account erasure scrubs core sender correlation through every retained hash-key version", async () => {

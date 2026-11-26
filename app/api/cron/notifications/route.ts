@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { runNotificationWorker } from "../../../../lib/notifications/worker";
+import { runNotificationCapture } from "../../../../lib/notifications/capture-worker";
 import { logEvent } from "../../../../lib/log";
 import { serializeError } from "../../../../lib/observability/serialize";
 
@@ -16,8 +17,22 @@ export async function GET(request: Request) {
   if (!secret) return reply("unavailable", 503);
   const hash = (value: string) => createHash("sha256").update(value).digest();
   if (!timingSafeEqual(hash(request.headers.get("authorization") ?? ""), hash(`Bearer ${secret}`))) return reply("unauthorized", 401);
-  if (process.env.VERCEL_ENV !== "production" || process.env.NOTIFY_SEND_ENABLED !== "true") return reply("disabled", 503);
+  if (process.env.VERCEL_ENV !== "production") return reply("disabled", 503);
   try {
+    let capture: Awaited<ReturnType<typeof runNotificationCapture>>;
+    try { capture = await runNotificationCapture(); }
+    catch {
+      // Capture has its own retryable work. Its failure must not suppress
+      // existing reminder delivery or expose SQL diagnostics to monitoring.
+      await logEvent({ event: "notification.failed", msg: "", code: "unknown", error: { name: "Error", code: "unknown" } });
+      if (process.env.NOTIFY_SEND_ENABLED !== "true") return reply("retry", 500);
+      capture = { code: "deferred", plans: 0, changes: 0, access: 0 };
+    }
+    if (process.env.NOTIFY_SEND_ENABLED !== "true") {
+      if (capture.code === "disabled") return reply("disabled", 503);
+      return Response.json({ code: capture.code === "ok" ? "capture_only" : capture.code,
+        capture: { plans: capture.plans, changes: capture.changes, access: capture.access } }, { headers });
+    }
     const result = await runNotificationWorker();
     return Response.json(result, { status: result.code === "disabled" ? 503 : 200, headers });
   } catch (error) {

@@ -1,7 +1,7 @@
 import { searchAvailable } from "../data-rights/guards";
 import { and, eq, inArray, or } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { mailAttempts, notificationDeliveries, notificationOpportunities, notificationPreferences, notificationUsers, searches, user } from "../db/schema";
+import { mailAttempts, notificationDeliveries, notificationOpportunities, notificationPreferences, notificationUsers, searches, user, searchChanges, notificationWarningObservations, notificationDigestItems, steps, plans } from "../db/schema";
 import { lockMailRuntime } from "../email/meter";
 import { logEvent } from "../log";
 import { recipientHashes } from "../email/keys";
@@ -15,6 +15,9 @@ export const notificationDataRights = [
   { table: "notification_preferences", export: "recipient only", erase: "search/user cascade" },
   { table: "notification_opportunities", export: "recipient only", erase: "search/user/Step cascade" },
   { table: "notification_deliveries", export: "recipient only", erase: "search/user cascade" },
+  { table: "search_changes", export: "excluded: internal content-free journal; feed uses current scope guards", erase: "search/resource cascade; actor SET NULL" },
+  { table: "notification_warning_observations", export: "excluded: internal current Step warning baseline", erase: "Step cascade" },
+  { table: "notification_digest_items", export: "recipient only: internal consumed identities excluded from export", erase: "search/user/opportunity/envelope cascade" },
   { table: "mail_attempts", export: "excluded: anti-abuse", erase: "drop user/provider/envelope correlation; retain HMAC and reservation up to 31 days" },
   { table: "mail_suppressions", export: "excluded: anti-abuse", erase: "HMAC only, until reviewed clearance" },
   { table: "mail_webhook_receipts", export: "excluded: anti-abuse", erase: "no user/scope FK; minimal pseudonymous receipt up to 90 days" },
@@ -28,6 +31,7 @@ export async function exportOwnNotifications(actor: string, searchId: string) {
   const prefs = await db.select({ reminders: notificationPreferences.reminders, digest: notificationPreferences.digest, copies: notificationPreferences.copies,
     remindersEnabledAt: notificationPreferences.remindersEnabledAt, digestEnabledAt: notificationPreferences.digestEnabledAt,
     reminderCopyVersion: notificationPreferences.reminderCopyVersion, digestCopyVersion: notificationPreferences.digestCopyVersion,
+    digestAccessBaseline: notificationPreferences.digestAccessBaseline,
   }).from(notificationPreferences).where(and(eq(notificationPreferences.searchId, searchId), eq(notificationPreferences.userId, actor)));
   const outcomes = await db.select({ id: notificationDeliveries.id, batchOn: notificationDeliveries.batchOn, state: notificationDeliveries.state, reason: notificationDeliveries.reason }).from(notificationDeliveries).where(and(eq(notificationDeliveries.searchId, searchId), eq(notificationDeliveries.userId, actor)));
   const opportunityKeys = await db.select({ stepId: notificationOpportunities.stepId, dueOn: notificationOpportunities.dueOn, lead: notificationOpportunities.lead, kind: notificationOpportunities.kind, windowEnd: notificationOpportunities.windowEnd, state: notificationOpportunities.state }).from(notificationOpportunities).where(and(eq(notificationOpportunities.searchId, searchId), eq(notificationOpportunities.userId, actor)));
@@ -58,6 +62,14 @@ export async function eraseNotificationData(tx: DomainTx, target: { searchId: st
   const affected = await tx.select({ userId: notificationPreferences.userId }).from(notificationPreferences).where(target.searchId ? eq(notificationPreferences.searchId, target.searchId) : eq(notificationPreferences.userId, target.userId!));
   const userIds = [...new Set([...affected.map(p => p.userId), ...(target.userId ? [target.userId] : [])])].sort();
   if (userIds.length) await tx.select().from(notificationUsers).where(inArray(notificationUsers.userId, userIds)).orderBy(notificationUsers.userId).for("update");
+  await tx.delete(notificationDigestItems).where(target.searchId ? eq(notificationDigestItems.searchId,target.searchId) : eq(notificationDigestItems.userId,target.userId!));
+  if (target.searchId) {
+    await tx.delete(notificationWarningObservations).where(inArray(notificationWarningObservations.stepId,
+      tx.select({id:steps.id}).from(steps).innerJoin(plans,eq(steps.planId,plans.id)).where(eq(plans.searchId,target.searchId))));
+    await tx.delete(searchChanges).where(eq(searchChanges.searchId,target.searchId));
+  } else {
+    await tx.update(searchChanges).set({actorUserId:null}).where(eq(searchChanges.actorUserId,target.userId!));
+  }
   await tx.delete(notificationOpportunities).where(target.searchId ? eq(notificationOpportunities.searchId, target.searchId) : eq(notificationOpportunities.userId, target.userId!));
   await tx.delete(notificationDeliveries).where(deliveryWhere);
   await tx.delete(notificationPreferences).where(target.searchId ? eq(notificationPreferences.searchId, target.searchId) : eq(notificationPreferences.userId, target.userId!));

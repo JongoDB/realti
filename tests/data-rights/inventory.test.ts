@@ -73,6 +73,12 @@ describe("docs/specs/data-rights.md", () => {
       await client.query(`insert into notification_deliveries (id,search_id,user_id,batch_on,expires_at,counts,provider_id) values ($1,$2,$3,current_date,now()+interval '1 day','{}','private-provider')`, [deliveryId,ids.search,ids.buyer]);
       await client.query(`insert into notification_opportunities (search_id,user_id,kind,step_id,due_on,lead,expires_at,fingerprint,envelope_id)
         values ($1,$2,'reminder',$3,current_date,0,now()+interval '1 day','private-fingerprint',$4)`, [ids.search,ids.buyer,ids.open,deliveryId]);
+      await client.query(`insert into search_changes(search_id,kind,origin_id,home_id,capture_generation,actor_user_id)
+        values ($1,'home.added',$2,$2,1,$3)`,[ids.search,ids.home,ids.buyer]);
+      await client.query(`insert into notification_warning_observations(step_id,warning_kind,present,evidence_revision,capture_generation,first_observed_at,observed_at)
+        values ($1,'retired',false,repeat('a',64),1,now(),now())`,[ids.open]);
+      await client.query(`insert into notification_digest_items(search_id,user_id,source,event_id,opportunity_id,envelope_id)
+        select $1,$2,'search_changes',gen_random_uuid(),id,$3 from notification_opportunities where search_id=$1`,[ids.search,ids.buyer,deliveryId]);
       await client.query(`insert into mail_attempts (envelope_id,kind,user_id,recipient_hash,hash_key_version,provider_id) values ($1,'notification',$2,'opaque-hmac','fixture','private-provider')`, [deliveryId,ids.buyer]);
       await client.exec(`insert into census_cooldown (key,retry_after) values ('geocoder',now()) on conflict do nothing`);
       for (const table of erasedScopeTables) expect((await client.query(`select 1 from "${table}" limit 1`)).rows.length, `${table} fixture populated`).toBe(1);
