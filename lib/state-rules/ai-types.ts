@@ -33,7 +33,12 @@ export interface RuleAI {
 export type AIErrorCode = "disabled" | "input_too_large" | "invalid_input" | "invalid_output" | "refusal" | "max_tokens" | "incomplete" | "privacy_evidence" | "provider_denied" | "provider_unavailable" | "timeout";
 // Never retain an SDK error/cause: it can contain credentials and source content.
 export class AIError extends Error {
-  constructor(readonly code: AIErrorCode, readonly metadata?: AIStageMetadata, readonly bounds?: { inputTokenUpperBound: number; limit: number }) { super(code); this.name = "AIError"; }
+  readonly code: AIErrorCode;
+  readonly metadata?: AIStageMetadata;
+  readonly bounds?: { inputTokenUpperBound: number; limit: number };
+  constructor(code: AIErrorCode, metadata?: AIStageMetadata, bounds?: { inputTokenUpperBound: number; limit: number }) {
+    super(code); this.name = "AIError"; this.code = code; this.metadata = metadata; this.bounds = bounds;
+  }
 }
 export function usdToMicros(raw: string | undefined): number {
   if (raw === undefined || raw === "") return 0;

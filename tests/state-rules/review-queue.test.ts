@@ -41,6 +41,19 @@ describe("docs/specs/state-rules.md: owner candidate queue and export", () => {
     expect(query).not.toHaveBeenCalled();
   });
 
+  it("erases correction submitter detail while retained public review/check rows export no private identity", async()=>{
+    const {exportRuleCandidate}=await api();const value=await item();await pass(value);
+    await db.query("INSERT INTO rule_corrections(rule_id,version,submitter_id,submitter_attribution,submitter_role,category,field,suggested_value,locator) VALUES ('TX.forms.review',1,$1,'recorded','agent','wording','private-field@example.invalid','{\"email\":\"private-submit@example.invalid\"}','{\"text\":\"private-locator\"}')",[actorId]);
+    await db.query("UPDATE rule_review_items SET resolved_by=$1,resolved_attribution='recorded' WHERE id=$2",[actorId,value.id]);
+    await db.query('DELETE FROM "user" WHERE id=$1',[actorId]);
+    expect((await db.query("SELECT submitter_id,submitter_attribution,field,suggested_value,locator FROM rule_corrections")).rows).toEqual([{submitter_id:null,submitter_attribution:"erased",field:"erased",suggested_value:null,locator:null}]);
+    expect((await db.query("SELECT resolved_by,resolved_attribution FROM rule_review_items WHERE id=$1",[value.id])).rows).toEqual([{resolved_by:null,resolved_attribution:"erased"}]);
+    expect((await db.query("SELECT result FROM rule_checks")).rows).toEqual([{result:"pass"}]);
+    const replacement={userId:"replacement-owner",email:"replacement@example.invalid"};
+    const exported=await exportRuleCandidate(db,replacement,{itemId:value.id,expectedRevision:1,release:2},{RULES_ADMIN_EMAIL:replacement.email},now);
+    expect(exported.ok).toBe(true);expect(JSON.stringify(exported)).not.toContain("private-");expect(JSON.stringify(exported)).not.toContain(actorId);expect(JSON.stringify(exported)).not.toContain("submitter");
+  });
+
   it("edits unpublished content in place, retains context and old check audit, and requires another pass", async () => {
     const { editRuleCandidate, exportRuleCandidate } = await api();
     const value = await item(); await pass(value);
