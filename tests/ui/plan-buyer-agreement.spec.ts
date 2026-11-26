@@ -1,8 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { appOrigin } from "./env.mjs";
-import { planSnapshot, seedPlanPreview } from "./seed-plan";
-import { agreementSnapshot, fenceAgreementSearch, removeAgreementPartner, seedPlanBuyerAgreement, storedAgreement, type AgreementFixture } from "./seed-plan-buyer-agreement";
+import { planSnapshot } from "./seed-plan";
+import { agreementSnapshot, fenceAgreementSearch, removeAgreementAgent, removeAgreementPartner, seedPlanBuyerAgreement, storedAgreement, type AgreementFixture } from "./seed-plan-buyer-agreement";
 import type { SessionCookie } from "./session";
 
 const agreementTitle = "Review the buyer agreement and agent pay";
@@ -43,7 +43,7 @@ function observePosts(page: Page) {
 
 test.describe("docs/specs/plan.md · Buyer agreement (RLT-47)", () => {
   test("no-agent review never implies signature", async ({ page, context }) => {
-    const f = await seedPlanPreview();
+    const f = await seedPlanBuyerAgreement({ withAgent: false });
     const initial = await planSnapshot(f.searchId);
     const origin = initial.origins.find(row => row.originKind === "national" && row.semanticKey === "buyer_agreement");
     if (!origin) throw new Error("buyer_agreement_fixture_missing");
@@ -75,8 +75,8 @@ test.describe("docs/specs/plan.md · Buyer agreement (RLT-47)", () => {
   });
 
   for (const role of ["buyer", "partner", "realtor"] as const) {
-    test(`${role} sees the national explanation, citation and honest state and signed-copy gaps`, async ({ page, context }) => {
-      const f = await seedPlanBuyerAgreement({ withAgent: role !== "buyer" });
+    test(`${role} sees the national explanation, citation and honest state and signed-copy gaps`, async ({ page, context }, info) => {
+      const f = await seedPlanBuyerAgreement({ withAgent: true });
       await localOnly(page);
       await signIn(context, f.cookies[role]);
       const before = await agreementSnapshot(f);
@@ -87,8 +87,10 @@ test.describe("docs/specs/plan.md · Buyer agreement (RLT-47)", () => {
       await expect(main.locator('time[datetime="2026-11-12"]').first()).toBeVisible();
       await expect(main.getByText(stateGap, { exact: true })).toBeVisible();
       await expect(main.getByText(signedGap, { exact: true })).toBeVisible();
-      // Neutral advice makes no claim about who represents the household.
-      await expect(main.getByText(noAgent, { exact: true })).toBeVisible();
+      await expect(main.getByText(noAgent, { exact: true })).toHaveCount(0);
+      const ask = main.getByRole("button", { name: "Ask your agent", exact: true });
+      if (role === "realtor") await expect(ask).toHaveCount(0);
+      else await expect(ask).toBeVisible();
       await expect(main.locator('input[type="file"]')).toHaveCount(0);
       if (role === "realtor") {
         await expect(main.locator('a[href*="/plan/steps/"]')).toHaveCount(0);
@@ -96,6 +98,31 @@ test.describe("docs/specs/plan.md · Buyer agreement (RLT-47)", () => {
         await expect(main.getByRole("region", { name: "Step history" })).toHaveCount(0);
         const html = await page.content();
         for (const step of before.steps) expect(html).not.toContain(step.id);
+      }
+      await page.screenshot({ path: info.outputPath(`agreement-role-${role}.png`), fullPage: true });
+      expect(await agreementSnapshot(f)).toEqual(before);
+    });
+  }
+
+  for (const scenario of ["partner without an agent", "buyer after the agent is removed"] as const) {
+    test(`${scenario} sees the no-agent guidance and local questions`, async ({ page, context }, info) => {
+      const removedAgent = scenario === "buyer after the agent is removed";
+      const f = await seedPlanBuyerAgreement({ withAgent: removedAgent });
+      if (removedAgent) await removeAgreementAgent(f);
+      const role = removedAgent ? "buyer" : "partner";
+      await localOnly(page);
+      await signIn(context, f.cookies[role]);
+      const before = await agreementSnapshot(f);
+      for (const preview of [false, true]) {
+        await showAgreement(page, f, role, preview);
+        await expect(page.getByText(noAgent, { exact: true })).toBeVisible();
+        await page.screenshot({ path: info.outputPath(`agreement-no-agent-${role}-${preview ? "preview" : "detail"}.png`), fullPage: true });
+        const ask = page.getByRole("button", { name: "Ask your agent", exact: true });
+        await ask.click();
+        const dialog = page.getByRole("dialog", { name: "Ask your agent", exact: true });
+        await expect(dialog.getByText(questions, { exact: true })).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(ask).toBeFocused();
       }
       expect(await agreementSnapshot(f)).toEqual(before);
     });
@@ -236,7 +263,7 @@ test.describe("docs/specs/plan.md · Buyer agreement (RLT-47)", () => {
       for (const preview of [false, true]) {
         await page.setViewportSize({ width, height: 900 });
         await showAgreement(page, f, "buyer", preview);
-        await expect(page.getByText(noAgent, { exact: true })).toBeVisible();
+        await expect(page.getByText(noAgent, { exact: true })).toHaveCount(0);
         expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
         await page.screenshot({ path: info.outputPath(`agreement-${preview ? "preview" : "detail"}-${width}.png`), fullPage: true });
         const sizes = width === 390 ? [[390, "1"], [320, "1"], [640, "2"]] as const : [[1280, "1"]] as const;

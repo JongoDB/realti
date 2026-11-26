@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { getRenderSession } from "@/lib/request-reads";
+import { getRenderSession, listRenderMembers } from "@/lib/request-reads";
+import { toWorkspaceRole } from "@/lib/roles";
 import { planCopy as copy } from "@/lib/copy/plan";
 import { readPlanScreen, type PlanPreviewRow, type PlanScreenRow } from "@/lib/plans/screen";
 import { readPlanChanges } from "@/lib/plans/review";
@@ -17,12 +18,12 @@ import { planActionError } from "./action-error";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Your Plan · realti" };
 const linkClass = "inline-flex min-h-11 items-center text-sm font-semibold text-brand underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
-function PreviewSteps({ rows, searchId, agreement }: { rows: PlanPreviewRow[]; searchId: string; agreement: BuyerAgreementView }) {
+function PreviewSteps({ rows, searchId, agreement, household, hasActiveAgent }: { rows: PlanPreviewRow[]; searchId: string; agreement: BuyerAgreementView; household: boolean; hasActiveAgent: boolean }) {
   return <ul className="grid gap-3">{rows.map((row, index) => <li key={index} className="min-w-0 rounded-card border border-line bg-surface p-4 lg:p-[18px]">
     <details className="min-w-0">
       <summary className="min-h-11 cursor-pointer text-[17px] font-semibold focus-visible:outline-2 focus-visible:outline-brand">{row.title}</summary>
       <div className="mt-4"><StepDetail mode="preview" title={row.title} fullText={row.fullText} reason={row.reason} ownerLabel={row.ownerLabel ?? copy.notOnFile} source={row.source} date={row.date} requiredDocumentRole={row.requiredDocumentRole} backHref={`/s/${searchId}/plan`}
-        guide={row.guide === "buyer_agreement" ? <BuyerAgreementGuide view={agreement} currentPin={row.source.pin} /> : null} /></div>
+        guide={row.guide === "buyer_agreement" ? <BuyerAgreementGuide view={agreement} currentPin={row.source.pin} household={household} hasActiveAgent={hasActiveAgent} /> : null} /></div>
     </details>
   </li>)}</ul>;
 }
@@ -51,6 +52,7 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
   if (!session) redirect("/login");
   const view = await readPlanScreen(session.user.id, searchId, query.homeId === "" ? null : query.homeId);
   if (!view.ok) notFound();
+  const hasActiveAgent = view.household && (await listRenderMembers(searchId)).some(member => toWorkspaceRole(member.role) === "agent");
   const changes = view.mode === "stored" ? await readPlanChanges(session.user.id, searchId) : null;
   return <main className="mx-auto grid w-full min-w-0 max-w-4xl gap-6 px-4 py-6 text-ink sm:px-6 lg:py-8">
     <header className="grid gap-3">
@@ -65,8 +67,8 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
     {view.mode === "preview" ? <>
       {view.preview.guidance ? <p className="text-sm text-muted">{view.preview.guidance}</p> : null}
       {view.preview.reviewGaps.map((gap, i) => <p key={i} className="text-sm">{gap}</p>)}
-      <section aria-labelledby="preview-steps" className="grid gap-3"><h2 id="preview-steps" className="font-display text-[23px] font-bold">{copy.stepsTitle}</h2><PreviewSteps rows={view.preview.steps} searchId={searchId} agreement={view.buyerAgreement} /></section>
-      {view.preview.later.length ? <details className="grid gap-3"><summary className="min-h-11 cursor-pointer font-display text-[23px] font-bold">{copy.later}</summary><PreviewSteps rows={view.preview.later} searchId={searchId} agreement={view.buyerAgreement} /></details> : null}
+      <section aria-labelledby="preview-steps" className="grid gap-3"><h2 id="preview-steps" className="font-display text-[23px] font-bold">{copy.stepsTitle}</h2><PreviewSteps rows={view.preview.steps} searchId={searchId} agreement={view.buyerAgreement} household={view.household} hasActiveAgent={hasActiveAgent} /></section>
+      {view.preview.later.length ? <details className="grid gap-3"><summary className="min-h-11 cursor-pointer font-display text-[23px] font-bold">{copy.later}</summary><PreviewSteps rows={view.preview.later} searchId={searchId} agreement={view.buyerAgreement} household={view.household} hasActiveAgent={hasActiveAgent} /></details> : null}
     </> : <>
       {view.guidance ? <p className="text-sm text-muted">{view.guidance}</p> : null}
       {view.reviewGaps.map((gap, i) => <p key={i} className="text-sm">{gap}</p>)}
@@ -75,7 +77,7 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
       {view.nextUp ? <section aria-labelledby="next-up" className="grid gap-2 rounded-card bg-brand-tint p-4 lg:p-[18px]"><h2 id="next-up" className="font-display text-[23px] font-bold">{copy.nextUp}</h2><Link className={linkClass} href={`#step-${view.nextUp.id}`}>{view.nextUp.title}</Link></section> : !view.groups.open.length && !view.groups.afterClosing.length ? <p className="text-sm text-muted">{copy.noUnfinished}</p> : null}
       <section id="steps" aria-labelledby="plan-steps" className="grid gap-3"><h2 id="plan-steps" className="font-display text-[23px] font-bold">{copy.stepsTitle}</h2><StoredSteps rows={view.groups.open} searchId={searchId} section="steps" /></section>
       {view.groups.afterClosing.length ? <section id="after-closing" aria-labelledby="after-closing-title" className="grid gap-3"><h2 id="after-closing-title" className="font-display text-[23px] font-bold">{copy.afterClosing}</h2><StoredSteps rows={view.groups.afterClosing} searchId={searchId} section="after-closing" /></section> : null}
-      {view.groups.later.length ? <details><summary className="min-h-11 cursor-pointer font-display text-[23px] font-bold">{copy.later} ({view.counts.later})</summary><PreviewSteps rows={view.groups.later} searchId={searchId} agreement={view.buyerAgreement} /></details> : null}
+      {view.groups.later.length ? <details><summary className="min-h-11 cursor-pointer font-display text-[23px] font-bold">{copy.later} ({view.counts.later})</summary><PreviewSteps rows={view.groups.later} searchId={searchId} agreement={view.buyerAgreement} household={view.household} hasActiveAgent={hasActiveAgent} /></details> : null}
       {([ ["completed", copy.completed], ["earlier", copy.earlierWork] ] as const).map(([key, title]) => <details key={key} id={key} className="min-w-0"><summary className="min-h-11 cursor-pointer font-display text-[23px] font-bold">{title} ({view.counts[key]})</summary><StoredSteps rows={view.groups[key]} searchId={searchId} section={key} /></details>)}
     </>}
   </main>;

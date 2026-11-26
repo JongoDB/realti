@@ -229,6 +229,8 @@ Ask your agent opens a local panel with Copy questions, never an automatic messa
 
 No agent: **Ask an agent about services and pay; ask an attorney about terms you do not understand.** No referrals, directory or default commission, form reproduction, e-sign or personalized interpretation. Review and discussion can complete the Step without a stored copy; completion never means signed, enforceable or paid. Until DOCS has an available file: **Signed copy: Not on file · Ask your agent for a copy**.
 
+For buyer and partner, show the no-agent sentence only when the search has no active realtor membership; keep the Ask your agent panel in either case. Realtors see the national explanation, state section and signed-copy guidance, but neither the no-agent sentence nor the question panel. Reuse the existing active search membership and role helpers. Claude settled this in review on 2026-11-25, under the owner's standing instruction to work autonomously; the owner can reverse it.
+
 ## Events, access and request behavior
 
 New plan_events: UUID PK; plan_id FK cascade; nullable **step_id FK SET NULL**, deal_id FK cascade, actor FK SET NULL; role, erasure marker, typed event and payload, UTC time and mutation UUID. Retain semantic key and context (manual:<step-id>) in payload. Indexes: (plan_id, created_at, id) and (step_id, created_at, id). Unique Plan and mutation ID: primary stores result; child events reference it without mutation ID. Under Plan lock, deduplicate before stale checks; retries return recorded result. Review decision 2026-11-13: a recorded mutation ID replays only for the same command and actor; another command or actor receives validation, and the primary payload records its command identity.
