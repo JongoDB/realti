@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { deals, documents, homes, plans, planStepOrigins, ruleSources, ruleVersionSources, searches, statePackReleases, stateRuleVersions, stepDocuments, steps, type PlanFacts } from "../db/schema";
 import { searchAvailable } from "../data-rights/guards";
@@ -9,6 +9,7 @@ import { isHousehold, toWorkspaceRole, workspaceRoleLabels, type WorkspaceRole }
 import { addressKey, currentJurisdictions } from "../jurisdictions/model";
 import { dealCopy } from "../copy/deals";
 import { planCopy } from "../copy/plan";
+import { sourceCheckWindow } from "../state-rules/freshness";
 import { readStepCompletionInTransaction } from "./completion";
 import { hasBuiltPlan } from "./generation";
 import { generationEvidence, privateUseForSearch } from "./evidence";
@@ -336,8 +337,10 @@ async function snapshot(tx: DomainTx, actor: string | null, searchId: string, re
   const states = [...new Set([...savedHomes.flatMap(saved => [currentJurisdictions(saved).jurisdictionState, saved.jurisdictionState]), ...pinnedStates.map(pin => pin.state)]
     .filter((state): state is string => typeof state === "string" && /^[A-Z]{2}$/.test(state)))];
   const now = new Date();
-  const overdue = await tx.select({ ruleId: ruleVersionSources.ruleId, version: ruleVersionSources.version }).from(ruleVersionSources)
-    .innerJoin(ruleSources, eq(ruleSources.sourceId, ruleVersionSources.sourceId)).where(lt(ruleSources.nextDueAt, now));
+  const sourceWindows = await tx.select({ ruleId: ruleVersionSources.ruleId, version: ruleVersionSources.version,
+    intervalDays: ruleSources.intervalDays, lastSuccessAt: ruleSources.lastSuccessAt, nextDueAt: ruleSources.nextDueAt }).from(ruleVersionSources)
+    .innerJoin(ruleSources, eq(ruleSources.sourceId, ruleVersionSources.sourceId));
+  const overdue = sourceWindows.filter(source => sourceCheckWindow(source, now).overdue);
   const loaded = await Promise.all((states.length ? states : [null]).map(state => generationEvidence.load(tx, state)));
   const packs = new Map<string, StatePack>(), checks = new Map<string, Evidence["checks"][number]>();
   for (const batch of loaded) {
