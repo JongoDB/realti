@@ -2801,7 +2801,19 @@
     "combinedMaterialEffectiveFrom": "2024-12-01",
     "timeModel": "12 months, explanatory only; never 365 days or an automatic deadline",
     "noUniversalInspectionOrClearance": true,
-    "criticalScope": "Local requiring-certificate condition; official classification; permits; limited existing-tenant discretion; section3(f)/(g); limited section2.2 financial-institution applicability."
+    "criticalScope": "Local requiring-certificate condition; official classification; permits; limited existing-tenant discretion; section3(f)/(g); limited section2.2 financial-institution applicability.",
+    "ordinaryIssuanceExcerptVerification": {
+      "method": "Offline comparison with the previously retrieved actual compiled Act99 HTML and the normative snapshot; no network request.",
+      "rawSha256": "f83c6f878215527dbc409b5affe892932cfed32d3c9cf37aca2546cdd1fef76d",
+      "rawBytes": 27340,
+      "snapshotHash": "6e2064147ea329a7d172576cee87b736d3e94d56d4f8a31f60488e62e3bddb94",
+      "locator": "Act99 section2.1(a), (a)(1) and immediately following (a)(2)",
+      "actualCondition": "If the municipal inspection reveals no violations.",
+      "actualIssuancePreface": "A municipality requiring a use and occupancy certificate shall issue the certificate in the following manner:",
+      "droppedNormativeClause": false,
+      "newSnapshotCreated": false,
+      "interpretationLimit": "All four new rules quote the actual issuance preface and no-violation condition together. The source itself has no extra issuance words after subsection(1); no missing clause is reconstructed or invented. Statutory scope/exceptions and current checker limitations remain unchanged."
+    }
   },
   "knownLimitations": [
     {
@@ -2830,5 +2842,14 @@
       "newLocalTaskScope": "The three new municipal resale-check tasks were inspected: all have effectiveFrom null and task explanations, so they do not carry this same non-null computed-start requirement. They remain unchecked and supply no local coverage or clearance. No blanket assertion about all other rule versions is made.",
       "resolution": "RLT-173 tracks generic computed-date validation. Future supported checking still requires the owner evidence, source/currentness, privacy/budget and explicit confirmation gates. Any historical v1 evidence correction requires a separately reviewed evidence-supported revision, never rewriting releases 1 or 2."
     }
-  ]
+  ],
+  "rollout": {
+    "order": "code_before_data",
+    "importRelease": 3,
+    "requiredDeploymentScope": "Every deployment reading the shared database, including beta and production, must run label-aware readers before import.",
+    "reason": "The pre-label readImportedRuleState path strictly parses all stored releases before state selection; the PA3 localTopics.label field can therefore break old readers for every state.",
+    "sqlStep": false,
+    "historicalRewritePermitted": false,
+    "deploymentIsOwnerAction": true
+  }
 }

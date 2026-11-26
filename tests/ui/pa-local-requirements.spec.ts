@@ -43,8 +43,10 @@ async function seedLocalRequirements() {
       await importStatePack(pack, { apply: true, databaseUrl: target.href, importedBy: ${JSON.stringify(buyer.userId)}, connect: async () => client });
     } finally { await client.end(); }
   `;
+  const fixtureEnv = localNodeEnv(process.env);
+  for (const key of ["NODE_ENV", "FORCE_COLOR", "NO_COLOR"]) Reflect.deleteProperty(fixtureEnv, key);
   execFileSync(process.execPath, ["--conditions=react-server", "--import", "tsx", "--input-type=module", "--eval", code], {
-    encoding: "utf8", env: localNodeEnv({ ...process.env, NODE_ENV: undefined, FORCE_COLOR: undefined, NO_COLOR: undefined }),
+    encoding: "utf8", env: fixtureEnv,
   });
   const address = { addressLine: "991 Fixture PA Lane", city: "Fixture postal city", state: "PA", zip: "15000" };
   await getDb().update(homes).set({ ...address, imageUrl: null, listingPhotoUrls: [], jurisdictionAddressKey: addressKey(address),
@@ -90,8 +92,7 @@ async function build(page: Page, f: Awaited<ReturnType<typeof seedLocalRequireme
 async function expectSharedReason(page: Page) {
   const card = page.locator("#steps li").filter({ has: page.getByRole("link", { name: localTitle, exact: true }) });
   await expect(card).toHaveCount(1);
-  await expect(card).toContainText("Transfer tax");
-  await expect(card).toContainText("Resale inspection/certificate");
+  await expect(card.locator(":scope > p").first()).toHaveText("Some information is not on file. Ask your title company to confirm it before relying on this part of the Plan. Missing guidance: Excise tax; Recordation tax; Resale inspection/certificate; Transfer tax.");
   return card;
 }
 

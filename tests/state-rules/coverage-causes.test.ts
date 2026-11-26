@@ -73,6 +73,28 @@ describe("docs/specs/state-rules.md: bounded local coverage display causes", () 
     expect(shared(result)[0].coverageCauses).toEqual(["Recordation tax"]);
     expect(result.readiness!.gaps.find(gap => gap.text === text)?.coverageCauses).toEqual(["Recordation tax"]);
   });
+  it.each([false, true])("conflicting replacement retains transfer causes when local coverage is %s", locallyCovered => {
+    const p = pack(); zeroTaxes(p);
+    p.coverage.localTopics = p.coverage.localTopics?.filter(entry => entry.topic === "disclosure");
+    if (locallyCovered) coverLocal(p);
+    const priced = statePackSchema.parse(taxPack("MD")); p.facts = priced.facts;
+    const original = priced.rules[0], replacement = structuredClone(original);
+    replacement.ruleId = "MD.conflicting.tax";
+    if (replacement.effect.kind !== "tax") throw new Error("Fixture must be a tax");
+    replacement.effect.componentId = "MD.conflicting.transfer";
+    replacement.effect.combination = { groupId: "MD.different.group", mode: "replace", replacesComponentIds: ["MD.state.transfer"] };
+    p.rules.push(original, replacement);
+    const row = p.coverage.taxes.find(row => Object.keys(row.scope).length === 1 && row.taxKind === "transfer")!;
+    row.zero = false; row.componentIds = ["MD.state.transfer", "MD.conflicting.transfer"];
+    const result = evaluate(p, { ...facts, "money.consideration": confirmed(10000000), "events.closing": confirmed({ on: "2026-11-26", at: null, zone: null }) });
+    expect(result.taxes!.lines.every(line => line.amountCents === null)).toBe(true);
+    expect(result.taxes!.conflicts).toHaveLength(1);
+    const causes = locallyCovered ? ["Transfer tax"] : ["Resale inspection/certificate", "Transfer tax"];
+    expect(shared(result)).toHaveLength(1);
+    expect(shared(result)[0].coverageCauses).toEqual(causes);
+    expect(result.readiness!.gaps.find(gap => gap.text === text)?.coverageCauses).toEqual(causes);
+    expect(result.readiness!.ready).toBe(false);
+  });
   it("unlabelled legacy packs preserve their four-field gap envelopes", () => {
     const p = pack(); p.coverage.localTopics = p.coverage.localTopics?.map(({ topic, scopeField }) => ({ topic, scopeField }));
     expect(shared(evaluate(p))).toEqual([

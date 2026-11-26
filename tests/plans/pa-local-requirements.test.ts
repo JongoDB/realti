@@ -89,9 +89,7 @@ describe("docs/specs/state-pa.md and docs/specs/plan.md — RLT-43 local require
         dueOn: null, countsFromOn: null, countsFromKey: null, periodDays: null, dayBasis: null, countingConvention: null },
       origin: { originKind: "gap", contextKey: contextKey(f.home), phase: "pre_offer", generatedFields: { askRole: "title" } },
     });
-    const details = `${rows[0].step.reason}\n${rows[0].origin.generatedFields.fullText}`;
-    expect(details).toMatch(/Transfer tax/i);
-    expect(details).toMatch(/Resale inspection\s*\/\s*certificate/i);
+    expect(rows[0].step.reason).toBe("Some information is not on file. Ask your title company to confirm it before relying on this part of the Plan. Missing guidance: Excise tax; Recordation tax; Resale inspection/certificate; Transfer tax.");
   });
 
   it("retains the exact existing reason for unrelated gaps with no cause metadata", () => {
