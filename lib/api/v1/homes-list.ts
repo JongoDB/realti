@@ -33,7 +33,7 @@ export async function readHomesList(actorUserId: string | null, searchId: string
   const homes = shown.map(home => {
     const formattedAddress = formatPostalAddress(home);
     const href = `/s/${searchId}/homes/${home.id}`;
-    const links = { open: href, "open-new-tab": href, listing: home.canonicalUrl, edit: `${href}/edit` };
+    const links = { open: href, "open-new-tab": href, plan: `/s/${searchId}/plan?homeId=${home.id}`, listing: home.canonicalUrl, edit: `${href}/edit` };
     const actions = homeTileActions(access.role, { hasAddress: Boolean(formattedAddress), canRemove: home.canRemove })
       .map(key => key in links ? { key, href: links[key as keyof typeof links] } : { key });
     return { ...home, formattedAddress, actions };
