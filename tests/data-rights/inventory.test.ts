@@ -21,8 +21,9 @@ describe("docs/specs/data-rights.md", () => {
       const retainedActorTables = new Set(["session", "account", "passkey", "state_pack_releases", "notification_users", "data_deletion_requests", "rule_review_items", "rule_corrections", "rule_status_events", "rule_status_projection"]);
       expect(references.filter(fk => fk.target === "user" && !scopeTables.has(fk.source) && !retainedActorTables.has(fk.source))).toEqual([]);
       // Shared public audit survives erasure; every actor FK is nullable SET NULL.
-      // Correction input is additionally scrubbed by the 0023 erasure trigger,
-      // with full row and export proofs in rule-review-schema/review-queue tests.
+      // Account-phase adapter: eraseAccountCorrections (data-rights/account-corrections).
+      // TRUST calls it before deleteUser; 0023 SET NULL also scrubs as a fallback.
+      // correction-erasure tests cover both orders; review-queue proves export privacy.
       const ruleActors=(await db.query<{source:string;column:string;action:string;nullable:boolean}>(`SELECT child.relname AS source,a.attname AS column,k.confdeltype AS action,NOT a.attnotnull AS nullable
         FROM pg_constraint k JOIN pg_class child ON child.oid=k.conrelid JOIN pg_class parent ON parent.oid=k.confrelid
         JOIN pg_attribute a ON a.attrelid=k.conrelid AND a.attnum=ANY(k.conkey)
@@ -35,6 +36,14 @@ describe("docs/specs/data-rights.md", () => {
         {source:"rule_status_projection",column:"confirmed_by",action:"n",nullable:true},
       ]);
     } finally { await db.close(); }
+  });
+
+  it("registers correction cleanup only in the future account phase",async()=>{
+    const inventory=await import("../../lib/data-rights/erasure");
+    const steps="accountErasureSteps" in inventory?inventory.accountErasureSteps:undefined;
+    const {eraseAccountCorrections}=await import("../../lib/data-rights/account-corrections");
+    expect(steps).toEqual([{table:"rule_corrections",phase:"account_cleanup",apply:eraseAccountCorrections}]);
+    expect(inventory.erasureStages.some(stage=>stage.table==="rule_corrections")).toBe(false);
   });
 
   it("erases populated legacy, CORE, PLAN, OFFER, home-facts and NOTIFY storage while another household and public data survive", async () => {

@@ -1,7 +1,8 @@
+import { isOperationalReviewCause } from "./review-policy";
 import { z } from "zod";
 import { canonicalJson, readinessKeys, ruleContentHash, ruleSchema, statePackSchema, type Rule, type StatePack } from "./model";
 import { importedEnvelope } from "./packs";
-import { isRulesOwner, passingRuleCheck, reviewTransaction } from "./review";
+import { isRulesOwner, passingRuleCheck, reviewTransaction, createRuleCheckReadContext } from "./review";
 import { ruleCitations, snapshotEvidence, sourceParagraphs } from "./review-evidence";
 import { ruleAIAvailability } from "./ai-config";
 import { pageNumbers } from "./source-text";
@@ -33,6 +34,8 @@ async function lockedItem(db: RulesConnection, input: { itemId: string; expected
 async function candidateContext(db: RulesConnection, row: Item) {
   const context = contextOf(row.context);
   if (context) return context;
+  const linked=await linkedCandidate(db,row);
+  if(linked.present)return linked.row?contextOf(linked.row.context):null;
   const loaded = (await db.query<{ pack: unknown }>(`SELECT p.pack FROM state_rule_versions v JOIN state_pack_releases p ON p.id=v.pack_id
     WHERE v.rule_id=$1 AND v.version=$2`, [row.rule_id, row.version])).rows[0];
   return loaded ? contextOf(loaded.pack) : null;
@@ -138,7 +141,8 @@ export async function resolveRuleReviewItem(db: RulesConnection, actor: ReviewAc
     }
     if (row.revision !== parsed.data.expectedRevision) return { ok: false as const, code: "stale_rule" };
     if (row.state !== "pending") return { ok: false as const, code: "item_resolved" };
-    if (row.cause !== "privacy_evidence" && (/check|mismatch|insufficient_evidence|refusal|max_tokens|invalid_output/.test(row.cause) || findings(row.findings).length)) {
+    if (isOperationalReviewCause(row.cause) && parsed.data.disposition!=="dismissed") return {ok:false as const,code:"invalid_transition"};
+    if (!isOperationalReviewCause(row.cause) && (/check|mismatch|insufficient_evidence/.test(row.cause) || findings(row.findings).length)) {
       const linked = await linkedCandidate(db, row, true);
       if (linked.present && !linked.row) return { ok: false as const, code: "check_not_passed" };
       const selected = linked.row ?? row;
@@ -216,9 +220,10 @@ export async function ruleReviewOverview(db: RulesConnection, actor: ReviewActor
   const loaded = (await db.query<Loaded>(`SELECT v.rule_id,v.version,v.envelope,v.content_hash,r.pack,p.status,p.verification_badge,p.revision,p.last_verified_at,p.confirmed_at,p.attribution,u.name AS reviewer,p.basis
     FROM state_rule_versions v JOIN state_pack_releases r ON r.id=v.pack_id LEFT JOIN rule_status_projection p USING(rule_id,version)
     LEFT JOIN public."user" u ON u.id=p.confirmed_by ORDER BY v.rule_id,v.version DESC`)).rows;
+  const readContext=await createRuleCheckReadContext(db);
   for (const row of loaded) {
     const rule = parsedRule(row.envelope), context = contextOf(row.pack); if (!rule || !context) continue;
-    const pass = await passingRuleCheck(db, rule, context, now);
+    const pass = await passingRuleCheck(db, rule, context, now,undefined,readContext);
     const status = row.status ?? "AI-drafted";
     rules.push({ ruleId: row.rule_id, version: row.version, contentHash: row.content_hash, rule: { ...rule, status, lastVerifiedAt: optionalIso(row.last_verified_at) },
       status, verificationBadge: row.verification_badge ?? "AI-drafted", revision: row.revision ?? 1,
@@ -229,18 +234,19 @@ export async function ruleReviewOverview(db: RulesConnection, actor: ReviewActor
   const queue: RuleReviewItemView[] = [];
   const items = (await db.query<Item>("SELECT * FROM rule_review_items ORDER BY CASE WHEN state='pending' THEN 0 ELSE 1 END,created_at,id")).rows;
   for (const row of items) {
+    if(row.cause==="initial_drafting_closed")continue;
     const linked = await linkedCandidate(db, row);
     const candidate = parsedRule(linked.present ? linked.row?.candidate : row.candidate), context = await candidateContext(db, linked.row ?? row);
     const currentRule = linked.present ? parsedRule(row.candidate) : rules.find(r => r.ruleId === row.rule_id && r.version === row.version)?.rule ?? rules.find(r => r.ruleId === row.rule_id)?.rule ?? null;
-    queue.push({ id: row.id, ruleId: row.rule_id, version: row.version, state: row.state, kind: row.cause === "candidate" || candidate ? "candidate" : "check",
+    queue.push({ id: row.id, ruleId: row.rule_id, version: row.version, state: row.state, kind: isOperationalReviewCause(row.cause)?"operational":row.cause === "candidate" || candidate ? "candidate" : "check",
       cause: row.cause, revision: row.revision, candidate, context, currentRule, contentHash: row.content_hash, evidenceHash: row.evidence_hash,
       findings: findings(row.findings), createdAt: iso(row.created_at), updatedAt: iso(row.updated_at), dispositionReason: row.disposition_reason,
       citations: await evidenceViews(db, candidate ?? currentRule, context, now), ...await auditViews(db, row.rule_id, row.version), sourceDiffs: await sourceDiffs(db, row, now) });
   }
-  type Correction = { id: string; rule_id: string; version: number; submitter_role: string; submitter_attribution: string; submitter_name: string | null; category: string; field: string; suggested_value: unknown; source_id: string | null; locator: unknown; state: string; revision: number; created_at: Date | string; disposition_reason: string | null };
-  const corrections: RuleCorrectionView[] = (await db.query<Correction>(`SELECT c.id,c.rule_id,c.version,c.submitter_role,c.submitter_attribution,u.name AS submitter_name,c.category,c.field,c.suggested_value,c.source_id,c.locator,c.state,c.revision,c.created_at,c.disposition_reason
-    FROM rule_corrections c LEFT JOIN public."user" u ON u.id=c.submitter_id ORDER BY CASE WHEN c.state='pending' THEN 0 ELSE 1 END,c.created_at,c.id`)).rows.map(c => ({ id: c.id, ruleId: c.rule_id, version: c.version,
-    submitterRole: c.submitter_role, submitter: c.submitter_attribution === "erased" ? "Erased account" : c.submitter_name ?? "Not on file", category: c.category,
+  type Correction = { id: string; rule_id: string; version: number; submitter_role: string | null; category: string; field: string | null; suggested_value: unknown; source_id: string | null; locator: unknown; state: string; revision: number; created_at: Date | string; disposition_reason: string | null };
+  const corrections: RuleCorrectionView[] = (await db.query<Correction>(`SELECT c.id,c.rule_id,c.version,c.submitter_role,c.category,c.field,c.suggested_value,c.source_id,c.locator,c.state,c.revision,c.created_at,c.disposition_reason
+    FROM rule_corrections c ORDER BY CASE WHEN c.state='pending' THEN 0 ELSE 1 END,c.created_at,c.id`)).rows.map(c => ({ id: c.id, ruleId: c.rule_id, version: c.version,
+    submitterRole: c.submitter_role, category: c.category,
     field: c.field, suggestedValue: c.suggested_value, sourceId: c.source_id, locator: c.locator, state: c.state, revision: c.revision, createdAt: iso(c.created_at), dispositionReason: c.disposition_reason }));
   const sources: RuleReviewOverview["sources"] = [];
   const available = (await db.query<{ source_id: string; hash: string }>(`SELECT DISTINCT ON (s.source_id) s.source_id,p.hash FROM rule_sources s JOIN rule_source_snapshots p ON p.source_id=s.source_id
@@ -259,7 +265,7 @@ export async function ruleReviewOverview(db: RulesConnection, actor: ReviewActor
     FROM rule_usage WHERE provider='rule_ai' AND ((budget_bucket='initial' AND period='lifetime') OR (budget_bucket='monthly' AND period=$1)) GROUP BY budget_bucket`, [period])).rows;
   const initial = ruleAIAvailability(env, "initial"), monthly = ruleAIAvailability(env, "monthly");
   const privacyPaused = queue.some(item => item.cause === "privacy_evidence" && item.state === "pending");
-  return { rules, queue, corrections, sources, jobs, budgets: { initial: { capMicros: initial.budgetMicros, usedMicros: Number(usage.find(u => u.budget_bucket === "initial")?.used ?? 0) },
+  return { rules, queue, corrections, sources, jobs, budgets: { initial: { capMicros: initial.budgetMicros, usedMicros: Number(usage.find(u => u.budget_bucket === "initial")?.used ?? 0),closedStates:items.filter(i=>i.cause==="initial_drafting_closed"&&i.state==="resolved").flatMap(i=>{const state=(i.context as {state?:unknown})?.state;return typeof state==="string"&&["PA","MD","NC"].includes(state)?[state]:[];}) },
     monthly: { capMicros: monthly.budgetMicros, usedMicros: Number(usage.find(u => u.budget_bucket === "monthly")?.used ?? 0), period } },
     live: { enabled: !privacyPaused && (initial.enabled || monthly.enabled), path: initial.path, disabledReasons: [...new Set([...(initial.enabled || monthly.enabled ? [] : monthly.disabledReasons), ...(privacyPaused ? ["privacy_evidence"] : []), ...initial.warnings])] } };
 }

@@ -19,11 +19,11 @@ describe("docs/specs/state-rules.md · RLT-38 owner review UI",()=>{
   const html=renderToStaticMarkup(createElement(RuleReviewPanel,{view:overview(),filters:{state:"NC",cause:"checker_mismatch",status:"pending"}}));
   expect(html).toContain("No review items match these filters.");expect(html).not.toContain('id="review-oldest"');
  });
- it("shows structured existing corrections with disposition forms but omits private submitter identity",async()=>{
+ it("shows structured existing corrections and their submitter role with disposition forms",async()=>{
   const {RuleReviewPanel}=await import("../../app/admin/state-rules/review-panel");const view=overview();
-  view.corrections=[{id:"correction-fixture",ruleId:"PA.public.review",version:1,submitterRole:"attorney",submitter:"PRIVATE-SUBMITTER-ID",category:"deadline",field:"effect.offset",suggestedValue:5,sourceId:null,locator:null,state:"pending",revision:3,createdAt:"2026-11-21T12:00:00Z",dispositionReason:null}];
+  view.corrections=[{id:"correction-fixture",ruleId:"PA.public.review",version:1,submitterRole:"attorney",category:"deadline",field:"effect.offset",suggestedValue:5,sourceId:null,locator:null,state:"pending",revision:3,createdAt:"2026-11-21T12:00:00Z",dispositionReason:null}];
   const html=renderToStaticMarkup(createElement(RuleReviewPanel,{view,filters:{}}));
-  expect(html).toContain('name="itemId" value="correction-fixture"');expect(html).toContain("attorney");expect(html).not.toContain("PRIVATE-SUBMITTER-ID");
+  expect(html).toContain('name="itemId" value="correction-fixture"');expect(html).toContain("attorney");
  });
  it("keeps manual disposition and candidate editing usable without live keys",async()=>{
   const {RuleReviewPanel}=await import("../../app/admin/state-rules/review-panel");

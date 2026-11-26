@@ -38,8 +38,9 @@ export async function reserveIngestion(db: RulesConnection, source: Source, key:
   });
 }
 export async function settleIngestion(db: RulesConnection, jobId: string, credits: number|null, state: "succeeded"|"failed"|"postponed", code: string|null, now: Date) {
-  await db.query("UPDATE rule_usage SET actual_credits=$2,settled_at=$3 WHERE job_id=$1",[jobId,credits,credits===null?null:now]);
-  await db.query("UPDATE rule_jobs SET state=$2,error_code=$3,finished_at=$4,lease_until=NULL WHERE id=$1",[jobId,credits===null?"uncertain":state,code,now]);
+  const settled=await db.query("UPDATE rule_usage u SET actual_credits=$2,settled_at=$3 FROM rule_jobs j WHERE u.job_id=$1 AND j.id=u.job_id AND j.job_type='ingest' RETURNING u.job_id",[jobId,credits,credits===null?null:now]);
+  if(!settled.rows.length)throw new IngestionError("reservation_not_uncertain");
+  await db.query("UPDATE rule_jobs SET state=$2,error_code=$3,finished_at=$4,lease_until=NULL WHERE id=$1 AND job_type='ingest'",[jobId,credits===null?"uncertain":state,code,now]);
 }
 export async function hostDelay(db: RulesConnection, source: Source, jobId: string, delayMs: number, now: Date) {
   try {return await ingestionTransaction(db, async () => {
@@ -57,7 +58,7 @@ export async function hostDelay(db: RulesConnection, source: Source, jobId: stri
 export async function settleReservation(db:RulesConnection,jobId:string,credits:number,now:Date) {
   if(!Number.isInteger(credits)||credits<0||credits>2147483647) throw new IngestionError("invalid_credits");
   return ingestionTransaction(db,async()=>{
-    const {rows}=await db.query<{state:string;lease_until:Date|null;settled_at:Date|null;error_code:string|null}>("SELECT j.state,j.lease_until,j.error_code,u.settled_at FROM rule_jobs j JOIN rule_usage u ON u.job_id=j.id WHERE j.id=$1 FOR UPDATE OF j,u",[jobId]);
+    const {rows}=await db.query<{state:string;lease_until:Date|null;settled_at:Date|null;error_code:string|null}>("SELECT j.state,j.lease_until,j.error_code,u.settled_at FROM rule_jobs j JOIN rule_usage u ON u.job_id=j.id WHERE j.id=$1 AND j.job_type='ingest' FOR UPDATE OF j,u",[jobId]);
     const row=rows[0];
     if(!row||row.settled_at||!(row.state==='uncertain'||row.state==='failed'||(row.state==='leased'&&row.lease_until&&new Date(row.lease_until)<=now))) throw new IngestionError("reservation_not_uncertain");
     await settleIngestion(db,jobId,credits,"failed",row.state==="leased"?"lease_expired":row.error_code ?? "billing_settled",now);

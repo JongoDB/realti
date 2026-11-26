@@ -7,7 +7,7 @@ import { Client } from "pg";
 import { getSession } from "../auth";
 import { getDb } from "../db/client";
 import { ruleJobs, ruleSourceSnapshots, ruleSources, ruleUsage } from "../db/schema";
-import { desc, inArray, sql } from "drizzle-orm";
+import { desc, eq, inArray, sql } from "drizzle-orm";
 import {pageNumbers} from "./source-text";
 import { settleReservation, liveFirecrawl } from "./jobs";
 import { FirecrawlSourceIngestor } from "./providers/firecrawl";
@@ -56,7 +56,7 @@ export async function rulesOverview() {
   await requireRulesAdmin();
   const db=getDb();const live=liveFirecrawl(process.env);const period=new Date().toISOString().slice(0,7);
   const sources=await db.select().from(ruleSources).orderBy(ruleSources.sourceId);
-  const jobs=await db.select().from(ruleJobs).orderBy(desc(ruleJobs.createdAt)).limit(30);
+  const jobs=await db.select().from(ruleJobs).where(eq(ruleJobs.jobType,"ingest")).orderBy(desc(ruleJobs.createdAt)).limit(30);
   const snapshots=await db.select({sourceId:ruleSourceSnapshots.sourceId,hash:ruleSourceSnapshots.hash,text:ruleSourceSnapshots.normalizedText,fetchedAt:ruleSourceSnapshots.fetchedAt,pages:ruleSourceSnapshots.pageMap}).from(ruleSourceSnapshots).orderBy(desc(ruleSourceSnapshots.fetchedAt)).limit(30);
   const [usage]=await db.select({used:sql<number>`coalesce(sum(case when ${ruleUsage.settledAt} is null then ${ruleUsage.reservedCredits} else ${ruleUsage.actualCredits} end),0)::integer`}).from(ruleUsage).where(sql`${ruleUsage.provider}='firecrawl' AND ${ruleUsage.period}=${period}`);
   const reservations=jobs.length?await db.select().from(ruleUsage).where(inArray(ruleUsage.jobId,jobs.map(j=>j.id))):[];

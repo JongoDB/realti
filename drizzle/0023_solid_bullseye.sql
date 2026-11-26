@@ -32,9 +32,9 @@ CREATE TABLE "rule_corrections" (
 	"version" integer NOT NULL,
 	"submitter_id" text,
 	"submitter_attribution" text DEFAULT 'not_recorded' NOT NULL,
-	"submitter_role" text NOT NULL,
+	"submitter_role" text,
 	"category" text NOT NULL,
-	"field" text NOT NULL,
+	"field" text,
 	"suggested_value" jsonb,
 	"source_id" text,
 	"locator" jsonb,
@@ -130,7 +130,8 @@ CREATE INDEX "rule_checks_review_idx" ON "rule_checks" USING btree ("review_item
 CREATE INDEX "rule_corrections_queue_idx" ON "rule_corrections" USING btree ("state","created_at");--> statement-breakpoint
 CREATE INDEX "rule_corrections_submitter_idx" ON "rule_corrections" USING btree ("submitter_id","created_at");--> statement-breakpoint
 CREATE INDEX "rule_review_items_queue_idx" ON "rule_review_items" USING btree ("state","created_at");--> statement-breakpoint
-CREATE INDEX "rule_review_items_rule_idx" ON "rule_review_items" USING btree ("rule_id","version");--> statement-breakpoint
+CREATE INDEX "rule_review_items_rule_idx" ON "rule_review_items" USING btree ("rule_id","version");
+--> statement-breakpoint
 -- Only the new audit tables receive guards. Existing immutable rules stay intact.
 CREATE FUNCTION public.rule_review_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -157,17 +158,26 @@ BEGIN
   ELSIF TG_TABLE_NAME = 'rule_review_items' THEN
     IF OLD.resolved_by IS NOT NULL AND NEW.resolved_by IS NULL THEN NEW.resolved_attribution := 'erased'; END IF;
   ELSIF TG_TABLE_NAME = 'rule_corrections' THEN
-    IF OLD.submitter_id IS NOT NULL AND NEW.submitter_id IS NULL THEN
+    IF (OLD.submitter_id IS NOT NULL AND NEW.submitter_id IS NULL) OR OLD.submitter_attribution='erased' THEN
+      NEW.submitter_id := NULL;
       NEW.submitter_attribution := 'erased';
       -- Data-rights: remove private correction input while keeping deidentified
-      -- public rule linkage, category, role, dates and disposition state.
-      NEW.field := 'erased';
+      -- public rule linkage, category, dates and disposition state.
+      NEW.submitter_role := NULL;
+      NEW.field := NULL;
+      NEW.source_id := NULL;
+      NEW.resolved_by := NULL;
+      NEW.resolved_attribution := 'erased';
       NEW.suggested_value := NULL;
       NEW.locator := NULL;
       NEW.disposition_reason := NULL;
+      IF OLD.submitter_attribution<>'erased' THEN NEW.revision := OLD.revision + 1; END IF;
+    END IF;
+    IF OLD.resolved_by IS NOT NULL AND NEW.resolved_by IS NULL THEN
+      NEW.resolved_attribution := 'erased';
+      NEW.disposition_reason := NULL;
       NEW.revision := OLD.revision + 1;
     END IF;
-    IF OLD.resolved_by IS NOT NULL AND NEW.resolved_by IS NULL THEN NEW.resolved_attribution := 'erased'; END IF;
   END IF;
   RETURN NEW;
 END;

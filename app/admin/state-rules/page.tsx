@@ -50,7 +50,7 @@ export default async function RulesAdminPage({searchParams}: {searchParams?:Prom
             </li>)}</ul>}
           </section>
           <section aria-labelledby="jobs-heading" className={card}><h2 id="jobs-heading" className="font-display text-xl font-bold">{c.jobs}</h2>
-            {!view.jobs.length?<p className="mt-3 text-sm text-muted">{c.noJobs}</p>:<ul className="mt-3 flex flex-col gap-3">{view.jobs.map((job) => <li key={job.id} className="border-t border-line pt-3 text-sm">
+            {!view.jobs.some(job=>job.jobType==="ingest")?<p className="mt-3 text-sm text-muted">{c.noJobs}</p>:<ul className="mt-3 flex flex-col gap-3">{view.jobs.filter(job=>job.jobType==="ingest").map((job) => <li key={job.id} className="border-t border-line pt-3 text-sm">
               <p className="font-semibold break-words">{job.sourceId}</p><p>{c.states[job.state] ?? c.notOnFile} · {date(job.createdAt)}</p>{job.errorCode?<p className="mt-1 text-no-text">{rulesError(job.errorCode)}</p>:null}
               <p>{c.recordedCredits}: {view.reservations.find(r=>r.jobId===job.id)?.actualCredits ?? c.notOnFile}</p>
               {view.reservations.some(r=>r.jobId===job.id&&!r.settledAt)&&(job.state==="uncertain"||job.state==="failed"||(job.state==="leased"&&job.leaseUntil&&new Date(job.leaseUntil)<new Date()))?<SettleReservationForm jobId={job.id}/>:null}

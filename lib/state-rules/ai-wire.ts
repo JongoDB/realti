@@ -82,11 +82,23 @@ function providerSchema(schema: z.ZodType): JSONSchema {
       Object.assign(context.jsonSchema, z.toJSONSchema(flatConditionSchema));
     }
   } }) as JSONSchema;
-  const allowed = new Set(["type", "properties", "required", "additionalProperties", "anyOf", "oneOf", "items", "$ref", "$defs", "enum", "const"]);
+  const allowed = new Set(["type", "properties", "required", "additionalProperties", "anyOf", "allOf", "items", "$ref", "$defs", "enum", "const"]);
   function clean(value: unknown, dictionary = false): unknown {
     if (Array.isArray(value)) return value.map(item => clean(item));
     if (!value || typeof value !== "object") return value;
-    return Object.fromEntries(Object.entries(value).filter(([key]) => dictionary || allowed.has(key)).map(([key, item]) => [key, clean(item, key === "properties" || key === "$defs")]));
+    const result = Object.fromEntries(Object.entries(value)
+      .map(([key, item]) => [dictionary ? key : key === "oneOf" ? "anyOf" : key, item] as const)
+      .filter(([key]) => dictionary || allowed.has(key))
+      .map(([key, item]) => [key, clean(item, key === "properties" || key === "$defs")]));
+    if (!dictionary && Array.isArray(result.type)) {
+      const union = result.type.map(type => ({ type }));
+      delete result.type;
+      if (result.anyOf) {
+        result.allOf = [...(Array.isArray(result.allOf) ? result.allOf : []), { anyOf: result.anyOf }, { anyOf: union }];
+        delete result.anyOf;
+      } else result.anyOf = union;
+    }
+    return result;
   }
   const cleaned = clean(raw) as JSONSchema;
   const definitions = (cleaned.$defs ?? {}) as Record<string, JSONSchema>;
@@ -145,7 +157,6 @@ function compactStaticSchema(schema: JSONSchema): JSONSchema {
     if (Array.isArray(object.anyOf)) {
       // Equivalent primitive unions and operator alternatives, not relaxed shapes.
       const alternatives = object.anyOf as JSONSchema[];
-      if (alternatives.every(item => Object.keys(item).length === 1 && typeof item.type === "string")) return { type: alternatives.map(item => item.type) };
       const groups = new Map<string, JSONSchema[]>();
       const others: JSONSchema[] = [];
       for (const item of alternatives) {

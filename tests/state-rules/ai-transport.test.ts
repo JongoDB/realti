@@ -87,22 +87,24 @@ describe("docs/specs/state-rules.md: Messages transport and privacy", () => {
       expect(JSON.stringify(failure)).not.toContain("SECRET");
     }
   });
-  it("sends top-level Gateway hard filters and fails closed on documented raw response lacking privacy evidence", async () => {
-    const fetch = vi.fn(async () => response(message({ model: "anthropic/claude-opus-5.5", providerMetadata: { gateway: { provider: "anthropic", enabledZeroDataRetention: true, credentialType: "system" } } })));
-    const ai = createLiveRuleAI({ ...env, RULES_AI_RETENTION_PATH: "gateway_zdr" }, "monthly", { fetch });
-    await expect(ai.check(candidate, [section])).rejects.toMatchObject({ code: "privacy_evidence", metadata: { usage: { inputTokens: 700, outputTokens: 4000 }, privacy: { requestedModel: "anthropic/claude-opus-5.5", returnedModel: "anthropic/claude-opus-5.5" } } });
-    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("https://ai-gateway.vercel.sh/v1/messages");
-    expect(JSON.parse(String(init.body))).toMatchObject({ providerOptions: { gateway: { zeroDataRetention: true, only: ["anthropic"] } } });
-    await expect(ai.check(candidate, [section])).rejects.toMatchObject({ code: "disabled" });
-    expect(fetch).toHaveBeenCalledTimes(1);
+  it("builds Gateway hard filters purely while the live adapter remains disabled", async () => {
+    const prepared = prepareCheckRequest(candidate, [section], "gateway_zdr");
+    const { messagesRequestBody } = await import("../../lib/state-rules/providers/anthropic");
+    expect(typeof messagesRequestBody).toBe("function");
+    expect(messagesRequestBody(prepared, "gateway_zdr")).toMatchObject({
+      model: "anthropic/claude-opus-5.5",
+      providerOptions: { gateway: { zeroDataRetention: true, only: ["anthropic"] } },
+    });
+    expect(prepared.body).not.toHaveProperty("providerOptions");
+    const direct = prepareCheckRequest(candidate, [section], "anthropic_zdr");
+    expect(messagesRequestBody(direct, "anthropic_zdr")).toEqual(direct.body);
   });
-  it.each(["refusal", "max_tokens", null])("missing Gateway privacy evidence pauses even a %s response", async stop_reason => {
-    const fetch = vi.fn(async () => response(message({ model: "anthropic/claude-opus-5.5", stop_reason, content: [{ type: "text", text: "SECRET INVALID OUTPUT" }] })));
-    const ai = createLiveRuleAI({ ...env, RULES_AI_RETENTION_PATH: "gateway_zdr" }, "monthly", { fetch });
-    await expect(ai.check(candidate, [section])).rejects.toMatchObject({ code: "privacy_evidence" });
+  it.each(["initial", "monthly"] as const)("unmapped Gateway makes zero calls for %s even with every other gate open", async allowance => {
+    const fetch = vi.fn();
+    const ai = createLiveRuleAI({ ...env, RULES_AI_RETENTION_PATH: "gateway_zdr" }, allowance, { fetch });
     await expect(ai.check(candidate, [section])).rejects.toMatchObject({ code: "disabled" });
-    expect(fetch).toHaveBeenCalledTimes(1);
+    await expect(ai.draft({ ruleId: candidate.ruleId, version: 1, state: "PA", topic: candidate.topic, phase: candidate.phase, askRole: candidate.askRole, effectKind: "task", facts: [] }, [section], 1)).rejects.toMatchObject({ code: "disabled" });
+    expect(fetch).not.toHaveBeenCalled();
   });
   it.each([400, 401, 402, 403, 404, 422, 429, 500, 503])("HTTP %s makes one attempt and exposes no provider body", async status => {
     const fetch = vi.fn(async () => response({ type: "error", error: { type: "fixture", message: "SECRET PRIVATE SOURCE" } }, status));

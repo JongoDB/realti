@@ -74,6 +74,10 @@ describe("docs/specs/state-rules.md: calendar import warnings gate owner review"
     const target = { ruleId: pack.rules[0].ruleId, version: 1 };
     expect(await setRuleStatus(db, actor, { ...target, expectedRevision: 1, action: "needs-re-check", reason: "Owner requested review" }, env)).toEqual({ ok: true, revision: 2 });
     await importChangedCalendar();
+    // Isolate the calendar warning from the newer needs-re-check fence: even a
+    // new source-only pass cannot clear an exact-calendar-version change.
+    const evidence=await evidenceForRule(db,pack.rules[0],pack);if(!evidence.ok)throw new Error(evidence.code);
+    await db.query("INSERT INTO rule_checks(rule_id,version,stage,content_hash,evidence_hash,result,checked_at) VALUES($1,1,'check',$2,$3,'pass',clock_timestamp())",[pack.rules[0].ruleId,ruleContentHash(pack.rules[0]),evidence.evidenceHash]);
     expect(await setRuleStatus(db, actor, { ...target, expectedRevision: 2, action: "restore-draft", reason: "The old-calendar pass is insufficient" }, env)).toEqual({ ok: false, code: "unresolved_finding" });
     expect((await db.query("SELECT status,revision FROM rule_status_projection")).rows).toEqual([{ status: "needs-re-check", revision: 2 }]);
   });

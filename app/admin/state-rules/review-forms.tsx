@@ -8,6 +8,7 @@ import { reviewCopy as c, ruleReviewError } from "@/lib/copy/state-rules";
 import { ruleReviewAction } from "./review-actions";
 import type {ReviewOperation} from "@/lib/state-rules/review-admin";
 
+const maxSelections=20;
 const sourceKey=(source:{sourceId:string;snapshotHash:string})=>`${source.sourceId}:${source.snapshotHash}`;
 
 export type ReviewField={name:string;label:string;value?:string;type?:"text"|"number"|"textarea"|"select";required?:boolean;maxLength?:number;options?:{value:string;label:string}[]};
@@ -29,10 +30,10 @@ export function ReviewActionForm({operation,target,fields=[],label,disabled=fals
     <input type="hidden" name="operation" value={operation}/>
     {Object.entries(target).map(([key,value])=><input type="hidden" name={key} value={value} key={key}/>)}
     {ai?<input type="hidden" name="requestId" value={attemptId}/>:null}
-    {sourceOptions?<fieldset className="min-w-0"><legend className="text-sm font-semibold">{c.chooseSource}</legend>
+    {sourceOptions?<fieldset className="min-w-0"><legend className="text-sm font-semibold">{c.chooseSource}</legend><p className="mt-1 text-sm text-muted">{c.sourceLimit}</p>
       <input type="hidden" name="selections" value={JSON.stringify(sourceOptions.flatMap(source=>{const selection=selected[sourceKey(source)];return selection?[{sourceId:source.sourceId,snapshotHash:source.snapshotHash,firstParagraph:Number(selection.first),lastParagraph:Number(selection.last)}]:[];}))}/>
       <div className="mt-2 space-y-3">{sourceOptions.map(source=>{const key=sourceKey(source);return <div key={key} className="min-w-0 rounded-control border border-line p-3">
-        <label className="flex min-h-11 items-center gap-2 text-sm break-words"><input type="checkbox" checked={!!selected[key]} onChange={event=>setSelected(old=>{const next={...old};if(event.target.checked)next[key]={first:"1",last:String(source.paragraphCount)};else delete next[key];return next;})} className="size-4 shrink-0 accent-brand"/>{source.sourceId}</label>
+        <label className="flex min-h-11 items-center gap-2 text-sm break-words"><input type="checkbox" checked={!!selected[key]} disabled={!selected[key]&&sourceOptions.filter(source=>!!selected[sourceKey(source)]).length>=maxSelections} onChange={event=>setSelected(old=>{const next={...old};if(event.target.checked){if(sourceOptions.filter(source=>!!old[sourceKey(source)]).length>=maxSelections&&!old[key])return old;next[key]={first:"1",last:String(source.paragraphCount)};}else delete next[key];return next;})} className="size-4 shrink-0 accent-brand"/>{source.sourceId}</label>
         <p className="break-all font-mono text-xs text-muted">{source.snapshotHash}</p>
         {selected[key]?<div className="mt-3 grid gap-3 sm:grid-cols-2">{["first","last"].map(endpoint=><div key={endpoint}><Label htmlFor={`${id}-${key}-${endpoint}`}>{endpoint==="first"?c.firstParagraph:c.lastParagraph}</Label><Input id={`${id}-${key}-${endpoint}`} type="number" min={1} max={source.paragraphCount} step={1} value={selected[key][endpoint as "first"|"last"]} onChange={event=>setSelected(old=>({...old,[key]:{...old[key],[endpoint]:event.target.value}}))} className="mt-1.5" aria-describedby={`${id}-feedback`}/></div>)}</div>:null}
       </div>;})}</div>

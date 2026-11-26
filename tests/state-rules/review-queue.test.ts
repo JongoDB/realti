@@ -45,8 +45,12 @@ describe("docs/specs/state-rules.md: owner candidate queue and export", () => {
     const {exportRuleCandidate}=await api();const value=await item();await pass(value);
     await db.query("INSERT INTO rule_corrections(rule_id,version,submitter_id,submitter_attribution,submitter_role,category,field,suggested_value,locator) VALUES ('TX.forms.review',1,$1,'recorded','agent','wording','private-field@example.invalid','{\"email\":\"private-submit@example.invalid\"}','{\"text\":\"private-locator\"}')",[actorId]);
     await db.query("UPDATE rule_review_items SET resolved_by=$1,resolved_attribution='recorded' WHERE id=$2",[actorId,value.id]);
+    const {eraseAccountCorrections}=await import("../../lib/data-rights/account-corrections");
+    await eraseAccountCorrections(actorId,{db});
+    const beforeAuthDeletion=await exportRuleCandidate(db,actor,{itemId:value.id,expectedRevision:1,release:2},env,now);
+    expect(beforeAuthDeletion.ok).toBe(true);expect(JSON.stringify(beforeAuthDeletion)).not.toContain("private-");expect(JSON.stringify(beforeAuthDeletion)).not.toContain("submitter");
     await db.query('DELETE FROM "user" WHERE id=$1',[actorId]);
-    expect((await db.query("SELECT submitter_id,submitter_attribution,field,suggested_value,locator FROM rule_corrections")).rows).toEqual([{submitter_id:null,submitter_attribution:"erased",field:"erased",suggested_value:null,locator:null}]);
+    expect((await db.query("SELECT submitter_id,submitter_attribution,field,suggested_value,locator FROM rule_corrections")).rows).toEqual([{submitter_id:null,submitter_attribution:"erased",field:null,suggested_value:null,locator:null}]);
     expect((await db.query("SELECT resolved_by,resolved_attribution FROM rule_review_items WHERE id=$1",[value.id])).rows).toEqual([{resolved_by:null,resolved_attribution:"erased"}]);
     expect((await db.query("SELECT result FROM rule_checks")).rows).toEqual([{result:"pass"}]);
     const replacement={userId:"replacement-owner",email:"replacement@example.invalid"};
@@ -149,13 +153,14 @@ describe("docs/specs/state-rules.md: owner candidate queue and export", () => {
       [2, "initial", "lifetime", 200, null, false],
       [3, "monthly", "2026-11", 300, 10, false],
       [4, "monthly", "2026-10", 999, 999, true],
+      [5, "monthly", "2026-11", 50, null, true],
     ] as const) {
       const job = (await db.query<{ id: string }>("INSERT INTO rule_jobs(job_type,idempotency_key,state,attempts) VALUES ('rule_ai_check',$1,'uncertain',1) RETURNING id", [String(index)])).rows[0].id;
       await db.query("INSERT INTO rule_usage(job_id,provider,budget_bucket,period,reserved_cost_micros,actual_cost_micros,settled_at) VALUES ($1,'rule_ai',$2,$3,$4,$5,$6)", [job, bucket, period, reserved, actual, settled ? now : null]);
     }
     const view = await ruleReviewOverview(db, actor, { ...env, RULES_AI_INITIAL_BUDGET_USD: "150", RULES_AI_MONTHLY_BUDGET_USD: "20" }, now);
-    expect(view.budgets).toEqual({ initial: { capMicros: 150000000, usedMicros: 225 }, monthly: { capMicros: 20000000, usedMicros: 300, period: "2026-11" } });
-    expect(view.jobs).toHaveLength(4);
+    expect(view.budgets).toEqual({ initial: { capMicros: 150000000, usedMicros: 225, closedStates: [] }, monthly: { capMicros: 20000000, usedMicros: 350, period: "2026-11" } });
+    expect(view.jobs).toHaveLength(5);
     expect(view.jobs.every(job => job.state === "uncertain")).toBe(true);
     expect(JSON.stringify(view)).not.toContain("idempotency_key");
   });
@@ -167,7 +172,8 @@ describe("docs/specs/state-rules.md: owner candidate queue and export", () => {
     const blocking = await item(2, "checker_mismatch");
     expect(await exportRuleCandidate(db, actor, { itemId: value.id, expectedRevision: 1, release: 2 }, env, now)).toMatchObject({ ok: false, code: "unresolved_finding" });
     const other = await item(2, "checker_mismatch");
-    expect(await resolveRuleReviewItem(db, actor, { itemId: blocking.id, expectedRevision: 1, disposition: "resolved", reason: "Passing check alone does not clear the other finding" }, env, now)).toMatchObject({ ok: false, code: "unresolved_finding" });
+    expect(await resolveRuleReviewItem(db, actor, { itemId: blocking.id, expectedRevision: 1, disposition: "resolved", reason: "Reviewed this finding; the other requires its own disposition" }, env, now)).toMatchObject({ ok: true });
+    expect(await exportRuleCandidate(db, actor, { itemId: value.id, expectedRevision: 1, release: 2 }, env, now)).toMatchObject({ ok: false, code: "unresolved_finding" });
     expect((await db.query("SELECT state FROM rule_review_items WHERE id=$1", [other.id])).rows).toEqual([{ state: "pending" }]);
   });
 
@@ -175,7 +181,7 @@ describe("docs/specs/state-rules.md: owner candidate queue and export", () => {
     const { editRuleCandidate, resolveRuleReviewItem, ruleReviewOverview } = await api();
     const value = await item();
     const originalHash = ruleContentHash(value.rule);
-    const findingId = (await db.query<{ id: string }>("INSERT INTO rule_review_items(rule_id,version,cause,dedupe_key,candidate,context,content_hash,findings) VALUES ($1,2,'checker','linked-unpublished',$2,$3,$4,$5) RETURNING id", [value.rule.ruleId, JSON.stringify(value.rule), JSON.stringify({ ...value.context, candidateItemId: value.id }), originalHash, JSON.stringify([{ field: "statement", finding: "Original claim exceeds the evidence", spans: [] }])])).rows[0].id;
+    const findingId = (await db.query<{ id: string }>("INSERT INTO rule_review_items(rule_id,version,cause,dedupe_key,candidate,context,content_hash,findings) VALUES ($1,2,'checker','linked-unpublished',$2,$3,$4,$5) RETURNING id", [value.rule.ruleId, JSON.stringify(value.rule), JSON.stringify({ candidateItemId: value.id }), originalHash, JSON.stringify([{ field: "statement", finding: "Original claim exceeds the evidence", spans: [] }])])).rows[0].id;
     const reason = { itemId: findingId, expectedRevision: 1, disposition: "resolved", reason: "Revised the candidate and independently rechecked current public evidence" };
     expect(await resolveRuleReviewItem(db, actor, reason, env, now)).toMatchObject({ ok: false, code: "check_not_passed" });
     const revised = { ...value.rule, statement: "Ask your agent to verify which public forms apply." };
@@ -191,7 +197,7 @@ describe("docs/specs/state-rules.md: owner candidate queue and export", () => {
   it("does not follow a checker pointer to another rule or version", async () => {
     const { resolveRuleReviewItem } = await api();
     const value = await item(2); const otherVersion = await item(3); await pass(otherVersion);
-    const id = (await db.query<{ id: string }>("INSERT INTO rule_review_items(rule_id,version,cause,dedupe_key,candidate,context,content_hash) VALUES ($1,2,'checker','wrong-version-link',$2,$3,$4) RETURNING id", [value.rule.ruleId, JSON.stringify(value.rule), JSON.stringify({ ...value.context, candidateItemId: otherVersion.id }), ruleContentHash(value.rule)])).rows[0].id;
+    const id = (await db.query<{ id: string }>("INSERT INTO rule_review_items(rule_id,version,cause,dedupe_key,candidate,context,content_hash) VALUES ($1,2,'checker','wrong-version-link',$2,$3,$4) RETURNING id", [value.rule.ruleId, JSON.stringify(value.rule), JSON.stringify({ candidateItemId: otherVersion.id }), ruleContentHash(value.rule)])).rows[0].id;
     expect(await resolveRuleReviewItem(db, actor, { itemId: id, expectedRevision: 1, disposition: "dismissed", reason: "A foreign version pass cannot resolve this finding" }, env, now)).toMatchObject({ ok: false });
     expect((await db.query("SELECT state,revision FROM rule_review_items WHERE id=$1", [id])).rows).toEqual([{ state: "pending", revision: 1 }]);
   });
@@ -200,7 +206,7 @@ describe("docs/specs/state-rules.md: owner candidate queue and export", () => {
     const { editRuleCandidate, resolveRuleReviewItem } = await api();
     const value = await item();
     const originalHash = ruleContentHash(value.rule);
-    const id = (await db.query<{ id: string }>("INSERT INTO rule_review_items(rule_id,version,cause,dedupe_key,candidate,context,content_hash) VALUES ($1,2,'checker','edit-linked-finding',$2,$3,$4) RETURNING id", [value.rule.ruleId, JSON.stringify(value.rule), JSON.stringify({ ...value.context, candidateItemId: value.id }), originalHash])).rows[0].id;
+    const id = (await db.query<{ id: string }>("INSERT INTO rule_review_items(rule_id,version,cause,dedupe_key,candidate,context,content_hash) VALUES ($1,2,'checker','edit-linked-finding',$2,$3,$4) RETURNING id", [value.rule.ruleId, JSON.stringify(value.rule), JSON.stringify({ candidateItemId: value.id }), originalHash])).rows[0].id;
     const revised = { ...value.rule, statement: "Ask your agent to verify the reviewed public form requirements." };
     const result = await editRuleCandidate(db, actor, { itemId: id, expectedRevision: 1, candidate: revised }, env, now);
     expect(result.ok).toBe(true); if (!result.ok) throw new Error(result.code);

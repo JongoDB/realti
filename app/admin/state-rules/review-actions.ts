@@ -15,13 +15,14 @@ const reason=z.string().trim().min(1).max(2000);
 const itemTarget={itemId:z.uuid(),expectedRevision:revision};
 const ruleTarget={ruleId,version:integer,expectedRevision:revision};
 const allowance=z.enum(["initial","monthly"]);
-const selections=z.array(z.strictObject({sourceId:ruleId,snapshotHash:z.string().regex(/^[a-f0-9]{64}$/),firstParagraph:integer,lastParagraph:integer}).refine(value=>value.lastParagraph>=value.firstParagraph)).min(1).max(100);
+const selections=z.array(z.strictObject({sourceId:ruleId,snapshotHash:z.string().regex(/^[a-f0-9]{64}$/),firstParagraph:integer,lastParagraph:integer}).refine(value=>value.lastParagraph>=value.firstParagraph)).min(1).max(20);
 function number(form:FormData,key:string) {const raw=form.get(key);return typeof raw==="string"&&raw.trim()!==""?Number(raw):NaN;}
 function parseJson(form:FormData,key:string):unknown {const raw=form.get(key);if(typeof raw!=="string"||raw.length>200000)throw new z.ZodError([{code:"custom",path:[key],message:"invalid"}]);try{return JSON.parse(raw);}catch{throw new z.ZodError([{code:"custom",path:[key],message:"invalid"}]);}}
 function inputFor(operation:ReviewOperation,form:FormData):unknown {
   const item={itemId:form.get("itemId"),expectedRevision:number(form,"expectedRevision")};
   const rule={ruleId:form.get("ruleId"),version:number(form,"version"),expectedRevision:number(form,"expectedRevision")};
   switch(operation) {
+    case "close-initial":return z.strictObject({state:z.enum(["PA","MD","NC"]),reason}).parse({state:form.get("state"),reason:form.get("reason")});
     case "retry":return z.strictObject({jobId:z.uuid()}).parse({jobId:form.get("jobId")});
     case "settle":{
       const usd=z.string().regex(/^\d{1,9}(?:\.\d{1,6})?$/).parse(form.get("actualCostUsd"));
@@ -45,7 +46,7 @@ function inputFor(operation:ReviewOperation,form:FormData):unknown {
 export async function ruleReviewAction(_previous:ReviewActionResult|null,form:FormData):Promise<ReviewActionResult> {
   await requireRulesAdmin();await requireRulesOrigin();
   try {
-    const operation=z.enum(["confirm","status","edit","resolve","export","draft","check","retry","settle"]).parse(form.get("operation"));
+    const operation=z.enum(["confirm","status","edit","resolve","export","draft","check","retry","settle","close-initial"]).parse(form.get("operation"));
     const input=inputFor(operation,form);
     const result=await reviewRuleCommand(operation,input);
     if(!result.ok)return {ok:false,code:result.code};

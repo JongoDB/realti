@@ -4,6 +4,7 @@ import { extractMessagesEvidence, validateGatewayEvidence, createLiveRuleAI } fr
 import { MemoryRuleAI } from "../../lib/state-rules/providers/memory-ai";
 import type { RuleDraftBrief, SnapshotSection } from "../../lib/state-rules/ai-types";
 import { hashText, type Rule } from "../../lib/state-rules/model";
+import { ruleCheckInputTokens, ruleCheckReservedCostMicros } from "../../lib/limits";
 
 const text = "Ask your agent to review the public notice.";
 const section: SnapshotSection = { sourceId: "public", snapshotHash: hashText(text), text, locator: { section: "Notice", page: null }, start: 0, end: text.length, rights: "public_government" };
@@ -18,10 +19,24 @@ describe("docs/specs/state-rules.md: strict one-rule AI providers", () => {
     expect(draft.reservedCostMicros).toBe(draft.inputTokenUpperBound * 2 + 8192 * 10);
     expect(check.reservedCostMicros).toBe(check.inputTokenUpperBound * 4 + 8192 * 20);
     expect(draft.reservedCostMicros).toBeLessThanOrEqual(97920);
-    expect(check.reservedCostMicros).toBeLessThanOrEqual(179840);
+    expect(check.reservedCostMicros).toBeLessThanOrEqual(195840);
     expect(draft.inputTokenUpperBound).toBeLessThanOrEqual(8000);
-    expect(check.inputTokenUpperBound).toBeLessThanOrEqual(4000);
+    expect(check.inputTokenUpperBound).toBeLessThanOrEqual(8000);
     expect(() => prepareDraftRequest(brief, [{ ...section, text: "😀".repeat(8000), end: 16000 }], 1)).toThrow("input_too_large");
+  });
+  it("admits checks between 4,000 and 8,000 bytes while reserving the full reviewed output cap", () => {
+    expect(ruleCheckInputTokens).toBe(8000);
+    expect(ruleCheckReservedCostMicros).toBe(8000 * 4 + 8192 * 20);
+    const expanded = { ...section, text: text + " Adjacent public context.".repeat(100) };
+    expanded.end = expanded.text.length;
+    const check = prepareCheckRequest(candidate, [expanded]);
+    expect(check.inputTokenUpperBound).toBeGreaterThan(4000);
+    expect(check.inputTokenUpperBound).toBeLessThanOrEqual(8000);
+    expect(check.variableInputByteUpperBound).toBeGreaterThan(Buffer.byteLength(expanded.text));
+    expect(check.reservedCostMicros).toBe(check.inputTokenUpperBound * 4 + 8192 * 20);
+    expect(check.reservedCostMicros).toBeLessThanOrEqual(ruleCheckReservedCostMicros);
+    const oversized = { ...expanded, text: text + "😀".repeat(2000), end: text.length + 4000 };
+    expect(() => prepareCheckRequest(candidate, [oversized])).toThrow("input_too_large");
   });
   it("rejects private objects and unknown keys before creating a request", () => {
     expect(() => prepareDraftRequest({ ...brief, household: { email: "private" } } as RuleDraftBrief, [section], 1)).toThrow("invalid_input");
@@ -40,7 +55,8 @@ describe("docs/specs/state-rules.md: strict one-rule AI providers", () => {
       const walk = (value: unknown) => {
         if (!value || typeof value !== "object") return;
         for (const [key, item] of Object.entries(value)) {
-          expect(["minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems", "uniqueItems", "prefixItems"]).not.toContain(key);
+          expect(["oneOf", "minimum", "maximum", "minLength", "maxLength", "multipleOf", "minItems", "maxItems", "uniqueItems", "prefixItems"]).not.toContain(key);
+          if (key === "type") expect(Array.isArray(item)).toBe(false);
           if (key === "additionalProperties") expect(item).toBe(false);
           walk(item);
         }
