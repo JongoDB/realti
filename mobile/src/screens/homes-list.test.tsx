@@ -522,9 +522,8 @@ describe('docs/specs/native-apps.md · uncertain vote recovery', () => {
     expect(announce).not.toHaveBeenCalledWith(nativeHomesCopy.voteFailed);
   });
 
-  it('keeps an unknown vote during failed refresh and restores its actual state after a successful refresh', async () => {
+  it('shows an ordinary refresh failure after an unknown vote and restores actual state on retry', async () => {
     const data = homesFixture(); let reads = 0; let available = false;
-    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
     const fetcher = jest.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
       if (init?.method === 'PUT') throw new Error('response lost');
       if (init?.method === 'DELETE') return json({ ok: true, data: {} });
@@ -538,12 +537,10 @@ describe('docs/specs/native-apps.md · uncertain vote recovery', () => {
     const rows = screen.getByTestId('native-homes-scroll');
     const user = userEvent.setup();
     await user.pullToRefresh(rows);
-    expect(screen.getByTestId('native-homes-scroll')).toBe(rows);
-    expect(screen.getByText('Vote unknown')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Maybe, 123 Pine St', disabled: true, selected: false })).toBeTruthy();
-    expect(announce).toHaveBeenLastCalledWith("Couldn't confirm your vote. Pull to refresh.");
+    expect(await screen.findByText("Couldn't reach Realti")).toBeTruthy();
+    expect(screen.queryByTestId('native-homes-list')).toBeNull();
     available = true;
-    await user.pullToRefresh(rows);
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.queryByText('Vote unknown')).toBeNull());
     expect(screen.queryByText("Couldn't confirm your vote. Pull to refresh.")).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Maybe, 123 Pine St', disabled: false, selected: true }));
@@ -587,5 +584,119 @@ describe('docs/specs/native-apps.md · uncertain vote recovery', () => {
     await act(async () => recovering(json({ ok: true, data: { ...data, homes: [{ ...data.homes[0], myVote: 'yes' }] } })));
     expect(screen.getByText('New household')).toBeTruthy();
     expect(announce).not.toHaveBeenCalledWith('Your saved vote is Yes.');
+  });
+});
+
+describe('docs/specs/native-apps.md · RLT-167 uncertain votes do not mask page failures', () => {
+  const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
+  const failed = (status: number) => json({ ok: false, code: status === 401 ? 'unauthenticated' : status === 403 ? 'forbidden' : status === 404 ? 'not_found' : status === 503 ? 'limit_unavailable' : 'server_error' }, status);
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each([403, 404, 500, 503])('shows the normal %s view from an ordinary refresh even while a vote is unknown', async status => {
+    const data = homesFixture(); let reads = 0;
+    const fetcher = jest.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      if (init?.method === 'PUT') throw new Error('response lost after send');
+      if (++reads === 1) return json({ ok: true, data });
+      if (reads === 2) throw new Error('vote reread unavailable');
+      return failed(status);
+    });
+    await render(<HomesList {...props} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Yes, 123 Pine St' }));
+    expect(await screen.findByText('Vote unknown')).toBeTruthy();
+    await userEvent.setup().pullToRefresh(screen.getByTestId('native-homes-scroll'));
+    const title = status === 503 ? 'We couldn’t check the limit. Try again in a few minutes.' : status === 500 ? "Realti isn't responding" : 'Page not found';
+    expect(await screen.findByText(title)).toBeTruthy();
+    expect(screen.queryByTestId('native-homes-list')).toBeNull();
+    expect(screen.queryByText('Vote unknown')).toBeNull();
+    expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'GET')).toHaveLength(3);
+  });
+
+  it.each([403, 404])('shows terminal %s from the uncertain vote own reread', async status => {
+    let reads = 0;
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      if (init?.method === 'PUT') throw new Error('response lost after send');
+      return ++reads === 1 ? json({ ok: true, data: homesFixture() }) : failed(status);
+    });
+    await render(<HomesList {...props} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Yes, 123 Pine St' }));
+    expect(await screen.findByText('Page not found')).toBeTruthy();
+    expect(screen.queryByTestId('native-homes-list')).toBeNull();
+    expect(screen.queryByText('Vote unknown')).toBeNull();
+  });
+
+  it.each(['page', 'vote'] as const)('uses normal session handling for a %s reread 401 while the vote is unknown', async source => {
+    let reads = 0;
+    const unauthorized = jest.fn();
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      if (init?.method === 'PUT') throw new Error('response lost after send');
+      if (++reads === 1) return json({ ok: true, data: homesFixture() });
+      if (source === 'page' && reads === 2) throw new Error('vote reread unavailable');
+      return failed(401);
+    });
+    await render(<HomesList {...props} unauthorized={unauthorized} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Yes, 123 Pine St' }));
+    if (source === 'page') {
+      expect(await screen.findByText('Vote unknown')).toBeTruthy();
+      await userEvent.setup().pullToRefresh(screen.getByTestId('native-homes-scroll'));
+    }
+    await waitFor(() => expect(unauthorized).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText('Page not found')).toBeNull();
+    expect(screen.queryByText("Couldn't reach Realti")).toBeNull();
+  });
+
+  it.each((['page', 'vote'] as const).flatMap(source => [500, 502, 503].map(status => ({ source, status }))))('shows the normal $status view for a $source read after the list was cleared during an uncertain vote', async ({ source, status }) => {
+    let rejectVote!: (error: Error) => void;
+    let finishPage!: (response: Response) => void;
+    let finishVoteRead!: (response: Response) => void;
+    let reads = 0;
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      if (init?.method === 'PUT') return new Promise((_resolve, reject) => { rejectVote = reject; });
+      if (++reads === 1) return json({ ok: true, data: homesFixture() });
+      return new Promise(resolve => { if (reads === 2) finishPage = resolve; else finishVoteRead = resolve; });
+    });
+    const view = await render(<HomesList {...props} refreshRequest={0} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Yes, 123 Pine St' }));
+    await view.rerender(<HomesList {...props} refreshRequest={1} />);
+    expect(screen.getByLabelText('Loading homes')).toBeTruthy();
+    await act(async () => rejectVote(new Error('response lost after send')));
+    await waitFor(() => expect(finishVoteRead).toBeDefined());
+    await act(async () => (source === 'page' ? finishPage : finishVoteRead)(failed(status)));
+    expect(await screen.findByText(status === 503 ? 'We couldn’t check the limit. Try again in a few minutes.' : "Realti isn't responding")).toBeTruthy();
+    expect(screen.queryByLabelText('Loading homes')).toBeNull();
+    expect(screen.queryByTestId('native-homes-list')).toBeNull();
+  });
+
+  it.each([500, 503])('keeps a vote-own %s reread inline when the list still has data', async status => {
+    let reads = 0;
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      if (init?.method === 'PUT') throw new Error('response lost after send');
+      return ++reads === 1 ? json({ ok: true, data: homesFixture() }) : failed(status);
+    });
+    await render(<HomesList {...props} />);
+    const list = await screen.findByTestId('native-homes-list');
+    await fireEvent.press(screen.getByRole('button', { name: 'Yes, 123 Pine St' }));
+    expect(await screen.findByText('Vote unknown')).toBeTruthy();
+    expect(screen.getByTestId('native-homes-list')).toBe(list);
+    expect(screen.queryByText("Realti isn't responding")).toBeNull();
+    expect(announce).toHaveBeenLastCalledWith(nativeHomesCopy.voteUncertain);
+    expect(screen.getByRole('button', { name: 'Yes, 123 Pine St', disabled: true, selected: false })).toBeTruthy();
+  });
+
+  it('keeps the vote own filtered-page revalidation inline on a nonterminal failure', async () => {
+    const data = homesFixture(); let reads = 0;
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      if (init?.method === 'PUT') throw new Error('response lost after send');
+      if (++reads === 1) return json({ ok: true, data });
+      if (reads === 2) return json({ ok: true, data: { ...data, homes: [{ ...data.homes[0], myVote: 'yes' }] } });
+      return failed(500);
+    });
+    await render(<HomesList {...props} path={`${root}?sort=new`} />);
+    const list = await screen.findByTestId('native-homes-list');
+    await fireEvent.press(screen.getByRole('button', { name: 'Yes, 123 Pine St' }));
+    await waitFor(() => expect(reads).toBe(3));
+    expect(screen.getByTestId('native-homes-list')).toBe(list);
+    expect(screen.getByText('Vote unknown')).toBeTruthy();
+    expect(screen.queryByText("Realti isn't responding")).toBeNull();
   });
 });
