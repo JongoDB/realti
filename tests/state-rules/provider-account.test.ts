@@ -33,12 +33,12 @@ describe("docs/specs/state-rules.md review2 C: provider account failures do not 
     JSON.stringify({ success: false, details: { quote: "Insufficient credits" }, error: "Rate limit exceeded" }),
   ])("keeps ordinary or unrecognized 429 rate limiting separate: %s", async body => {
     const { publicPdf } = await import("./source-fixtures");
-    expect(await new FirecrawlSourceIngestor(env, async () => new Response(body, { status: 429 })).fetch(publicPdf, limits)).toEqual({ ok: false, code: "provider_http_429", credits: 0 });
+    expect(await new FirecrawlSourceIngestor(env, async () => new Response(body, { status: 429 })).fetch(publicPdf, limits)).toEqual({ ok: false, code: "provider_service_unavailable", credits: 0 });
   });
 
   it("bounds the quota error read and treats an oversized error as an ordinary rejected rate limit", async () => {
     const { publicPdf } = await import("./source-fixtures");
-    expect(await new FirecrawlSourceIngestor(env, async () => new Response("x".repeat(17000), { status: 429 })).fetch(publicPdf, limits)).toEqual({ ok: false, code: "provider_http_429", credits: 0 });
+    expect(await new FirecrawlSourceIngestor(env, async () => new Response("x".repeat(17000), { status: 429 })).fetch(publicPdf, limits)).toEqual({ ok: false, code: "provider_service_unavailable", credits: 0 });
   });
 
   describe("ingestion accounting", () => {

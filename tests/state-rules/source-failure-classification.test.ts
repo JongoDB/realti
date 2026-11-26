@@ -23,8 +23,8 @@ describe("docs/specs/state-rules.md I1: safe transient source failure codes", ()
 
   it.each(statuses)("classifies provider HTTP %i without retaining any response body", async status => {
     expect(await new FirecrawlSourceIngestor(env, async () => new Response("private provider error canary", { status })).fetch(publicPdf, limits)).toEqual({
-      ok: false, code: status === 429 ? "provider_http_429" : [401,402,403].includes(status) ? "provider_account_unavailable" : status >= 500 ? "provider_unavailable" : "provider_http_error",
-      credits: [400, 401, 402, 403, 429].includes(status) ? 0 : null,
+      ok: false, code: status === 429 || status >= 500 ? "provider_service_unavailable" : [401,402,403].includes(status) ? "provider_account_unavailable" : status === 408 ? "request_timeout" : "provider_http_error",
+      credits: [400, 401, 402, 403, 408, 429].includes(status) || status >= 500 ? 0 : null,
     });
   });
 
@@ -71,7 +71,7 @@ describe("docs/specs/state-rules.md I1: safe transient source failure codes", ()
     });
 
     it.each(["rights_denied", "robots_denied", "invalid_metadata", "request_timeout"])("retains the fixed %s classification", async code => {
-      expect(await ingest({}, new IngestionError(code))).toMatchObject({ status: "failure", code });
+      expect(await ingest({}, new IngestionError(code))).toMatchObject({ status: code === "request_timeout" ? "postponed" : "failure", code });
       expect((await db.query("SELECT error_code FROM rule_jobs WHERE job_type='ingest'")).rows).toEqual([{ error_code: code }]);
     });
 

@@ -1,4 +1,5 @@
 export const rulesCopy = {
+  providerUnavailable:"The ingestion provider is unavailable.",asOf:"as of",
   viewSource:"View source",
   unsettledReservations:"Unsettled ingestion reservations",unsettledReservation:"Unsettled credit reservation",reservedCredits:"Reserved credits",
   recordedCredits:"Recorded credits", settle:"Settle", actualCredits:"Actual dashboard credits", settled:"Reservation settled. The source can be retried immediately.", settlementHelp:"Enter the credits billed in the Firecrawl dashboard, including 0 when no credits were billed.",
@@ -19,6 +20,7 @@ export const rulesCopy = {
   states: {unknown:"Not checked",healthy:"Healthy",overdue:"Overdue",failed:"Failed",blocked:"Blocked",pending:"Pending",leased:"In progress",succeeded:"Succeeded",postponed:"Postponed",uncertain:"Billing needs reconciliation"} as Record<string,string>,
   errors: {
     provider_account_unavailable:"The ingestion provider is unavailable. Check the account, key or credits.",
+    provider_service_unavailable:"The ingestion provider is temporarily unavailable. Try again later.",
     source_needs_attention:"Needs attention. Review the source and run a manual check.",
     validation: "Check the highlighted field and use the allowed source details.", duplicate_source: "That source ID is already registered. Use a different ID or check the registered source.",
     rights_denied: "Only permitted public sources can be registered or fetched.", members_only: "Members-only forms and their mirrors cannot be registered or fetched.",

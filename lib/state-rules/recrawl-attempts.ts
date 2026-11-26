@@ -11,8 +11,8 @@ type Cursor = {
 type Parent = { id: string; state: string; attempts: number; cursor: string; lease_until: Date | null };
 type Child = { state: string; error_code: string | null; started_at: Date | null; finished_at: Date | null; lease_until: Date | null; settled_at: Date | null; usage_id: string | null };
 export type RecrawlAttempt = { sourceId: string; id: string; rootId: string; rootAttempts: number; cursor: Cursor; attempts: number; key: string };
-const deferred = new Set(["rate_limited", "concurrency_limited", "crawl_delay", "ingestion_busy", "budget_exhausted", "billing_cooldown", "billing_or_job_pending", "stale_source", "live_disabled", "provider_account_unavailable"]);
-const retryable = new Set(["provider_http_429", "provider_unavailable", "source_http_429", "source_http_5xx", "source_error_page", "preflight_timeout", "robots_unavailable", "lease_expired", "request_timeout", "ingestion_failed", "lease_lost"]);
+const deferred = new Set(["rate_limited", "concurrency_limited", "crawl_delay", "ingestion_busy", "budget_exhausted", "billing_cooldown", "billing_or_job_pending", "stale_source", "live_disabled", "provider_account_unavailable", "provider_service_unavailable", "provider_http_429"]);
+const retryable = new Set(["provider_unavailable", "source_http_429", "source_http_5xx", "source_error_page", "preflight_timeout", "robots_unavailable", "lease_expired", "request_timeout", "ingestion_failed", "lease_lost"]);
 const retryDays = [1, 2, 4, 7] as const;
 const dayOf = (now: Date) => now.toISOString().slice(0, 10);
 function afterDays(day: string, count: number) { const value = new Date(day + "T00:00:00Z"); value.setUTCDate(value.getUTCDate() + count); return value; }

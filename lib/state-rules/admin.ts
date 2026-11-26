@@ -78,10 +78,13 @@ export async function rulesOverview(query:{sourcePage?:number;sourceId?:string}=
   const reservationFilter=and(inArray(ruleUsage.jobId,jobs.map(j=>j.id)),eq(ruleUsage.provider,"firecrawl"),selectedSource?undefined:isNull(ruleUsage.settledAt));
   const reservations=jobs.length?(selectedSource?await db.select().from(ruleUsage).where(reservationFilter)
     :await db.select({jobId:ruleUsage.jobId,provider:ruleUsage.provider,reservedCredits:ruleUsage.reservedCredits,actualCredits:ruleUsage.actualCredits,settledAt:ruleUsage.settledAt}).from(ruleUsage).where(reservationFilter)):[];
-  const [providerOutcome]=await db.select({errorCode:ruleJobs.errorCode}).from(ruleJobs)
-    .where(and(eq(ruleJobs.jobType,"ingest"),or(eq(ruleJobs.errorCode,"provider_account_unavailable"),eq(ruleJobs.state,"succeeded"))))
+  const providerFailureCodes=["provider_account_unavailable","provider_service_unavailable","provider_http_429"];
+  const [providerOutcome]=await db.select({errorCode:ruleJobs.errorCode,createdAt:ruleJobs.createdAt,finishedAt:ruleJobs.finishedAt}).from(ruleJobs)
+    .where(and(eq(ruleJobs.jobType,"ingest"),or(inArray(ruleJobs.errorCode,providerFailureCodes),eq(ruleJobs.state,"succeeded"))))
     .orderBy(desc(sql`coalesce(${ruleJobs.finishedAt},${ruleJobs.createdAt})`),desc(ruleJobs.id)).limit(1);
-  return {sources,selectedSource,sourcePagination:{page:sourcePage,hasMore:sourceRows.length>25},sourceDemand:demand,jobs,reservations,providerUnavailable:providerOutcome?.errorCode==="provider_account_unavailable",snapshots:snapshots.map(s=>({...s,pages:pageNumbers(s.pages)})),usage:usage.used,cap:live.cap,enabled:live.enabled,period};
+  const providerUnavailable=providerFailureCodes.includes(providerOutcome?.errorCode??"");
+  const providerUnavailableAt=providerUnavailable?(providerOutcome.finishedAt??providerOutcome.createdAt):null;
+  return {sources,selectedSource,sourcePagination:{page:sourcePage,hasMore:sourceRows.length>25},sourceDemand:demand,jobs,reservations,providerUnavailable,providerUnavailableAt,snapshots:snapshots.map(s=>({...s,pages:pageNumbers(s.pages)})),usage:usage.used,cap:live.cap,enabled:live.enabled,period};
 }
 
 export async function settlePublicReservation(input:unknown) {

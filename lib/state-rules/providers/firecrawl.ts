@@ -49,10 +49,11 @@ export class FirecrawlSourceIngestor implements SourceIngestor {
       });
       // Account rejection returns no document with the basic scrape options.
       // A target-site 403 in successful metadata remains a billed source error.
-      if([401,402,403].includes(response.status)){await response.body?.cancel();return {ok:false,code:"provider_account_unavailable",credits:0};}
-      if(response.status===429)return {ok:false,code:await quotaRejected(response)?"provider_account_unavailable":"provider_http_429",credits:0};
-      if(response.status>=400&&response.status<500) {await response.body?.cancel();return {ok:false,code:"provider_http_error",credits:response.status===400?0:null};}
-      if(response.status>=500) {await response.body?.cancel();return {ok:false,code:"provider_unavailable",credits:null};}
+      if([401,402,403].includes(response.status)){await response.body?.cancel().catch(()=>{});return {ok:false,code:"provider_account_unavailable",credits:0};}
+      if(response.status===429)return {ok:false,code:await quotaRejected(response)?"provider_account_unavailable":"provider_service_unavailable",credits:0};
+      if(response.status===408){await response.body?.cancel().catch(()=>{});return {ok:false,code:"request_timeout",credits:0};}
+      if(response.status>=400&&response.status<500) {await response.body?.cancel().catch(()=>{});return {ok:false,code:"provider_http_error",credits:response.status===400?0:null};}
+      if(response.status>=500) {await response.body?.cancel().catch(()=>{});return {ok:false,code:"provider_service_unavailable",credits:0};}
       const body=await boundedText(response,limits.maxTextBytes*4+100000);
       let payload:unknown;
       try{payload=JSON.parse(body);}catch{return {ok:false,code:"invalid_provider_result",credits};}
