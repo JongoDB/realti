@@ -29,6 +29,7 @@ import type * as planReview from "./plans/review";
 import { completionCopy, planCopy } from "./copy/plan";
 
 export const errorCodes = [
+  "server_error",
   "validation",
   "not_found",
   "unauthenticated",
@@ -83,6 +84,7 @@ export const fallbackErrorMessage = "Something went wrong. Try again.";
 // Voice: say what happened and what to do next, in one or two sentences.
 // No codes, no apologies, no blame.
 const messages: Record<ErrorCode, string> = {
+  server_error: "Couldn't finish that request. Try again.",
   auth_rate: signInCopy.authRate(60),
   email_rate: signInCopy.emailRate(60),
   listing_read_rate: listingLimitMessage({ code: "listing_read_rate", retryAfter: 60 }),

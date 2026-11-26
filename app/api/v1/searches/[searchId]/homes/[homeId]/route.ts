@@ -1,0 +1,15 @@
+import { after } from "next/server";
+import { homeParamsSchema } from "@/lib/api/v1/homes";
+import { apiRoute } from "@/lib/api/v1/transport";
+import { deleteHome } from "@/lib/homes/commands";
+import { homeRemovalAfter } from "@/lib/photos/remove-home-files";
+
+export const maxDuration = 90;
+
+export async function DELETE(request: Request, context: { params: Promise<{ searchId: string; homeId: string }> }) {
+  return apiRoute(request, async (actorUserId) => {
+    const parsed = homeParamsSchema.safeParse(await context.params);
+    if (!parsed.success) return { ok: false, code: "validation" } as const;
+    return deleteHome(actorUserId, parsed.data.searchId, parsed.data.homeId, homeRemovalAfter(after));
+  });
+}
