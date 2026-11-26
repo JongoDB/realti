@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { RuleSource, type RuleSourceView } from "@/components/realti/rule-source";
+import { RuleSource, type RuleSourceView, type ReferenceSourceView } from "@/components/realti/rule-source";
 
 const source: RuleSourceView = {
   kind: "state_rule", pin: { ruleId: "PA.planning", ruleVersion: "1" }, originalStatus: "AI-drafted", status: "needs-re-check", checkStatus: null,
@@ -68,5 +68,30 @@ describe("docs/specs/plan.md — shared rule source presentation", () => {
   it("keeps absent authority unknown rather than inferring law from a source URL or status", () => {
     const html = render({ ...source, status: "Confirmed", authorityKind: null });
     expect(html).toMatch(/<dt[^>]*>Authority<\/dt><dd[^>]*>Not on file<\/dd>/);
+  });
+});
+
+describe("docs/specs/cash-to-close.md — shared public reference evidence", () => {
+  const reference: ReferenceSourceView = {kind:"reference",url:"https://www.phfa.org/forms/sellersguide/appendices/a.pdf",publisher:"PHFA",locator:"Appendix A, county row",sourcePeriod:"July 2026",effectiveOn:"2026-07-01",checkedAt:"2026-11-12",warnings:["Automated source checks disabled"],available:true,askRole:"lender"};
+  const renderReference=(value:ReferenceSourceView)=>renderToStaticMarkup(createElement(RuleSource,{value}));
+  it("shows reference checking and effectiveness separately without implying rule confirmation",()=>{
+    const html=renderReference(reference);
+    expect(html).toContain("Reference checked");expect(html).toContain("November 12, 2026");
+    expect(html).toContain("July 1, 2026");expect(html).toContain("July 2026");
+    expect(html).toContain("PHFA");expect(html).toContain("Appendix A, county row");
+    expect(html).toContain("Automated source checks disabled");
+    expect(html).not.toMatch(/Confirmed|Passed|Rule pin|Input as of/);
+    expect(html).toContain("AI can make mistakes · Not legal advice · Verify with your agent, attorney, or title company.");
+  });
+  it("keeps unknown dates explicit instead of substituting checked time for effectiveness",()=>{
+    const html=renderReference({...reference,effectiveOn:null,checkedAt:null,sourcePeriod:null,warnings:[]});
+    expect(html).toContain("Reference checked");expect(html).toContain("Source effective date");
+    expect(html).toContain("Not on file");expect(html).not.toContain("July");expect(html).not.toContain("November");
+    expect(html).toContain("Ask your lender");
+  });
+  it("suppresses unavailable reference locators and links while retaining honest dates and warnings",()=>{
+    const html=renderReference({...reference,available:false,url:"https://example.invalid/unavailable",locator:"UNAVAILABLE LOCATOR",warnings:["Program details need re-check · Confirm current terms with PHFA"]});
+    expect(html).not.toContain("UNAVAILABLE LOCATOR");expect(html).not.toContain("example.invalid");
+    expect(html).toContain("Program details need re-check");expect(html).toContain("November 12, 2026");
   });
 });

@@ -116,7 +116,7 @@ function Corrections({view}:{view:RuleReviewOverview}) {
 }
 function DraftRuleForm({view,selectedSource}:{view:RuleReviewOverview;selectedSource?:RuleReviewSourceDetail|null}) {
   const current=view.sources.slice(0,30);
-  const selected=selectedSource?.current&&selectedSource.paragraphCount>0?{sourceId:selectedSource.sourceId,snapshotHash:selectedSource.snapshotHash,paragraphCount:selectedSource.paragraphCount}:null;
+  const selected=selectedSource?.current&&!selectedSource.referenceOnly&&selectedSource.paragraphCount>0?{sourceId:selectedSource.sourceId,snapshotHash:selectedSource.snapshotHash,paragraphCount:selectedSource.paragraphCount}:null;
   const pickerView={...view,sources:selected?[selected,...current.filter(source=>source.sourceId!==selected.sourceId).slice(0,29)]:current};
   return <section aria-labelledby="draft-rule-heading" className={`${card} mt-4`}><h3 id="draft-rule-heading" className="font-display text-xl font-bold">{c.draft}</h3><p className="mt-2 text-sm text-muted">{c.draftHelp}</p><p className="mt-2 text-sm text-muted">{c.candidateHelp}</p>
     <DraftFields view={pickerView}/>

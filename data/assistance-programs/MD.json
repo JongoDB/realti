@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "state": "MD",
+  "release": 1,
+  "records": [
+    {
+      "id": "md.official-reference",
+      "order": 1,
+      "name": "Maryland Mortgage Program",
+      "agencyLabel": "Maryland Mortgage Program",
+      "kind": "directory",
+      "scope": {
+        "state": "MD"
+      },
+      "url": "https://mmp.maryland.gov/",
+      "fallbackUrl": null,
+      "summary": "Program details: Not on file · Ask your lender",
+      "publicCriteria": [],
+      "sources": [
+        {
+          "rulesSourceId": "assistance.reference.md.v1",
+          "url": "https://mmp.maryland.gov/",
+          "publisher": "Maryland Mortgage Program",
+          "locator": "Official homebuyer program index",
+          "sourcePeriod": null,
+          "effectiveFrom": null,
+          "checkedAt": "2026-11-12",
+          "checkDueAt": "2027-07-01",
+          "health": "unknown",
+          "rights": "unknown",
+          "reviewedSnapshotHash": null
+        }
+      ]
+    }
+  ],
+  "countyLimits": []
+}
