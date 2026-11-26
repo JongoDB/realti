@@ -251,7 +251,14 @@
       ],
       "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash.",
       "normalizedTextBytes": 5914,
-      "normalizedTextBasis": "Local complete-response research text: HTML head/scripts/styles/tags removed, whitespace collapsed; PDF pdftotext -raw. Not a provider response or freshness check."
+      "normalizedTextBasis": "Local complete-response research text: HTML head/scripts/styles/tags removed, whitespace collapsed; PDF pdftotext -raw. Not a provider response or freshness check.",
+      "effectiveDateResearch": {
+        "provision": "53 Pa.C.S. 8584(b)",
+        "effectiveFrom": "2012-07-05",
+        "basis": "Act 131 of 2012 amended 8584(b), effective immediately; current wording only, not the origin of the March 1 deadline.",
+        "locator": "Retrieved section 8584 amendment metadata, marker 53c8584v",
+        "verification": "Verified against the original captured bytes with the recorded raw hash; metadata is research only, not a reproduced source-note snapshot."
+      }
     },
     {
       "sourceId": "PA.public.tax-liability",
@@ -1398,8 +1405,8 @@
     },
     {
       "ruleId": "PA.homestead.march",
-      "effectiveFrom": null,
-      "basis": "Original effective date not established by the retrieved evidence. Explanation only; retrieval does not establish commencement. Owner verification and independent checking remain pending."
+      "effectiveFrom": "2012-07-05",
+      "basis": "Act 131 of 2012 amended 8584(b), effective immediately; current wording only, not the origin of the March 1 deadline."
     },
     {
       "ruleId": "PA.homestead.philadelphia",

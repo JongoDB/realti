@@ -8,7 +8,7 @@ import { createRuleEngine } from "../../lib/state-rules/evaluate";
 import { evaluateCondition, evaluateScope } from "../../lib/state-rules/conditions";
 import { calculateDateProposal } from "../../lib/plans/date-proposals";
 import { toRulesFacts } from "../../lib/state-rules/intake-adapter";
-import { calculatePeriod, propertyZone, toCoreFields } from "../../lib/state-rules/periods";
+import { propertyZone, toCoreFields } from "../../lib/state-rules/periods";
 import { ruleContentHash, statePackSchema, validateFacts, type Facts, type Rule, type StatePack } from "../../lib/state-rules/model";
 
 const now = new Date("2026-11-26T12:00:00Z");
@@ -36,14 +36,23 @@ async function input(): Promise<GenerationInput> {
   const answers: Record<string, IntakeFact> = { "terms.stage": confirmed("under_contract") };
   for (const key of ["inspectionEnabled", "inspectionResponseEnabled", "mortgageCommitmentEnabled", "appraisalEnabled", "depositDeliveryRequired", "titleOrderRequired"]) answers[`terms.${key}`] = confirmed(true);
   // Supplying later reserved contract inputs cannot turn P1 review tasks into
-  // a contract-date adapter or an assumed 10/5/7 deadline.
-  for (const [key, value] of [["inspectionDays", 10], ["inspectionResponseDays", 5], ["titleOrderDays", 7]] as const) answers[`terms.${key}`] = confirmed(value);
+  // a contract-date adapter or an automatically populated deadline.
+  for (const [key, value] of [["inspectionDays", 11], ["inspectionResponseDays", 4], ["titleOrderDays", 9]] as const) answers[`terms.${key}`] = confirmed(value);
   answers["events.contractEffective"] = confirmed({ on: "2026-11-02", at: null, zone: null });
   intake.homes[home.id] = { [addressKey(home)]: answers };
   // Pure in-memory checking fixtures exercise applicability only. They never
   // create a check/status event, import, owner confirmation or live request.
   return { facts: { financing_type: "conventional", intake }, home, packs: [pack],
     checks: pack.rules.map(rule => ({ ruleId: rule.ruleId, version: rule.version, contentHash: ruleContentHash(rule), result: "pass" as const })), privateUse: true, now };
+}
+async function postCloseInput(countyFips: string | null = "42003"): Promise<GenerationInput> {
+  const value = await input(), intake = value.facts.intake!;
+  value.home!.countyFips = countyFips;
+  intake.household["household.primaryResidence"] = confirmed(true);
+  const answers = intake.homes[value.home!.id][addressKey(value.home!)];
+  answers["terms.stage"] = confirmed("post_close");
+  answers["events.closing"] = confirmed({ on: "2026-11-26", at: null, zone: null });
+  return value;
 }
 
 describe("docs/specs/state-pa.md — P1 contract, declared facts and annual reminders", () => {
@@ -138,12 +147,27 @@ describe("docs/specs/state-pa.md — P1 contract, declared facts and annual remi
   });
 
   it("March filing requires actual closing, not an estimated or planned closing", async () => {
-    const pack = await candidate(), rule = findRule(pack, "homestead.march");
-    if (rule.effect.kind !== "period") throw new Error("Expected annual descriptor");
-    const value = annualFacts("2026-11-26", "42003");
-    delete value["events.closing"];
-    Object.assign(value, facts({ "events.closingPlanned": { on: "2026-11-26", at: null, zone: null } }));
-    expect(calculatePeriod(pack, rule.effect, value)).toMatchObject({ on: null, missing: ["events.closing"] });
+    const value = await postCloseInput(), rule = findRule(value.packs[0], "homestead.march");
+    const pin = { ruleId: rule.ruleId, version: rule.version };
+    expect(calculateDateProposal(value, pin)).toMatchObject({ eligible: true, proposal: { on: "2027-03-01" } });
+    const answers = value.facts.intake!.homes[value.home!.id][addressKey(value.home!)];
+    delete answers["events.closing"];
+    answers["events.closingPlanned"] = confirmed({ on: "2026-11-26", at: null, zone: null });
+    const unresolved = calculateDateProposal(value, pin);
+    expect(unresolved.proposal?.on ?? null).toBeNull();
+    expect(unresolved.missing).toContain("events.closing");
+    if (unresolved.eligible) expect(unresolved.coreFields).toMatchObject({ due_on: null, counts_from_on: null });
+  });
+
+  it("the real March rule proposes a filing date after passing memory checks, with Philadelphia and missing county excluded", async () => {
+    // No rule date, status, period or calendar is overwritten here. The only
+    // synthetic authority is the ordinary in-memory passing-check fixture.
+    const value = await postCloseInput(), rule = findRule(value.packs[0], "homestead.march");
+    const pin = { ruleId: rule.ruleId, version: rule.version };
+    expect(calculateDateProposal(value, pin)).toMatchObject({ eligible: true, proposal: { on: "2027-03-01" },
+      coreFields: { due_on: "2027-03-01", period_days: null, day_basis: null, counts_from_key: null } });
+    expect(calculateDateProposal(await postCloseInput("42101"), pin)).toMatchObject({ eligible: false, proposal: null });
+    expect(calculateDateProposal(await postCloseInput(null), pin)).toMatchObject({ eligible: false, proposal: null });
   });
 
   it("keeps PLAN's date proposal unresolved when the required county-zone evidence is missing", async () => {
