@@ -36,11 +36,11 @@ test.describe("docs/specs/state-rules.md · RLT-38 owner review",()=>{
  for(const width of [390,1280])test(`owner filters and dismisses oldest item by keyboard at ${width}px`,async({page,context},info)=>{
   const seed=await seedHousehold();const fixture=await queueFixture();
   await context.addCookies([{...seed.cookies.buyer,url:appOrigin,httpOnly:true,sameSite:"Lax"}]);await page.setViewportSize({width,height:900});
-  await page.goto("/admin/state-rules?state=PA&cause=source_health&status=pending");
+  await page.goto("/admin/state-rules?state=PA&cause=source_health&status=pending&draft=1");
   await expect(page.getByText(c.aiOff,{exact:true})).toBeVisible();await expect(page.getByRole("button",{name:c.draft,exact:true})).toBeDisabled();
   const oldest=page.locator(`#review-${fixture.id}`);const newer=page.locator(`#review-${fixture.newer}`);
   expect(await oldest.evaluate((element,next)=>!!(element.compareDocumentPosition(document.getElementById(next)!)&Node.DOCUMENT_POSITION_FOLLOWING),`review-${fixture.newer}`)).toBe(true);
-  await expect(newer).toBeVisible();const dismiss=oldest.locator("form").filter({has:page.getByRole("button",{name:c.dismiss,exact:true})});
+  await expect(newer).toBeVisible();await oldest.getByRole("link",{name:"View review item",exact:true}).click();const dismiss=page.locator("form").filter({has:page.getByRole("button",{name:c.dismiss,exact:true})});
   await dismiss.getByRole("button",{name:c.dismiss,exact:true}).focus();await page.keyboard.press("Enter");
   await expect(dismiss.getByRole("status")).toHaveText(c.validation);await expect(dismiss.getByLabel(c.dispositionReason,{exact:true})).toBeFocused();
   await page.keyboard.type("Reviewed the permitted public evidence; no rule change is required.");
@@ -48,21 +48,22 @@ test.describe("docs/specs/state-rules.md · RLT-38 owner review",()=>{
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:info.outputPath(`owner-review-${width}.png`),fullPage:true});
   await dismiss.getByRole("button",{name:c.dismiss,exact:true}).focus();await page.keyboard.press("Enter");
-  await expect(oldest).toHaveCount(0);await expect(newer).toBeVisible();
+  await expect(dismiss).toHaveCount(0);await expect(oldest).not.toBeVisible();await expect(newer).toBeVisible();
   await page.getByRole("form",{name:c.filters,exact:true}).getByLabel(c.state,{exact:true}).selectOption("PA");
   await page.getByRole("form",{name:c.filters,exact:true}).getByLabel(c.status,{exact:true}).selectOption("dismissed");await page.getByRole("button",{name:c.apply,exact:true}).click();
   await expect(page.locator(`#review-${fixture.id}`)).toContainText("Reviewed the permitted public evidence");
  });
  test("stale disposition retains typed reason and focuses reload feedback",async({page,context})=>{
   const seed=await seedHousehold();const fixture=await queueFixture();await context.addCookies([{...seed.cookies.buyer,url:appOrigin,httpOnly:true,sameSite:"Lax"}]);await page.goto("/admin/state-rules");
-  const dismiss=page.locator(`#review-${fixture.id}`).locator("form").filter({has:page.getByRole("button",{name:c.dismiss,exact:true})});const field=dismiss.getByLabel(c.dispositionReason,{exact:true});
+  await page.locator(`#review-${fixture.id}`).getByRole("link",{name:"View review item",exact:true}).click();
+  const dismiss=page.locator("form").filter({has:page.getByRole("button",{name:c.dismiss,exact:true})});const field=dismiss.getByLabel(c.dispositionReason,{exact:true});
   await field.fill("Keep this reason after a concurrent update.");await getDb().update(ruleReviewItems).set({revision:2}).where(eq(ruleReviewItems.id,fixture.id));
   await dismiss.getByRole("button",{name:c.dismiss,exact:true}).click();await expect(field).toHaveValue("Keep this reason after a concurrent update.");
   await expect(dismiss.getByRole("status")).toContainText(c.stale);await expect(dismiss.getByRole("status")).toBeFocused();await expect(dismiss.getByRole("link",{name:c.reload,exact:true})).toBeVisible();
  });
  test("owner confirms only the loaded checked version while AI stays off",async({page,context})=>{
-  const seed=await seedHousehold();const fixture=await checkedRuleFixture();await context.addCookies([{...seed.cookies.buyer,url:appOrigin,httpOnly:true,sameSite:"Lax"}]);await page.goto("/admin/state-rules");
-  const rule=page.getByRole("region",{name:c.manual,exact:true}).getByRole("listitem").filter({has:page.getByRole("heading",{name:`${fixture.ruleId} · Version 1`,exact:true})});
+  const seed=await seedHousehold();const fixture=await checkedRuleFixture();await context.addCookies([{...seed.cookies.buyer,url:appOrigin,httpOnly:true,sameSite:"Lax"}]);await page.goto(`/admin/state-rules?ruleId=${encodeURIComponent(fixture.ruleId)}&version=1`);
+  const rule=page.getByRole("region",{name:c.manual,exact:true}).getByRole("listitem").filter({has:page.getByRole("heading",{name:`${fixture.ruleId} · Version 1`,exact:true})}).filter({has:page.getByRole("button",{name:c.confirm,exact:true})});
   await expect(rule).toContainText(fixture.quote);const confirm=rule.locator("form").filter({has:page.getByRole("button",{name:c.confirm,exact:true})});
   await expect(confirm.getByRole("button",{name:c.confirm,exact:true})).toBeEnabled();await confirm.getByLabel(c.basis,{exact:true}).fill("Reviewed text, condition, effect and dated public evidence.");
   await confirm.getByRole("button",{name:c.confirm,exact:true}).click();await expect(rule).toContainText("Confirmed");
