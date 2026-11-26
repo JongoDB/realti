@@ -183,7 +183,7 @@ describe("docs/specs/native-apps.md — 99d Plan HTTP lock races on PostgreSQL 1
   beforeEach(async () => {
     resetAuthForTests();
     mailer = new MemoryMailer(); setMailerForTests(mailer);
-    await observer.query("truncate data_rights_cleanup_objects,data_deletion_requests,data_rights_runtime,mail_attempts,mail_suppressions,mail_webhook_receipts,notification_runtime,auth_rate_limits,request_limit_events,searches cascade");
+    await observer.query("truncate data_rights_cleanup_objects,data_deletion_requests,data_rights_runtime,mail_attempts,mail_suppressions,mail_webhook_receipts,email_dispatches,notification_runtime,auth_rate_limits,request_limit_events,searches cascade");
     await observer.query('delete from "user"');
   });
   afterEach(async () => { await blocker.query("rollback"); vi.unstubAllEnvs(); });
