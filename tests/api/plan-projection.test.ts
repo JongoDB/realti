@@ -1,11 +1,13 @@
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { homes, plans, user } from "../../lib/db/schema";
+import { homes, plans, planStepOrigins, user } from "../../lib/db/schema";
+import { createDeal } from "../../lib/deals/commands";
 import { addressKey } from "../../lib/jurisdictions/model";
 import { usePlanHome } from "../../lib/plans/intake";
 import { generatePlan } from "../../lib/plans/generation";
-import { createStep, transitionStep } from "../../lib/steps/commands";
+import { createStep, transitionStep, updateStep } from "../../lib/steps/commands";
 import { apiFixture } from "./fixtures";
+import { writeLedger } from "./plan-ledger";
 import { resetApp } from "../helpers/db";
 import { changesFixture, reviewPack } from "../plans/changes-fixtures";
 import * as review from "../../lib/plans/review";
@@ -20,14 +22,6 @@ async function api() {
   expect(reader.readPlanStepApi, "99d exposes the passive household Step reader").toBeTypeOf("function");
   return reader;
 }
-async function writeLedger(db: Awaited<ReturnType<typeof apiFixture>>["db"]) {
-  const tables = ["plans", "steps", "plan_step_origins", "plan_events", "memberships", "participants", "documents", "document_grants", "step_documents",
-    "notification_opportunities", "notification_deliveries", "notification_warning_observations", "rule_jobs", "rule_usage", "rule_source_observations", "mail_attempts"];
-  const entries = tables.flatMap(table => [sql`${table}::text`,
-    sql`(select coalesce(jsonb_agg(to_jsonb(row) order by to_jsonb(row)::text),'[]'::jsonb) from ${sql.identifier(table)} row)`]);
-  return (await db.execute(sql`select jsonb_build_object(${sql.join(entries, sql`, `)}) as ledger`)).rows[0].ledger;
-}
-
 describe("docs/specs/native-apps.md — passive Plan wire projection", () => {
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
@@ -187,5 +181,49 @@ describe("docs/specs/native-apps.md — passive Plan wire projection", () => {
     expect(empty.actions).toEqual([{ key: "intake", href: `/s/${f.searchId}/plan/intake?homeId=` }]);
     const agentEmpty = await read.readPlanApi(f.actors.realtor.userId, f.searchId, null);
     expect(agentEmpty.ok && agentEmpty.mode === "preview" && agentEmpty.preview.steps.find(row => row.guide)?.guide?.href).toBe(`/s/${f.searchId}/plan?homeId=`);
+  });
+
+  it("shortens actual assigned names in stored Later work without shortening public preview role labels", async () => {
+    await resetApp();
+    const f = await changesFixture();
+    await f.db.update(user).set({ name: "CaseyCanary PrivateSurname" }).where(eq(user.id, f.people.buyer));
+    expect(await updateStep(f.people.buyer, f.search.id, f.step.id, { title: "Stored Later work", ownerRole: "buyer", assignedUserId: f.people.buyer })).toMatchObject({ ok: true });
+    // Generation deliberately does not materialize later phases. This existing
+    // generated origin exercises the reader's supported stored post-close path.
+    await f.db.update(planStepOrigins).set({ phase: "post_close" }).where(eq(planStepOrigins.stepId, f.step.id));
+    f.setPack({ ...f.pack(), rules: f.pack().rules.map(rule => ({ ...rule, phase: "post_close" as const })) });
+    const read = await api();
+    const stored = await read.readPlanApi(f.people.buyer, f.search.id);
+    expect(stored).toMatchObject({ ok: true, mode: "stored" });
+    if (!stored.ok || stored.mode !== "stored") throw new Error("Expected stored Plan");
+    expect(stored.groups.later.find(row => row.title === "Stored Later work")?.ownerLabel).toBe("CaseyCanary");
+    expect(JSON.stringify(stored)).not.toContain("PrivateSurname");
+    const preview = await read.readPlanApi(f.people.agent, f.search.id);
+    if (!preview.ok || preview.mode !== "preview") throw new Error("Expected preview");
+    expect(preview.preview.later.find(row => row.source.pin?.ruleId === "PA.plan.review")?.ownerLabel).toBe("Buyer's agent");
+    expect(JSON.stringify(preview)).not.toContain("PrivateSurname");
+  });
+
+  it("retains absent public phase on manual Plan and Deal Steps in raw root/detail data and client schemas", async () => {
+    const f = await apiFixture();
+    expect(await generatePlan(f.actors.buyer.userId, f.searchId, { mutationId: crypto.randomUUID() })).toMatchObject({ ok: true });
+    const deal = await createDeal(f.actors.buyer.userId, f.searchId, { homeId: f.homeId, effectiveOn: "2026-11-01" });
+    if (!deal.ok) throw new Error(deal.code);
+    const made = [];
+    for (const dealId of [null, deal.dealId]) {
+      const step = await createStep(f.actors.buyer.userId, f.searchId, { title: "Manual work without a phase", reason: "Keep public metadata honest", ownerRole: "buyer", domain: "general", dealId });
+      if (!step.ok) throw new Error(step.code);
+      made.push(step.stepId);
+    }
+    const read = await api(), root = await read.readPlanApi(f.actors.buyer.userId, f.searchId);
+    if (!root.ok || root.mode !== "stored") throw new Error("Expected stored Plan");
+    const schemas = await import("../../lib/api/v1/plan-view-schema");
+    for (const id of made) {
+      expect(root.groups.open.find(row => row.id === id)?.phase).toBeNull();
+      const detail = await read.readPlanStepApi(f.actors.buyer.userId, f.searchId, id);
+      expect(detail).toMatchObject({ ok: true, row: { phase: null } });
+      expect(schemas.planStepResponseSchema.safeParse({ ok: true, data: detail }).success).toBe(true);
+    }
+    expect(schemas.planResponseSchema.safeParse({ ok: true, data: root }).success).toBe(true);
   });
 });

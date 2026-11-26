@@ -4,7 +4,7 @@ import { apiFixture, apiRoles } from "./fixtures";
 import { nextNodeRequest } from "../helpers/next-node-request";
 import { generatePlan } from "../../lib/plans/generation";
 import { createStep } from "../../lib/steps/commands";
-import { sql } from "drizzle-orm";
+import { writeLedger } from "./plan-ledger";
 
 type Handler = (request: Request, context: { params: Promise<{ searchId: string }> }) => Promise<Response>;
 async function api() {
@@ -65,8 +65,7 @@ describe("docs/specs/native-apps.md", () => {
 
   it("keeps repeated preview, stored and Step HTTP reads passive across the write ledger", async () => {
     const f = await apiFixture(), { GET } = await api();
-    const tables = ["plans", "steps", "plan_step_origins", "plan_events", "participants", "memberships", "documents", "rule_jobs", "rule_source_snapshots", "rule_source_observations"];
-    const snapshot = () => Promise.all(tables.map(name => f.db.execute(sql`select row_to_json(t)::text as row from ${sql.identifier(name)} t order by row_to_json(t)::text`)));
+    const snapshot = () => writeLedger(f.db);
     const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No provider work belongs to a Plan GET"));
     const get = (suffix = "") => GET(nextNodeRequest(new Request(`http://localhost:3000/api/v1/searches/${f.searchId}/plan${suffix}`, {
       headers: { "X-Realti-App": "test", cookie: f.actors.buyer.cookie },

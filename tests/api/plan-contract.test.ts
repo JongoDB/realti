@@ -4,15 +4,16 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { apiFixture, type ApiRole } from "./fixtures";
+import { planDatedFixture } from "./plan-dated-fixture";
 import { nextNodeRequest } from "../helpers/next-node-request";
 import { localNodeEnv } from "../helpers/local-node-env.mjs";
 import { createStep } from "../../lib/steps/commands";
 import { generatePlan } from "../../lib/plans/generation";
 import { readStepCompletion } from "../../lib/plans/completion";
-import { planEvents, searches, steps } from "../../lib/db/schema";
+import { planEvents, planStepOrigins, searches, steps } from "../../lib/db/schema";
 import { minAppBuild, nativeApi } from "../../lib/version";
 import {
-  confirmPlanDateRequestSchema, planMutationResponseSchema, planParamsSchema,
+  confirmPlanDateRequestSchema, planDateConfirmationResponseSchema, planMutationResponseSchema, planParamsSchema,
   planStepParamsSchema, planVersionQuerySchema, removePlanStepRequestSchema,
   transitionPlanStepRequestSchema,
 } from "../../lib/api/v1/plan";
@@ -275,6 +276,32 @@ describe("docs/specs/native-apps.md · RLT-175 Plan API contract", () => {
       // manual-Step refusal; this Step has no rule-date proposal to compare.
       expect(await response.json()).toEqual({ ok: false, code: "date_ineligible" });
     }
+  });
+
+  it("returns eligible date consent only for the real displayed version and rejects mismatched versions", async () => {
+    const f = await planDatedFixture(), endpoint = (await endpoints()).find(endpoint => endpoint.name === "date")!;
+    const snapshot = async () => ({ steps: await f.db.select().from(steps),
+      origins: await f.db.select().from(planStepOrigins), events: await f.db.select().from(planEvents) });
+    const before = await snapshot();
+    const query = `?expectedVersion=${encodeURIComponent(f.expectedVersion)}&future=ignored`;
+    const response = await endpoint.handler(request(f, endpoint, "buyer", undefined, query), context(f, endpoint));
+    expect(response.status).toBe(200);
+    const raw = await response.json();
+    expect(Object.keys(raw).sort()).toEqual(["data", "ok"]);
+    expect(Object.keys(raw.data).sort()).toEqual(["stepId", "title", "eligible", "expectedVersion", "expectedProposalHash", "date", "source"].sort());
+    expect(raw.data).toMatchObject({ stepId: f.stepId, eligible: true, expectedVersion: f.expectedVersion,
+      expectedProposalHash: f.expectedProposalHash, date: { kind: "proposed", on: "2026-11-07" },
+      source: { kind: "state_rule", pin: { ruleId: f.ruleId, ruleVersion: "1" } } });
+    expect(raw.data.expectedProposalHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(JSON.stringify(raw)).not.toMatch(/"proposal"|"convention"|"inputs"|contextKey|recordedByUserId/);
+    planDateConfirmationResponseSchema.parse(raw);
+    for (const expectedVersion of ["x", "x".repeat(4096), `${f.expectedVersion}:stale`]) {
+      const stale = await endpoint.handler(request(f, endpoint, "buyer", undefined,
+        `?expectedVersion=${encodeURIComponent(expectedVersion)}`), context(f, endpoint));
+      expect(stale.status).toBe(409);
+      expect(await stale.json()).toEqual({ ok: false, code: "stale_step" });
+    }
+    expect(await snapshot()).toEqual(before);
   });
 
   it("ignores unknown Plan query keys but rejects repeated or malformed explicit home targets", async () => {

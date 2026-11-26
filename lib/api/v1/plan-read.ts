@@ -59,7 +59,7 @@ const selectionQuery = (home: PlanScreenHome | null, requestedHomeId?: string | 
 const pathFor = (searchId: string, home: PlanScreenHome | null, requestedHomeId?: string | null) => `/s/${searchId}/plan${selectionQuery(home, requestedHomeId)}`;
 function previewRow(row: PlanPreviewRow, searchId: string, home: PlanScreenHome | null, reference: AssistanceReferenceView, requestedHomeId?: string | null): PlanPreviewRowData {
   return { title: row.title, fullText: row.fullText ?? null, reason: row.reason, phase: row.phase,
-    ownerRole: row.ownerRole, ownerLabel: row.ownerLabel, date: projectPlanDate(row.date), source: projectPlanSource(row.source), requiredDocumentRole: row.requiredDocumentRole,
+    ownerRole: row.ownerRole, ownerLabel: row.ownerLabel === null ? null : attributionName(row.ownerLabel), date: projectPlanDate(row.date), source: projectPlanSource(row.source), requiredDocumentRole: row.requiredDocumentRole,
     ...(row.guide ? { guide: { kind: "buyer-agreement" as const, href: pathFor(searchId, home, requestedHomeId) } } : {}),
     ...(row.reference ? { reference: projectReference(reference) } : {}) };
 }
@@ -75,7 +75,7 @@ function stepActions(row: PlanScreenRow): PlanStoredRow["actions"] {
   return actions;
 }
 function storedRow(row: PlanScreenRow, names: Map<string, string>): PlanStoredRow {
-  return { id: row.id, title: row.title, reason: row.reason, phase: row.origin?.phase ?? (row.dealId ? "under_contract" : "pre_offer"), status: row.status,
+  return { id: row.id, title: row.title, reason: row.reason, phase: row.origin?.phase ?? null, status: row.status,
     ownerRole: row.ownerRole, ownerLabel: row.assignedUserId ? names.get(row.assignedUserId) ?? workspaceRoleLabels[row.ownerRole as keyof typeof workspaceRoleLabels] ?? "Member" : row.ownerLabel,
     date: projectPlanDate(row.date), source: projectPlanSource(row.source), readOnlyReason: row.readOnlyReason,
     dueState: row.dueState, actions: stepActions(row) };

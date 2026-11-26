@@ -48,7 +48,7 @@ const assistance = z.object({
 const previewRow = z.object({ title: z.string(), fullText: text, reason: z.string(), phase: z.string(),
   ownerRole: text, ownerLabel: text, date: planDateSchema, source: planSourceSchema, requiredDocumentRole: text,
   guide: guide.optional(), reference: assistance.optional() });
-const storedRow = z.object({ id: z.string(), title: z.string(), reason: z.string(), phase: z.string(), status: z.string(),
+const storedRow = z.object({ id: z.string(), title: z.string(), reason: z.string(), phase: text, status: z.string(),
   ownerRole: z.string(), ownerLabel: z.string(), date: planDateSchema, source: planSourceSchema,
   readOnlyReason: text, dueState: text, actions: stepActions });
 const comparisonFields = z.object({ title: z.string(), reason: z.string(), domain: z.string(), ownerRole: z.string(),

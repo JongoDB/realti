@@ -33,7 +33,7 @@ export async function POST(request: Request, context: Context) {
     if (!json.ok) return { ok: false, code: "validation" } as const;
     const parsed = confirmPlanDateRequestSchema.safeParse(json.value);
     if (!parsed.success) {
-      const field = parsed.error.issues[0]?.path[0];
+      const field = parsed.error.issues.find(issue => issue.path.length === 1)?.path[0];
       return { ok: false, code: "validation", ...(typeof field === "string" ? { field } : {}) } as const;
     }
     // The command authorizes and binds receipts before lifecycle/version checks.
