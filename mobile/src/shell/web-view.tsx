@@ -245,6 +245,15 @@ export function ShellWebView({ source, navigation, origin, version, build, login
     return isServerPage(url, origin) && documentPath(url) === (pendingWebPath.current ?? documentPath(loadingURL.current));
   }
 
+  function recordShownWebPage(url: string) {
+    const page = new URL(url);
+    if (documentChrome.current && new URL(documentChrome.current.url).pathname === page.pathname) {
+      documentChrome.current = { ...documentChrome.current, url };
+    }
+    intercepted.current = null;
+    recordPage(`${page.pathname}${page.search}`);
+  }
+
   function acceptHistoryHint(message: HistoryHint, senderURL: string) {
     if (nativePath.current !== null) return;
     if (new URL(message.href, origin).href !== new URL(senderURL).href) return;
@@ -275,7 +284,7 @@ export function ShellWebView({ source, navigation, origin, version, build, login
     lastHistoryHint.current = message;
     pendingWebPath.current = null; pendingWebMode.current = 'push';
     loadingURL.current = senderURL;
-    recordPage(entry.path);
+    recordShownWebPage(senderURL);
   }
 
   function navigate(request: NavigationRequest) {
@@ -410,6 +419,7 @@ export function ShellWebView({ source, navigation, origin, version, build, login
               const path = `${page.pathname}${page.search}`;
               webDocumentReady.current = true;
               recordHistory({ kind: 'web', path }, pendingWebPath.current === path ? pendingWebMode.current : 'push');
+              recordShownWebPage(url);
               if (pendingNavigation.current) { const pending = pendingNavigation.current; pendingNavigation.current = null; navigatePage(pending.href, pending.mode); }
             }
             setError(null);
@@ -449,13 +459,11 @@ export function ShellWebView({ source, navigation, origin, version, build, login
             loadingURL.current = state.url;
             if (!/^\/api(?:\/|$)/.test(url.pathname)) {
               const path = `${url.pathname}${url.search}`;
-              if (documentChrome.current && new URL(documentChrome.current.url).pathname === url.pathname) {
-                documentChrome.current = { ...documentChrome.current, url: state.url };
-              }
               const mode = pendingWebPath.current === path ? pendingWebMode.current : 'push';
               pendingWebPath.current = null; pendingWebMode.current = 'push';
               recordHistory({ kind: 'web', path }, mode);
-              intercepted.current = null; recordPage(path);
+              // Load-start state includes provisional download URLs. Only a
+              // successful load or a validated history hint saves a shown page.
             }
           } catch { /* A refused non-URL never becomes a page. */ }
         }}
