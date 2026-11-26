@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "state": "NC",
+  "release": 1,
+  "records": [
+    {
+      "id": "nc.official-reference",
+      "order": 1,
+      "name": "NCHFA",
+      "agencyLabel": "NCHFA",
+      "kind": "directory",
+      "scope": {
+        "state": "NC"
+      },
+      "url": "https://www.nchfa.com/home-buyers",
+      "fallbackUrl": null,
+      "summary": "Program details: Not on file · Ask your lender",
+      "publicCriteria": [],
+      "sources": [
+        {
+          "rulesSourceId": "assistance.reference.nc.v1",
+          "url": "https://www.nchfa.com/home-buyers",
+          "publisher": "NCHFA",
+          "locator": "Official homebuyer program index",
+          "sourcePeriod": null,
+          "effectiveFrom": null,
+          "checkedAt": "2026-11-12",
+          "checkDueAt": "2027-07-01",
+          "health": "unknown",
+          "rights": "unknown",
+          "reviewedSnapshotHash": null
+        }
+      ]
+    }
+  ],
+  "countyLimits": []
+}

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cashToCloseCopy as referenceCopy } from "@/lib/copy/cash-to-close";
 import { SiteHeader } from "@/components/realti/site-header";
 import { rulesCopy as c,rulesError,reviewCopy } from "@/lib/copy/state-rules";
 import { requireRulesAdmin,rulesOverview } from "@/lib/state-rules/admin";
@@ -13,6 +14,7 @@ import { sourceCheckWindow } from "@/lib/state-rules/freshness";
 export const maxDuration=180;
 export const dynamic="force-dynamic";
 const date=(value:Date|null) => value ? new Date(value).toISOString().replace("T"," ").replace(/\.\d{3}Z$/," UTC"):c.notOnFile;
+const permitted=(source:{rights?:string})=>source.rights==="public_government"||source.rights==="permitted_public";
 const card="rounded-card border border-line bg-surface p-[18px]";
 export default async function RulesAdminPage({searchParams}: {searchParams?:Promise<Record<string,string|string[]|undefined>>} = {}) {
   const session=await requireRulesAdmin();
@@ -68,18 +70,22 @@ export default async function RulesAdminPage({searchParams}: {searchParams?:Prom
               <h3 id="selected-source-heading" className="font-semibold break-words">{selectedSource.sourceId}</h3><a className="mt-1 block text-sm break-all text-brand underline" href={selectedSource.canonicalUrl} rel="noreferrer" target="_blank">{selectedSource.canonicalUrl}</a>
               <p className="mt-2 break-words text-sm">{selectedSource.publisher}</p><p className="mt-1 break-words text-sm text-muted [overflow-wrap:anywhere]">{selectedSource.permissionNotes}</p>
               {selectedSource.hasUnsettledReservation?<p className="mt-2 text-sm font-semibold">{c.unsettledReservation}</p>:null}
-              {selectedSource.needsAttention?<p className="mt-2 text-sm text-no-text">{rulesError("source_needs_attention")}</p>:null}
+              {permitted(selectedSource)&&selectedSource.needsAttention?<p className="mt-2 text-sm text-no-text">{rulesError("source_needs_attention")}</p>:null}
+              {permitted(selectedSource)&&selectedSource.referenceHealth?.disabled?<p className="mt-2 text-sm">{referenceCopy.automationDisabled}</p>:null}
+              {selectedSource.referenceHealth?.needsReview?<p className="mt-2 text-sm font-semibold">{referenceCopy.needsReview}</p>:null}
               <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-                <dt>{c.health}</dt><dd>{selectedSource.checkWindow.overdue?c.overdue:(c.states[selectedSource.health] ?? c.notOnFile)}</dd>
-                <dt>{c.attempted}</dt><dd className="break-words">{date(selectedSource.lastAttemptAt)}</dd><dt>{c.retrieved}</dt><dd>{date(selectedSource.lastSuccessAt)}</dd><dt>{c.due}</dt><dd>{date(selectedSource.checkWindow.deadline)}</dd>
-                <dt>{c.projected}</dt><dd>{(selectedSource.maxPdfPages ?? rulePdfMaxPages)+1} {c.credits}</dd>
+                <dt>{c.health}</dt><dd>{!permitted(selectedSource)?referenceCopy.automationDisabled:selectedSource.checkWindow.overdue?c.overdue:(c.states[selectedSource.health] ?? c.notOnFile)}</dd>
+                <dt>{c.attempted}</dt><dd className="break-words">{date(selectedSource.lastAttemptAt)}</dd><dt>{c.retrieved}</dt><dd>{date(selectedSource.lastSuccessAt)}</dd>{permitted(selectedSource)?<><dt>{c.due}</dt><dd>{date(selectedSource.checkWindow.deadline)}</dd></>:null}
+                <dt>{c.projected}</dt><dd>{permitted(selectedSource)?(selectedSource.maxPdfPages ?? rulePdfMaxPages)+1:0} {c.credits}</dd>
               </dl><p className="mt-3 text-xs text-muted">{c.ingestHelp}</p>
-              <IngestSourceForm key={`${selectedSource.sourceId}:${selectedSource.lastAttemptAt?.toISOString()}`} sourceId={selectedSource.sourceId} lastAttemptAt={selectedSource.lastAttemptAt?.toISOString() ?? null} requestId={crypto.randomUUID()} enabled={view.enabled}/>
+              <IngestSourceForm key={`${selectedSource.sourceId}:${selectedSource.lastAttemptAt?.toISOString()}`} sourceId={selectedSource.sourceId} lastAttemptAt={selectedSource.lastAttemptAt?.toISOString() ?? null} requestId={crypto.randomUUID()} enabled={view.enabled&&permitted(selectedSource)}/>
             </section>:null}
             {!sources.length?<p className={card}>{c.empty}</p>:<ul className="flex flex-col gap-3">{sources.filter(source=>source.sourceId!==selectedSource?.sourceId).map((source) => <li key={source.id} className={card}>
-              <h3 className="font-semibold break-words">{source.sourceId}</h3><p className="mt-2 text-sm">{source.checkWindow.overdue?c.overdue:(c.states[source.health]??c.notOnFile)}</p><p className="text-sm">{c.due}: {date(source.checkWindow.deadline)}</p>
+              <h3 className="font-semibold break-words">{source.sourceId}</h3><p className="mt-2 text-sm">{!permitted(source)?referenceCopy.automationDisabled:source.checkWindow.overdue?c.overdue:(c.states[source.health]??c.notOnFile)}</p>{permitted(source)?<p className="text-sm">{c.due}: {date(source.checkWindow.deadline)}</p>:null}
+              {permitted(source)&&source.referenceHealth?.disabled?<p className="mt-2 text-sm">{referenceCopy.automationDisabled}</p>:null}
+              {source.referenceHealth?.needsReview?<p className="mt-2 text-sm font-semibold">{referenceCopy.needsReview}</p>:null}
               {source.hasUnsettledReservation?<p className="mt-2 text-sm font-semibold">{c.unsettledReservation}</p>:null}
-              {source.needsAttention?<p className="mt-2 text-sm text-no-text">{rulesError("source_needs_attention")}</p>:null}
+              {permitted(source)&&source.needsAttention?<p className="mt-2 text-sm text-no-text">{rulesError("source_needs_attention")}</p>:null}
               <a className="inline-flex min-h-11 items-center text-sm text-brand underline" href={reviewHref({sourceId:source.sourceId})}>{c.viewSource}</a>
             </li>)}</ul>}
             <div className="mt-3 flex gap-4 text-sm">{(view.sourcePagination?.page??1)>1?<a className="inline-flex min-h-11 items-center text-brand underline" href={reviewHref({sourcePage:(view.sourcePagination?.page??1)-1})}>{reviewCopy.previousPage}</a>:null}{view.sourcePagination?.hasMore?<a className="inline-flex min-h-11 items-center text-brand underline" href={reviewHref({sourcePage:(view.sourcePagination?.page??1)+1})}>{reviewCopy.nextPage}</a>:null}</div>

@@ -1,5 +1,19 @@
 import { Badge } from "@/components/ui/badge";
 import { planCopy as copy } from "@/lib/copy/plan";
+import { cashToCloseCopy as referenceCopy } from "@/lib/copy/cash-to-close";
+
+export type ReferenceSourceView = {
+  kind: "reference";
+  url: string | null;
+  publisher: string | null;
+  locator: string | null;
+  sourcePeriod: string | null;
+  effectiveOn: string | null;
+  checkedAt: string | null;
+  warnings: string[];
+  available: boolean;
+  askRole: string | null;
+};
 
 export type RuleSourceView = {
   kind: "manual" | "state_rule" | "document";
@@ -40,7 +54,8 @@ function publicHref(value: string | null) {
     return url.protocol === "https:" && !url.username && !url.password ? value : null;
   } catch { return null; }
 }
-export function RuleSource({ value }: { value: RuleSourceView }) {
+export function RuleSource({ value }: { value: RuleSourceView | ReferenceSourceView }) {
+  if (value.kind === "reference") return <ReferenceSource value={value} />;
   const href = value.available ? publicHref(value.url) : null;
   const rule = value.kind === "state_rule";
   const status = value.status === "needs-re-check" ? "Needs re-check" : value.status === "retired" ? "Retired" : value.status;
@@ -68,6 +83,28 @@ export function RuleSource({ value }: { value: RuleSourceView }) {
       {value.locator ? <p className="break-words text-muted [overflow-wrap:anywhere]">{value.locator}</p> : null}
     </div> : <p className="text-sm text-muted">{value.kind === "document" ? copy.sourceUnavailable : copy.sourceNotOnFile}</p>}
     <p className="text-sm text-muted">{copy.ask(value.askRole ?? "agent or attorney")}</p>
+    <p className="text-sm leading-relaxed text-muted">{copy.aiNotice}</p>
+  </section>;
+}
+
+function ReferenceSource({ value }: { value: ReferenceSourceView }) {
+  const href = value.available ? publicHref(value.url) : null;
+  return <section className="grid min-w-0 gap-3 rounded-card border border-line bg-surface p-4 lg:p-[18px]">
+    <h2 className="font-display text-[19px] font-bold tracking-[-0.02em] text-ink">{copy.sourceTitle}</h2>
+    {value.warnings.length ? <ul className="grid gap-2 text-sm">{value.warnings.map((warning, index) => <li key={index} className="break-words [overflow-wrap:anywhere]">{warning}</li>)}</ul> : null}
+    <dl className="grid min-w-0 text-sm">
+      {[
+        [referenceCopy.publisher, value.publisher ?? copy.notOnFile],
+        [referenceCopy.sourcePeriod, value.sourcePeriod ?? copy.notOnFile],
+        [copy.effectiveDate, <EvidenceDate key="effective" value={value.effectiveOn} />],
+        [referenceCopy.referenceChecked, <EvidenceDate key="checked" value={value.checkedAt} />],
+      ].map(([label, content], index) => <div key={index} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-3 border-t border-line py-2"><dt className="text-muted">{label}</dt><dd className="min-w-0 break-words text-right">{content}</dd></div>)}
+    </dl>
+    {value.available ? <div className="grid min-w-0 gap-2 text-sm">
+      {href ? <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 min-w-0 items-center text-brand underline underline-offset-4 focus-visible:rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"><span className="min-w-0 break-words [overflow-wrap:anywhere]">{href}</span></a> : <p>{copy.sourceNotOnFile}</p>}
+      {value.locator ? <p className="break-words text-muted [overflow-wrap:anywhere]">{value.locator}</p> : null}
+    </div> : <p className="text-sm text-muted">{copy.sourceNotOnFile}</p>}
+    <p className="text-sm text-muted">{copy.ask(value.askRole ?? "lender")}</p>
     <p className="text-sm leading-relaxed text-muted">{copy.aiNotice}</p>
   </section>;
 }

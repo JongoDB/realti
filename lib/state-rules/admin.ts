@@ -1,5 +1,6 @@
 import "server-only";
 import { getEnv } from "../env";
+import { readAssistanceSourceHealth } from "../assistance-programs/source-health";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
@@ -65,9 +66,11 @@ export async function rulesOverview(query:{sourcePage?:number;sourceId?:string}=
       and ("rule_sources"."last_success_at" is null or "rule_sources"."last_success_at"<=coalesce(j.finished_at,j.created_at)))`};
   const sourceRows=await db.select(sourceFields).from(ruleSources).orderBy(ruleSources.sourceId).limit(26).offset((sourcePage-1)*25);
   const parsedSource=z.string().regex(/^[A-Za-z0-9._-]{1,200}$/).safeParse(query.sourceId);
-  const selectedSource=parsedSource.success?(sourceRows.find(source=>source.sourceId===parsedSource.data)??(await db.select(sourceFields).from(ruleSources).where(eq(ruleSources.sourceId,parsedSource.data)).limit(1))[0]??null):null;
-  const sources=sourceRows.slice(0,25);
-  const [{demand}]=await db.select({demand:sql<number>`coalesce(sum(coalesce(${ruleSources.maxPdfPages},${rulePdfMaxPages})+1),0)::integer`}).from(ruleSources);
+  const selectedRow=parsedSource.success?(sourceRows.find(source=>source.sourceId===parsedSource.data)??(await db.select(sourceFields).from(ruleSources).where(eq(ruleSources.sourceId,parsedSource.data)).limit(1))[0]??null):null;
+  const referenceHealth=await readAssistanceSourceHealth(db,[...sourceRows.slice(0,25).map(source=>source.sourceId),...(selectedRow?[selectedRow.sourceId]:[])],new Date(),live.enabled);
+  const sources=sourceRows.slice(0,25).map(source=>({...source,referenceHealth:referenceHealth.get(source.sourceId)??null}));
+  const selectedSource=selectedRow?{...selectedRow,referenceHealth:referenceHealth.get(selectedRow.sourceId)??null}:null;
+  const [{demand}]=await db.select({demand:sql<number>`coalesce(sum(coalesce(${ruleSources.maxPdfPages},${rulePdfMaxPages})+1),0)::integer`}).from(ruleSources).where(inArray(ruleSources.rights,["public_government","permitted_public"]));
   const unsettledUsage=sql<boolean>`exists(select 1 from rule_usage u where u.job_id="rule_jobs"."id" and u.provider='firecrawl' and u.settled_at is null)`;
   const jobs=selectedSource?await db.select().from(ruleJobs).where(and(eq(ruleJobs.jobType,"ingest"),eq(ruleJobs.sourceId,selectedSource.sourceId))).orderBy(desc(unsettledUsage),desc(ruleJobs.createdAt),desc(ruleJobs.id)).limit(30)
     :await db.select({id:ruleJobs.id,sourceId:ruleJobs.sourceId,jobType:ruleJobs.jobType,state:ruleJobs.state,attempts:ruleJobs.attempts,errorCode:ruleJobs.errorCode,createdAt:ruleJobs.createdAt,leaseUntil:ruleJobs.leaseUntil})

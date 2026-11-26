@@ -8,6 +8,7 @@ import { ruleAIAvailability } from "./ai-config";
 import { pageNumbers } from "./source-text";
 import { citationRange, type SourceQuoteSpan } from "./source-diff";
 import { sourceCheckWindow } from "./freshness";
+import { assistanceAIExclusions, isAssistanceReferenceOnly } from "../assistance-programs/ai-policy";
 import type { RulesConnection } from "./persistence";
 import type { ReviewActor, ReviewFinding, ReviewResult, RuleCandidateContext, RuleCheckView, RuleCorrectionView, RuleEvidenceView, RuleReviewItemView, RuleReviewOverview, RuleReviewView, RuleStatusEventView, RuleReviewQuery, RuleReviewSummary, RuleReviewSourceDetail } from "./review-types";
 
@@ -305,7 +306,9 @@ export async function ruleReviewSource(db: RulesConnection, actor: ReviewActor, 
   const evidence = await snapshotEvidence(db, target.sourceId, target.snapshotHash, now);
   if (!evidence.ok) return null;
   const paragraphs = sourceParagraphs(evidence.row.normalized_text).map(({ index, text }) => ({ index, text }));
-  return { ...target, text: evidence.row.normalized_text, current: evidence.current, sourceUrl: evidence.row.canonical_url, publisher: evidence.row.publisher,
+  return { ...target, text: evidence.row.normalized_text, current: evidence.current,
+    referenceOnly: isAssistanceReferenceOnly(assistanceAIExclusions(), { sourceId: target.sourceId, canonicalUrl: evidence.row.canonical_url }),
+    sourceUrl: evidence.row.canonical_url, publisher: evidence.row.publisher,
     retrievedAt: iso(evidence.row.fetched_at), paragraphCount: paragraphs.length, paragraphs };
 }
 
@@ -342,13 +345,15 @@ export async function ruleReviewOverview(db: RulesConnection, actor: ReviewActor
     submitterRole: c.submitter_role, category: c.category,
     field: c.field, suggestedValue: c.suggested_value, sourceId: c.source_id, locator: c.locator, state: c.state, revision: c.revision, createdAt: iso(c.created_at), dispositionReason: c.disposition_reason }));
   const sources: RuleReviewOverview["sources"] = [];
+  const exclusions = assistanceAIExclusions();
   // Inventory reads metadata only. Paragraph bounds are computed after explicit
   // source selection and are revalidated by the draft command before billing.
-  const available = (await db.query<{ source_id: string; hash: string; interval_days: number; last_success_at: Date | string; next_due_at: Date | string }>(`SELECT s.source_id,p.hash,s.interval_days,s.last_success_at,s.next_due_at
+  const available = (await db.query<{ source_id: string; canonical_url: string; hash: string; interval_days: number; last_success_at: Date | string; next_due_at: Date | string }>(`SELECT s.source_id,s.canonical_url,p.hash,s.interval_days,s.last_success_at,s.next_due_at
     FROM rule_sources s JOIN LATERAL (SELECT snapshot_hash FROM rule_source_observations WHERE source_id=s.source_id AND status='success' ORDER BY retrieved_at DESC,id DESC LIMIT 1) latest ON true
     JOIN rule_source_snapshots p ON p.source_id=s.source_id AND p.hash=latest.snapshot_hash
     WHERE s.rights IN ('public_government','permitted_public') AND s.health='healthy' AND s.last_success_at<=$1 ORDER BY p.fetched_at DESC,s.source_id`, [now])).rows;
   for (const source of available) {
+    if (isAssistanceReferenceOnly(exclusions, { sourceId: source.source_id, canonicalUrl: source.canonical_url })) continue;
     if (sourceCheckWindow({ intervalDays: source.interval_days, lastSuccessAt: source.last_success_at, nextDueAt: source.next_due_at }, now).overdue) continue;
     sources.push({ sourceId: source.source_id, snapshotHash: source.hash, paragraphCount: null });
     if(sources.length===30)break;
