@@ -9,7 +9,7 @@ import { mailOrigin } from "../email/config";
 import { MailFailure, safeMailFailure } from "../email/failure";
 import { activeRecipientHash, mailKeyring } from "../email/keys";
 import { getMailTransport, type Mailer, type MailReceipt, type OutboundMail } from "../email/mailer";
-import { databaseNow, dispatchTransport, finalizeMailAttempt, isSuppressed, lockMailRuntime, maintainMail, reserveMailAttempt } from "../email/meter";
+import { databaseNow, dispatchTransport, finalizeMailAttempt, isSuppressed, lockMailRuntime, maintainMail, reserveMailAttempt, type MailRuntimeSubset } from "../email/meter";
 import { logEvent } from "../log";
 import { validDate, type DomainTx } from "../plans/commands";
 import { accessEpochKey, lockNotificationUser, notificationAccess } from "./preferences";
@@ -118,7 +118,7 @@ export function notificationSenderReady(runtime: Pick<typeof runtimeTable.$infer
   try { return !!process.env.AUTH_RESEND_KEY?.trim() && !!senderConfiguration(runtime); }
   catch { return false; }
 }
-function runOwns(runtime: typeof runtimeTable.$inferSelect, run: NotificationRun, now: Date) {
+function runOwns(runtime: MailRuntimeSubset, run: NotificationRun, now: Date) {
   return runtime.generation === run.generation && runtime.leaseToken === run.token && !!runtime.leaseExpiresAt && runtime.leaseExpiresAt > now;
 }
 export async function claimNotificationRun(deps: EnvelopeDependencies): Promise<NotificationRun | null> {

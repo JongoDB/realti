@@ -19,6 +19,9 @@ export async function GET(request: Request) {
   if (!timingSafeEqual(hash(request.headers.get("authorization") ?? ""), hash(`Bearer ${secret}`))) return reply("unauthorized", 401);
   if (process.env.VERCEL_ENV !== "production") return reply("disabled", 503);
   try {
+    // Existing time-sensitive reminders precede optional capture work. Even a
+    // failed capture lease release cannot block this day's delivery.
+    const result = process.env.NOTIFY_SEND_ENABLED === "true" ? await runNotificationWorker() : null;
     let capture: Awaited<ReturnType<typeof runNotificationCapture>>;
     try { capture = await runNotificationCapture(); }
     catch {
@@ -33,8 +36,7 @@ export async function GET(request: Request) {
       return Response.json({ code: capture.code === "ok" ? "capture_only" : capture.code,
         capture: { plans: capture.plans, changes: capture.changes, access: capture.access } }, { headers });
     }
-    const result = await runNotificationWorker();
-    return Response.json(result, { status: result.code === "disabled" ? 503 : 200, headers });
+    return Response.json(result, { status: result!.code === "disabled" ? 503 : 200, headers });
   } catch (error) {
     const failure = serializeError(error)?.nodes[0];
     const code = failure?.code ?? "unknown";
