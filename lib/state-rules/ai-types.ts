@@ -30,7 +30,7 @@ export interface RuleAI {
   draft(brief: RuleDraftBrief, sections: SnapshotSection[], schemaVersion: number): Promise<DraftAIResult>;
   check(candidate: Rule, quotedEvidence: SnapshotSection[]): Promise<CheckAIResult>;
 }
-export type AIErrorCode = "disabled" | "input_too_large" | "invalid_input" | "invalid_output" | "refusal" | "max_tokens" | "incomplete" | "privacy_evidence" | "provider_denied" | "provider_unavailable" | "timeout";
+export type AIErrorCode = "disabled" | "input_too_large" | "invalid_input" | "invalid_output" | "version_taken" | "refusal" | "max_tokens" | "incomplete" | "privacy_evidence" | "provider_denied" | "provider_unavailable" | "timeout";
 // Never retain an SDK error/cause: it can contain credentials and source content.
 export class AIError extends Error {
   readonly code: AIErrorCode;

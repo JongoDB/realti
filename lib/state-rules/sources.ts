@@ -102,7 +102,7 @@ export async function ingestSource(db: SourceDb, sourceId: string, options: Inge
   } catch(error) {
     const code=error instanceof IngestionError?error.code:"ingestion_failed";
     if(error instanceof IngestionError && error.robotsDecision!=="not_checked") robots=error.robotsDecision;
-    const postponed=["robots_unavailable","preflight_timeout","crawl_delay","ingestion_busy","rate_limited","concurrency_limited"].includes(code);
+    const postponed=["provider_account_unavailable","robots_unavailable","preflight_timeout","crawl_delay","ingestion_busy","rate_limited","concurrency_limited"].includes(code);
     await ingestionTransaction(db,async () => {
       if(!postponed) {
         await db.query("INSERT INTO rule_source_observations (source_id,attempted_at,status,robots_decision) VALUES ($1,$2,'failure',$3)",[sourceId,now,robots]);

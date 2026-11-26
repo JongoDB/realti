@@ -119,7 +119,19 @@ describe("docs/specs/state-rules.md: reviewed retry days and source-local batch 
     } else if (mode === "midnight_backoff") {
       await f.tick("2027-08-14T23:59:30Z");
       await f.tick("2027-08-15T00:07:00Z");
-    } else await f.tick("2027-08-15T00:07:00Z");
+    } else {
+      for (const hour of [0, 1, 2]) expect((await f.tick(`2027-08-15T0${hour}:07:00Z`)).attempted).toBe(1);
+      expect(f.calls).toHaveLength(3);
+      await f.tick("2027-08-15T03:07:00Z");
+      expect(f.calls).toHaveLength(3);
+      await f.tick("2027-08-16T23:07:00Z");
+      expect(f.calls).toHaveLength(4);
+      await f.tick("2027-08-17T23:07:00Z");
+      expect(f.calls).toHaveLength(4);
+      await f.tick("2027-08-18T23:07:00Z");
+      expect(f.calls).toHaveLength(5);
+      return;
+    }
     const before = f.calls.length;
     await f.tick("2027-08-16T23:07:00Z");
     expect(f.calls).toHaveLength(before);

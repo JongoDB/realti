@@ -24,6 +24,16 @@ function reportedCredits(input: unknown,limits:SourceLimits): number|null {
   if(!pdf && (limits.kind==="html"||typeof metadata?.contentType==="string")) return 1;
   return typeof metadata?.numPages==="number" && Number.isInteger(metadata.numPages) && metadata.numPages>=0 ? metadata.numPages+1:null;
 }
+async function quotaRejected(response:Response):Promise<boolean>{
+  try{
+    const payload:unknown=JSON.parse(await boundedText(response,16_384));
+    const parsed=z.object({code:z.string().max(128).optional(),error:z.string().max(4096).optional()}).safeParse(payload);
+    if(!parsed.success)return false;
+    const code=parsed.data.code?.toLowerCase();
+    if(code&&["insufficient_credits","credit_limit_exceeded","credits_exhausted","quota_exceeded"].includes(code))return true;
+    return /\b(?:insufficient|not enough|out of) credits?\b|\bcredits? (?:limit )?(?:exceeded|exhausted)\b|\bquota\b[^\n]{0,40}\b(?:exceeded|exhausted|reached)\b/i.test(parsed.data.error??"");
+  }catch{return false;}
+}
 export class FirecrawlSourceIngestor implements SourceIngestor {
   readonly kind="firecrawl";
   constructor(private env: Readonly<Record<string,string|undefined>>,private send: typeof fetch=fetch) {}
@@ -37,7 +47,11 @@ export class FirecrawlSourceIngestor implements SourceIngestor {
         headers:{"Content-Type":"application/json",Authorization:`Bearer ${this.env.FIRECRAWL_API_KEY!.trim()}`},
         body:JSON.stringify({url:source.canonicalUrl,formats:["markdown"],proxy:"basic",maxAge:0,storeInCache:false,onlyMainContent:false,parsers:[{type:"pdf",maxPages:limits.maxPages,pages:true}],timeout:limits.timeoutMs}),
       });
-      if(response.status>=400&&response.status<500) {await response.body?.cancel();return {ok:false,code:response.status===429?"provider_http_429":"provider_http_error",credits:[400,401,402,429].includes(response.status)?0:null};}
+      // Account rejection returns no document with the basic scrape options.
+      // A target-site 403 in successful metadata remains a billed source error.
+      if([401,402,403].includes(response.status)){await response.body?.cancel();return {ok:false,code:"provider_account_unavailable",credits:0};}
+      if(response.status===429)return {ok:false,code:await quotaRejected(response)?"provider_account_unavailable":"provider_http_429",credits:0};
+      if(response.status>=400&&response.status<500) {await response.body?.cancel();return {ok:false,code:"provider_http_error",credits:response.status===400?0:null};}
       if(response.status>=500) {await response.body?.cancel();return {ok:false,code:"provider_unavailable",credits:null};}
       const body=await boundedText(response,limits.maxTextBytes*4+100000);
       let payload:unknown;
