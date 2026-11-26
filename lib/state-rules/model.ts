@@ -121,7 +121,8 @@ export const calendarSchema = z.strictObject({ calendarId: id, version, weekendD
 });
 export type Calendar = z.infer<typeof calendarSchema>;
 const sourceSchema = z.strictObject({ sourceId: id, url: z.url({ protocol: /^https$/ }), publisher: plain(200), rights: z.enum(["public_government", "permitted_public", "members_only", "unknown"]), permissionNotes: plain(2000), synthetic: z.boolean(), snapshots: z.array(z.strictObject({ text: z.string().min(1).max(1_000_000), hash: z.string().regex(/^[a-f0-9]{64}$/), retrievedAt: instantSchema, pages: z.array(z.number().int().positive()) })).min(1) });
-const coverageSchema = z.strictObject({ topics: z.array(z.strictObject({ topic: z.enum(topics), scope: scopeSchema, status: z.enum(["covered", "not_applicable"]), ruleIds: z.array(id), citations, reason: plain(2000), askRole: z.enum(roles) })), taxes: z.array(z.strictObject({ scope: scopeSchema, taxKind: z.enum(["transfer", "recordation", "excise"]), componentIds: z.array(id), zero: z.boolean(), citations, reason: plain(2000) })) });
+export const localScopeFields = ["countyFips", "countySubdivisionGeoid", "placeGeoid", "schoolDistrictGeoid", "elementarySchoolDistrictGeoid", "secondarySchoolDistrictGeoid", "tractGeoid"] as const;
+const coverageSchema = z.strictObject({ topics: z.array(z.strictObject({ topic: z.enum(topics), scope: scopeSchema, status: z.enum(["covered", "not_applicable"]), ruleIds: z.array(id), citations, reason: plain(2000), askRole: z.enum(roles) })), taxes: z.array(z.strictObject({ scope: scopeSchema, taxKind: z.enum(["transfer", "recordation", "excise"]), componentIds: z.array(id), zero: z.boolean(), citations, reason: plain(2000) })), localTopics: z.array(z.strictObject({ topic: z.enum(topics), scopeField: z.enum(localScopeFields) })).optional() });
 const readinessSchema = z.strictObject({ key: z.enum(readinessKeys), status: z.enum(["pending", "ready", "not-applicable"]), reason: plain(2000), source: z.url({ protocol: /^https$/ }).nullable(), reviewer: plain(200).nullable(), reviewedAt: instantSchema.nullable() });
 const packShape = z.strictObject({ schemaVersion: z.literal(1), state, release: version, fixtureOnly: z.boolean(), facts: z.array(factDeclarationSchema), rules: z.array(ruleSchema), sources: z.array(sourceSchema), calendars: z.array(calendarSchema), countyTimeZones: z.array(z.strictObject({ countyFips: z.string().regex(/^\d{5}$/), zones: z.array(zoneSchema).min(1), citations })), coverage: coverageSchema, readiness: z.array(readinessSchema) });
 export type StatePack = z.infer<typeof packShape>;
@@ -300,6 +301,7 @@ export const statePackSchema = packShape.superRefine((pack, ctx) => {
     unique(county.zones, "county time zone"); checkCitations(county.citations);
   });
   unique(pack.coverage.topics.map(entry => `${entry.topic}:${canonicalJson(entry.scope)}`), "topic coverage");
+  unique((pack.coverage.localTopics ?? []).map(entry => `${entry.topic}:${entry.scopeField}`), "local topic requirement");
   unique(pack.coverage.taxes.map(entry => `${entry.taxKind}:${canonicalJson(entry.scope)}`), "tax coverage");
   pack.coverage.topics.forEach(topic => {
     checkCitations(topic.citations);
