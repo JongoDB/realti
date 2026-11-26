@@ -216,7 +216,10 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     await page.getByRole("dialog").getByRole("button", { name: detailCopy.clearVote }).click();
     await expect(panel.getByRole("button", { name: "Yes", exact: true })).toHaveAttribute("aria-pressed", "false");
     await expect(page.getByText(detailCopy.voteCleared)).toBeVisible();
+    // The pressed state is optimistic; reload only after the Undo mutation commits.
+    const undoResponse = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === home("dogwood"));
     await page.getByRole("button", { name: detailCopy.undo }).click();
+    expect((await undoResponse).ok()).toBe(true);
     await expect(panel.getByRole("button", { name: "Yes", exact: true })).toHaveAttribute("aria-pressed", "true");
     await page.reload();
     await expect(card(page, detailCopy.verdictTitle)).toContainText("Love the barn.");
