@@ -153,6 +153,8 @@ Deduplicate `(countyFips,countySubdivisionGeoid,placeGeoid,placeStatus,tractGeoi
 
 The report consumes coverage.localTopics through RULES 36c and the same jurisdiction scopes used by taxCoverageGaps; it does not parse PA IDs or infer gaps from statewide rows. Keep placeStatus with nullable placeGeoid, and every current tract/district identifier, so no required tax scope disappears from deduplication. Output keys/names/counts and missing evidence only, no addresses or household/resource IDs. Do not commit household inventory. This task never queries Neon: **actual in-use municipalities are not yet measured**. Owner must cover measured tuples, including the owner's resolved saved-home tuple, with zero unresolved candidates before readiness; empty inventory cannot pass vacuously.
 
+The report defaults to offline, not measured, even if DATABASE_URL is set. Only explicit `--read-db` with an explicit URL opens its repeatable-read, read-only snapshot. The owner runs that mode for the real inventory; agents use only isolated PGlite or their own disposable PostgreSQL. Its injected report date selects evidence inventory through the shared version selector; it invents no settlement date, taxable base or allocation and produces no price totals. The calculator retains its transaction-date and priced-line checks. A report's coverage-complete result is not a readiness attestation; readiness remains pending.
+
 Public civic-address checks on 2026-11-12 through [G1] Public_AR_Current/Current_Current provide regression cases only:
 
 | Civic address / municipality | County / subdivision | Unified district / place |
@@ -317,3 +319,8 @@ No DDL here. Production/beta share Neon without a migration table. Any later pre
 
 - **Existing RULES spend/privacy approval:** recommend live drafting/checking off until RULES' budget and verified no-retention path are approved; public research/manual candidates cost $0. The free-tier allowances, workload estimates and ceilings remain in [RULES' cost assumptions](state-rules.md#cost-assumptions-and-recommendation); PA adds no budget, upgrade or top-up.
 - **Public-source reuse/legal review:** recommend LEGAL confirm permitted capture/quotation for the Code site's reproduction notice and PAR/third-party materials before ingestion; use permitted government-hosted law or leave affected rules as gaps meanwhile. No license purchase or assumption that a public URL grants republication rights.
+
+
+### RLT-42 source access decision
+
+Claude settled this in review on 2026-11-26, under the owner's standing instruction to work autonomously; the owner can reverse it. Targeted plain GETs may use an official government-linked code or legislation host, recording the government referral, target URL, status and raw SHA-256, observing robots and access terms. Philadelphia's City Council Legistar system and certified Bill 250211 are approved sources; missing or blocked referral receipts remain explicit evidence limitations. Official Census publications may establish public geographic identifiers, never taxing authority. Quote only short enacted text, excluding vendor annotations and editorial/history notes, with rights pending owner review before import. Blocked sources, conflicting rates and missing component commencement dates remain cited Ask tasks, not operative rates or zero assertions.

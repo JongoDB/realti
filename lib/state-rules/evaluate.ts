@@ -27,7 +27,7 @@ const localGap = (text: string): StructuredGap => ({ text, ruleId: null, topic: 
 const localTopicGapText = "Local rule not on file: ask your title company.";
 // currentRules is the selected, checked inventory collected before appliesWhen.
 // Transaction unknowns affect proposals, not whether this locality was researched.
-function localTopicGaps(pack: StatePack, facts: Facts, currentRules: Rule[]): StructuredGap[] {
+export function localTopicGaps(pack: StatePack, facts: Facts, currentRules: Rule[]): StructuredGap[] {
   const missing = new Set<typeof topics[number]>();
   for (const { topic, scopeField } of pack.coverage.localTopics ?? []) {
     if (scopeField === "placeGeoid" && knownNoPlace(facts)) continue;
@@ -66,9 +66,8 @@ export function readiness(pack: StatePack, facts: Facts, currentRules: Rule[], t
 export type Proposal = { rule: Rule; explanatoryOnly: boolean; effectiveDateLabel: string; calculation: ReturnType<typeof calculatePeriod> | ReturnType<typeof calculateFee> | ReturnType<typeof calculateTax> | null; notice: string; fixtureOnly: boolean };
 export type Evaluation = { proposals: Proposal[]; unknown: { ruleId: string; version: number; missing: string[]; questions: string[] }[]; gaps: StructuredGap[]; conflicts: StructuredGap[]; taxes: ReturnType<typeof combineTaxes> | null; readiness: ReturnType<typeof readiness> | null; notice: string };
 
-// Packs are parsed/validated at the boundary. Runtime status projections/checks
-// are supplied separately by the caller; no IO or implicit trust in a file check.
-export function createRuleEngine(input: StatePack | StatePack[], checks: RuleCheck[]) {
+// Shared release assembly; stable IDs and immutable versions retain engine semantics.
+export function mergeStatePacks(input: StatePack | StatePack[]) {
   const packs = structuredClone(Array.isArray(input) ? input : [input]);
   const states = new Map<string, StatePack>();
   const versions = new Map<string, Rule>();
@@ -102,6 +101,13 @@ export function createRuleEngine(input: StatePack | StatePack[], checks: RuleChe
   }
   // Stable IDs accumulate across releases; dropping a JSON row is not deletion.
   for (const pack of states.values()) pack.rules = [...versions.values()].filter(rule => rule.scope.state === pack.state);
+  return { states, versions };
+}
+
+// Packs are parsed/validated at the boundary. Runtime status projections/checks
+// are supplied separately by the caller; no IO or implicit trust in a file check.
+export function createRuleEngine(input: StatePack | StatePack[], checks: RuleCheck[]) {
+  const { states, versions } = mergeStatePacks(input);
   return { evaluatePinnedPeriod(pin: RulePin, facts: Facts, asOfDate: string) {
     dateSchema.parse(asOfDate);
     const rule = versions.get(`${pin.ruleId}:${pin.version}`);

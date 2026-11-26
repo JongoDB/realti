@@ -9,7 +9,12 @@ export function selectRuleVersion<T extends Selector>(group: T[], facts: Facts, 
   if (!reference) return null;
   const date = reference.effectiveAt === "as_of" ? asOfDate : (factValue(facts, reference.effectiveAt.eventKey) as { on: string } | undefined)?.on;
   if (!date) return { reference, date: null, selected: null };
-  const established = group.filter(rule => rule.effectiveFrom !== null && rule.effectiveFrom <= date).sort((a, b) => b.version - a.version);
-  const selected = established.at(0) ?? group.filter(rule => rule.effectiveFrom === null).sort((a, b) => b.version - a.version).at(0) ?? null;
+  const selected = selectRuleVersionAtDate(group, date);
   return { reference, date, selected };
+}
+
+// Same version ordering for an explicit evidence-inventory date. No trust inferred.
+export function selectRuleVersionAtDate<T extends Selector>(group: T[], date: string): T | null {
+  const established = group.filter(rule => rule.effectiveFrom !== null && rule.effectiveFrom <= date).sort((a, b) => b.version - a.version);
+  return established.at(0) ?? group.filter(rule => rule.effectiveFrom === null).sort((a, b) => b.version - a.version).at(0) ?? null;
 }
