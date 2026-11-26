@@ -42,8 +42,8 @@ export const reminderCopy = {
   notAllowed: "Plan reminders are available only for work you can access.",
   unavailable: "We couldn't load reminder preferences. Try again.",
   inaccessible: "These reminder preferences are unavailable. Check your current search access.",
-  empty: "No eligible dated steps are on file. Check your Plan for current dates.",
-  datesTitle: "Your dated steps",
+  empty: "No eligible dated steps are in this reminder window. Open your Plan for all dates.",
+  datesTitle: "Dated steps near this reminder batch",
   account: "Account",
   viewPlan: "Open Plan",
 } as const;
