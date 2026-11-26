@@ -69,8 +69,8 @@ function paddedJson(body: unknown, size: number) {
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 describe("docs/specs/native-apps.md · RLT-170 Switcher API contract", () => {
-  it("raises nativeApi to 3 for 99b without changing minAppBuild", () => {
-    expect(nativeApi).toBe(3);
+  it("reports nativeApi 4 after the additive 99c release without changing minAppBuild", () => {
+    expect(nativeApi).toBe(4);
     expect(minAppBuild).toBe(0);
   });
 

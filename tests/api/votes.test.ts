@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { votes } from "../../lib/db/schema";
 import { DELETE, PUT } from "../../app/api/v1/searches/[searchId]/homes/[homeId]/vote/route";
@@ -6,6 +6,8 @@ import { voteResponseSchema } from "../../lib/api/v1/homes";
 import { setVote } from "../../lib/homes/collaborate";
 import { createSearch } from "../../lib/searches/create-search";
 import { apiFixture, apiRoles, refusal, readServerResponse } from "./fixtures";
+
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 describe("docs/specs/native-apps.md", () => {
   it("PUT quick votes uses the Server Action role matrix and checks the shared response", async () => {
@@ -52,7 +54,7 @@ describe("docs/specs/native-apps.md", () => {
     expect(await readServerResponse(changed, voteResponseSchema, [])).toEqual({ ok: true, data: {} });
     expect((await f.db.select().from(votes))[0]).toMatchObject({ vote: "maybe", note: "Keep this note" });
     const before = await f.db.select().from(votes);
-    for (const invalid of [{ vote: "sure" }, {}, { vote: "no", note: "Cannot overwrite from quick vote" }, null, []]) {
+    for (const invalid of [{ vote: "sure" }, {}, { vote: "no", actorUserId: f.actors.buyer.userId }, null, []]) {
       const response = await PUT(f.request("buyer", `/${f.homeId}/vote`, "PUT", invalid), context);
       expect(response.status).toBe(400);
       expect(await readServerResponse(response, voteResponseSchema, [])).toEqual({ ok: false, code: "validation", field: "vote" });
