@@ -7,9 +7,10 @@ import { homeRemovalAfter } from "@/lib/photos/remove-home-files";
 export const maxDuration = 90;
 
 export async function DELETE(request: Request, context: { params: Promise<{ searchId: string; homeId: string }> }) {
+  const cleanupAfter = homeRemovalAfter(after);
   return apiRoute(request, async (actorUserId) => {
     const parsed = homeParamsSchema.safeParse(await context.params);
     if (!parsed.success) return { ok: false, code: "validation" } as const;
-    return deleteHome(actorUserId, parsed.data.searchId, parsed.data.homeId, homeRemovalAfter(after));
+    return deleteHome(actorUserId, parsed.data.searchId, parsed.data.homeId.toLowerCase(), cleanupAfter);
   });
 }

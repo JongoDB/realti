@@ -1,11 +1,12 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { GET } from "../../app/api/v1/searches/[searchId]/homes/route";
-import { homesListResponseSchema } from "../../lib/api/v1/homes";
+import { homesListResponseSchema, type HomesListResponse } from "../../lib/api/v1/homes";
 import { saveBrief } from "../../lib/brief/commands";
 import { blankBrief } from "../../lib/brief/model";
 import { getDb } from "../../lib/db/client";
-import { homes, memberships, offerIntents, photos, searches, user } from "../../lib/db/schema";
+import { homes, memberships, offerIntents, photos, searches, user, votes } from "../../lib/db/schema";
+import { errorMessage, fallbackErrorMessage } from "../../lib/errors";
 import { setVote } from "../../lib/homes/collaborate";
 import { listHomes, saveHome } from "../../lib/homes/commands";
 import { createSearch } from "../../lib/searches/create-search";
@@ -27,16 +28,76 @@ async function fixture() {
   return { buyer, mailer, searchId, add };
 }
 
+function exactKeys(value: object, expected: readonly string[]) {
+  expect(Object.keys(value).sort()).toEqual([...expected].sort());
+}
+
+// Check the wire object before the client schema strips unknown fields. Each
+// nested projection has an explicit allowlist so accidental private fields fail.
+function assertRawResponse(raw: HomesListResponse) {
+  if (!raw.ok) {
+    exactKeys(raw, ["ok", "code"]);
+    return;
+  }
+  exactKeys(raw, ["ok", "data"]);
+  const data = raw.data;
+  exactKeys(data, ["searchId", "searchName", "viewer", "state", "homes", "groups", "savers", "counts", "briefActive", "briefSaved", "briefChips", "buyerName", "householdRail"]);
+  exactKeys(data.viewer, ["userId", "name", "role"]);
+  exactKeys(data.state, ["q", "view", "sort", "group", "filters"]);
+  exactKeys(data.state.filters, ["myVote", "status", "propertyType", "site", "addedBy", "minBeds", "minBaths", "maxPrice", "addedFrom", "addedThrough"]);
+  exactKeys(data.counts, ["all", "turn", "worth", "check", "ruled"]);
+  exactKeys(data.householdRail, ["homeCount", "members"]);
+  for (const member of data.householdRail.members) exactKeys(member, ["userId", "name", "role", "toVote"]);
+  for (const group of data.groups) exactKeys(group, ["key", "title", "homeIds"]);
+  for (const saver of data.savers) exactKeys(saver, ["userId", "name", "formerMember"]);
+  for (const home of data.homes) {
+    exactKeys(home, [
+      "id", "city", "state", "addressLine", "zip", "formattedAddress", "priceCents", "beds", "baths", "sqft", "lotSqft",
+      "status", "source", "canonicalUrl", "displayHost", "imageUrl", "listingPhotoUrls", "listingPhotoCount", "missingListingPhotos",
+      "uploadedPhotos", "uploadedPhotoCount", "coverPhotoUrl", "matchOverall", "firstFailLabel", "pile", "fitLabel", "bonusLabel",
+      "briefFailLabel", "briefFailLabels", "tally", "myVote", "voters", "fit", "missLabel", "commentCount", "waitingOnRealtor",
+      "canRemove", "addedByUserId", "addedByName", "formerMember", "createdAt", "propertyType", "actions",
+    ]);
+    exactKeys(home.tally, ["yes", "maybe", "no", "unvoted"]);
+    if (home.fit) exactKeys(home.fit, ["pass", "fail", "unknown", "total"]);
+    for (const voter of home.voters) exactKeys(voter, ["userId", "name", "role", "vote"]);
+    for (const photo of home.uploadedPhotos) exactKeys(photo, ["id", "url", "addedBy", "mine"]);
+    for (const action of home.actions) {
+      exactKeys(action, ["open", "open-new-tab", "listing", "edit"].includes(action.key) ? ["key", "href"] : ["key"]);
+    }
+  }
+}
+
+async function domainState() {
+  const db = getDb();
+  const [homeRows, searchRows, memberRows, voteRows, photoRows] = await Promise.all([
+    db.select().from(homes).orderBy(homes.id),
+    db.select().from(searches).orderBy(searches.id),
+    db.select().from(memberships).orderBy(memberships.id),
+    db.select().from(votes).orderBy(votes.homeId, votes.userId),
+    db.select().from(photos).orderBy(photos.id),
+  ]);
+  return { homeRows, searchRows, memberRows, voteRows, photoRows };
+}
+
 async function read(searchId: string, query = "", headers?: HeadersInit) {
   const response = await GET(new Request(`http://localhost:3000/api/v1/searches/${searchId}/homes${query}`, {
     headers: headers ?? { "X-Realti-App": "0.2.0/1", cookie: testRequestHeaders.current.get("cookie") ?? "" },
   }), { params: Promise.resolve({ searchId }) });
   const raw = await response.json();
+  assertRawResponse(raw);
   return { response, raw, body: homesListResponseSchema.parse(raw) };
 }
 
 describe("docs/specs/native-apps.md", () => {
   beforeEach(async () => { await resetApp(); });
+
+  it("formats the postal address for copy-address without client-side formatting", async () => {
+    const f = await fixture();
+    await f.add("postal", { addressLine: "12 Fixture Street", city: "Boston", state: "MA", zip: "02108" });
+    const { raw } = await read(f.searchId);
+    expect(raw.data.homes[0].formattedAddress).toBe("12 Fixture Street, Boston, MA 02108");
+  });
 
   it("returns the homes list and only the actions each role may take, with the server actions' refusals", async () => {
     const { mailer } = await resetApp();
@@ -61,7 +122,9 @@ describe("docs/specs/native-apps.md", () => {
       const response = await GET(new Request(`http://localhost:3000/api/v1/searches/${searchId}/homes`, {
         headers: { "X-Realti-App": "0.2.0/1", cookie: role === "buyer" ? buyerCookie : testRequestHeaders.current.get("cookie")! },
       }), { params: Promise.resolve({ searchId }) });
-      const body = homesListResponseSchema.parse(await response.json());
+      const raw = await response.json();
+      assertRawResponse(raw);
+      const body = homesListResponseSchema.parse(raw);
       const command = await listHomes(actor.userId, searchId);
       if (!command.ok) {
         expect(response.status).toBe(404);
@@ -75,8 +138,9 @@ describe("docs/specs/native-apps.md", () => {
       expect(body.data.viewer.role).toBe(role);
       expect(body.data.homes).toHaveLength(1);
       const home = body.data.homes[0];
-      const { actions, ...card } = home;
+      const { actions, formattedAddress, ...card } = home;
       expect(card).toEqual(command.homes[0]);
+      expect(formattedAddress).toBe("12 Fixture Street, Boston, MA 02108");
       expect(home.id).toBe(saved.homeId);
       expect(actions.map((action) => action.key)).toEqual(
         role === "buyer" || role === "partner"
@@ -178,15 +242,23 @@ describe("docs/specs/native-apps.md", () => {
 
   it("returns not_found for fenced and malformed searches without writing anything", async () => {
     const f = await fixture();
-    await f.add("home");
+    const homeId = await f.add("home", { beds: 4 });
+    await setVote(f.buyer.userId, f.searchId, homeId, { vote: "yes", note: "Retain the stored vote" });
+    await getDb().insert(photos).values({ homeId, storageKey: "fenced-fixture-photo", contentType: "image/webp", byteSize: 100, position: 0, uploadedByUserId: f.buyer.userId });
     await getDb().execute(sql`update searches set deletion_request_id = ${crypto.randomUUID()} where id = ${f.searchId}`);
+    const before = await domainState();
     for (const id of [f.searchId, "not-a-uuid", crypto.randomUUID()]) {
       const { response, body } = await read(id);
       expect(response.status).toBe(404);
       expect(body).toEqual({ ok: false, code: "not_found" });
+      expect(await domainState()).toEqual(before);
     }
-    expect(await getDb().select().from(homes)).toHaveLength(1);
-    expect((await getDb().select().from(searches))[0].name).toBe("API homes");
+  });
+
+  it("shows generic error copy for an unknown future response code", () => {
+    const failure = homesListResponseSchema.parse({ ok: false, code: "future_refusal" });
+    if (failure.ok) throw new Error("Expected a refusal");
+    expect(errorMessage(failure.code)).toBe(fallbackErrorMessage);
   });
 
   it("requires a session and the native header, rejects every Origin and never enables CORS", async () => {

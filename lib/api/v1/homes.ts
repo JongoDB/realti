@@ -2,18 +2,29 @@ import { z } from "zod";
 import { apiResponseSchema } from "./common";
 
 // Path syntax belongs to the commands: malformed UUIDs retain their not_found result.
-export const homesParamsSchema = z.object({ searchId: z.string() });
+export const homesParamsSchema = z.strictObject({ searchId: z.string() });
 export const homeParamsSchema = homesParamsSchema.extend({ homeId: z.string() });
 export const homesListQuerySchema = z.record(z.string(), z.union([z.string(), z.array(z.string())]));
 
-const roleSchema = z.enum(["buyer", "partner", "family", "realtor"]);
+const roleSchema = z.enum(["buyer", "partner", "family", "realtor"]).or(z.string());
 const voteSchema = z.enum(["yes", "maybe", "no"]);
+const voteResponseValueSchema = voteSchema.or(z.string());
 const countSchema = z.number().int().nonnegative();
 const personSchema = z.object({ userId: z.string(), name: z.string(), role: roleSchema });
+const homeActionKeySchema = z.enum(["open", "open-new-tab", "listing", "copy-address", "edit", "select", "remove"]);
 const homeActionSchema = z.object({
-  key: z.enum(["open", "open-new-tab", "listing", "copy-address", "edit", "select", "remove"]),
+  key: homeActionKeySchema,
   href: z.string().optional(),
 });
+const homeActionsSchema = z.preprocess(value => {
+  if (!Array.isArray(value)) return value;
+  return value.filter(action => {
+    // Ignore new action kinds before validating their payload. Malformed known
+    // actions still fail, so tolerant parsing cannot hide a broken known href.
+    if (typeof action !== "object" || action === null || !("key" in action) || typeof action.key !== "string") return true;
+    return homeActionKeySchema.safeParse(action.key).success;
+  });
+}, z.array(homeActionSchema));
 
 export const homeCardSchema = z.object({
   id: z.string(),
@@ -21,32 +32,33 @@ export const homeCardSchema = z.object({
   state: z.string().nullable(),
   addressLine: z.string().nullable(),
   zip: z.string().nullable(),
+  formattedAddress: z.string(),
   priceCents: z.number().nullable(),
   beds: z.number().nullable(),
   baths: z.number().nullable(),
   sqft: z.number().nullable(),
   lotSqft: z.number().nullable(),
   status: z.string().nullable(),
-  source: z.enum(["zillow", "redfin", "realtor", "other"]),
+  source: z.enum(["zillow", "redfin", "realtor", "other"]).or(z.string()),
   canonicalUrl: z.string(),
   displayHost: z.string(),
   imageUrl: z.string().nullable(),
-  listingPhotoUrls: z.array(z.string()).max(12),
+  listingPhotoUrls: z.array(z.string()),
   listingPhotoCount: countSchema,
   missingListingPhotos: z.boolean(),
   uploadedPhotos: z.array(z.object({ id: z.string(), url: z.string(), addedBy: z.string(), mine: z.boolean() })),
   uploadedPhotoCount: countSchema,
   coverPhotoUrl: z.string().nullable(),
-  matchOverall: z.enum(["pass", "fail", "unknown", "unevaluated"]),
+  matchOverall: z.enum(["pass", "fail", "unknown", "unevaluated"]).or(z.string()),
   firstFailLabel: z.string().nullable(),
-  pile: z.enum(["worth", "check", "ruled", "unscored"]).nullable(),
+  pile: z.enum(["worth", "check", "ruled", "unscored"]).or(z.string()).nullable(),
   fitLabel: z.string().nullable(),
   bonusLabel: z.string().nullable(),
   briefFailLabel: z.string().nullable(),
   briefFailLabels: z.array(z.string()),
   tally: z.object({ yes: countSchema, maybe: countSchema, no: countSchema, unvoted: countSchema }),
-  myVote: voteSchema.nullable(),
-  voters: z.array(personSchema.extend({ vote: voteSchema })),
+  myVote: voteResponseValueSchema.nullable(),
+  voters: z.array(personSchema.extend({ vote: voteResponseValueSchema })),
   fit: z.object({ pass: countSchema, fail: countSchema, unknown: countSchema, total: countSchema }).nullable(),
   missLabel: z.string().nullable(),
   commentCount: countSchema,
@@ -57,13 +69,13 @@ export const homeCardSchema = z.object({
   formerMember: z.boolean(),
   createdAt: z.string(),
   propertyType: z.string().nullable(),
-  actions: z.array(homeActionSchema),
+  actions: homeActionsSchema,
 });
 
 export const homesListStateSchema = z.object({
   q: z.string(),
-  view: z.enum(["all", "turn", "worth", "check", "ruled"]),
-  sort: z.enum(["fit", "new", "price-asc", "price-desc"]),
+  view: z.enum(["all", "turn", "worth", "check", "ruled"]).or(z.string()),
+  sort: z.enum(["fit", "new", "price-asc", "price-desc"]).or(z.string()),
   group: z.string(),
   filters: z.object({
     myVote: z.string(), status: z.string(), propertyType: z.string(), site: z.string(),
@@ -90,9 +102,9 @@ export const homesListDataSchema = z.object({
 
 export const homesListResponseSchema = apiResponseSchema(homesListDataSchema);
 export const voteRequestSchema = z.strictObject({ vote: voteSchema });
-export const voteResponseSchema = apiResponseSchema(z.strictObject({}));
+export const voteResponseSchema = apiResponseSchema(z.object({}));
 export const removeHomeResponseSchema = apiResponseSchema(z.object({ homeId: z.string() }));
-export const removeHomesRequestSchema = z.object({ homeIds: z.array(z.string()) });
+export const removeHomesRequestSchema = z.strictObject({ homeIds: z.array(z.string()).max(500) });
 export const removeHomesResponseSchema = apiResponseSchema(z.object({
   removed: z.array(z.string()), kept: z.array(z.string()), missing: z.array(z.string()),
 }));

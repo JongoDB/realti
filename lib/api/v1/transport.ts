@@ -10,16 +10,59 @@ import { nativeNoStore, nativeRequestGuard } from "../../native/request-guard";
 type ApiCommandFailure = { ok: false; code: ErrorCode; field?: string; retryAfter?: number };
 type ApiCommandResult = { ok: true } | ApiCommandFailure;
 
+const statusByCode: Record<ErrorCode, number> = {
+  server_error: 500,
+  validation: 400,
+  not_found: 404,
+  unauthenticated: 401,
+  forbidden: 403,
+  illegal_transition: 409,
+  stale_step: 409,
+  step_read_only: 409,
+  generated_step_requires_removal: 409,
+  intake_unreadable: 500,
+  date_ineligible: 409,
+  date_review_required: 409,
+  date_unresolved: 409,
+  stale_proposal: 409,
+  stale_review: 409,
+  immutable: 409,
+  invalid_url: 400,
+  https_required: 400,
+  host_not_allowed: 400,
+  duplicate_home: 409,
+  home_cap: 409,
+  photo_type: 400,
+  photo_too_large: 400,
+  photo_cap: 409,
+  invite_revoked: 409,
+  invite_expired: 409,
+  invite_email_mismatch: 403,
+  invite_rate: limitStatus("invite_rate"),
+  already_member: 409,
+  role_cap: 409,
+  search_cap: 409,
+  offer_open_exists: 409,
+  deal_open_exists: 409,
+  offer_history_exists: 409,
+  remove_failed: 500,
+  criterion_cap: 409,
+  comment_rate: limitStatus("comment_rate"),
+  code_invalid: 400,
+  code_expired: 400,
+  passkey_unknown: 400,
+  passkey_failed: 400,
+  no_access: 403,
+  auth_rate: limitStatus("auth_rate"),
+  email_rate: limitStatus("email_rate"),
+  listing_read_rate: limitStatus("listing_read_rate"),
+  limit_unavailable: limitStatus("limit_unavailable"),
+};
+
 function failureResponse(failure: ApiCommandFailure): Response {
   const { code, field } = failure;
-  const limited = code === "auth_rate" || code === "email_rate" || code === "listing_read_rate" ||
-    code === "invite_rate" || code === "comment_rate" || code === "limit_unavailable";
-  const status = limited ? limitStatus(code)
-    : code === "validation" ? 400
-    : code === "unauthenticated" ? 401
-    : code === "forbidden" ? 403
-    : code === "not_found" ? 404
-    : code === "remove_failed" || code === "server_error" ? 500 : 409;
+  const status = statusByCode[code];
+  const limited = status === 429 || status === 503;
   const headers = limited
     ? limitResponseHeaders(retrySeconds(failure.retryAfter) ?? authHttpLimit.window)
     : nativeNoStore;

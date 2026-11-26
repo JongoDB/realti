@@ -5,7 +5,7 @@ import { DELETE, PUT } from "../../app/api/v1/searches/[searchId]/homes/[homeId]
 import { voteResponseSchema } from "../../lib/api/v1/homes";
 import { setVote } from "../../lib/homes/collaborate";
 import { createSearch } from "../../lib/searches/create-search";
-import { apiFixture, apiRoles, refusal } from "./fixtures";
+import { apiFixture, apiRoles, refusal, readServerResponse } from "./fixtures";
 
 describe("docs/specs/native-apps.md", () => {
   it("PUT quick votes uses the Server Action role matrix and checks the shared response", async () => {
@@ -14,7 +14,7 @@ describe("docs/specs/native-apps.md", () => {
       const response = await PUT(f.request(role, `/${f.homeId}/vote`, "PUT", { vote: "yes" }), {
         params: Promise.resolve({ searchId: f.searchId, homeId: f.homeId }),
       });
-      const body = voteResponseSchema.parse(await response.json());
+      const body = await readServerResponse(response, voteResponseSchema, []);
       const denied = refusal(role);
       expect(response.status).toBe(denied?.status ?? 200);
       expect(body).toEqual(denied ? { ok: false, code: denied.code } : { ok: true, data: {} });
@@ -36,7 +36,7 @@ describe("docs/specs/native-apps.md", () => {
       });
       const denied = refusal(role);
       expect(response.status).toBe(denied?.status ?? 200);
-      expect(voteResponseSchema.parse(await response.json())).toEqual(
+      expect(await readServerResponse(response, voteResponseSchema, [])).toEqual(
         denied ? { ok: false, code: denied.code } : { ok: true, data: {} },
       );
       if (role !== "anonymous") expect(await f.db.select().from(votes).where(eq(votes.userId, f.actors[role].userId))).toHaveLength(denied ? 1 : 0);
@@ -49,18 +49,18 @@ describe("docs/specs/native-apps.md", () => {
     await setVote(f.actors.buyer.userId, f.searchId, f.homeId, { vote: "yes", note: "Keep this note" });
     const context = { params: Promise.resolve({ searchId: f.searchId, homeId: f.homeId }) };
     const changed = await PUT(f.request("buyer", `/${f.homeId}/vote`, "PUT", { vote: "maybe" }), context);
-    expect(voteResponseSchema.parse(await changed.json())).toEqual({ ok: true, data: {} });
+    expect(await readServerResponse(changed, voteResponseSchema, [])).toEqual({ ok: true, data: {} });
     expect((await f.db.select().from(votes))[0]).toMatchObject({ vote: "maybe", note: "Keep this note" });
     const before = await f.db.select().from(votes);
     for (const invalid of [{ vote: "sure" }, {}, { vote: "no", note: "Cannot overwrite from quick vote" }, null, []]) {
       const response = await PUT(f.request("buyer", `/${f.homeId}/vote`, "PUT", invalid), context);
       expect(response.status).toBe(400);
-      expect(voteResponseSchema.parse(await response.json())).toEqual({ ok: false, code: "validation" });
+      expect(await readServerResponse(response, voteResponseSchema, [])).toEqual({ ok: false, code: "validation", field: "vote" });
     }
     const malformed = f.request("buyer", `/${f.homeId}/vote`, "PUT", {});
     const response = await PUT(new Request(malformed, { body: "{invalid" }), context);
     expect(response.status).toBe(400);
-    expect(voteResponseSchema.parse(await response.json())).toEqual({ ok: false, code: "validation" });
+    expect(await readServerResponse(response, voteResponseSchema, [])).toEqual({ ok: false, code: "validation", field: "vote" });
     expect(await f.db.select().from(votes)).toEqual(before);
   });
 
@@ -76,7 +76,7 @@ describe("docs/specs/native-apps.md", () => {
     ]) for (const method of [PUT, DELETE]) {
       const response = await method(f.request("buyer", `/${f.homeId}/vote`, method === PUT ? "PUT" : "DELETE", method === PUT ? { vote: "yes" } : undefined), { params: Promise.resolve(params) });
       expect(response.status).toBe(404);
-      expect(voteResponseSchema.parse(await response.json())).toEqual({ ok: false, code: "not_found" });
+      expect(await readServerResponse(response, voteResponseSchema, [])).toEqual({ ok: false, code: "not_found" });
     }
     await setVote(f.actors.buyer.userId, f.searchId, f.homeId, { vote: "yes" });
     const before = await f.db.select().from(votes);
@@ -84,7 +84,7 @@ describe("docs/specs/native-apps.md", () => {
     for (const method of [PUT, DELETE]) {
       const response = await method(f.request("buyer", `/${f.homeId}/vote`, method === PUT ? "PUT" : "DELETE", method === PUT ? { vote: "no" } : undefined), { params: Promise.resolve({ searchId: f.searchId, homeId: f.homeId }) });
       expect(response.status).toBe(404);
-      expect(voteResponseSchema.parse(await response.json())).toEqual({ ok: false, code: "not_found" });
+      expect(await readServerResponse(response, voteResponseSchema, [])).toEqual({ ok: false, code: "not_found" });
     }
     expect(await f.db.select().from(votes)).toEqual(before);
   });

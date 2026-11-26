@@ -31,11 +31,12 @@ export async function readHomesList(actorUserId: string | null, searchId: string
   const state = parseListState(query);
   const shown = visibleHomes(listed.homes, state, briefActive);
   const homes = shown.map(home => {
+    const formattedAddress = formatPostalAddress(home);
     const href = `/s/${searchId}/homes/${home.id}`;
     const links = { open: href, "open-new-tab": href, listing: home.canonicalUrl, edit: `${href}/edit` };
-    const actions = homeTileActions(access.role, { hasAddress: Boolean(formatPostalAddress(home)), canRemove: home.canRemove })
+    const actions = homeTileActions(access.role, { hasAddress: Boolean(formattedAddress), canRemove: home.canRemove })
       .map(key => key in links ? { key, href: links[key as keyof typeof links] } : { key });
-    return { ...home, actions };
+    return { ...home, formattedAddress, actions };
   });
   const toVote = toVoteCounts(listed.homes, members.map(member => member.userId));
   // Supplemental readers are search-scoped but don't admit an actor. Recheck admission
