@@ -136,7 +136,7 @@ const messages: Record<ErrorCode, string> = {
   reauth_required: dataRightsCopy.errors.reauth_required,
   confirmation_mismatch: dataRightsCopy.errors.confirmation_mismatch,
   deletion_disabled: dataRightsCopy.errors.deletion_disabled,
-  undone: "This deletion was cancelled. Start again if you still want to delete this search.",
+  undone: dataRightsCopy.errors.undone,
   deletion_too_late: dataRightsCopy.errors.deletion_too_late,
   code_invalid: "That code isn't right. Check the email and try again.",
   code_expired: "That code expired. Send a new email.",

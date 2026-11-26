@@ -1,7 +1,7 @@
 import { searchesParamsSchema, scheduleSearchDeletionRequestSchema } from "@/lib/api/v1/searches";
 import { deletionStatusView, requireSearchRecoveryMember } from "@/lib/api/v1/searches-recovery";
 import { apiRoute } from "@/lib/api/v1/transport";
-import { readApiJson } from "@/lib/api/v1/read-json";
+import { readApiJson, readEmptyBody } from "@/lib/api/v1/read-json";
 import { getSearchDeletionStatus, scheduleSearchDeletion, undoSearchDeletion } from "@/lib/data-rights/deletion";
 import { pgUuidPattern } from "@/lib/data-rights/uuid";
 import { invalidateSearchMutation } from "@/lib/searches/invalidation";
@@ -50,7 +50,7 @@ export async function DELETE(request: Request, context: Context) {
     const { searchId } = params.data;
     const access = await requireSearchRecoveryMember(actorUserId, searchId, ["buyer"]);
     if (!access.ok) return access;
-    if (request.body !== null) return { ok: false, code: "validation" } as const;
+    if (!(await readEmptyBody(request)).ok) return { ok: false, code: "validation" } as const;
     const result = await undoSearchDeletion({ userId: access.userId, sessionCreatedAt: session.sessionCreatedAt }, searchId);
     if (!result.ok) return result;
     invalidateSearchMutation(searchId, "undo-deletion");

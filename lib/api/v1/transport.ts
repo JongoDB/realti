@@ -66,8 +66,10 @@ const statusByCode: Record<ErrorCode, number> = {
 };
 
 function failureResponse(failure: ApiCommandFailure): Response {
-  const { code, field } = failure;
-  const status = statusByCode[code];
+  const mappedStatus = Object.hasOwn(statusByCode, failure.code) ? statusByCode[failure.code] : undefined;
+  const code = mappedStatus === undefined ? "server_error" : failure.code;
+  const field = mappedStatus === undefined ? undefined : failure.field;
+  const status = mappedStatus ?? 500;
   const limited = status === 429 || status === 503;
   const headers = limited
     ? limitResponseHeaders(retrySeconds(failure.retryAfter) ?? authHttpLimit.window)

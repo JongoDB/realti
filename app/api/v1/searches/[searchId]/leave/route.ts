@@ -1,5 +1,6 @@
 import { searchesParamsSchema } from "@/lib/api/v1/searches";
 import { apiRoute } from "@/lib/api/v1/transport";
+import { readEmptyBody } from "@/lib/api/v1/read-json";
 import { requireMember } from "@/lib/authz";
 import { leaveSearch } from "@/lib/members";
 import { invalidateSearchMutation } from "@/lib/searches/invalidation";
@@ -11,7 +12,7 @@ export async function POST(request: Request, context: { params: Promise<{ search
     const { searchId } = params.data;
     const access = await requireMember(actorUserId, searchId, ["partner", "family", "realtor"]);
     if (!access.ok) return access;
-    if (request.body !== null) return { ok: false, code: "validation" } as const;
+    if (!(await readEmptyBody(request)).ok) return { ok: false, code: "validation" } as const;
     const result = await leaveSearch(actorUserId, searchId);
     if (!result.ok) return result;
     invalidateSearchMutation(searchId, "leave");

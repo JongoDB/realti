@@ -9,13 +9,17 @@ import {
 } from "../../lib/errors";
 import { homeCap } from "../../lib/homes/commands";
 import { maxPhotoBytes } from "../../lib/photos/complete";
+import { dataRightsCopy } from "../../lib/copy/data-rights";
 
 describe("docs/specs/ui-overhaul.md", () => {
   it("gives every command code a plain sentence instead of the code", () => {
     for (const code of errorCodes) {
       const message = errorMessage(code);
       expect(message, code).not.toBe(fallbackErrorMessage);
-      expect(message, code).not.toContain(code);
+      if (code === "undone") {
+        expect(message).toBe(dataRightsCopy.errors.undone);
+        expect(message).not.toBe(code);
+      } else expect(message, code).not.toContain(code);
       expect(message, code).not.toContain("_");
       expect(message.endsWith("."), code).toBe(true);
       expect(message, code).not.toMatch(/sorry|oops/i);

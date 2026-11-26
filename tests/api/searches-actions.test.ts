@@ -5,6 +5,7 @@ import { leaveSearchResponseSchema, renameSearchResponseSchema } from "../../lib
 import { memberships, searches } from "../../lib/db/schema";
 import { testRequestHeaders } from "../helpers/request-headers";
 import { redirectPath } from "../helpers/redirect";
+import { nextNodeRequest } from "../helpers/next-node-request";
 import { apiFixture, apiRoles, type ApiRole, readServerResponse } from "./fixtures";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -127,6 +128,32 @@ describe("docs/specs/native-apps.md — search rename, leave and shared invalida
       expect(await readServerResponse(response, leaveSearchResponseSchema, ["href"])).toEqual({ ok: false, code: refusal?.code ?? "validation" });
     }
     expect((await f.db.select().from(memberships).where(and(eq(memberships.searchId, f.searchId), eq(memberships.userId, f.actors.partner.userId))))[0].removedAt).toBeNull();
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it.each(["Next Node adapter", "closed Web Stream"])("accepts a genuinely empty leave request from %s", async kind => {
+    const routes = await endpoints(), f = await apiFixture();
+    const base = request(f, "partner", "POST");
+    const input = kind === "Next Node adapter" ? nextNodeRequest(base)
+      : new Request(base, { body: new ReadableStream<Uint8Array>({ start(controller) { controller.close(); } }), ...{ duplex: "half" } });
+    expect(input.body).not.toBeNull();
+    const response = await routes.leave(input, context(f.searchId));
+    expect(response.status).toBe(200);
+    expect(await readServerResponse(response, leaveSearchResponseSchema, ["href"]))
+      .toEqual({ ok: true, data: { href: "/?left=1" } });
+    expect((await f.db.select().from(memberships).where(and(eq(memberships.searchId, f.searchId), eq(memberships.userId, f.actors.partner.userId))))[0].removedAt).not.toBeNull();
+    expect(vi.mocked(revalidatePath).mock.calls).toEqual([[`/s/${f.searchId}`, "layout"], ["/"]]);
+  });
+
+  it("checks rejected leave roles before accessing an empty stream", async () => {
+    const routes = await endpoints(), f = await apiFixture();
+    for (const role of ["buyer", "nonmember", "removed", "anonymous"] as const) {
+      const input = nextNodeRequest(request(f, role, "POST"));
+      const body = vi.spyOn(input, "body", "get");
+      const response = await routes.leave(input, context(f.searchId));
+      expect(response.status).toBe(denied(role, "leave")!.status);
+      expect(body).not.toHaveBeenCalled(); body.mockRestore();
+    }
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
