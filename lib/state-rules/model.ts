@@ -83,6 +83,15 @@ export type Scope = z.infer<typeof scopeSchema>;
 const citationSchema = z.strictObject({ sourceId: id, snapshotHash: z.string().regex(/^[a-f0-9]{64}$/), locator: z.strictObject({ section: plain(200), page: z.number().int().positive().nullable() }), quote: z.string().min(1).max(10000) });
 const citations = z.array(citationSchema).min(1);
 export type Citation = z.infer<typeof citationSchema>;
+export const computedCommencementSchema = z.strictObject({
+  approval: citationSchema,
+  delay: citationSchema,
+  days: z.number().int().min(1).max(3660),
+  countingRule: z.strictObject({ state, authority: citationSchema, mode: z.literal("calendar_exclude_first_include_last") }),
+}).superRefine((form, ctx) => {
+  if (form.approval.sourceId !== form.delay.sourceId || form.approval.snapshotHash !== form.delay.snapshotHash)
+    ctx.addIssue({ code: "custom", path: ["delay"], message: "Approval and delay must cite the same source snapshot" });
+});
 const calendarFields = { calendarId: id.nullable(), calendarVersion: version.nullable(), roll: z.enum(["none", "next_business", "previous_business"]), cutoff: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/).nullable(), zone: z.literal("property") };
 const eventKey = z.string().regex(new RegExp(`^events\\.${localId}$`));
 const termKey = z.string().regex(new RegExp(`^terms\\.${localId}$`));
@@ -115,9 +124,18 @@ const factEffect = z.union([
   z.strictObject({ kind: z.literal("fact"), key: z.literal("property_regime"), value: z.enum(["community", "other"]) }),
   z.strictObject({ kind: z.literal("fact"), key: z.literal("disclosure_regime"), value: z.enum(["disclosure", "disclaimer", "caveat_emptor"]) }),
 ]);
-export const ruleSchema = z.strictObject({ ruleId: id, version, statement: plain(1000), reason: plain(2000), appliesWhen: conditionSchema, scope: scopeSchema, citations, effectiveFrom: dateSchema.nullable(), effectiveTo: dateSchema.nullable(), effectiveDateBasis: plain(2000), effectiveAt: z.union([z.literal("as_of"), z.strictObject({ eventKey })]), lastVerifiedAt: instantSchema.nullable(), status: z.enum(["AI-drafted", "Confirmed", "needs-re-check", "retired"]), reviewer: z.strictObject({ userId: z.string().min(1), displayName: plain(200), confirmedAt: instantSchema, basis: plain(2000) }).nullable(), authorityKind: z.enum(["law", "regulation", "public_form", "custom", "explanation"]), topic: z.enum(topics), phase: z.enum(["pre_offer", "under_contract", "closing", "post_close"]), askRole: z.enum(roles), effect: z.union([z.strictObject({ kind: z.literal("task"), label: plain(200), requiredDocumentCode: id.nullable() }), periodSchema, feeSchema, taxSchema, factEffect]), replacesRuleIds: z.array(id) }).superRefine((rule, ctx) => {
+export const ruleSchema = z.strictObject({ ruleId: id, version, statement: plain(1000), reason: plain(2000), appliesWhen: conditionSchema, scope: scopeSchema, citations, effectiveFrom: dateSchema.nullable(), effectiveTo: dateSchema.nullable(), effectiveDateBasis: plain(2000), computedCommencement: computedCommencementSchema.optional(), effectiveAt: z.union([z.literal("as_of"), z.strictObject({ eventKey })]), lastVerifiedAt: instantSchema.nullable(), status: z.enum(["AI-drafted", "Confirmed", "needs-re-check", "retired"]), reviewer: z.strictObject({ userId: z.string().min(1), displayName: plain(200), confirmedAt: instantSchema, basis: plain(2000) }).nullable(), authorityKind: z.enum(["law", "regulation", "public_form", "custom", "explanation"]), topic: z.enum(topics), phase: z.enum(["pre_offer", "under_contract", "closing", "post_close"]), askRole: z.enum(roles), effect: z.union([z.strictObject({ kind: z.literal("task"), label: plain(200), requiredDocumentCode: id.nullable() }), periodSchema, feeSchema, taxSchema, factEffect]), replacesRuleIds: z.array(id) }).superRefine((rule, ctx) => {
   if (rule.effectiveFrom && rule.effectiveTo && rule.effectiveFrom >= rule.effectiveTo) ctx.addIssue({ code: "custom", message: "Invalid effective interval" });
   if (rule.effect.kind === "tax" && (rule.effectiveAt === "as_of" || rule.effectiveAt.eventKey !== rule.effect.effectiveDateEvent || canonicalJson(rule.scope) !== canonicalJson(rule.effect.scope))) ctx.addIssue({ code: "custom", message: "Tax scope and effective event must match envelope" });
+  if (rule.computedCommencement) {
+    const form = rule.computedCommencement;
+    if (rule.effectiveFrom === null) ctx.addIssue({ code: "custom", path: ["effectiveFrom"], message: "Computed commencement requires an effective start" });
+    if (form.countingRule.state !== rule.scope.state) ctx.addIssue({ code: "custom", path: ["computedCommencement", "countingRule", "state"], message: "Counting state must match rule state" });
+    for (const pin of [form.approval, form.delay, form.countingRule.authority]) {
+      if (!rule.citations.some(citation => canonicalJson(citation) === canonicalJson(pin)))
+        ctx.addIssue({ code: "custom", path: ["computedCommencement"], message: "Computed commencement references must be ordinary rule citations" });
+    }
+  }
 });
 export type Rule = z.infer<typeof ruleSchema>;
 export const calendarSchema = z.strictObject({ calendarId: id, version, weekendDays: z.array(z.number().int().min(0).max(6)).max(6), holidays: z.array(z.strictObject({ date: dateSchema, name: plain(200), observedFor: dateSchema.optional() })), coverageStart: dateSchema, coverageEnd: dateSchema, citations }).superRefine((cal, ctx) => {

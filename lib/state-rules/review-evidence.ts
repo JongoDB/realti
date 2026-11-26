@@ -6,6 +6,7 @@ import { pageNumbers } from "./source-text";
 import type { SnapshotSection } from "./ai-types";
 import type { RuleCandidateContext, RuleEvidenceView } from "./review-types";
 import { sourceCheckWindow } from "./freshness";
+import { validateComputedCommencement } from "./computed-commencement";
 
 export const evidenceDigest = (value: unknown) => createHash("sha256").update(canonicalJson(value)).digest("hex");
 
@@ -103,18 +104,20 @@ export async function evidenceForRule(db: RulesConnection, rule: Rule, context?:
   return { ok: true as const, sections: unique, citations, evidenceHash: evidenceDigest(unique), lastVerifiedAt };
 }
 
-// A model date must appear in permitted text. No date inferred from retrieval,
+// A model date must be literal or explicitly computed from cited permitted text.
+// No date inferred from retrieval,
 // paragraph order, a prompt, or a private transaction date is evidence of law.
 export function validateRuleDateEvidence(rule: Rule, texts: string[]) {
   const text=texts.join("\n").normalize("NFC").toLowerCase().replace(/[,]/g,"");
   const months=["january","february","march","april","may","june","july","august","september","october","november","december"];
-  const datesValid = [rule.effectiveFrom,rule.effectiveTo].every(date=>{
+  const literalDate = (date: string | null) => {
     if(date===null)return true;
     const [year,month,day]=date.split("-").map(Number);
     const name=months[month-1];
     return new RegExp(`\\b${date}\\b`).test(text)||new RegExp(`\\b${name} ${day}(?:st|nd|rd|th)? ${year}\\b`).test(text)||new RegExp(`\\b${day}(?:st|nd|rd|th)? ${name} ${year}\\b`).test(text);
-  });
-  if(!datesValid)return false;
+  };
+  const startValid = rule.computedCommencement === undefined ? literalDate(rule.effectiveFrom) : validateComputedCommencement(rule, texts);
+  if(!startValid || !literalDate(rule.effectiveTo))return false;
   if(rule.effect.kind!=="period" || !("annual" in rule.effect))return true;
   const {month,day}=rule.effect.annual;
   const name=months[month-1],short=name.slice(0,3);
