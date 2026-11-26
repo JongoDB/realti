@@ -68,9 +68,10 @@ export async function rulesOverview(query:{sourcePage?:number;sourceId?:string}=
   const selectedSource=parsedSource.success?(sourceRows.find(source=>source.sourceId===parsedSource.data)??(await db.select(sourceFields).from(ruleSources).where(eq(ruleSources.sourceId,parsedSource.data)).limit(1))[0]??null):null;
   const sources=sourceRows.slice(0,25);
   const [{demand}]=await db.select({demand:sql<number>`coalesce(sum(coalesce(${ruleSources.maxPdfPages},${rulePdfMaxPages})+1),0)::integer`}).from(ruleSources);
-  const jobs=selectedSource?await db.select().from(ruleJobs).where(and(eq(ruleJobs.jobType,"ingest"),eq(ruleJobs.sourceId,selectedSource.sourceId))).orderBy(desc(ruleJobs.createdAt)).limit(30)
+  const unsettledUsage=sql<boolean>`exists(select 1 from rule_usage u where u.job_id="rule_jobs"."id" and u.provider='firecrawl' and u.settled_at is null)`;
+  const jobs=selectedSource?await db.select().from(ruleJobs).where(and(eq(ruleJobs.jobType,"ingest"),eq(ruleJobs.sourceId,selectedSource.sourceId))).orderBy(desc(unsettledUsage),desc(ruleJobs.createdAt),desc(ruleJobs.id)).limit(30)
     :await db.select({id:ruleJobs.id,sourceId:ruleJobs.sourceId,jobType:ruleJobs.jobType,state:ruleJobs.state,attempts:ruleJobs.attempts,errorCode:ruleJobs.errorCode,createdAt:ruleJobs.createdAt,leaseUntil:ruleJobs.leaseUntil})
-      .from(ruleJobs).where(and(eq(ruleJobs.jobType,"ingest"),sql`exists(select 1 from rule_usage u where u.job_id="rule_jobs"."id" and u.provider='firecrawl' and u.settled_at is null)`))
+      .from(ruleJobs).where(and(eq(ruleJobs.jobType,"ingest"),unsettledUsage))
       .orderBy(desc(ruleJobs.createdAt),desc(ruleJobs.id)).limit(25);
   const snapshots=selectedSource?await db.select({sourceId:ruleSourceSnapshots.sourceId,hash:ruleSourceSnapshots.hash,fetchedAt:ruleSourceSnapshots.fetchedAt,pages:ruleSourceSnapshots.pageMap}).from(ruleSourceSnapshots).where(eq(ruleSourceSnapshots.sourceId,selectedSource.sourceId)).orderBy(desc(ruleSourceSnapshots.fetchedAt)).limit(30):[];
   const [usage]=await db.select({used:sql<number>`coalesce(sum(case when ${ruleUsage.settledAt} is null then ${ruleUsage.reservedCredits} else ${ruleUsage.actualCredits} end),0)::integer`}).from(ruleUsage).where(sql`${ruleUsage.provider}='firecrawl' AND ${ruleUsage.period}=${period}`);

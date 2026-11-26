@@ -7,13 +7,15 @@ import { actorId, resetStorage } from "./storage-fixtures";
 import { rulesOverview } from "../../lib/state-rules/admin";
 import AdminPage from "../../app/admin/state-rules/page";
 import { ingestSource } from "../../lib/state-rules/sources";
+import { buttonNames,elements } from "../helpers/html";
 const mocks=vi.hoisted(()=>({db:vi.fn(),session:vi.fn()}));
 vi.mock("../../lib/db/client",()=>({getDb:mocks.db}));
 vi.mock("../../lib/auth",()=>({getSession:mocks.session}));
 vi.mock("../../lib/state-rules/review-admin",()=>({rulesReviewOverview:async()=>({}),rulesReviewItem:vi.fn(),rulesReviewRule:vi.fn(),rulesReviewSource:vi.fn()}));
 vi.mock("../../app/admin/state-rules/review-panel",()=>({RuleReviewPanel:()=>null}));
 vi.mock("../../components/realti/site-header",()=>({SiteHeader:()=>null}));
-vi.mock("../../app/admin/state-rules/source-forms",()=>({RegisterSourceForm:()=>null,IngestSourceForm:()=>null,SettleReservationForm:()=>null}));
+vi.mock("../../app/admin/state-rules/source-forms",async original=>({...await original<typeof import("../../app/admin/state-rules/source-forms")>(),RegisterSourceForm:()=>null,IngestSourceForm:()=>null}));
+vi.mock("../../app/admin/state-rules/actions",()=>({registerSourceAction:vi.fn(),ingestSourceAction:vi.fn(),settleReservationAction:vi.fn()}));
 const now=new Date("2026-11-26T12:00:00Z");
 
 describe("docs/specs/state-rules.md — review 2 global ingestion recovery",()=>{
@@ -55,6 +57,24 @@ describe("docs/specs/state-rules.md — review 2 global ingestion recovery",()=>
     expect(html).toContain("Unsettled ingestion reservations");expect(html).toContain("Unsettled credit reservation");
     await db.query("UPDATE rule_usage SET settled_at=$2 WHERE job_id=$1",[old,now]);
     expect((await rulesOverview()).sources.find(value=>value.sourceId==="source-00")?.hasUnsettledReservation).toBe(false);
+  });
+  it("keeps an old unsettled target actionable after 30 newer settled checks on the same source",async()=>{
+    const old=await job(0,"source-00"),newer=[];
+    for(let n=1;n<=30;n++){
+      const id=crypto.randomUUID(),at=new Date(+now+n*1000);newer.push(id);
+      await db.query("INSERT INTO rule_jobs(id,source_id,job_type,idempotency_key,state,created_at,finished_at) VALUES ($1,'source-00','ingest',$2,'succeeded',$3,$3)",[id,crypto.randomUUID(),at]);
+      await db.query("INSERT INTO rule_usage(job_id,provider,budget_bucket,period,reserved_credits,actual_credits,settled_at) VALUES ($1,'firecrawl','monthly','2026-11',7,7,$2)",[id,at]);
+    }
+    expect((await rulesOverview()).jobs.map(value=>value.id)).toEqual([old]);
+    const selected=await rulesOverview({sourceId:"source-00"});
+    expect(selected.jobs).toHaveLength(30);
+    expect(selected.jobs.map(value=>value.id)).toEqual([old,...newer.slice(-29).reverse()]);
+    expect(selected.reservations.find(value=>value.jobId===old)?.settledAt).toBeNull();
+    const html=renderToStaticMarkup(await AdminPage({searchParams:Promise.resolve({sourceId:"source-00"})}));
+    const controls=elements(html,"form").filter(form=>form.html.includes(`name="jobId" value="${old}"`));
+    expect(controls).toHaveLength(1);
+    expect(buttonNames(controls[0].html)).toContain("Settle");
+    expect(controls[0].html).toContain('name="credits"');
   });
   it("projects attention from a failed recrawl until a later success and keeps provider account health separate",async()=>{
     await db.query("INSERT INTO rule_jobs(source_id,job_type,idempotency_key,state,error_code,finished_at) VALUES ('source-00','rule_source_recrawl',$1,'failed','source_needs_attention',$2)",[crypto.randomUUID(),now]);
