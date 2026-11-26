@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type ComponentRef, type Ref } from 'react';
 import { AccessibilityInfo, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, type AccessibilityActionEvent, type ImageSourcePropType } from 'react-native';
 import type { HomesListData } from '../../../lib/api/v1/homes';
-import { cardGallery } from '../../../lib/native/homes';
+import { cardGallery, statusPhrase } from '../../../lib/native/homes';
 import { homeCopy, listingSiteName } from '../../../lib/copy';
 import { listCopy } from '../../../lib/copy/list';
 import { planCopy } from '../../../lib/copy/plan';
@@ -15,6 +15,11 @@ export type Home = HomesListData['homes'][number];
 export type HomeAction = Home['actions'][number];
 export type HomesClient = ReturnType<typeof createHomesClient>;
 export function street(home: Home) { return home.addressLine || home.displayHost; }
+function statusLabel(status: Home['status']) {
+  const value = status ?? '';
+  const phrase = statusPhrase(value);
+  return typeof phrase === 'string' && phrase !== value ? phrase : nativeHomesCopy.notOnFile;
+}
 export function site(home: Home) {
   return home.source === 'zillow' || home.source === 'redfin' || home.source === 'realtor' ? listingSiteName(home.source) ?? home.displayHost : home.displayHost;
 }
@@ -54,7 +59,7 @@ function Photo({ url, home, client }: { url: string; home: Home; client: HomesCl
   const [source, setSource] = useState<ImageSourcePropType>();
   useEffect(() => {
     let active = true;
-    void client.photoSource(url).then(value => { if (active) setSource({ ...value, cache: 'reload' }); }).catch(() => {});
+    void client.photoSource(url).then(value => { if (active) setSource(value); }).catch(() => {});
     return () => { active = false; };
   }, [client, url]);
   return source ? <Image source={source} accessibilityLabel={nativeHomesCopy.photo(street(home))} style={ui.photo} resizeMode="cover" /> : <View style={ui.photo} />;
@@ -77,15 +82,15 @@ export function HomeCard({ home, client, selectMode, selected, pending, open, me
     {!selectMode && (gallery.slides.length ? <FlatList horizontal showsHorizontalScrollIndicator={false} data={gallery.slides} initialNumToRender={2} maxToRenderPerBatch={2} windowSize={3} keyExtractor={slide => slide.id} getItemLayout={(_data, index) => ({ length: 275, offset: 275 * index, index })} renderItem={({ item }) => <Photo url={item.url} home={home} client={client} />} /> : <Text style={ui.muted}>{homeCopy.noPhoto}</Text>)}
     <View style={ui.cardBody}>
       {!selectMode && gallery.total > gallery.slides.length && <ActionButton label={homeCopy.seeAllPhotosOf(gallery.total, name)} onPress={open} />}
-      {!selectMode && <View style={ui.row}><Text style={ui.muted}>{home.status}</Text><View style={{ marginLeft: 'auto' }}><ActionButton label={listCopy.card.more(name)} onPress={menu} text="•••" buttonRef={moreRef} testID={`native-home-more-${home.id}`} /></View></View>}
+      {!selectMode && <View style={ui.row}><Text style={ui.muted}>{statusLabel(home.status)}</Text><View style={{ marginLeft: 'auto' }}><ActionButton label={listCopy.card.more(name)} onPress={menu} text="•••" buttonRef={moreRef} testID={`native-home-more-${home.id}`} /></View></View>}
       {selectMode ? <Text style={ui.heading}>{selected ? '☑ ' : '☐ '}{name}</Text> : <Pressable onPress={open} onLongPress={menu} delayLongPress={500} style={ui.button} accessibilityRole="button" accessibilityLabel={nativeHomesCopy.open(name)} accessibilityActions={[...actions.map(item => ({ name: item.key, label: actionLabel(item, home) })), { name: 'more', label: listCopy.card.more(name) }]} onAccessibilityAction={accessibilityAction}><Text style={ui.heading}>{name}</Text></Pressable>}
       <Text style={ui.muted}>{[home.city, home.state, home.zip].filter(Boolean).join(', ')}</Text>
       <Text style={ui.price}>{home.priceCents == null ? homeCopy.priceNotEntered : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(home.priceCents / 100)}</Text>
       <Text style={ui.text}>{[[home.beds, homeCopy.statUnits.beds], [home.baths, homeCopy.statUnits.baths], [home.sqft, homeCopy.statUnits.sqft]].filter(([value]) => value != null).map(([value, unit]) => `${value} ${unit}`).join(' · ')}</Text>
       {home.fitLabel && <Text style={ui.text}>{home.fitLabel}</Text>}{home.bonusLabel && <Text style={ui.muted}>{home.bonusLabel}</Text>}
       {home.briefFailLabels.map(label => <Text key={label} style={ui.muted}>{label}</Text>)}
-      <Text style={ui.muted}>{homeCopy.voteSummary(home.tally)}</Text>
-      {!selectMode && <View accessibilityLabel={listCopy.card.voteOn(name)} style={ui.row}>{(['yes', 'maybe', 'no'] as const).map(value => <ActionButton key={value} label={nativeHomesCopy.vote(homeCopy.vote[value], name)} text={homeCopy.vote[value]} selected={home.myVote === value} disabled={pending} onPress={() => vote(value)} testID={`native-home-vote-${value}-${home.id}`} />)}</View>}
+      <Text accessible accessibilityLabel={`${listCopy.card.voteOn(name)}. ${homeCopy.voteSummary(home.tally)}`} style={ui.muted}>{homeCopy.voteSummary(home.tally)}</Text>
+      {!selectMode && <View style={ui.row}>{(['yes', 'maybe', 'no'] as const).map(value => <ActionButton key={value} label={nativeHomesCopy.vote(homeCopy.vote[value], name)} text={homeCopy.vote[value]} selected={home.myVote === value} disabled={pending} onPress={() => vote(value)} testID={`native-home-vote-${value}-${home.id}`} />)}</View>}
     </View>
   </>;
   return selectMode ? <Pressable ref={cardRef} testID={`native-home-${home.id}`} accessibilityRole="checkbox" accessibilityLabel={selectHomesCopy.checkbox(name)} accessibilityState={{ checked: selected, disabled: pending }} disabled={pending} onPress={toggle} style={[ui.card, selected && ui.selected]}>{content}</Pressable> : <Pressable ref={cardRef} testID={`native-home-${home.id}`} accessible={false} onPress={open} onLongPress={menu} delayLongPress={500} style={ui.card}>{content}</Pressable>;
