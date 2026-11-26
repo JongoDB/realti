@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Home, ListChecks, Plus, Users, type LucideIcon } from "lucide-react";
+import { ClipboardList, FileText, Home, ListChecks, Plus, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { frameCopy } from "@/lib/copy";
@@ -10,11 +10,12 @@ import { cn } from "@/lib/utils";
 const icons: Record<Exclude<NavKey, "add">, LucideIcon> = {
   homes: Home,
   offers: FileText,
+  plan: ClipboardList,
   brief: ListChecks,
   people: Users,
 };
 
-const columns: Record<number, string> = { 4: "grid-cols-4", 5: "grid-cols-5" };
+const columns: Record<number, string> = { 3: "grid-cols-3", 5: "grid-cols-5" };
 
 // className goes on both the bar and its spacer, so hiding one (lg:hidden) hides the other.
 export function TabBar({

@@ -117,7 +117,7 @@ export const homeCopy = {
 // The app frame (docs/specs/ui-overhaul.md § App frame and navigation) and the pages it falls
 // back to while a page loads, fails, or is missing (§ Errors, loading, not found).
 export const frameCopy = {
-  tabs: { homes: "Homes", offers: "Offers", add: addHomeLabel, brief: "Brief", people: "People" },
+  tabs: { homes: "Homes", offers: "Offers", add: addHomeLabel, plan: "Plan", brief: "Brief", people: "People" },
   sectionsNav: "Search sections",
   home: "Realti, home",
   // The account menu's button, named for whose menu it is.

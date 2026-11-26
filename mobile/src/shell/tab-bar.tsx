@@ -5,7 +5,7 @@ import { frameCopy } from '../../../lib/copy';
 import { theme } from '../theme';
 import { playHaptic } from './haptics';
 
-const symbols = { homes: 'house', offers: 'doc.text', add: 'plus', brief: 'checklist', people: 'person.2' } as const;
+const symbols = { homes: 'house', offers: 'doc.text', add: 'plus', plan: 'list.bullet.rectangle', brief: 'checklist', people: 'person.2' } as const;
 export function TabBar({ nav, bottomInset, navigate, scrollTop }: {
   nav: NavItem[] | null; bottomInset: number;
   navigate(href: string, mode: 'replace' | 'push'): void; scrollTop(): void;

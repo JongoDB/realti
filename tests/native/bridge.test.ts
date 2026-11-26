@@ -43,9 +43,9 @@ describe("docs/specs/native-apps.md", () => {
     expect(navItemSchema.safeParse({ ...item, href: longHref }).success).toBe(true);
     expect(navItemSchema.safeParse({ ...item, href: longHref + "a" }).success).toBe(false);
     expect(navigationSchema.safeParse([longHref + "a", "push"]).success).toBe(false);
-    const five = ["homes", "offers", "add", "brief", "people"].map(key => ({ ...item, key }));
+    const five = ["homes", "offers", "add", "plan", "brief"].map(key => ({ ...item, key }));
     expect(pageMessageSchema.safeParse(chrome(five)).success).toBe(true);
-    expect(pageMessageSchema.safeParse(chrome([...five, item])).success).toBe(false);
+    expect(pageMessageSchema.safeParse(chrome([...five, { ...item, key: "people" }])).success).toBe(false);
     expect(pageMessageSchema.safeParse(chrome([item, item])).success).toBe(false);
     const url = "https://realti.example/" + "a".repeat(2048 - "https://realti.example/".length);
     expect(pageMessageSchema.safeParse(share(url, "a".repeat(200))).success).toBe(true);

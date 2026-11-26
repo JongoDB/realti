@@ -26,24 +26,24 @@ vi.mock("next/navigation", async (importOriginal) => ({
 
 const all = { offers: true };
 
-describe("docs/specs/ui-overhaul.md", () => {
-  it("gives the buyer Homes, Offers, Add home, Brief, and People, with Homes current on the list", () => {
+describe("docs/specs/plan.md · docs/specs/ui-overhaul.md", () => {
+  it("gives the buyer Homes, Offers, Add home, Plan, and Brief, with Homes current on the list", () => {
     const items = searchNavItems("abc", "/s/abc", all);
-    expect(items.map((item) => item.label)).toEqual(["Homes", "Offers", "Add home", "Brief", "People"]);
-    expect(items.map((item) => item.key)).toEqual(["homes", "offers", "add", "brief", "people"]);
+    expect(items.map((item) => item.label)).toEqual(["Homes", "Offers", "Add home", "Plan", "Brief"]);
+    expect(items.map((item) => item.key)).toEqual(["homes", "offers", "add", "plan", "brief"]);
     expect(items.map((item) => item.href)).toEqual([
       "/s/abc",
       "/s/abc/offers",
       "/s/abc/homes/new",
+      "/s/abc/plan",
       "/s/abc/criteria",
-      "/s/abc/members",
     ]);
     expect(items.filter((item) => item.current).map((item) => item.key)).toEqual(["homes"]);
   });
 
   it("drops the Offers tab when offers are off", () => {
     const items = searchNavItems("abc", "/s/abc", { offers: false });
-    expect(items.map((item) => item.label)).toEqual(["Homes", "Add home", "Brief", "People"]);
+    expect(items.map((item) => item.label)).toEqual(["Homes", "Add home", "Brief"]);
     expect(items.some((item) => item.key === "offers")).toBe(false);
   });
 
@@ -61,7 +61,7 @@ describe("docs/specs/ui-overhaul.md", () => {
   });
 
   it("makes People current on the members page", () => {
-    const items = searchNavItems("abc", "/s/abc/members", all);
+    const items = searchNavItems("abc", "/s/abc/members", { ...all, surface: "desktop" });
     expect(items.filter((item) => item.current).map((item) => item.key)).toEqual(["people"]);
   });
 
@@ -81,6 +81,20 @@ describe("docs/specs/ui-overhaul.md", () => {
 
     const unset = searchNavItems("abc", "/s/abc", all);
     expect(unset.every((item) => !("badge" in item))).toBe(true);
+  });
+
+  it("marks Plan current for the page, intake and Step details without marking Homes", () => {
+    for (const path of ["/s/abc/plan", "/s/abc/plan/intake", "/s/abc/plan/steps/123"]) {
+      expect(searchNavItems("abc", path, all).filter(item => item.current).map(item => item.key)).toEqual(["plan"]);
+    }
+  });
+
+  it("hides phone and native chrome on a Plan Step detail while keeping previews as section pages", () => {
+    expect(isSubPage("abc", "/s/abc/plan/steps/123")).toBe(true);
+    expect(isSubPage("abc", "/s/abc/plan/steps/123/")).toBe(true);
+    for (const path of ["/s/abc/plan", "/s/abc/plan/intake", "/s/other/plan/steps/123", "/s/abc/plan/steps", "/s/abc/plan/steps/123/more"]) {
+      expect(isSubPage("abc", path)).toBe(false);
+    }
   });
 
   describe("sub-pages", () => {
@@ -138,7 +152,7 @@ describe("docs/specs/ui-overhaul.md", () => {
     it("drops the frame on every rebuilt sub-page: home detail, Add home, and Edit facts", () => {
       // The home page brings its own back control and vote bar (PR 5); Add home and Edit facts
       // bring a close control and their own bottom bar (PR 6).
-      expect(rebuiltSubPages).toEqual(["detail", "new", "edit"]);
+      expect(rebuiltSubPages).toEqual(["detail", "new", "edit", "step"]);
       expect(isSubPage("abc", "/s/abc/homes/123")).toBe(true);
       expect(isSubPage("abc", "/s/abc/homes/new")).toBe(true);
       expect(isSubPage("abc", "/s/abc/homes/123/edit")).toBe(true);
@@ -235,10 +249,29 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(html).toContain('aria-label="Your account, buyer"');
       // No badge for the buyer: the Offers tab's name is just "Offers".
       expect(sectionNavs(html)).toEqual({
-        phone: { items: 5, names: ["Homes", "Offers", "Add home", "Brief", "People"] },
-        desktop: { items: 4, names: ["Homes", "Offers", "Brief", "People"] },
+        phone: { items: 5, names: ["Homes", "Offers", "Add home", "Plan", "Brief"] },
+        desktop: { items: 5, names: ["Homes", "Offers", "Plan", "Brief", "People"] },
       });
       expect(links(html)).toContainEqual({ name: "Add home", href: `/s/${searchId}/homes/new` });
+    });
+
+    it.each(["buyer", "partner", "realtor", "family"] as const)("keeps %s phone navigation within five tabs and People in the header", async (role) => {
+      const { mailer, searchId } = await seedSearch();
+      for (const [index, memberRole] of ["partner", "family", "realtor"].entries()) {
+        const person = await signIn(`member${index}@example.com`, mailer);
+        await getDb().insert(memberships).values({ searchId, userId: person.userId, role: memberRole });
+      }
+      if (role === "buyer") await signIn("buyer@example.com", mailer);
+      else await signIn(`member${["partner", "family", "realtor"].indexOf(role)}@example.com`, mailer);
+      const html = await renderLayout(searchId);
+      const navs = sectionNavs(html);
+      expect(navs.phone.names).toEqual(role === "family" ? ["Homes", "Add home", "Brief"] : ["Homes", "Offers", "Add home", "Plan", "Brief"]);
+      expect(navs.desktop.names).toEqual(role === "family" ? ["Homes", "Brief", "People"] : ["Homes", "Offers", "Plan", "Brief", "People"]);
+      const phoneHeader = elements(html, "header").find(header => header.attrs["data-slot"] === "app-header");
+      expect(phoneHeader).toBeDefined();
+      const people = elements(phoneHeader!.html, "a").find(link => link.attrs["aria-label"] === "People");
+      expect(people?.attrs.href).toBe(`/s/${searchId}/members`);
+      expect([...people!.html.matchAll(/data-slot="avatar"/g)]).toHaveLength(3);
     });
 
     it("offers the search-name menu to a member with one search", async () => {
@@ -249,13 +282,13 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(buttonNames(html)).toContain("Switch search, current: Oak Street");
     });
 
-    it("gives family four tabs and no Offers", async () => {
+    it("gives family three tabs and no Offers or Plan", async () => {
       const { mailer, searchId } = await seedSearch();
       const family = await signIn("family@example.com", mailer);
       await getDb().insert(memberships).values({ searchId, userId: family.userId, role: "family" });
       const html = await renderLayout(searchId);
       expect(sectionNavs(html)).toEqual({
-        phone: { items: 4, names: ["Homes", "Add home", "Brief", "People"] },
+        phone: { items: 3, names: ["Homes", "Add home", "Brief"] },
         desktop: { items: 3, names: ["Homes", "Brief", "People"] },
       });
       expect(links(html).filter((link) => link.href === `/s/${searchId}/offers`)).toEqual([]);
@@ -272,15 +305,15 @@ describe("docs/specs/ui-overhaul.md", () => {
         sentAt: new Date(),
       });
       const forBuyer = sectionNavs(await renderLayout(searchId));
-      expect(forBuyer.phone.names).toEqual(["Homes", "Offers", "Add home", "Brief", "People"]);
-      expect(forBuyer.desktop.names).toEqual(["Homes", "Offers", "Brief", "People"]);
+      expect(forBuyer.phone.names).toEqual(["Homes", "Offers", "Add home", "Plan", "Brief"]);
+      expect(forBuyer.desktop.names).toEqual(["Homes", "Offers", "Plan", "Brief", "People"]);
 
       const realtor = await signIn("realtor@example.com", mailer);
       await getDb().insert(memberships).values({ searchId, userId: realtor.userId, role: "realtor" });
       const html = await renderLayout(searchId);
       const forRealtor = sectionNavs(html);
-      expect(forRealtor.phone.names).toEqual(["Homes", "Offers, 1 waiting", "Add home", "Brief", "People"]);
-      expect(forRealtor.desktop.names).toEqual(["Homes", "Offers, 1 waiting", "Brief", "People"]);
+      expect(forRealtor.phone.names).toEqual(["Homes", "Offers, 1 waiting", "Add home", "Plan", "Brief"]);
+      expect(forRealtor.desktop.names).toEqual(["Homes", "Offers, 1 waiting", "Plan", "Brief", "People"]);
       // The count also shows: a "1" that screen readers skip, since the name already says it.
       for (const nav of elements(html, "nav")) {
         const offers = elements(nav.html, "a").find((link) => link.attrs.href === `/s/${searchId}/offers`);
@@ -313,6 +346,15 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(count(html, 'aria-label="Search sections"')).toBe(1);
       expect(count(html, 'aria-label="Your account, buyer"')).toBe(1);
       expect(html).not.toContain('data-slot="tab-bar"');
+    });
+
+    it("drops phone and native chrome on Step detail while desktop Plan stays current", async () => {
+      const { searchId } = await seedSearch();
+      const html = await renderLayout(searchId, undefined, `/s/${searchId}/plan/steps/123`);
+      expect(html).toContain('data-native-nav="null"');
+      expect(html).not.toContain('data-slot="tab-bar"');
+      const plan = elements(html, "a").find(link => link.attrs.href === `/s/${searchId}/plan`);
+      expect(plan?.attrs["aria-current"]).toBe("page");
     });
 
     it("drops the phone header and tab bar on Add home and Edit facts, which bring their own", async () => {

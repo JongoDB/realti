@@ -9,7 +9,7 @@ export const navHrefSchema = z.string().max(200).refine((href) => {
 }, "Expected a UUID search path");
 
 export const navItemSchema = z.strictObject({
-  key: z.enum(["homes", "offers", "add", "brief", "people"]),
+  key: z.enum(["homes", "offers", "add", "plan", "brief", "people"]),
   label: z.string().min(1).max(40),
   href: navHrefSchema,
   current: z.boolean(),

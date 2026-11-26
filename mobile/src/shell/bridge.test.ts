@@ -13,6 +13,16 @@ describe('docs/specs/native-apps.md', () => {
     ]) expect(readPageMessage(event, origin)).toBeNull();
   });
 
+  it('accepts the five household tabs and three family tabs, but refuses six', () => {
+    const root = '/s/12345678-1234-1234-1234-123456789abc';
+    const nav = ['homes', 'offers', 'add', 'plan', 'brief'].map(key => ({ key, label: key, href: `${root}/${key}`, current: false }));
+    const read = (items: unknown[]) => readPageMessage({ data: JSON.stringify({ version: 1, type: 'chrome', nav: items }), url: origin }, origin);
+    expect(read(nav)).toEqual({ version: 1, type: 'chrome', nav });
+    const family = nav.filter(item => !['offers', 'plan'].includes(item.key));
+    expect(read(family)).toEqual({ version: 1, type: 'chrome', nav: family });
+    expect(read([...nav, { key: 'people', label: 'People', href: `${root}/members`, current: false }])).toBeNull();
+  });
+
   it('accepts http only for the configured local server and shares only same-origin https URLs', () => {
     expect(readPageMessage({ data, url: 'http://localhost:3340/' }, 'http://localhost:3340')).not.toBeNull();
     expect(readPageMessage({ data, url: 'http://realti.test/' }, 'http://realti.test')).toBeNull();

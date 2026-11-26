@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import type { AccountUser } from "@/components/realti/account-menu";
-import { AppHeader } from "@/components/realti/app-header";
+import { AppHeader, type PeopleAvatar } from "@/components/realti/app-header";
 import { DesktopNav } from "@/components/realti/desktop-nav";
 import { FramedSearch, useFramedSearchId, useHiddenPhoneChrome } from "@/components/realti/search-frame";
 import { TabBar } from "@/components/realti/tab-bar";
@@ -22,6 +22,7 @@ export function SearchChrome({
   user,
   allSearches,
   switcher,
+  people = [],
   children,
 }: {
   searchId: string;
@@ -32,6 +33,7 @@ export function SearchChrome({
   user: AccountUser;
   allSearches: boolean;
   switcher: SearchSwitcherData;
+  people?: readonly PeopleAvatar[];
   children?: ReactNode;
 }) {
   const path = usePathname() ?? "";
@@ -51,9 +53,9 @@ export function SearchChrome({
         className="hidden lg:block"
       />
       {phoneFrame ? (
-        <AppHeader user={user} searchId={searchId} allSearches={allSearches} className="lg:hidden" />
+        <AppHeader user={user} searchId={searchId} allSearches={allSearches} people={people} className="lg:hidden" />
       ) : null}
-      <FramedSearch searchId={searchId} hiddenPhoneChrome={phoneFrame ? null : { user, allSearches, offers, offersBadge }}>
+      <FramedSearch searchId={searchId} hiddenPhoneChrome={phoneFrame ? null : { user, allSearches, offers, offersBadge, people }}>
         {children}
       </FramedSearch>
       {phoneFrame ? <TabBar searchId={searchId} offers={offers} offersBadge={offersBadge} className="lg:hidden" /> : null}
@@ -70,7 +72,7 @@ export function SearchPhoneFrame({ children }: { children: ReactNode }) {
   if (!searchId || !chrome) return children;
   return (
     <>
-      <AppHeader user={chrome.user} searchId={searchId} allSearches={chrome.allSearches} className="lg:hidden" />
+      <AppHeader user={chrome.user} searchId={searchId} allSearches={chrome.allSearches} people={chrome.people} className="lg:hidden" />
       {children}
       <TabBar searchId={searchId} offers={chrome.offers} offersBadge={chrome.offersBadge} className="lg:hidden" />
     </>
