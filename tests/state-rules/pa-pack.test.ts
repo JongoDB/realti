@@ -40,6 +40,7 @@ describe("docs/specs/state-pa.md: statewide candidate and owner authority", () =
     }
     await importStatePack(claimed, { apply: true, databaseUrl: "postgresql://localhost/isolated-test", importedBy: actorId, connect: async () => db });
     const [loaded] = await readImportedPacks(db);
+    expect((await db.query<{ origin: string }>("SELECT origin FROM state_rule_versions")).rows.every(row => row.origin === "import")).toBe(true);
     expect(loaded.rules.every(rule => rule.status === "AI-drafted" && rule.reviewer === null && rule.lastVerifiedAt === null)).toBe(true);
     const rule = loaded.rules.find(rule => rule.ruleId === "PA.agency.consumer-notice")!;
     expect(rule).toBeDefined();

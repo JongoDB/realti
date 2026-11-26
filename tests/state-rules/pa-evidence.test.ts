@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { hashText, readinessKeys, statePackSchema, topics } from "../../lib/state-rules/model";
+import { ruleTextMaxBytes } from "../../lib/limits";
 
 const directory = new URL("../../data/state-packs/PA/", import.meta.url);
 const pack = () => statePackSchema.parse(JSON.parse(readFileSync(new URL("1.json", directory), "utf8")));
@@ -51,6 +52,32 @@ describe("docs/specs/state-pa.md — production PA candidate evidence and covera
     expect(value.readiness.map(row => row.key).sort()).toEqual([...readinessKeys].sort());
     for (const row of value.readiness) expect(row).toMatchObject({ status: "pending", reviewer: null, reviewedAt: null });
     for (const rule of value.rules) expect(rule).toMatchObject({ version: 1, status: "AI-drafted", reviewer: null, lastVerifiedAt: null });
+  });
+
+  it("records Codex authorship outside the disabled RULES drafter without claiming human authorship or checks", () => {
+    expect(evidence().authorship).toMatchObject({ author: "Codex", authorType: "ai_coding_agent", pipeline: "outside_RULES_drafter", draftingEnabled: false, checkingEnabled: false, paidSpendUsd: 0 });
+    const readme = readFileSync(new URL("README.md", directory), "utf8");
+    expect(readme).toMatch(/AI coding agent Codex/);
+    expect(readme).toMatch(/not human-authored/i);
+    expect(readme).toMatch(/owner must review each rule/i);
+  });
+
+  it("uses source formats supported by the unchanged RULES HTML/PDF ingestion path", () => {
+    const provenance = evidence();
+    for (const source of pack().sources) {
+      const record = provenance.sources.find(row => row.sourceId === source.sourceId)!;
+      const mime = String(record.contentType).split(";")[0].trim().toLowerCase();
+      expect(["text/html", "application/xhtml+xml", "application/pdf"], source.sourceId).toContain(mime);
+      if (mime === "application/pdf") expect(new URL(source.url).pathname).toMatch(/\.pdf$/);
+    }
+  });
+
+  it("registers bounded official documents rather than full codes that exceed ingestion's text limit", () => {
+    for (const record of evidence().sources) {
+      expect(record.normalizedTextBytes, record.sourceId).toEqual(expect.any(Number));
+      expect(Number(record.normalizedTextBytes), record.sourceId).toBeGreaterThan(0);
+      expect(Number(record.normalizedTextBytes), record.sourceId).toBeLessThanOrEqual(ruleTextMaxBytes);
+    }
   });
 
   it("excludes licensed form sources, invented contract periods and fees", () => {
