@@ -157,6 +157,17 @@ describe('docs/specs/native-apps.md', () => {
     expect(await screen.findByRole('button', { name: 'Open home, 123 Pine St' })).toBeTruthy();
   });
 
+  it('recreates an allowed long failed page without the bridge message size cap', async () => {
+    await render(<ShellWebView {...props} />);
+    const view = screen.getByTestId('realti-web-view');
+    const url = `${origin}/account?q=${'a'.repeat(2050)}`;
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url } }));
+    await act(async () => view.props.onError({ nativeEvent: { url } }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByTestId('realti-web-view').props.source).toEqual({ uri: url });
+    expect(mockWebViewMount).toHaveBeenCalledTimes(2);
+  });
+
   it.each(['/api/version', '/_next/static/file', '/s/..%2Fapi%2Fversion'])('does not recreate a failed non-page destination %s', async path => {
     await render(<ShellWebView {...props} />);
     const view = screen.getByTestId('realti-web-view');

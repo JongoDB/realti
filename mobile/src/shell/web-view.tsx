@@ -3,7 +3,7 @@ import { AppState, Linking, Pressable, Share, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openBrowserAsync } from 'expo-web-browser';
 import { WebView } from 'react-native-webview';
-import { historyHintSchema, navigationSchema, type HistoryHint, type NavItem } from '../../../lib/native/bridge';
+import { isLocalPagePath, navigationSchema, type HistoryHint, type NavItem } from '../../../lib/native/bridge';
 import type { HandoffSource, PageNavigation } from '../auth/session';
 import { theme } from '../theme';
 import { assignScript, isServerPage, navigateScript, pageScript, readPageMessage } from './bridge';
@@ -106,7 +106,7 @@ export function ShellWebView({ source, navigation, origin, version, build, login
     }
     if (failedLoad.current) {
       const destination = new URL(pendingWebPath.current ?? loadingURL.current, origin);
-      if (!isServerPage(destination.href, origin) || !historyHintSchema.shape.href.safeParse(`${destination.pathname}${destination.search}${destination.hash}`).success || navigationPolicy({ url: destination.href, isTopFrame: true }, origin).kind !== 'web') return;
+      if (!isServerPage(destination.href, origin) || !isLocalPagePath(`${destination.pathname}${destination.search}${destination.hash}`) || navigationPolicy({ url: destination.href, isTopFrame: true }, origin).kind !== 'web') return;
       // Fabric discards the display:none error subtree. Recreate at the active
       // destination, rather than replaying the retained source or used handoff.
       setWebSource({ uri: destination.href });
