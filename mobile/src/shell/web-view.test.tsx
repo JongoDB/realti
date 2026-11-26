@@ -10,6 +10,7 @@ import { HybridHistory } from './routes';
 
 const mockInjectJavaScript = jest.fn();
 const mockReload = jest.fn();
+const mockWebViewMount = jest.fn();
 jest.mock('expo-symbols', () => ({ SymbolView: jest.requireActual('react-native').View }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 34 }) }));
 jest.mock('./haptics', () => ({ playHaptic: jest.fn() }));
@@ -18,6 +19,7 @@ jest.mock('react-native-webview', () => {
   const React = jest.requireActual('react');
   const { View } = jest.requireActual('react-native');
   return { WebView: React.forwardRef(function MockWebView(props: object, ref: unknown) {
+    React.useEffect(() => { mockWebViewMount(); }, []);
     React.useImperativeHandle(ref, () => ({ injectJavaScript: mockInjectJavaScript, reload: mockReload }));
     return <View {...props} />;
   }) };
@@ -25,7 +27,7 @@ jest.mock('react-native-webview', () => {
 const origin = 'https://realti-beta.jondevs.com';
 
 describe('docs/specs/native-apps.md', () => {
-  beforeEach(() => { mockInjectJavaScript.mockClear(); mockReload.mockClear(); jest.mocked(playHaptic).mockClear(); jest.spyOn(AppState, 'addEventListener').mockClear().mockReturnValue({ remove: jest.fn() }); });
+  beforeEach(() => { mockInjectJavaScript.mockClear(); mockReload.mockClear(); mockWebViewMount.mockClear(); jest.mocked(playHaptic).mockClear(); jest.spyOn(AppState, 'addEventListener').mockClear().mockReturnValue({ remove: jest.fn() }); });
   afterEach(() => { jest.restoreAllMocks(); });
   const props = { source: { uri: `${origin}/account` }, origin, version: '0.2.0', build: '4', login: jest.fn(), incoming: jest.fn(), unauthorized: jest.fn(), recordPage: jest.fn(), retryHandoff: jest.fn(), committed: jest.fn() };
   const root = '/s/12345678-1234-1234-1234-123456789abc';
@@ -54,6 +56,128 @@ describe('docs/specs/native-apps.md', () => {
   }
   const documentId = '11111111-1111-4111-8111-111111111111';
   const historyHint = (view: ReturnType<typeof screen.getByTestId>, href: string, action: 'push' | 'replace' | 'pop', position: number) => act(async () => view.props.onMessage({ nativeEvent: { url: `${origin}${href}`, data: JSON.stringify({ version: 1, type: 'history', action, href, documentId, position }) } }));
+
+  it('keeps the native Back bar and swipe policy while same-URL web sheets open and close', async () => {
+    const { view, detail } = await openPendingDetail();
+    await historyHint(view, detail, 'replace', 0);
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${detail}` } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${detail}`, navigationType: 'other' }));
+    for (const position of [1, 2]) {
+      await historyHint(view, detail, 'push', position);
+      await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${detail}`, navigationType: 'other' } }));
+      await act(async () => view.props.onNavigationStateChange({ url: `${origin}${detail}`, navigationType: 'other' }));
+      expect(screen.getByTestId('native-hybrid-back')).toBeTruthy();
+      expect(view.props.allowsBackForwardNavigationGestures).toBe(false);
+    }
+    for (const position of [1, 0, 1, 2]) {
+      await historyHint(view, detail, 'pop', position);
+      await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${detail}`, navigationType: 'backforward' } }));
+      await act(async () => view.props.onNavigationStateChange({ url: `${origin}${detail}`, navigationType: 'backforward' }));
+      expect(screen.queryByTestId('native-homes-list')).toBeNull();
+      expect(screen.getByTestId('native-hybrid-back')).toBeTruthy();
+      expect(view.props.allowsBackForwardNavigationGestures).toBe(false);
+    }
+  });
+
+  it('returns across the native boundary from Back while a same-URL web sheet is open', async () => {
+    const { view, detail, nativePath, recordPage } = await openPendingDetail();
+    await historyHint(view, detail, 'replace', 0);
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${detail}` } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${detail}`, navigationType: 'other' }));
+    await historyHint(view, detail, 'push', 1);
+    await fireEvent.press(screen.getByTestId('native-hybrid-back'));
+    expect(await screen.findByRole('button', { name: 'Open home, 123 Pine St' })).toBeTruthy();
+    expect(recordPage).toHaveBeenLastCalledWith(nativePath);
+  });
+
+  it('still treats a web query push as a different page beyond the native boundary', async () => {
+    const { view, detail } = await openPendingDetail();
+    await historyHint(view, detail, 'replace', 0);
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${detail}` } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${detail}`, navigationType: 'other' }));
+    const query = `${detail}?tab=photos`;
+    await historyHint(view, query, 'push', 1);
+    expect(screen.queryByTestId('native-hybrid-back')).toBeNull();
+    expect(view.props.allowsBackForwardNavigationGestures).toBe(true);
+  });
+
+  it('ignores a retained-page replace while a native-to-web destination is pending', async () => {
+    const navigations = jest.spyOn(HybridHistory.prototype, 'navigate');
+    const { view, detail, nativePath, recordPage } = await openPendingDetail(true);
+    await historyHint(view, '/account', 'replace', 0);
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: props.source.uri } }));
+    await act(async () => view.props.onNavigationStateChange({ url: props.source.uri, navigationType: 'other' }));
+    expect(recordPage).toHaveBeenLastCalledWith(nativePath);
+    expect(navigations.mock.contexts.at(-1)?.current()).toEqual({ kind: 'web', path: detail });
+    // A completion may arrive before this document's first history hint.
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${detail}` } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${detail}`, navigationType: 'other' }));
+    expect(navigations.mock.contexts.at(-1)?.previous()).toEqual({ kind: 'native', path: nativePath });
+    expect(screen.getByTestId('native-hybrid-back')).toBeTruthy();
+    expect(view.props.allowsBackForwardNavigationGestures).toBe(false);
+    await fireEvent.press(screen.getByTestId('native-hybrid-back'));
+    expect(await screen.findByRole('button', { name: 'Open home, 123 Pine St' })).toBeTruthy();
+  });
+
+  it('does not cancel a pending destination timeout after a stale replace and retained-page finish', async () => {
+    jest.useFakeTimers();
+    const { rendered, view } = await openPendingDetail(true);
+    try {
+      await act(async () => jest.advanceTimersByTime(10_000));
+      await historyHint(view, '/account', 'replace', 0);
+      await act(async () => view.props.onLoadEnd({ nativeEvent: { url: props.source.uri } }));
+      await act(async () => view.props.onNavigationStateChange({ url: props.source.uri, navigationType: 'other' }));
+      await act(async () => jest.advanceTimersByTime(10_000));
+      expect(screen.getByText("Couldn't reach Realti")).toBeTruthy();
+    } finally { await rendered.unmount(); jest.useRealTimers(); }
+  });
+
+  it.each(['onError', 'onHttpError'])('recreates a failed detail at its current route and preserves native Back after %s', async event => {
+    const { view, detail } = await openPendingDetail();
+    await historyHint(view, detail, 'replace', 0);
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${detail}` } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${detail}`, navigationType: 'other' }));
+    await act(async () => view.props[event]({ nativeEvent: { url: `${origin}${detail}`, statusCode: 503 } }));
+    expect(screen.getByText(event === 'onError' ? "Couldn't reach Realti" : "Realti isn't responding")).toBeTruthy();
+    let hidden = false;
+    for (let node = view.parent; node; node = node.parent) {
+      if (StyleSheet.flatten(node.props.style)?.display === 'none') hidden = true;
+    }
+    expect(hidden).toBe(true);
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    const replacement = screen.getByTestId('realti-web-view');
+    expect(replacement.props.source).toEqual({ uri: `${origin}${detail}` });
+    expect(screen.queryByText("Couldn't reach Realti")).toBeNull();
+    await act(async () => replacement.props.onLoadStart({ nativeEvent: { url: `${origin}${detail}` } }));
+    await act(async () => replacement.props.onLoadEnd({ nativeEvent: { url: `${origin}${detail}` } }));
+    await act(async () => replacement.props.onMessage({ nativeEvent: { url: `${origin}${detail}`, data: chrome } }));
+    expect(screen.getByRole('button', { name: 'Homes', selected: true })).toBeTruthy();
+    expect(screen.getByTestId('native-hybrid-back')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('native-hybrid-back'));
+    expect(await screen.findByRole('button', { name: 'Open home, 123 Pine St' })).toBeTruthy();
+  });
+
+  it.each(['/api/version', '/_next/static/file', '/s/..%2Fapi%2Fversion'])('does not recreate a failed non-page destination %s', async path => {
+    await render(<ShellWebView {...props} />);
+    const view = screen.getByTestId('realti-web-view');
+    const url = `${origin}${path}`;
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url } }));
+    await act(async () => view.props.onHttpError({ nativeEvent: { url, statusCode: 503 } }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByText("Realti isn't responding")).toBeTruthy();
+    expect(mockWebViewMount).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('realti-web-view', { includeHiddenElements: true }).props.source).toBe(props.source);
+    expect(mockReload).not.toHaveBeenCalled();
+  });
+
+  it('ignores foreign callbacks when recovering the current failed page', async () => {
+    const { view, detail } = await openPendingDetail();
+    await act(async () => view.props.onHttpError({ nativeEvent: { url: `${origin}${detail}`, statusCode: 503 } }));
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: 'https://evil.test/account' } }));
+    await act(async () => view.props.onNavigationStateChange({ url: 'https://evil.test/account', navigationType: 'other' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByTestId('realti-web-view').props.source).toEqual({ uri: `${origin}${detail}` });
+  });
 
   it('retains tabs and bridge readiness through repeated same-position fragment pop hints', async () => {
     const path = `${root}/plan/intake`;
@@ -764,7 +888,9 @@ describe('docs/specs/native-apps.md', () => {
     await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}/account` } }));
     await act(async () => view.props.onError({ nativeEvent: { url: `${origin}/account` } }));
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
-    expect(mockReload).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('realti-web-view').props.source).toEqual({ uri: `${origin}/account` });
+    expect(mockWebViewMount).toHaveBeenCalledTimes(2);
+    expect(mockReload).not.toHaveBeenCalled();
     expect(retryHandoff).not.toHaveBeenCalled();
   });
 
@@ -872,7 +998,11 @@ describe('docs/specs/native-apps.md', () => {
     expect(screen.getByText(body)).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: event === 'onFileDownload' ? 'Open in Safari' : 'Try again' }));
     if (event === 'onFileDownload') expect(open).toHaveBeenCalledWith(`${origin}/download`);
-    else expect(mockReload).toHaveBeenCalledTimes(1);
+    else {
+      expect(screen.getByTestId('realti-web-view').props.source).toEqual({ uri: `${origin}/account` });
+      expect(mockWebViewMount).toHaveBeenCalledTimes(2);
+      expect(mockReload).not.toHaveBeenCalled();
+    }
   });
 
   it('leaves 4xx pages visible and ignores 5xx subresource failures', async () => {
@@ -894,14 +1024,17 @@ describe('docs/specs/native-apps.md', () => {
       await act(async () => jest.advanceTimersByTime(1));
       expect(screen.getByText("Couldn't reach Realti")).toBeTruthy();
       await act(async () => view.props.onContentProcessDidTerminate());
-      expect(mockReload).toHaveBeenCalledTimes(1);
-      await act(async () => view.props.onContentProcessDidTerminate());
-      expect(mockReload).toHaveBeenCalledTimes(1);
+      expect(mockWebViewMount).toHaveBeenCalledTimes(2);
+      expect(mockReload).not.toHaveBeenCalled();
+      await act(async () => screen.getByTestId('realti-web-view').props.onContentProcessDidTerminate());
+      expect(mockWebViewMount).toHaveBeenCalledTimes(2);
+      expect(mockReload).not.toHaveBeenCalled();
       expect(screen.getByText("Couldn't reach Realti")).toBeTruthy();
       await act(async () => jest.advanceTimersByTime(60_000));
       await act(async () => view.props.onContentProcessDidTerminate());
-      expect(mockReload).toHaveBeenCalledTimes(2);
-      await act(async () => view.props.onLoadEnd({ nativeEvent: { url: view.props.source.uri } }));
+      expect(mockWebViewMount).toHaveBeenCalledTimes(3);
+      expect(mockReload).not.toHaveBeenCalled();
+      await act(async () => screen.getByTestId('realti-web-view').props.onLoadEnd({ nativeEvent: { url: view.props.source.uri } }));
       await act(async () => jest.advanceTimersByTime(20_000));
       expect(screen.queryByText("Couldn't reach Realti")).toBeNull();
     } finally { jest.useRealTimers(); }

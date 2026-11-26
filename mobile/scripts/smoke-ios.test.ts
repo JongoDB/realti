@@ -66,6 +66,7 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
         },
         run: async (command,args,options) => {
           record('run',command,args,options);
+          if (command === 'maestro' && args.includes('hierarchy')) return 'element_num,depth,attributes,parent_num\\n0,0,native-homes-scroll,-1';
           if (command === 'maestro' && args.some(arg => arg.endsWith('native-list-open.yaml'))) {
             observeRequest({method:'GET',kind:'homes-api'});
             if (fail !== 'missing-photo') observeRequest({method:'GET',kind:'photo'});
@@ -120,7 +121,9 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
     const directory = existsSync(evidenceRoot) ? readdirSync(evidenceRoot)[0] : undefined;
     const counts = directory && join(evidenceRoot, directory, 'request-counts.json');
     const scrollTop = directory && join(evidenceRoot, directory, 'scroll-top-request-counts.json');
+    const hierarchy = directory && join(evidenceRoot, directory, 'native-list-hierarchy.csv');
     return { ...JSON.parse(result.stdout.trim()), root,
+      hierarchy: hierarchy && existsSync(hierarchy) ? readFileSync(hierarchy, 'utf8') : undefined,
       requestCounts: counts && existsSync(counts) ? JSON.parse(readFileSync(counts, 'utf8')) : {},
       scrollTopComparison: scrollTop && existsSync(scrollTop) ? JSON.parse(readFileSync(scrollTop, 'utf8')) : undefined,
       receipt: result.stdout.includes('"outcome"')
@@ -143,6 +146,12 @@ function flow(name: string) {
 }
 
 describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
+  it('saves the owned simulator native-list hierarchy for scroll-frame and tab-bar bounds inspection', () => {
+    const result = smoke();
+    expect(result.error).toBeUndefined();
+    expect(result.hierarchy).toContain('native-homes-scroll');
+    expect(commands(result)).toContainEqual(expect.objectContaining({ command: 'maestro', args: ['--device', ownUDID, 'hierarchy', '--compact', '--no-ansi'] }));
+  });
   it('builds a local ad-hoc simulator Release, seeds after requesting email, runs shell and unreachable, and deletes only its simulator', () => {
     const result = smoke({ DATABASE_URL: 'forbidden', ASC_CONFIG: 'forbidden', REALTI_SERVER: 'local' });
     expect(result.error).toBeUndefined();
@@ -174,7 +183,7 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
     expect(harness.args).toEqual([join(result.root, 'tests/ui/dev-server.mjs')]);
     expect(harness.env.E2E_NEXT).toBe('start');
     expect(harness.env.E2E).toBe('1');
-    const flows = calls.filter(call => call.command === 'maestro');
+    const flows = calls.filter(call => call.command === 'maestro' && call.args?.includes('test'));
     expect(flows.map(call => call.args!.at(-1)?.split('/').at(-1))).toEqual(['sign-in.yaml', 'complete-sign-in.yaml', 'native-list-open.yaml', 'scroll-top.yaml', 'native-home-detail.yaml', 'shell.yaml', 'unreachable.yaml']);
     expect(flows.every(call => call.args!.includes(ownUDID))).toBe(true);
     expect(flows[1].args).toEqual(expect.arrayContaining(['-e', expect.stringMatching(/^CODE=\d{6}$/)]));
