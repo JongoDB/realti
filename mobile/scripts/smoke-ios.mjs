@@ -262,6 +262,10 @@ export async function runSmoke({ root = repository, env: source = process.env, i
     await seed(['code', email, code]);
     await flow('complete-sign-in');
     await flow('native-list-open');
+    // Preserve real native bounds: Maestro visibility uses the screen viewport,
+    // which alone cannot establish a ScrollView's clipping at the tab bar.
+    const hierarchy = await command('maestro', ['--device', simulator, 'hierarchy', '--compact', '--no-ansi']);
+    await writeFile(join(evidence, 'native-list-hierarchy.csv'), `${hierarchy}\n`, { mode: 0o600 });
     const opened = requestCounts['native-list-open'];
     if (opened['GET homes-api'] !== 1 || opened['GET photo'] !== 1 || ['homes-document', 'homes-rsc', 'document'].some(kind => opened[`GET ${kind}`])) {
       throw new Error('Native list exceeded its one API / one photo / zero document request budget');

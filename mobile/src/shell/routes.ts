@@ -8,6 +8,21 @@ export class HybridHistory {
   private cursor = -1;
   current() { return this.entries[this.cursor]?.entry ?? null; }
   previous() { return this.entries[this.cursor - 1]?.entry ?? null; }
+  private previousPageIndex() {
+    const current = this.current();
+    let index = this.cursor - 1;
+    // Web sheets and photo viewers keep their physical history positions, but
+    // their same-URL entries don't create another page for the native Back bar.
+    while (index >= 0 && this.entries[index].entry.kind === current?.kind && this.entries[index].entry.path === current.path) index--;
+    return index;
+  }
+  previousPage() { return this.entries[this.previousPageIndex()]?.entry ?? null; }
+  backPage() {
+    const index = this.previousPageIndex();
+    if (index < 0) return null;
+    this.cursor = index;
+    return this.current();
+  }
   positionOf(stamp: HistoryPosition) { return this.entries.findIndex(value => value.stamp?.documentId === stamp.documentId && value.stamp.position === stamp.position); }
   direction(stamp: HistoryPosition) {
     const index = this.positionOf(stamp);

@@ -3,7 +3,7 @@ import { AppState, Linking, Pressable, Share, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openBrowserAsync } from 'expo-web-browser';
 import { WebView } from 'react-native-webview';
-import { navigationSchema, type HistoryHint, type NavItem } from '../../../lib/native/bridge';
+import { historyHintSchema, navigationSchema, type HistoryHint, type NavItem } from '../../../lib/native/bridge';
 import type { HandoffSource, PageNavigation } from '../auth/session';
 import { theme } from '../theme';
 import { assignScript, isServerPage, navigateScript, pageScript, readPageMessage } from './bridge';
@@ -84,7 +84,7 @@ export function ShellWebView({ source, navigation, origin, version, build, login
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
   const lastHistoryHint = useRef<HistoryHint | null>(null);
   const updateBackTarget = useCallback(() => {
-    const previous = history.current.previous();
+    const previous = history.current.previousPage();
     setBackTarget(previous && previous.kind !== history.current.current()?.kind ? previous : null);
   }, []);
   const recordHistory = useCallback((entry: HybridEntry, mode: 'replace' | 'push', stamp?: HistoryPosition) => {
@@ -104,8 +104,18 @@ export function ShellWebView({ source, navigation, origin, version, build, login
     if (!webDocumentReady.current && webSource === source && 'headers' in source && source.headers['X-Realti-Handoff']) {
       cancelTimer(); retryHandoff(); return;
     }
-    beginLoad(); webView.current?.reload();
-  }, [source, webSource, retryHandoff, beginLoad, cancelTimer]);
+    if (failedLoad.current) {
+      const destination = new URL(pendingWebPath.current ?? loadingURL.current, origin);
+      if (!isServerPage(destination.href, origin) || !historyHintSchema.shape.href.safeParse(`${destination.pathname}${destination.search}${destination.hash}`).success || navigationPolicy({ url: destination.href, isTopFrame: true }, origin).kind !== 'web') return;
+      // Fabric discards the display:none error subtree. Recreate at the active
+      // destination, rather than replaying the retained source or used handoff.
+      setWebSource({ uri: destination.href });
+      setWebGeneration(value => value + 1);
+      webDocumentReady.current = false;
+      documentChrome.current = null;
+      beginLoad();
+    } else { beginLoad(); webView.current?.reload(); }
+  }, [source, webSource, origin, retryHandoff, beginLoad, cancelTimer]);
   const showNative = useCallback((path: string, mode: 'replace' | 'push') => {
     if (nativePath.current === null || new URL(nativePath.current, origin).pathname !== new URL(path, origin).pathname) setNativeNav(null);
     recordHistory({ kind: 'native', path }, mode);
@@ -204,7 +214,7 @@ export function ShellWebView({ source, navigation, origin, version, build, login
   }, []);
 
   function back() {
-    const entry = history.current.back();
+    const entry = history.current.backPage();
     updateBackTarget();
     if (!entry) return;
     if (entry.kind === 'native') showNative(entry.path, 'replace');
@@ -238,6 +248,10 @@ export function ShellWebView({ source, navigation, origin, version, build, login
   function acceptHistoryHint(message: HistoryHint, senderURL: string) {
     if (nativePath.current !== null) return;
     if (new URL(message.href, origin).href !== new URL(senderURL).href) return;
+    // A retained document can finish a late refresh/Server Action while its
+    // requested destination is loading. Only a push can supply a different SPA
+    // final URL; a replace must already belong to the admitted destination.
+    if (message.action === 'replace' && pendingWebPath.current !== null && documentPath(senderURL) !== pendingWebPath.current) return;
     const direction = history.current.direction(message);
     const entry: HybridEntry = { kind: 'web', path: documentPath(senderURL) };
     if (message.action === 'pop') {
@@ -326,6 +340,8 @@ export function ShellWebView({ source, navigation, origin, version, build, login
         activateBridge(documentChrome.current.nav);
       } else retry();
     } : undefined} />}
+    {/* Errors intentionally discard the failed native document; retry recreates
+        it at the active destination. Only the healthy retained page stays mounted. */}
     <View style={{ flex: 1, display: error ? 'none' : 'flex' }}>
       {backTarget && <Pressable testID="native-hybrid-back" accessibilityRole="button" onPress={back} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 }}><Text style={{ color: theme.colors.brand }}>{nativeHomesCopy.shellBack}</Text></Pressable>}
       <View style={{ flex: 1 }}>
