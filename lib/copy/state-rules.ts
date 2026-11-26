@@ -36,6 +36,8 @@ export const rulesCopy = {
 export function rulesError(code: string) {return rulesCopy.errors[code] ?? rulesCopy.failure;}
 
 export const reviewCopy = {
+  sourceQuoteChanged:"This quote no longer appears exactly once in the changed source. Review the full diff.",noProposedRule:"No proposed rule on file",sourceDiffUnavailable:"Source comparison is not on file. Review permitted source evidence.",ruleDiff:"Rule changes",noRuleChanges:"No rule content changes on file.",added:"Added",removed:"Removed",unchanged:"Unchanged",quotedText:"Quoted text",diffSimplified:"Showing complete changed sections for this large source.",
+  source_retarget_unavailable:"New evidence could not safely retarget this rule. Review the source changes and prepare a revised candidate.",
   title:"Rule review queue", intro:"Review one public rule at a time. Resolving an item does not confirm a rule. Pack import remains a reviewed script.",
   closeInitial:"Close initial drafting",closeInitialHelp:"Closing initial drafting is permanent for this state. New rules will use the monthly allowance. Record your reason before closing.",initialClosed:(state:string)=>`${state}: initial drafting closed`,closeInitialFor:(state:string)=>`Close initial drafting for ${state}`,closeInitialReason:"Reason for closing initial drafting",sourceLimit:"Select up to 20 source snapshots.",
   aiBudget:"AI budgets",initial:"One-time initial allowance",monthly:"Monthly allowance",used:"Used or reserved",cap:"Approved cap",aiOff:"Live AI is off. Manual review and status changes remain available.",aiOn:"Live AI is enabled for explicit owner actions within the approved allowance.",

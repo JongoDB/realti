@@ -26,7 +26,7 @@ export function ReviewActionForm({operation,target,fields=[],label,disabled=fals
       if(field instanceof HTMLElement)field.focus();else feedback.current?.focus();
     }
   },[result]);
-  return <form ref={form} action={action} noValidate aria-label={label} aria-busy={pending} className="flex min-w-0 flex-col gap-3">
+  return <form ref={form} action={action} noValidate aria-busy={pending} className="flex min-w-0 flex-col gap-3">
     <input type="hidden" name="operation" value={operation}/>
     {Object.entries(target).map(([key,value])=><input type="hidden" name={key} value={value} key={key}/>)}
     {ai?<input type="hidden" name="requestId" value={attemptId}/>:null}

@@ -1,14 +1,21 @@
 import type { Calendar, FactDeclaration, Rule, StatePack } from "./model";
+import type { SourceDiffInput } from "./source-diff";
 
 export type ReviewActor = { userId: string; email: string };
 export type RuleStatus = Rule["status"];
 export type ReviewResult<T extends object = Record<never, never>> = ({ ok: true } & T) | { ok: false; code: string };
+export type RuleRecheckContext = {
+  parentRuleId: string; parentVersion: number; parentRevision: number; parentContentHash: string;
+  transitionKey: string; sourceId: string; oldHash: string; newHash: string; sourceReviewItemId: string;
+};
 export type RuleCandidateContext = {
   schemaVersion: 1;
   state: string;
   facts: FactDeclaration[];
   calendars: Calendar[];
   countyTimeZones: StatePack["countyTimeZones"];
+  origin?: "recheck";
+  recheck?: RuleRecheckContext;
 };
 export type ReviewFinding = {
   field: string;
@@ -41,11 +48,12 @@ export type RuleReviewView = {
 export type RuleReviewItemView = {
   id: string; ruleId: string; version: number; state: "pending" | "resolved" | "dismissed";
   kind: string; cause: string; revision: number; candidate: Rule | null; context: RuleCandidateContext | null;
+  redraftRequired?: boolean;
   currentRule: Rule | null; contentHash: string | null; evidenceHash: string | null;
   findings: ReviewFinding[]; createdAt: string; updatedAt: string; dispositionReason: string | null;
   citations: RuleEvidenceView[]; checks: RuleCheckView[]; history: RuleStatusEventView[];
   affectedVersions: number; affectedSteps: number;
-  sourceDiffs: { sourceId: string; oldHash: string; newHash: string; oldText: string; newText: string }[];
+  sourceDiffs: SourceDiffInput[];
 };
 export type RuleCorrectionView = {
   id: string; ruleId: string; version: number; submitterRole: string | null;

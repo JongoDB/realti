@@ -3,6 +3,8 @@ import type { Rule } from "@/lib/state-rules/model";
 import type { RuleReviewOverview, RuleReviewItemView, RuleReviewView } from "@/lib/state-rules/review-types";
 import { reviewCopy as c, ruleReviewError } from "@/lib/copy/state-rules";
 import { ReviewActionForm } from "./review-forms";
+import { SourceDiff } from "./source-diff";
+import { RuleDiff } from "./rule-diff";
 
 export type ReviewFilters={state?:string;cause?:string;status?:string};
 const card="min-w-0 rounded-card border border-line bg-surface p-[18px]";
@@ -11,34 +13,40 @@ const json=(value:unknown)=>JSON.stringify(value,null,2);
 const money=(micros:number)=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",minimumFractionDigits:2,maximumFractionDigits:6}).format(micros/1_000_000);
 const budgetField={name:"budgetBucket",label:c.allowance,type:"select" as const,value:"monthly",options:[{value:"monthly",label:c.monthly},{value:"initial",label:c.initial}]};
 function RuleContent({rule,label}:{rule:Rule|null;label:string}) {
-  return <section aria-label={label} className="min-w-0"><h4 className="font-semibold">{label}</h4>{rule?<dl className="mt-2 grid gap-1 text-sm">
+  return <section className="min-w-0"><h4 className="font-semibold">{label}</h4>{rule?<dl className="mt-2 grid gap-1 text-sm">
     <dt className="font-semibold">{c.statement}</dt><dd className="break-words">{rule.statement}</dd><dt className="mt-2 font-semibold">{c.reason}</dt><dd className="break-words">{rule.reason}</dd>
     <dt className="mt-2 font-semibold">{c.scope}</dt><dd><pre className="overflow-auto whitespace-pre-wrap break-words font-mono text-xs">{json(rule.scope)}</pre></dd><dt className="mt-2 font-semibold">{c.authority}</dt><dd>{rule.authorityKind}</dd><dt className="mt-2 font-semibold">{c.effectiveAt}</dt><dd className="break-words font-mono text-xs">{json(rule.effectiveAt)}</dd><dt className="mt-2 font-semibold">{c.condition}</dt><dd><pre className="overflow-auto whitespace-pre-wrap break-words font-mono text-xs">{json(rule.appliesWhen)}</pre></dd>
     <dt className="mt-2 font-semibold">{c.effect}</dt><dd><pre className="overflow-auto whitespace-pre-wrap break-words font-mono text-xs">{json(rule.effect)}</pre></dd>
     <dt className="mt-2 font-semibold">{c.effective}</dt><dd>{rule.effectiveFrom ?? c.notOnFile} — {rule.effectiveTo ?? c.notOnFile}</dd><dt className="font-semibold">{c.effectiveBasis}</dt><dd className="break-words">{rule.effectiveDateBasis}</dd><dt className="font-semibold">{c.verified}</dt><dd>{date(rule.lastVerifiedAt)}</dd>
-  </dl>:<p className="mt-2 text-sm text-muted">{c.noRule}</p>}</section>;
+  </dl>:<p className="mt-2 text-sm text-muted">{label===c.proposed?c.noProposedRule:c.noRule}</p>}</section>;
 }
 function Evidence({item}:{item:Pick<RuleReviewItemView,"citations"|"checks"|"history"|"findings"|"affectedVersions"|"affectedSteps">}) {
   return <div className="mt-4 flex min-w-0 flex-col gap-4 text-sm">
     <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1"><dt>{c.affectedVersions}</dt><dd>{item.affectedVersions}</dd><dt>{c.affectedSteps}</dt><dd>{item.affectedSteps}</dd></dl>
-    <section aria-label={c.evidence}><h4 className="font-semibold">{c.evidence}</h4>{!item.citations.length?<p className="mt-1 text-muted">{c.noEvidence}</p>:item.citations.map((citation,index)=><div key={`${citation.sourceId}:${index}`} className="mt-3 border-l-2 border-line pl-3">
+    <section><h4 className="font-semibold">{c.evidence}</h4>{!item.citations.length?<p className="mt-1 text-muted">{c.noEvidence}</p>:item.citations.map((citation,index)=><div key={`${citation.sourceId}:${index}`} className="mt-3 border-l-2 border-line pl-3">
       <a href={citation.sourceUrl} target="_blank" rel="noreferrer" className="break-all text-brand underline">{citation.sourceId}</a><p>{citation.publisher}</p>
       <blockquote className="my-2 whitespace-pre-wrap break-words">{citation.quote}</blockquote>
       <dl className="grid gap-1"><dt className="font-semibold">{c.locator}</dt><dd className="break-words">{citation.locator.section}{citation.locator.page!==null?` · ${citation.locator.page}`:""}</dd><dt className="font-semibold">{c.retrieved}</dt><dd>{date(citation.retrievedAt)}</dd><dt className="font-semibold">{c.evidenceHash}</dt><dd className="break-all font-mono text-xs">{citation.snapshotHash}</dd></dl><p className="mt-1">{citation.current?c.currentEvidence:c.staleEvidence}</p>
     </div>)}</section>
-    <section aria-label={c.findings}><h4 className="font-semibold">{c.findings}</h4>{item.findings.length?<ul className="mt-2 space-y-2">{item.findings.map((finding,index)=><li key={index}><p className="break-words"><strong>{finding.field}</strong>: {finding.finding}</p>{finding.spans.map((span,i)=><p key={i} className="break-all font-mono text-xs">{span.sourceId} · {span.snapshotHash} · {span.start}–{span.end}</p>)}</li>)}</ul>:<p className="mt-1 text-muted">{c.noFindings}</p>}</section>
+    <section><h4 className="font-semibold">{c.findings}</h4>{item.findings.length?<ul className="mt-2 space-y-2">{item.findings.map((finding,index)=><li key={index}><p className="break-words"><strong>{finding.field}</strong>: {finding.finding}</p>{finding.spans.map((span,i)=><p key={i} className="break-all font-mono text-xs">{span.sourceId} · {span.snapshotHash} · {span.start}–{span.end}</p>)}</li>)}</ul>:<p className="mt-1 text-muted">{c.noFindings}</p>}</section>
     <details><summary className="min-h-11 cursor-pointer py-3 font-semibold text-brand">{c.checks}</summary><ul className="space-y-3">{item.checks.map(check=><li key={check.id} className="border-t border-line pt-2"><p>{check.stage} · {check.result} · {date(check.checkedAt)}</p><p>{c.model}: {check.returnedModel ?? c.notOnFile}</p><p>{c.provider}: {check.provider ?? c.notOnFile}</p><p className="break-all font-mono text-xs">{c.contentHash}: {check.contentHash}</p><p className="break-all font-mono text-xs">{c.evidenceHash}: {check.evidenceHash}</p>{check.findings.map((finding,index)=><p key={index} className="break-words">{finding.field}: {finding.finding}</p>)}</li>)}</ul></details>
     <details><summary className="min-h-11 cursor-pointer py-3 font-semibold text-brand">{c.history}</summary>{item.history.length?<ol className="space-y-3">{item.history.map(event=><li key={event.id} className="border-t border-line pt-2"><p>{c.statuses[event.nextStatus]} · {date(event.createdAt)}</p><p className="break-words">{event.reason}</p><p>{event.actor} · {c.revision} {event.revision}</p></li>)}</ol>:<p>{c.noHistory}</p>}</details>
   </div>;
 }
 function Item({item,enabled}:{item:RuleReviewItemView;enabled:boolean}) {
   const target={itemId:item.id,expectedRevision:item.revision};
+  // A source-change root retains its original target for editing and audit.
+  // A retargeted proposal has its own candidate item and immutable identity.
+  const currentRule=item.cause==="source_changed" ? item.candidate ?? item.currentRule : item.currentRule;
+  const proposedRule=item.cause==="source_changed" ? null : item.candidate;
   return <li id={`review-${item.id}`} className={card}>
     <h3 className="font-display text-xl font-bold break-words">{item.ruleId} · {c.version} {item.version}</h3><p className="mt-1 text-sm text-muted">{c[item.state]} · {item.cause} · {date(item.createdAt)} · {c.revision} {item.revision}</p>
     {item.cause === "ambiguous_quote" ? <p className="mt-3 text-sm">{ruleReviewError(item.cause)}</p> : null}
-    <div className="mt-4 grid gap-4 xl:grid-cols-2"><RuleContent rule={item.currentRule} label={c.current}/><RuleContent rule={item.candidate} label={c.proposed}/></div>
+    {item.redraftRequired ? <p className="mt-3 text-sm">{c.source_retarget_unavailable}</p> : null}
+    <div className="mt-4 grid gap-4 xl:grid-cols-2"><RuleContent rule={currentRule} label={c.current}/><RuleContent rule={proposedRule} label={c.proposed}/></div>
+    <RuleDiff currentRule={currentRule} candidate={proposedRule}/>
     <Evidence item={item}/>
-    {item.sourceDiffs.map((diff,index)=><details className="mt-3" key={`${diff.sourceId}:${index}`}><summary className="min-h-11 cursor-pointer py-3 font-semibold text-brand">{c.sourceDiff}: {diff.sourceId}</summary><div className="grid gap-4 xl:grid-cols-2">{[{label:c.oldSource,hash:diff.oldHash,text:diff.oldText},{label:c.newSource,hash:diff.newHash,text:diff.newText}].map(source=><section className="min-w-0" key={source.label}><h4 className="font-semibold">{source.label}</h4><p className="break-all font-mono text-xs">{source.hash}</p><pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words font-mono text-xs">{source.text}</pre></section>)}</div></details>)}
+    {item.sourceDiffs.map((diff,index)=><SourceDiff key={`${diff.sourceId}:${index}`} diff={diff}/>)}
     {item.dispositionReason?<p className="mt-3 break-words text-sm">{item.dispositionReason}</p>:null}
     {item.state==="pending"?<div className="mt-5 grid gap-5 border-t border-line pt-4 xl:grid-cols-2">
       {item.candidate||item.currentRule?<><div><p className="mb-3 text-sm text-muted">{c.candidateHelp}</p><ReviewActionForm operation="edit" target={target} label={c.saveCandidate} fields={[{name:"candidate",label:c.candidate,type:"textarea",required:true,value:json(item.candidate ?? item.currentRule)}]}/></div>

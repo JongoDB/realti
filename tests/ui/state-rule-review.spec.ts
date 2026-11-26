@@ -40,7 +40,7 @@ test.describe("docs/specs/state-rules.md · RLT-38 owner review",()=>{
   await expect(page.getByText(c.aiOff,{exact:true})).toBeVisible();await expect(page.getByRole("button",{name:c.draft,exact:true})).toBeDisabled();
   const oldest=page.locator(`#review-${fixture.id}`);const newer=page.locator(`#review-${fixture.newer}`);
   expect(await oldest.evaluate((element,next)=>!!(element.compareDocumentPosition(document.getElementById(next)!)&Node.DOCUMENT_POSITION_FOLLOWING),`review-${fixture.newer}`)).toBe(true);
-  await expect(newer).toBeVisible();const dismiss=oldest.getByRole("form",{name:c.dismiss,exact:true});
+  await expect(newer).toBeVisible();const dismiss=oldest.locator("form").filter({has:page.getByRole("button",{name:c.dismiss,exact:true})});
   await dismiss.getByRole("button",{name:c.dismiss,exact:true}).focus();await page.keyboard.press("Enter");
   await expect(dismiss.getByRole("status")).toHaveText(c.validation);await expect(dismiss.getByLabel(c.dispositionReason,{exact:true})).toBeFocused();
   await page.keyboard.type("Reviewed the permitted public evidence; no rule change is required.");
@@ -55,7 +55,7 @@ test.describe("docs/specs/state-rules.md · RLT-38 owner review",()=>{
  });
  test("stale disposition retains typed reason and focuses reload feedback",async({page,context})=>{
   const seed=await seedHousehold();const fixture=await queueFixture();await context.addCookies([{...seed.cookies.buyer,url:appOrigin,httpOnly:true,sameSite:"Lax"}]);await page.goto("/admin/state-rules");
-  const dismiss=page.locator(`#review-${fixture.id}`).getByRole("form",{name:c.dismiss,exact:true});const field=dismiss.getByLabel(c.dispositionReason,{exact:true});
+  const dismiss=page.locator(`#review-${fixture.id}`).locator("form").filter({has:page.getByRole("button",{name:c.dismiss,exact:true})});const field=dismiss.getByLabel(c.dispositionReason,{exact:true});
   await field.fill("Keep this reason after a concurrent update.");await getDb().update(ruleReviewItems).set({revision:2}).where(eq(ruleReviewItems.id,fixture.id));
   await dismiss.getByRole("button",{name:c.dismiss,exact:true}).click();await expect(field).toHaveValue("Keep this reason after a concurrent update.");
   await expect(dismiss.getByRole("status")).toContainText(c.stale);await expect(dismiss.getByRole("status")).toBeFocused();await expect(dismiss.getByRole("link",{name:c.reload,exact:true})).toBeVisible();
@@ -63,7 +63,7 @@ test.describe("docs/specs/state-rules.md · RLT-38 owner review",()=>{
  test("owner confirms only the loaded checked version while AI stays off",async({page,context})=>{
   const seed=await seedHousehold();const fixture=await checkedRuleFixture();await context.addCookies([{...seed.cookies.buyer,url:appOrigin,httpOnly:true,sameSite:"Lax"}]);await page.goto("/admin/state-rules");
   const rule=page.getByRole("region",{name:c.manual,exact:true}).getByRole("listitem").filter({has:page.getByRole("heading",{name:`${fixture.ruleId} · Version 1`,exact:true})});
-  await expect(rule).toContainText(fixture.quote);const confirm=rule.getByRole("form",{name:c.confirm,exact:true});
+  await expect(rule).toContainText(fixture.quote);const confirm=rule.locator("form").filter({has:page.getByRole("button",{name:c.confirm,exact:true})});
   await expect(confirm.getByRole("button",{name:c.confirm,exact:true})).toBeEnabled();await confirm.getByLabel(c.basis,{exact:true}).fill("Reviewed text, condition, effect and dated public evidence.");
   await confirm.getByRole("button",{name:c.confirm,exact:true}).click();await expect(rule).toContainText("Confirmed");
   await rule.getByText(c.history,{exact:true}).click();await expect(rule).toContainText("Reviewed text, condition, effect and dated public evidence.");await expect(page.getByText(c.aiOff,{exact:true})).toBeVisible();
@@ -77,16 +77,16 @@ test.describe("docs/specs/state-rules.md · RLT-38 owner review",()=>{
   const before=await billing();
   await page.goto("/admin/state-rules");
   await expect(page.getByText(c.aiOff,{exact:true})).toBeVisible();
-  const close=page.getByRole("form",{name:c.closeInitialFor("PA"),exact:true});
+  const close=page.locator("form").filter({has:page.getByRole("button",{name:c.closeInitialFor("PA"),exact:true})});
   await expect(close.getByRole("button",{name:c.closeInitialFor("PA"),exact:true})).toBeEnabled();
   const reason="Reviewed the initial PA rule set; all later new drafting uses the monthly allowance.";
   await close.getByLabel(c.closeInitialReason,{exact:true}).fill(reason);
   await close.getByRole("button",{name:c.closeInitialFor("PA"),exact:true}).click();
   await expect(page.getByText(c.initialClosed("PA"),{exact:true})).toBeVisible();
-  await expect(page.getByRole("form",{name:c.closeInitialFor("PA"),exact:true})).toHaveCount(0);
+  await expect(page.locator("form").filter({has:page.getByRole("button",{name:c.closeInitialFor("PA"),exact:true})})).toHaveCount(0);
   await page.reload();
   await expect(page.getByText(c.initialClosed("PA"),{exact:true})).toBeVisible();
-  await expect(page.getByRole("form",{name:c.closeInitialFor("PA"),exact:true})).toHaveCount(0);
+  await expect(page.locator("form").filter({has:page.getByRole("button",{name:c.closeInitialFor("PA"),exact:true})})).toHaveCount(0);
   await expect(page.getByText(c.aiOff,{exact:true})).toBeVisible();
   expect((await getDb().select({state:ruleReviewItems.state,reason:ruleReviewItems.dispositionReason}).from(ruleReviewItems).where(eq(ruleReviewItems.dedupeKey,"initial-closed:PA")))).toEqual([{state:"resolved",reason}]);
   expect(await billing()).toEqual(before);expect(providerRequests).toEqual([]);

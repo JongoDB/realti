@@ -347,14 +347,26 @@ describe("docs/specs/plan.md — household screen and identity-free previews", (
     expect(result).toMatchObject({ ok: true, row: { source: { originalStatus: confirmed ? "Confirmed" : "AI-drafted", status } } });
   });
 
-  it("warns only for overdue dependencies of the exact pinned source, including completed work", async () => {
+  it.each(["interval", "annual"] as const)("docs/specs/state-rules.md: warns only for overdue %s dependencies of the exact pinned source, including completed work", async mode => {
+    if (mode === "annual") { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2027-07-01T12:00:00Z")); }
     const f = await changesFixture(), read = await api(), rule = f.pack().rules[0];
     await f.db.transaction(async tx => {
+      // App reset deliberately retains immutable RULES rows. The two window
+      // cases share identical published fixture content, not a rewritten pin.
+      const prior = await tx.select().from(stateRuleVersions).where(eq(stateRuleVersions.ruleId, rule.ruleId)).orderBy(stateRuleVersions.version);
+      if (prior.length) {
+        expect(prior.map(version => version.envelope)).toEqual([1, 2].map(version => ({ ...rule, version })));
+        for (const version of [1, 2]) {
+          const updated = await tx.update(ruleSources).set({ lastSuccessAt: mode === "annual" ? new Date("2027-06-30T12:00:00Z") : null, nextDueAt: new Date(version === 1 ? "2099-01-01T00:00:00Z" : "2020-01-01T00:00:00Z") }).where(eq(ruleSources.sourceId, `pinned-source-${version}`)).returning();
+          expect(updated).toHaveLength(1);
+        }
+        return;
+      }
       await tx.insert(stateRules).values({ ruleId: rule.ruleId, effectiveAt: rule.effectiveAt });
       await tx.insert(stateRuleVersions).values([1, 2].map(version => ({ ruleId: rule.ruleId, version, envelope: { ...rule, version }, contentHash: hash({ ...rule, version }), origin: "import" })));
       for (const version of [1, 2]) {
         const sourceId = `pinned-source-${version}`, snapshotHash = hash(sourceId);
-        await tx.insert(ruleSources).values({ sourceId, canonicalUrl: `https://agency.example.gov/${version}`, publisher: "Synthetic public agency", rights: "public_government", permissionNotes: "Synthetic public fixture", allowedHost: "agency.example.gov", allowedPath: `/${version}`, nextDueAt: new Date(version === 1 ? "2099-01-01T00:00:00Z" : "2020-01-01T00:00:00Z") });
+        await tx.insert(ruleSources).values({ sourceId, canonicalUrl: `https://agency.example.gov/${version}`, publisher: "Synthetic public agency", rights: "public_government", permissionNotes: "Synthetic public fixture", allowedHost: "agency.example.gov", allowedPath: `/${version}`, lastSuccessAt: mode === "annual" ? new Date("2027-06-30T12:00:00Z") : null, nextDueAt: new Date(version === 1 ? "2099-01-01T00:00:00Z" : "2020-01-01T00:00:00Z") });
         await tx.insert(ruleSourceSnapshots).values({ sourceId, hash: snapshotHash, normalizedText: "Public rule evidence", fetchedAt: new Date("2019-01-01T00:00:00Z"), pageMap: [] });
         await tx.insert(ruleVersionSources).values({ ruleId: rule.ruleId, version, sourceId, snapshotHash, quote: "Public rule evidence", locator: { kind: "text", start: 0, end: 20 } });
       }
@@ -363,7 +375,8 @@ describe("docs/specs/plan.md — household screen and identity-free previews", (
     let result = await read.readPlanScreen(f.people.buyer, f.search.id);
     if (!result.ok || result.mode !== "stored") throw new Error("Expected stored Plan");
     expect(result.groups.completed.find(row => row.id === f.step.id)?.source.warnings).not.toContain("Source check overdue");
-    await f.db.update(ruleSources).set({ nextDueAt: new Date("2020-01-01T00:00:00Z") }).where(eq(ruleSources.sourceId, "pinned-source-1"));
+    if (mode === "annual") vi.setSystemTime(new Date("2027-07-02T00:00:00Z"));
+    else await f.db.update(ruleSources).set({ nextDueAt: new Date("2020-01-01T00:00:00Z") }).where(eq(ruleSources.sourceId, "pinned-source-1"));
     const before = await f.db.select().from(ruleSources);
     result = await read.readPlanScreen(f.people.buyer, f.search.id);
     if (!result.ok || result.mode !== "stored") throw new Error("Expected stored Plan");

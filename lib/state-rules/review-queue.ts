@@ -6,6 +6,7 @@ import { isRulesOwner, passingRuleCheck, reviewTransaction, createRuleCheckReadC
 import { ruleCitations, snapshotEvidence, sourceParagraphs } from "./review-evidence";
 import { ruleAIAvailability } from "./ai-config";
 import { pageNumbers } from "./source-text";
+import { citationRange, type SourceQuoteSpan } from "./source-diff";
 import type { RulesConnection } from "./persistence";
 import type { ReviewActor, ReviewFinding, ReviewResult, RuleCandidateContext, RuleCheckView, RuleCorrectionView, RuleEvidenceView, RuleReviewItemView, RuleReviewOverview, RuleReviewView, RuleStatusEventView } from "./review-types";
 
@@ -15,11 +16,18 @@ type Item = { id: string; rule_id: string; version: number; cause: string; state
 const iso = (value: Date | string) => new Date(value).toISOString();
 const optionalIso = (value: Date | string | null) => value === null ? null : iso(value);
 const denied = { ok: false as const, code: "not_found" };
+const recheckContext = z.strictObject({
+  parentRuleId: z.string().min(1), parentVersion: z.number().int().positive(), parentRevision: z.number().int().positive(),
+  parentContentHash: z.string().regex(/^[a-f0-9]{64}$/), transitionKey: z.string().min(1), sourceId: z.string().min(1),
+  oldHash: z.string().regex(/^[a-f0-9]{64}$/), newHash: z.string().regex(/^[a-f0-9]{64}$/), sourceReviewItemId: z.uuid(),
+});
 function contextOf(raw: unknown): RuleCandidateContext | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const value = raw as RuleCandidateContext;
+  const recheck = value.origin === "recheck" ? recheckContext.safeParse(value.recheck) : null;
   return value.schemaVersion === 1 && typeof value.state === "string" && Array.isArray(value.facts) && Array.isArray(value.calendars) && Array.isArray(value.countyTimeZones)
-    ? { schemaVersion: 1, state: value.state, facts: value.facts, calendars: value.calendars, countyTimeZones: value.countyTimeZones } : null;
+    ? { schemaVersion: 1, state: value.state, facts: value.facts, calendars: value.calendars, countyTimeZones: value.countyTimeZones,
+      ...(recheck?.success ? { origin: "recheck", recheck: recheck.data } : {}) } : null;
 }
 function parsedRule(raw: unknown): Rule | null { const parsed = ruleSchema.safeParse(raw); return parsed.success ? importedEnvelope(parsed.data) : null; }
 const findingSchema = z.strictObject({ field: z.string(), finding: z.string(), spans: z.array(z.strictObject({ sourceId: z.string(), snapshotHash: z.string(), start: z.number().int().nonnegative(), end: z.number().int().nonnegative() })) });
@@ -72,7 +80,8 @@ async function candidatePack(db: RulesConnection, rule: Rule, context: RuleCandi
       hash: citation.snapshotHash, retrievedAt: iso(evidence.row.fetched_at), pages: pageNumbers(evidence.row.page_map) });
     sources.set(citation.sourceId, source);
   }
-  const pack = statePackSchema.safeParse({ ...context, release, fixtureOnly: false, rules: [importedEnvelope(rule)], sources: [...sources.values()],
+  const pack = statePackSchema.safeParse({ schemaVersion: context.schemaVersion, state: context.state, facts: context.facts,
+    calendars: context.calendars, countyTimeZones: context.countyTimeZones, release, fixtureOnly: false, rules: [importedEnvelope(rule)], sources: [...sources.values()],
     coverage: { topics: [], taxes: [] }, readiness: readinessKeys.map(key => ({ key, status: "pending", reason: "Pending owner review", source: null, reviewer: null, reviewedAt: null })) });
   return pack.success ? { ok: true, pack: pack.data } : { ok: false, code: "validation" };
 }
@@ -200,15 +209,37 @@ async function auditViews(db: RulesConnection, ruleId: string, version: number) 
   const affectedSteps = Number((await db.query<{ n: number }>("SELECT count(*)::integer AS n FROM steps WHERE source_kind='state_rule' AND source_rule_key=$1 AND source_rule_version=$2", [ruleId, String(version)])).rows[0].n);
   return { checks, history, affectedVersions, affectedSteps };
 }
-async function sourceDiffs(db: RulesConnection, row: Item, now: Date): Promise<RuleReviewItemView["sourceDiffs"]> {
+async function sourceDiffs(db: RulesConnection, row: Item, now: Date, currentRule: Rule | null, candidate: Rule | null, context: RuleCandidateContext | null): Promise<RuleReviewItemView["sourceDiffs"]> {
   const descriptor = z.strictObject({ sourceId: z.string(), oldHash: z.string().regex(/^[a-f0-9]{64}$/), newHash: z.string().regex(/^[a-f0-9]{64}$/) });
   const diffs: RuleReviewItemView["sourceDiffs"] = [];
   if (!Array.isArray(row.source_diff_ids)) return diffs;
-  for (const raw of row.source_diff_ids) {
-    const parsed = descriptor.safeParse(raw); if (!parsed.success) continue;
-    const before = await snapshotEvidence(db, parsed.data.sourceId, parsed.data.oldHash, now);
-    const after = await snapshotEvidence(db, parsed.data.sourceId, parsed.data.newHash, now);
-    if (before.ok && after.ok) diffs.push({ ...parsed.data, oldText: before.row.normalized_text, newText: after.row.normalized_text });
+  const descriptors = row.source_diff_ids.flatMap(raw => { const parsed = descriptor.safeParse(raw); return parsed.success ? [parsed.data] : []; });
+  if (!descriptors.length) return diffs;
+  const citations = [currentRule, candidate].flatMap(rule => rule ? ruleCitations(rule, context ?? undefined) : []);
+  // Loaded dependencies also cover calendar/zone evidence not repeated in the
+  // rule envelope. Their quote and locator still bind to the exact snapshot.
+  const stored = (await db.query<{ source_id: string; snapshot_hash: string; quote: string; locator: unknown }>(
+    "SELECT source_id,snapshot_hash,quote,locator FROM rule_version_sources WHERE rule_id=$1 AND version=$2 ORDER BY id", [row.rule_id, currentRule?.version ?? row.version])).rows;
+  const locator = z.strictObject({ section: z.string(), page: z.number().int().positive().nullable() });
+  for (const dependency of stored) {
+    const parsed = locator.safeParse(dependency.locator);
+    if (parsed.success) citations.push({ sourceId: dependency.source_id, snapshotHash: dependency.snapshot_hash, quote: dependency.quote, locator: parsed.data });
+  }
+  for (const pair of descriptors) {
+    const before = await snapshotEvidence(db, pair.sourceId, pair.oldHash, now);
+    const after = await snapshotEvidence(db, pair.sourceId, pair.newHash, now);
+    const quotes = new Map<string, SourceQuoteSpan>();
+    for (const [hash, evidence] of [[pair.oldHash, before], [pair.newHash, after]] as const) {
+      if (!evidence.ok) continue;
+      for (const citation of citations) {
+        if (citation.sourceId !== pair.sourceId || citation.snapshotHash !== hash) continue;
+        const range = citationRange(evidence.row.normalized_text, citation.quote, citation.locator, evidence.row.page_map);
+        if (!range) continue;
+        const span = { sourceId: pair.sourceId, snapshotHash: hash, quote: citation.quote, ...range };
+        quotes.set(canonicalJson(span), span);
+      }
+    }
+    diffs.push({ ...pair, oldText: before.ok ? before.row.normalized_text : null, newText: after.ok ? after.row.normalized_text : null, quotes: [...quotes.values()] });
   }
   return diffs;
 }
@@ -239,9 +270,10 @@ export async function ruleReviewOverview(db: RulesConnection, actor: ReviewActor
     const candidate = parsedRule(linked.present ? linked.row?.candidate : row.candidate), context = await candidateContext(db, linked.row ?? row);
     const currentRule = linked.present ? parsedRule(row.candidate) : rules.find(r => r.ruleId === row.rule_id && r.version === row.version)?.rule ?? rules.find(r => r.ruleId === row.rule_id)?.rule ?? null;
     queue.push({ id: row.id, ruleId: row.rule_id, version: row.version, state: row.state, kind: isOperationalReviewCause(row.cause)?"operational":row.cause === "candidate" || candidate ? "candidate" : "check",
+      redraftRequired: row.cause === "source_changed" && !!row.context && typeof row.context === "object" && !Array.isArray(row.context) && "redraftRequired" in row.context && row.context.redraftRequired === true,
       cause: row.cause, revision: row.revision, candidate, context, currentRule, contentHash: row.content_hash, evidenceHash: row.evidence_hash,
       findings: findings(row.findings), createdAt: iso(row.created_at), updatedAt: iso(row.updated_at), dispositionReason: row.disposition_reason,
-      citations: await evidenceViews(db, candidate ?? currentRule, context, now), ...await auditViews(db, row.rule_id, row.version), sourceDiffs: await sourceDiffs(db, row, now) });
+      citations: await evidenceViews(db, candidate ?? currentRule, context, now), ...await auditViews(db, row.rule_id, row.version), sourceDiffs: await sourceDiffs(db, row, now, currentRule, candidate, context) });
   }
   type Correction = { id: string; rule_id: string; version: number; submitter_role: string | null; category: string; field: string | null; suggested_value: unknown; source_id: string | null; locator: unknown; state: string; revision: number; created_at: Date | string; disposition_reason: string | null };
   const corrections: RuleCorrectionView[] = (await db.query<Correction>(`SELECT c.id,c.rule_id,c.version,c.submitter_role,c.category,c.field,c.suggested_value,c.source_id,c.locator,c.state,c.revision,c.created_at,c.disposition_reason

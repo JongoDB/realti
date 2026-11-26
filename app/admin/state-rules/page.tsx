@@ -6,6 +6,7 @@ import { rulesReviewOverview } from "@/lib/state-rules/review-admin";
 import { RuleReviewPanel } from "./review-panel";
 import { rulePdfMaxPages } from "@/lib/limits";
 import { IngestSourceForm,RegisterSourceForm,SettleReservationForm } from "./source-forms";
+import { sourceCheckWindow } from "@/lib/state-rules/freshness";
 
 export const maxDuration=180;
 export const dynamic="force-dynamic";
@@ -15,6 +16,8 @@ export default async function RulesAdminPage({searchParams}: {searchParams?:Prom
   const session=await requireRulesAdmin();
   const view=await rulesOverview();
   const review=await rulesReviewOverview();
+  const now=new Date();
+  const sources=view.sources.map(source=>({...source,checkWindow:sourceCheckWindow(source,now)}));
   const params=await searchParams ?? {};
   const filters={state:typeof params.state==="string"?params.state:undefined,cause:typeof params.cause==="string"?params.cause:undefined,status:typeof params.status==="string"?params.status:undefined};
   return <div className="min-h-dvh">
@@ -38,12 +41,12 @@ export default async function RulesAdminPage({searchParams}: {searchParams?:Prom
         </div>
         <div className="flex min-w-0 flex-col gap-6">
           <section aria-labelledby="sources-heading"><h2 id="sources-heading" className="mb-3 font-display text-xl font-bold">{c.registered}</h2>
-            {!view.sources.length?<p className={card}>{c.empty}</p>:<ul className="flex flex-col gap-3">{view.sources.map((source) => <li key={source.id} className={card}>
+            {!sources.length?<p className={card}>{c.empty}</p>:<ul className="flex flex-col gap-3">{sources.map((source) => <li key={source.id} className={card}>
               <h3 className="font-semibold break-words">{source.sourceId}</h3><a className="mt-1 block text-sm break-all text-brand underline" href={source.canonicalUrl} rel="noreferrer" target="_blank">{source.canonicalUrl}</a>
               <p className="mt-2 text-sm">{source.publisher}</p><p className="mt-1 text-sm text-muted">{source.permissionNotes}</p>
               <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-                <dt>{c.health}</dt><dd>{new Date(source.nextDueAt)<new Date()?c.overdue:(c.states[source.health] ?? c.notOnFile)}</dd>
-                <dt>{c.attempted}</dt><dd className="break-words">{date(source.lastAttemptAt)}</dd><dt>{c.retrieved}</dt><dd>{date(source.lastSuccessAt)}</dd><dt>{c.due}</dt><dd>{date(source.nextDueAt)}</dd>
+                <dt>{c.health}</dt><dd>{source.checkWindow.overdue?c.overdue:(c.states[source.health] ?? c.notOnFile)}</dd>
+                <dt>{c.attempted}</dt><dd className="break-words">{date(source.lastAttemptAt)}</dd><dt>{c.retrieved}</dt><dd>{date(source.lastSuccessAt)}</dd><dt>{c.due}</dt><dd>{date(source.checkWindow.deadline)}</dd>
                 <dt>{c.projected}</dt><dd>{(source.maxPdfPages ?? rulePdfMaxPages)+1} {c.credits}</dd>
               </dl><p className="mt-3 text-xs text-muted">{c.ingestHelp}</p>
               <IngestSourceForm key={`${source.sourceId}:${source.lastAttemptAt?.toISOString()}`} sourceId={source.sourceId} lastAttemptAt={source.lastAttemptAt?.toISOString() ?? null} requestId={crypto.randomUUID()} enabled={view.enabled}/>
