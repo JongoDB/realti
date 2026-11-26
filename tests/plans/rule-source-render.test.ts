@@ -74,6 +74,13 @@ describe("docs/specs/plan.md — shared rule source presentation", () => {
 describe("docs/specs/cash-to-close.md — shared public reference evidence", () => {
   const reference: ReferenceSourceView = {kind:"reference",url:"https://www.phfa.org/forms/sellersguide/appendices/a.pdf",publisher:"PHFA",locator:"Appendix A, county row",sourcePeriod:"July 2026",effectiveOn:"2026-07-01",checkedAt:"2026-11-12",warnings:["Automated source checks disabled"],available:true,askRole:"lender"};
   const renderReference=(value:ReferenceSourceView)=>renderToStaticMarkup(createElement(RuleSource,{value}));
+  it("lets a composing assistance section own guidance while retaining every source fact and warning",()=>{
+    const html=renderToStaticMarkup(createElement(RuleSource,{value:reference,showGuidance:false}));
+    expect(html).not.toContain("AI can make mistakes");expect(html).not.toContain("Ask your lender");
+    expect(html).toContain("Reference checked");expect(html).toContain("November 12, 2026");
+    expect(html).toContain("July 1, 2026");expect(html).toContain("Appendix A, county row");
+    expect(html).toContain("Automated source checks disabled");expect(html).toContain(`href="${reference.url}"`);
+  });
   it("shows reference checking and effectiveness separately without implying rule confirmation",()=>{
     const html=renderReference(reference);
     expect(html).toContain("Reference checked");expect(html).toContain("November 12, 2026");

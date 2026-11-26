@@ -1,16 +1,47 @@
 import { createElement } from "react";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AssistanceReference } from "@/components/realti/plan/assistance-reference";
 import type { AssistanceReferenceView } from "@/lib/assistance-programs/types";
 import type { ReferenceSourceView } from "@/components/realti/rule-source";
-import { links, textContent } from "../helpers/html";
+import { projectAssistanceReference } from "@/lib/assistance-programs/reference";
+import { parseAssistanceCatalog } from "@/lib/assistance-programs/catalog";
+import { elements, links, textContent } from "../helpers/html";
 
 const source:ReferenceSourceView={kind:"reference",url:"https://www.phfa.org/forms/sellersguide/appendices/a.pdf",publisher:"PHFA",locator:"Appendix A · Philadelphia",sourcePeriod:"July 2026",effectiveOn:"2026-07-01",checkedAt:"2026-11-26",warnings:[],available:true,askRole:"lender"};
 const notice="You may qualify — check with PHFA or a participating lender. Realti has not checked eligibility.";
 const view:AssistanceReferenceView={state:"PA",noHome:false,eligibilityNotice:notice,automation:"disabled",county:{countyFips:"42101",name:"Philadelphia",limits:{purchasePriceLimitCents:73_060_000,incomeLimitOneTwoCents:14_720_000,incomeLimitThreePlusCents:17_170_000},effectiveFrom:"2026-07-01",checkedAt:"2026-11-26",qualifications:["Published limits apply to one- and two-unit properties.","Targeted-area exceptions appear separately in Appendix A."],sources:[source]},programs:[{id:"khl",name:"Keystone Home Loan",kind:"mortgage",url:"https://www.phfa.org/programs/purchase/khl.aspx",fallbackUrl:null,summary:"A first-mortgage program, not a grant.",publicCriteria:["A minimum credit score of 660 is required for PHIF insured loans."],stale:false,sources:[{...source,url:"https://www.phfa.org/programs/purchase/khl.aspx",locator:null,effectiveOn:null,sourcePeriod:null}]}],notices:[]};
 const render=(value:AssistanceReferenceView)=>renderToStaticMarkup(createElement(AssistanceReference,{view:value}));
 describe("docs/specs/cash-to-close.md — public assistance reference presentation",()=>{
+  const publishedPA=()=>projectAssistanceReference({catalog:parseAssistanceCatalog(readFileSync("data/assistance-programs/PA.json","utf8")),state:"PA",countyFips:"42101",hasHome:true,now:new Date("2026-11-26T12:00:00Z"),automationEnabled:false});
+  it("shows shared AI and lender guidance once around the real published PA sources",()=>{
+    const html=render(publishedPA()),paragraphs=elements(html,"p");
+    expect(paragraphs.filter(paragraph=>paragraph.text==="AI can make mistakes · Not legal advice · Verify with your agent, attorney, or title company.")).toHaveLength(1);
+    expect(paragraphs.filter(paragraph=>paragraph.text==="Ask your lender")).toHaveLength(1);
+    expect(textContent(html)).toContain("Reference checked");expect(textContent(html)).toContain("Appendix A");
+    expect(textContent(html)).toContain("November 26, 2026");expect(links(html).some(link=>link.href===source.url)).toBe(true);
+  });
+  it("keeps the actual HOMEstead explanation without adding another generic missing-details message",()=>{
+    const html=render(publishedPA()),card=elements(html,"article").find(article=>article.text.includes("HOMEstead"));
+    expect(card).toBeDefined();expect(card!.text).toContain("HOMEstead details: Not on file · Ask PHFA");
+    expect(card!.text).not.toContain("Details: Not on file · Ask PHFA or your lender");
+    expect(card!.text).not.toContain("Program details: Not on file · Ask your lender");
+    expect(links(card!.html).some(link=>link.href==="https://www.phfa.org/programs/purchase/")).toBe(true);
+  });
+  it.each(["summary","criteria"])("uses supplied %s details rather than a directory ID or state to avoid duplicate fallback gaps",field=>{
+    const html=render({...view,state:"TX",agencyLabel:"Example Agency",county:null,eligibilityNotice:null,programs:[{id:"arbitrary.reference",name:"Public reference",kind:"directory",url:"https://example.gov/details",fallbackUrl:"https://example.gov/",summary:field==="summary"?"Specific agency guidance.":null,publicCriteria:field==="criteria"?["Specific agency guidance."]:[],stale:false,sources:[]}]}),text=textContent(html);
+    expect(text).toContain("Specific agency guidance.");
+    expect(text).not.toContain("Details: Not on file · Ask Example Agency or your lender");
+    expect(text).not.toContain("Program details: Not on file · Ask your lender");
+  });
+  it("shows the no-catalog gap once without inventing an automation status",()=>{
+    const reference=projectAssistanceReference({catalog:null,state:"TX",countyFips:"48453",hasHome:true,now:new Date("2026-11-26T12:00:00Z"),automationEnabled:false});
+    const text=textContent(render(reference));
+    expect(text.split("Program details: Not on file · Ask your lender")).toHaveLength(2);
+    expect(text).not.toMatch(/Automated source checks disabled|Automated source check overdue/);
+    expect(reference.automation).toBeNull();
+  });
   it("shows both county income bands, the price limit, qualifications and actual source dates without a questionnaire",()=>{
     const html=render(view),text=textContent(html);
     expect(text).toContain("Income limit: 1–2 member households");expect(text).toContain("$147,200");

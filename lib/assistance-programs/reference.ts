@@ -54,9 +54,9 @@ export type AssistanceReferenceInput = {
 export function projectAssistanceReference(input: AssistanceReferenceInput): AssistanceReferenceView {
   const { catalog, state, countyFips, hasHome, now, automationEnabled } = input;
   const empty: AssistanceReferenceView = { state, noHome: !hasHome, eligibilityNotice: null, agencyLabel: null,
-    automation: "disabled", county: null, programs: [], notices: [] };
+    automation: null, county: null, programs: [], notices: [] };
   if (!hasHome) return empty;
-  if (!catalog || catalog.state !== state) return { ...empty, notices: [copy.programMissing] };
+  if (!catalog || catalog.state !== state) return empty;
   const records = geographicProgramRecords(catalog, state, countyFips, input.geography);
   const row = catalog.countyLimits.find(value => value.countyFips === countyFips);
   const agencyLabel = catalog.records.find(record => record.kind !== "directory")?.agencyLabel ?? catalog.records[0]?.agencyLabel ?? row?.sources[0]?.publisher ?? catalog.countyLimits[0]?.sources[0]?.publisher ?? null;

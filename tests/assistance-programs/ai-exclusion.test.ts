@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { PGlite } from "@electric-sql/pglite";
+import * as fs from "node:fs";
 import * as catalogApi from "../../lib/assistance-programs/catalog";
+import { assistanceAIExclusions, isAssistanceReferenceOnly } from "../../lib/assistance-programs/ai-policy";
 import { checkRule, draftRule, retryRuleAI, runQueuedSourceRechecks } from "../../lib/state-rules/ai";
 import { AIError } from "../../lib/state-rules/ai-types";
 import { hashText, ruleContentHash, type Rule } from "../../lib/state-rules/model";
@@ -16,6 +18,10 @@ import { actorId, publicPack, resetStorage } from "../state-rules/storage-fixtur
 import { changeSource, retainedQuote } from "../state-rules/source-change-fixtures";
 
 vi.mock("../../app/admin/state-rules/review-actions", () => ({ ruleReviewAction: vi.fn() }));
+vi.mock("node:fs", async original => {
+  const actual = await original<typeof import("node:fs")>();
+  return { ...actual, readFileSync: vi.fn(actual.readFileSync), readdirSync: vi.fn(actual.readdirSync) };
+});
 
 const actor = { userId: actorId, email: "owner@example.invalid" };
 const env = { RULES_ADMIN_EMAIL: actor.email, RULES_LIVE_ENABLED: "true", RULES_AI_RETENTION_PATH: "anthropic_zdr", RULES_AI_RETENTION_VERIFIED: "true", ANTHROPIC_API_KEY: "fixture-never-live", RULES_AI_MONTHLY_BUDGET_USD: "20" };
@@ -26,6 +32,9 @@ const text = `${retainedQuote}\n\nSYNTHETIC_REFERENCE_HUMAN_CANARY public contex
 describe("docs/specs/cash-to-close.md: assistance source identities never enter RULES AI", () => {
   let db: PGlite;
   beforeEach(async () => {
+    const actual = await vi.importActual<typeof import("node:fs")>("node:fs");
+    vi.mocked(fs.readFileSync).mockImplementation(actual.readFileSync);
+    vi.mocked(fs.readdirSync).mockImplementation(actual.readdirSync);
     vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2027-02-01T12:00:00Z"));
     db = await resetStorage();
   });
@@ -67,6 +76,42 @@ describe("docs/specs/cash-to-close.md: assistance source identities never enter 
     };
   }
 
+  it.each(["missing-directory", "unreadable-directory", "empty-directory", "missing-listed-file", "unreadable-file", "invalid-file"] as const)("refuses draft and check when catalog inventory is unavailable: %s", async failure => {
+    const f = await fixture("ordinary"), candidate = { ...f.rule, version: 2 }, ai = aiFor(candidate), before = await aiLedger();
+    const actual = await vi.importActual<typeof import("node:fs")>("node:fs");
+    const ioError = (code: string) => Object.assign(new Error("PRIVATE_CATALOG_IO_CANARY"), { code });
+    if (failure === "empty-directory") vi.spyOn(fs, "readdirSync").mockReturnValue([]);
+    else if (failure === "missing-directory" || failure === "unreadable-directory") {
+      vi.spyOn(fs, "readdirSync").mockImplementation(() => { throw ioError(failure === "missing-directory" ? "ENOENT" : "EACCES"); });
+    } else {
+      vi.spyOn(fs, "readFileSync").mockImplementation((file, options) => {
+        if (String(file).endsWith("/data/assistance-programs/PA.json")) {
+          if (failure === "invalid-file") return '{"schemaVersion":1,"PRIVATE_INVALID_CATALOG_CANARY":true}';
+          throw ioError(failure === "missing-listed-file" ? "ENOENT" : "EACCES");
+        }
+        return actual.readFileSync(file, options);
+      });
+    }
+    await expect.soft(draftRule(db, actor, { requestId: crypto.randomUUID(), brief: brief(candidate), budgetBucket: "monthly",
+      selections: [{ sourceId: f.sourceId, snapshotHash: hashText(text), firstParagraph: 1, lastParagraph: 1 }],
+    }, env, ai)).resolves.toMatchObject({ ok: false, code: "invalid_input" });
+    await expect.soft(checkRule(db, actor, { requestId: crypto.randomUUID(), ruleId: f.rule.ruleId, version: 1, expectedRevision: 1, budgetBucket: "monthly" }, env, ai)).resolves.toMatchObject({ ok: false, code: "invalid_input" });
+    expect.soft(ai.calls).toEqual([]); expect.soft(await aiLedger()).toEqual(before);
+    const exclusions = assistanceAIExclusions();
+    expect(exclusions).toMatchObject({ available: false });
+    expect(isAssistanceReferenceOnly(exclusions, { sourceId: f.sourceId, canonicalUrl: f.pack.sources[0].url })).toBe(true);
+    if (failure === "missing-directory") {
+      const detail = await ruleReviewSource(db, actor, { sourceId: f.sourceId, snapshotHash: hashText(text) }, env, new Date());
+      expect(detail).toMatchObject({ text, current: true, referenceOnly: true });
+      expect((await ruleReviewOverview(db, actor, env, new Date())).sources).toEqual([]);
+    }
+    vi.mocked(fs.readFileSync).mockImplementation(actual.readFileSync);
+    vi.mocked(fs.readdirSync).mockImplementation(actual.readdirSync);
+    expect(assistanceAIExclusions()).toMatchObject({ available: true });
+    expect(await checkRule(db, actor, { requestId: crypto.randomUUID(), ruleId: f.rule.ruleId, version: 1, expectedRevision: 1, budgetBucket: "monthly" }, env, ai)).toMatchObject({ ok: true, result: "pass" });
+    expect(ai.calls.map(call => call.stage)).toEqual(["check"]);
+  });
+
   it.each(["catalog-id", "canonical-url"] as const)("rejects a direct owner draft before AI calls or reservation: %s", async identity => {
     const f = await fixture(identity), candidate = { ...f.rule, version: 2 }, ai = aiFor(candidate), before = await aiLedger();
     expect(await draftRule(db, actor, { requestId: crypto.randomUUID(), brief: brief(candidate), budgetBucket: "monthly",
@@ -97,22 +142,31 @@ describe("docs/specs/cash-to-close.md: assistance source identities never enter 
 
   it("revalidates a stored retry against catalog identities without a new reservation", async () => {
     const f = await fixture("canonical-url");
-    const catalogRead = vi.spyOn(catalogApi, "loadAssistanceCatalogs").mockReturnValue([]);
+    const earlierCatalogs = structuredClone(catalogs);
+    for (const catalog of earlierCatalogs) for (const item of [...catalog.records, ...catalog.countyLimits]) for (const source of item.sources) {
+      source.rulesSourceId = `earlier-${source.rulesSourceId}`;
+      source.url = `https://agency.example.gov/earlier/${source.rulesSourceId}`;
+    }
+    const catalogRead = vi.spyOn(catalogApi, "loadAssistanceCatalogsStrict").mockReturnValue(earlierCatalogs);
     let calls = 0;
     const ai = aiFor(f.rule); ai.check = async () => { calls++; throw new AIError("provider_denied"); };
     expect(await checkRule(db, actor, { requestId: crypto.randomUUID(), ruleId: f.rule.ruleId, version: 1, expectedRevision: 1, budgetBucket: "monthly" }, env, ai)).toMatchObject({ ok: false, code: "provider_denied" });
     const job = (await db.query<{ id: string }>("SELECT id FROM rule_jobs WHERE job_type='rule_ai_check'")).rows[0], before = await aiLedger();
+    catalogRead.mockImplementation(() => { throw new Error("PRIVATE_CATALOG_IO_CANARY"); });
+    expect(await retryRuleAI(db, actor, { jobId: job.id }, env, ai)).toMatchObject({ ok: false, code: "invalid_input" });
+    expect(calls).toBe(1); expect(await aiLedger()).toEqual(before);
     catalogRead.mockReturnValue(catalogs);
     expect(await retryRuleAI(db, actor, { jobId: job.id }, env, ai)).toMatchObject({ ok: false, code: "invalid_input" });
     expect(calls).toBe(1); expect(await aiLedger()).toEqual(before);
   });
 
-  it("does not dispatch a system recheck of a deterministic catalog-source candidate", async () => {
-    const f = await fixture("canonical-url");
+  it.each(["catalog-source", "unavailable-inventory"] as const)("does not dispatch a system recheck: %s", async reason => {
+    const f = await fixture(reason === "catalog-source" ? "canonical-url" : "ordinary");
     vi.setSystemTime(new Date(Date.now() + 60_000));
     expect((await changeSource(db, f)).result.status).toBe("success");
     const item = (await db.query<{ candidate: Rule }>("SELECT candidate FROM rule_review_items WHERE cause='candidate'")).rows[0];
     expect(item).toBeDefined();
+    if (reason === "unavailable-inventory") vi.spyOn(catalogApi, "loadAssistanceCatalogsStrict").mockImplementation(() => { throw new Error("PRIVATE_CATALOG_IO_CANARY"); });
     const ai = aiFor(item.candidate), before = await aiLedger();
     expect(await runQueuedSourceRechecks(db, { env, ai, now: new Date(), maxChecks: 1 })).toMatchObject({ checked: 0 });
     expect(ai.calls).toEqual([]); expect(await aiLedger()).toEqual(before);

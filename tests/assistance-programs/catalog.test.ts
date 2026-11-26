@@ -1,3 +1,4 @@
+import { parseAssistanceCatalog as reviewedCatalog } from "@/lib/assistance-programs/catalog";
 import { describe, expect, it } from "vitest";
 
 async function api() {
@@ -32,7 +33,7 @@ it("reviews all 67 county rows without treating the byte receipt as a normalized
   expect(rows.reduce((sum, row) => sum + row.incomeLimitOneTwoCents, 0)).toBe(807_040_000);
   expect(rows.reduce((sum, row) => sum + row.incomeLimitThreePlusCents, 0)).toBe(936_370_000);
   for (const source of rows.flatMap(row => row.sources)) expect(source).toMatchObject({ reviewedSnapshotHash: null, rights: "unknown" });
-  const raw = JSON.parse(readFileSync("data/assistance-programs/PA.json", "utf8"));
+  const raw = reviewedCatalog(readFileSync("data/assistance-programs/PA.json", "utf8"));
   for (const mutate of [
     () => ({ ...raw, records: [{ ...raw.records[0], income: 1000 }] }),
     () => ({ ...raw, countyLimits: [{ ...raw.countyLimits[0], householdSize: 2 }] }),
@@ -45,7 +46,7 @@ it("reviews all 67 county rows without treating the byte receipt as a normalized
 it("reuses RULES source URL guards even while retention rights are pending", async () => {
   const { readFileSync } = await import("node:fs");
   const { parseAssistanceCatalog: parse } = await api();
-  const raw = JSON.parse(readFileSync("data/assistance-programs/PA.json", "utf8"));
+  const raw = reviewedCatalog(readFileSync("data/assistance-programs/PA.json", "utf8"));
   const item = raw.records[0], source = item.sources[0];
   for (const url of ["https://www.phfa.org/reference?token=PRIVATE", "https://www.parealtors.org/forms/member.pdf", "https://www.phfa.org/%20reference"]) {
     expect(() => parse({ ...raw, countyLimits: [], records: [{ ...item, sources: [{ ...source, url }] }] })).toThrow();

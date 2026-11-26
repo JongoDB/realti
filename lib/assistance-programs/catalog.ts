@@ -12,9 +12,9 @@ const https = z.url().refine(value => {
   const url = new URL(value);
   return url.protocol === "https:" && !url.username && !url.password && !url.hash && (!url.port || url.port === "443");
 }, "Public HTTPS reference required");
-export const catalogSourceSchema = z.strictObject({
+const sourceMetadataSchema = z.strictObject({
   rulesSourceId: z.string().regex(/^[A-Za-z0-9._-]{1,200}$/),
-  url: https, publisher: plain(200), locator: plain(500),
+  url: https, publisher: plain(200),
   sourcePeriod: plain(200).nullable(), effectiveFrom: z.iso.date().nullable(),
   checkedAt: z.iso.date(), checkDueAt: z.iso.date(),
   health: z.enum(["unknown", "healthy", "overdue", "failed", "blocked"]),
@@ -22,7 +22,8 @@ export const catalogSourceSchema = z.strictObject({
   reviewedSnapshotHash: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
   mirrorGroup: plain(200).nullable().optional(),
   maxPdfPages: z.number().int().min(1).max(50).nullable().optional(),
-}).superRefine((source, ctx) => {
+});
+function validateSourceMetadata(source: z.infer<typeof sourceMetadataSchema>, ctx: z.RefinementCtx) {
   if (source.checkDueAt <= source.checkedAt) ctx.addIssue({ code: "custom", message: "Review deadline must follow the reference check" });
   try {
     const url = new URL(source.url);
@@ -31,7 +32,8 @@ export const catalogSourceSchema = z.strictObject({
       permissionNotes: "Reference metadata validation only; ingestion permission remains separate.",
       allowedHost: url.hostname, allowedPath: url.pathname, maxPdfPages: source.maxPdfPages ?? null, intervalDays: 30 });
   } catch { ctx.addIssue({ code: "custom", message: "Reference violates RULES source URL policy" }); }
-});
+}
+export const catalogSourceSchema = sourceMetadataSchema.extend({ locator: plain(500) }).superRefine(validateSourceMetadata);
 const sources = z.array(catalogSourceSchema).min(1).max(12);
 const program = z.strictObject({
   id: z.string().regex(/^[A-Za-z0-9._-]{1,200}$/), order: z.number().int().min(0).max(1000),
@@ -48,10 +50,11 @@ const county = z.strictObject({
   sourcePeriod: plain(200).nullable(), effectiveFrom: z.iso.date().nullable(), checkedAt: z.iso.date(),
   targetedCounty: z.boolean(), qualifications: z.array(plain()).min(1).max(12), sources,
 });
-export const assistanceCatalogSchema = z.strictObject({
+const catalogShape = {
   schemaVersion: z.literal(1), state, release: z.number().int().min(1).max(2_147_483_647),
   records: z.array(program).max(100), countyLimits: z.array(county).max(1000),
-}).superRefine((catalog, ctx) => {
+};
+const expandedCatalogSchema = z.strictObject(catalogShape).superRefine((catalog, ctx) => {
   const ids = new Set<string>(), counties = new Set<string>(), sourceDefinitions = new Map<string, string>();
   for (const record of catalog.records) {
     if (ids.has(record.id) || record.scope.state !== catalog.state) ctx.addIssue({ code: "custom", message: "Program identity or state conflict" });
@@ -69,6 +72,30 @@ export const assistanceCatalogSchema = z.strictObject({
     sourceDefinitions.set(source.rulesSourceId, definition);
   }
 });
+const sourceReferences = z.array(z.strictObject({ sourceId: catalogSourceSchema.shape.rulesSourceId, locator: plain(500) })).min(1).max(12);
+const compactCatalogSchema = z.strictObject({
+  ...catalogShape,
+  sourceDefinitions: z.array(sourceMetadataSchema.superRefine(validateSourceMetadata)).max(1200),
+  records: z.array(z.strictObject({ ...program.shape, sources: sourceReferences })).max(100),
+  countyLimits: z.array(z.strictObject({ ...county.shape, sources: sourceReferences })).max(1000),
+}).transform((catalog, ctx) => {
+  const definitions = new Map<string, z.infer<typeof sourceMetadataSchema>>();
+  for (const source of catalog.sourceDefinitions) {
+    if (definitions.has(source.rulesSourceId)) ctx.addIssue({ code: "custom", message: "Duplicate source definition" });
+    definitions.set(source.rulesSourceId, source);
+  }
+  const expand = (references: z.infer<typeof sourceReferences>) => references.flatMap(reference => {
+    const source = definitions.get(reference.sourceId);
+    if (!source) { ctx.addIssue({ code: "custom", message: "Unresolved source reference" }); return []; }
+    return [{ ...source, locator: reference.locator }];
+  });
+  return { schemaVersion: catalog.schemaVersion, state: catalog.state, release: catalog.release,
+    records: catalog.records.map(record => ({ ...record, sources: expand(record.sources) })),
+    countyLimits: catalog.countyLimits.map(row => ({ ...row, sources: expand(row.sources) })) };
+}).pipe(expandedCatalogSchema);
+// The file form stores source identities once; the expanded form remains the
+// public reader/fixture interface. Both paths retain strict field validation.
+export const assistanceCatalogSchema = z.union([expandedCatalogSchema, compactCatalogSchema]);
 export type AssistanceCatalog = z.infer<typeof assistanceCatalogSchema>;
 export type CatalogSource = z.infer<typeof catalogSourceSchema>;
 export type AssistanceGeography = Partial<Record<Exclude<keyof z.infer<typeof scopeSchema>, "state" | "countyFips">, string | null>>;
@@ -81,15 +108,17 @@ export function parseAssistanceCatalog(input: unknown, expectedState?: string): 
   return catalog;
 }
 
-export function loadAssistanceCatalog(state: string | null): AssistanceCatalog | null {
+export function loadAssistanceCatalog(state: string | null, options: { strict?: boolean } = {}): AssistanceCatalog | null {
   if (!state || !Object.hasOwn(stateFips, state)) return null;
-  let text: string;
-  try { text = readFileSync(join(process.cwd(), "data", "assistance-programs", `${state}.json`), "utf8"); }
+  try {
+    const text = readFileSync(join(process.cwd(), "data", "assistance-programs", `${state}.json`), "utf8");
+    return parseAssistanceCatalog(text, state);
+  }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
+    if (options.strict) throw new Error("assistance_catalog_unavailable");
+    return null;
   }
-  return parseAssistanceCatalog(text, state);
 }
 
 export function catalogSources(catalog: AssistanceCatalog): CatalogSource[] {
@@ -123,4 +152,19 @@ export function loadAssistanceCatalogs(): AssistanceCatalog[] {
     const catalog = loadAssistanceCatalog(name.slice(0, 2));
     return catalog ? [catalog] : [];
   });
+}
+
+// The AI boundary needs proof that the complete inventory was readable. A
+// public display gap must never become an empty AI exclusion policy.
+export function loadAssistanceCatalogsStrict(): AssistanceCatalog[] {
+  try {
+    const names = readdirSync(join(process.cwd(), "data", "assistance-programs"))
+      .filter(name => /^[A-Z]{2}\.json$/.test(name)).sort();
+    if (!names.length) throw new Error("assistance_catalog_unavailable");
+    return names.map(name => {
+      const catalog = loadAssistanceCatalog(name.slice(0, 2), { strict: true });
+      if (!catalog) throw new Error("assistance_catalog_unavailable");
+      return catalog;
+    });
+  } catch { throw new Error("assistance_catalog_unavailable"); }
 }

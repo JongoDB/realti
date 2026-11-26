@@ -32,3 +32,7 @@ The human-review deadline is the next July 1, stored as `checkDueAt`. A successf
 Publishing a file does not set RULES assistance readiness, confirm a rule, open a state or complete a household Step. The owner records actual readiness review through the existing reviewed pack process, linking the catalog release. No new readiness writer, funding allowance, scheduler, eligibility questionnaire, analytics or browser persistence is added.
 
 Catalog source identities and canonical URLs are excluded from RULES AI drafting and checking, including approved aliases of the same URL. Approval to retain a snapshot does not authorize AI use of public eligibility criteria. Human source viewing and catalog review remain available.
+
+Catalog storage keeps source metadata once in `sourceDefinitions`; program and county citations carry only `sourceId` and their exact `locator`. The strict reader resolves an expanded view, validates even unused definitions and rejects unresolved IDs or metadata overrides. The 67 county rows and their source hashes remain unchanged from the reviewed release. K-DATE links to the program URL listed by the official assistance index, verified again on November 26.
+
+If catalog files are missing, unreadable or invalid, public reference views show one gap without an automation status. RULES AI fails closed until the complete catalog inventory is readable; an empty exclusion list is never treated as permission. Production build checks require the catalogs in every consuming route trace.

@@ -46,4 +46,15 @@ describe("docs/specs/cash-to-close.md — RLT-49 public assistance reference", (
     }
     expect(await Promise.all([f.db.select().from(plans), f.db.select().from(planEvents)])).toEqual(before);
   });
+  it("keeps the real TX national assistance reason neutral when no catalog exists",async()=>{
+    const f=await commandFixture();
+    const lookup={...newLookup(Date.now()),status:"partial" as const,resolvedAt:new Date().toISOString()};
+    await f.db.update(homes).set({jurisdictionAddressKey:addressKey(f.home),jurisdictionState:"TX",stateFips:"48",countyFips:"48453",countyName:"Travis",jurisdictionLookup:lookup}).where(eq(homes.id,f.home.id));
+    const result=await readPlanScreen(f.people.buyer,f.search.id,f.home.id);
+    if(!result.ok||result.mode!=="preview")throw new Error("Expected public preview");
+    const row=result.preview.steps.find(step=>step.reference==="assistance");
+    expect(row?.reason).toBe("Review published homebuyer assistance references with your lender. Realti has not checked eligibility.");
+    expect(row?.reason).not.toContain("Programs: Not on file");
+    expect(result.assistanceReference).toMatchObject({state:"TX",automation:null,programs:[]});
+  });
 });

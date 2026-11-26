@@ -37,7 +37,10 @@ async function publishedReference(page: Page) {
   const panel = reference(page);
   await expect(panel.getByText(notice, { exact: true })).toBeVisible();
   await expect(panel.getByText("Published criteria, not an eligibility check", { exact: true })).toBeVisible();
+  await expect(panel.getByText(aiNotice, { exact: true })).toHaveCount(1);
   await expect(panel.locator(":scope > header").getByText(aiNotice, { exact: true })).toBeVisible();
+  await expect(panel.getByText("Ask your lender", { exact: true })).toHaveCount(1);
+  await expect(panel.getByText("Ask your lender", { exact: true })).toBeVisible();
   await expect(panel.locator(":scope > header").getByText("Automated source checks disabled", { exact: true })).toBeVisible();
   await expect(panel.getByRole("article")).toHaveCount(9);
   for (const name of programs) await expect(panel.getByRole("heading", { level: 3, name, exact: true })).toBeVisible();
@@ -51,7 +54,9 @@ async function publishedReference(page: Page) {
   await expect(panel.getByText(/^Effective for reservations on or after /).first()).toBeVisible();
   await expect(panel.locator('a[href="https://pm.phfa.org/forms/sellersguide/appendices/a.pdf"]').first()).toBeVisible();
   const homestead = panel.getByRole("article").filter({ has: page.getByRole("heading", { name: "HOMEstead", exact: true }) });
+  await expect(homestead.getByText("HOMEstead details: Not on file · Ask PHFA", { exact: true })).toHaveCount(1);
   await expect(homestead.getByText("HOMEstead details: Not on file · Ask PHFA", { exact: true })).toBeVisible();
+  await expect(homestead.getByText("Details: Not on file · Ask PHFA or your lender", { exact: true })).toHaveCount(0);
   await expect(homestead.locator('a[href="https://www.phfa.org/programs/purchase/"]').first()).toBeVisible();
   await expect(panel.getByText("Local assistance programs: Not on file · Ask your lender or housing counselor", { exact: true })).toBeVisible();
 }
@@ -84,6 +89,29 @@ test.describe("docs/specs/cash-to-close.md · RLT-49 assistance reference", () =
     await expect(main.getByRole("button", { name: "Mark done", exact: true })).toHaveCount(0);
     await expect(main.getByRole("region", { name: "Step history", exact: true })).toHaveCount(0);
     for (const step of before.steps) expect(await response!.text()).not.toContain(step.id);
+    expect(await planSnapshot(f.searchId)).toEqual(before);
+    expect(await assistanceSourceSnapshot()).toEqual(sources);
+  });
+
+  test("TX without a catalog shows one gap and no automation status while retaining the neutral national reason", async ({ page, context }) => {
+    const f = await seedAssistancePrograms({ state: "TX" });
+    const before = await planSnapshot(f.searchId), sources = await assistanceSourceSnapshot();
+    for (const role of ["buyer", "realtor"] as const) {
+      await signIn(context, f.cookies[role]);
+      if (role === "buyer") await detail(page, f); else await preview(page, f);
+      const panel = reference(page);
+      const gap = panel.getByText("Program details: Not on file · Ask your lender", { exact: true });
+      await expect(gap).toHaveCount(1);
+      await expect(gap).toBeVisible();
+      await expect(panel.getByText("Automated source checks disabled", { exact: true })).toHaveCount(0);
+      await expect(panel.getByText("Automated source check overdue", { exact: true })).toHaveCount(0);
+      await expect(panel.getByRole("article")).toHaveCount(0);
+      await expect(panel.getByText(notice, { exact: true })).toHaveCount(0);
+      await expect(panel.getByText(aiNotice, { exact: true })).toHaveCount(1);
+      await expect(panel.getByText("Ask your lender", { exact: true })).toHaveCount(0);
+      await expect(page.getByRole("main").getByText("Review published homebuyer assistance references with your lender. Realti has not checked eligibility.", { exact: true })).toBeVisible();
+      expect(await page.content()).not.toContain("$730,600");
+    }
     expect(await planSnapshot(f.searchId)).toEqual(before);
     expect(await assistanceSourceSnapshot()).toEqual(sources);
   });
