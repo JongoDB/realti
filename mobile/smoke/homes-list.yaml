@@ -1,6 +1,7 @@
 appId: com.jongodb.realti
 ---
 # The preceding measured phase has opened this home through the retained router.
+# Center actionable scroll targets: screen-only AX bounds can escape the list's clip.
 - assertVisible: Share
 - swipe:
     start: 1%, 45%
@@ -19,6 +20,7 @@ appId: com.jongodb.realti
     element:
       text: Yes, Smoke fixture home
     direction: DOWN
+    centerElement: true
 - tapOn: Yes, Smoke fixture home
 - scrollUntilVisible:
     element:
@@ -28,6 +30,7 @@ appId: com.jongodb.realti
     element:
       text: Yes, Smoke fixture home
     direction: DOWN
+    centerElement: true
 - assertVisible:
     text: Yes, Smoke fixture home
     selected: true
@@ -36,6 +39,7 @@ appId: com.jongodb.realti
     element:
       text: More actions for Native removal home
     direction: UP
+    centerElement: true
 - tapOn: More actions for Native removal home
 - tapOn: Remove home
 - assertVisible: Remove Native removal home?

@@ -1,5 +1,6 @@
 appId: com.jongodb.realti
 ---
+# Center card targets inside the native scroll viewport before tapping or long-pressing.
 # Continue the code completion flow without restarting the app.
 - assertVisible:
     id: native-tab-homes
@@ -32,6 +33,7 @@ appId: com.jongodb.realti
     element:
       text: Open home, Smoke fixture home
     direction: DOWN
+    centerElement: true
 - longPressOn: Open home, Smoke fixture home
 - assertVisible: Open home
 - assertVisible: View Plan for this home
@@ -48,6 +50,7 @@ appId: com.jongodb.realti
     element:
       text: Open home, Smoke fixture home
     direction: DOWN
+    centerElement: true
 - tapOn: Open home, Smoke fixture home
 - extendedWaitUntil:
     visible: Share

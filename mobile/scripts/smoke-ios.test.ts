@@ -152,6 +152,42 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
     expect(result.hierarchy).toContain('native-homes-scroll');
     expect(commands(result)).toContainEqual(expect.objectContaining({ command: 'maestro', args: ['--device', ownUDID, 'hierarchy', '--compact', '--no-ansi'] }));
   });
+  it('centers the removal menu inside the native list before tapping instead of trusting screen-only visibility', () => {
+    const steps = flow('homes-list');
+    const index = steps.findIndex(step => {
+      const command = step.scrollUntilVisible as { element?: { text?: string } } | undefined;
+      return command?.element?.text === 'More actions for Native removal home';
+    });
+    expect(index).toBeGreaterThanOrEqual(0);
+    expect(steps[index]).toEqual({ scrollUntilVisible: { element: { text: 'More actions for Native removal home' }, direction: 'UP', centerElement: true } });
+    expect(steps[index + 1]).toEqual({ tapOn: 'More actions for Native removal home' });
+    expect(steps[index + 2]).toEqual({ tapOn: 'Remove home' });
+    expect(steps).toContainEqual({ assertVisible: 'Remove Native removal home?' });
+    expect(steps).toContainEqual({ assertNotVisible: 'Open home, Native removal home' });
+  });
+  it.each([
+    ['homes-list', 'Yes, Smoke fixture home'],
+    ['homes-list', 'More actions for Native removal home'],
+    ['native-home-detail', 'Open home, Smoke fixture home'],
+    ['shell', 'About your purchase'],
+    ['shell', 'Source: US Census Geocoder'],
+    ['shell', 'Record professional confirmation'],
+    ['shell', 'Account'],
+    ['shell', 'Your account, Bea'],
+  ])('keeps the %s scroll-and-activate target %s away from clipped edges', (name, text) => {
+    const targets: Record<string, unknown>[] = [];
+    const visit = (value: unknown) => {
+      if (!value || typeof value !== 'object') return;
+      const item = value as Record<string, unknown>;
+      const scroll = item.scrollUntilVisible as { element?: { text?: string } } | undefined;
+      if (scroll?.element?.text === text) targets.push(scroll);
+      Object.values(item).forEach(visit);
+    };
+    visit(flow(name));
+    expect(targets.length).toBeGreaterThan(0);
+    targets.forEach(target => expect(target).toMatchObject({ centerElement: true }));
+  });
+
   it('builds a local ad-hoc simulator Release, seeds after requesting email, runs shell and unreachable, and deletes only its simulator', () => {
     const result = smoke({ DATABASE_URL: 'forbidden', ASC_CONFIG: 'forbidden', REALTI_SERVER: 'local' });
     expect(result.error).toBeUndefined();

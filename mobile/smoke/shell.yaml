@@ -1,6 +1,7 @@
 appId: com.jongodb.realti
 ---
 # Continue from the measured native-home-detail phase, without restarting the app.
+# Center scrolling links before activation so the shell's clipped edges can't receive the tap.
 - runFlow: homes-list.yaml
 # A fresh process must recover the native session from SecureStore without signing in again.
 - stopApp
@@ -64,6 +65,7 @@ appId: com.jongodb.realti
       text: About your purchase
       index: 1
     direction: DOWN
+    centerElement: true
     timeout: 15000
 - tapOn:
     text: About your purchase
@@ -78,6 +80,7 @@ appId: com.jongodb.realti
     element:
       text: 'Source: US Census Geocoder'
     direction: DOWN
+    centerElement: true
 - tapOn: 'Source: US Census Geocoder'
 - extendedWaitUntil:
     visible: Realti smoke source
@@ -159,6 +162,7 @@ appId: com.jongodb.realti
     element:
       text: Account
     direction: UP
+    centerElement: true
 - tapOn: Account
 - extendedWaitUntil:
     visible: Profile
@@ -175,6 +179,7 @@ appId: com.jongodb.realti
     element:
       text: Your account, Bea
     direction: UP
+    centerElement: true
 - tapOn: Your account, Bea
 - tapOn: Sign out
 - extendedWaitUntil:
