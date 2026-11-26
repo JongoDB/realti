@@ -22,6 +22,7 @@
     "test:observability-proof": "node scripts/test-observability-proof.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.14.0",
     "@better-auth/expo": "1.7.7",
     "@better-auth/passkey": "1.7.7",
     "@electric-sql/pglite": "^0.5.8",

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { validSentryDsn } from "./observability/dsn.ts";
 import { parseMailKeyring } from "./email/keys.ts";
+import { usdToMicros } from "./state-rules/ai-types.ts";
 
 // Deployed required names, also used by the owner's private pre-deploy inventory.
 // Local memory services still require the three core DB/auth variables.
@@ -58,6 +59,9 @@ export function assertLocalE2E(values: EnvInput) {
 }
 
 const optionalBlank = z.string().optional().transform((value) => value?.trim() ? value : undefined);
+const ruleAIBudget = z.string().default("0").refine(value => {
+  try { return value !== "" && usdToMicros(value) >= 0; } catch { return false; }
+}, "must be exact nonnegative decimal USD with up to six decimal places and safe integer micros");
 
 export const envSchema = z.object({
   DATABASE_URL: z.string().optional(),
@@ -77,6 +81,13 @@ export const envSchema = z.object({
   TRUST_CLEANUP_ENABLED: z.enum(["true", "false"]).optional(),
   CRON_SECRET: optionalBlank,
   RULES_PRIVATE_USE_SEARCH_ID: optionalBlank.transform(value => value?.trim().toLowerCase()),
+  RULES_LIVE_ENABLED: z.enum(["true", "false"]).optional(),
+  RULES_AI_RETENTION_PATH: z.enum(["gateway_zdr", "anthropic_zdr"]).optional(),
+  RULES_AI_RETENTION_VERIFIED: z.enum(["true", "false"]).optional(),
+  RULES_AI_INITIAL_BUDGET_USD: ruleAIBudget,
+  RULES_AI_MONTHLY_BUDGET_USD: ruleAIBudget,
+  AI_GATEWAY_API_KEY: optionalBlank,
+  ANTHROPIC_API_KEY: optionalBlank,
   VERCEL_ENV: z.string().optional(),
   VERCEL: z.string().optional(),
   E2E: z.string().optional(),
@@ -123,6 +134,8 @@ export const envSchema = z.object({
   LISTING_PROVENANCE_ENABLED: values.LISTING_PROVENANCE_ENABLED === "true",
   TRUST_DELETION_ENABLED: values.TRUST_DELETION_ENABLED === "true",
   TRUST_CLEANUP_ENABLED: values.TRUST_CLEANUP_ENABLED === "true",
+  RULES_LIVE_ENABLED: values.RULES_LIVE_ENABLED === "true",
+  RULES_AI_RETENTION_VERIFIED: values.RULES_AI_RETENTION_VERIFIED === "true",
 }));
 
 export type Env = z.output<typeof envSchema>;

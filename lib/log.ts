@@ -9,6 +9,7 @@ const callbackQuery = /([?&](?:callbackUrl|callbackURL)=)([^&\s]+)/gi;
 const inviteToken = /^[0-9a-f]{64}$/i;
 const magicLinkUrl = /https?:\/\/\S+/gi;
 const tokenQuery = /([?&]token=)[^&\s]+/gi;
+const ruleModels = new Set(["anthropic/claude-sonnet-5.5", "anthropic/claude-opus-5.5", "claude-sonnet-5-5", "claude-opus-5-5"]);
 
 export function redactForLog(value: string): string {
   const redactedQuery = value.replace(callbackQuery, (match, prefix: string, raw: string) => {
@@ -72,7 +73,11 @@ type LogEventName =
   | "rules.source_registered"
   | "rules.ingested"
   | "rules.ingestion_failed"
-  | "rules.ingestion_postponed";
+  | "rules.ingestion_postponed"
+  | "rules.ai_drafted"
+  | "rules.ai_checked"
+  | "rules.ai_failed"
+  | "rules.status_changed";
 
 const messages: Record<LogEventName, string> = {
   "plan.failed": "plan command failed",
@@ -116,6 +121,10 @@ const messages: Record<LogEventName, string> = {
   "rules.ingested": "rules ingested",
   "rules.ingestion_failed": "rules ingestion failed",
   "rules.ingestion_postponed": "rules ingestion postponed",
+  "rules.ai_drafted": "rules AI drafted",
+  "rules.ai_checked": "rules AI checked",
+  "rules.ai_failed": "rules AI failed",
+  "rules.status_changed": "rules status changed",
   "plan.facts_saved": "plan facts saved",
   "plan.context_changed": "plan context changed",
   "plan.steps_generated": "plan steps generated",
@@ -156,9 +165,20 @@ export function logEvent(entry: {
   jobId?: string;
   durationMs?: number;
   contentHash?: string;
+  evidenceHash?: string;
+  promptHash?: string;
+  inputHash?: string;
+  schemaVersion?: number;
+  effort?: "low" | "medium";
+  requestedModel?: string;
+  returnedModel?: string;
+  provider?: string;
+  requestId?: string;
   inputTokens?: number;
   outputTokens?: number;
   costMicros?: number;
+  reservedCostMicros?: number;
+  actualCostMicros?: number;
   runId?: string;
   deliveryId?: string;
   reason?: string;
@@ -190,9 +210,21 @@ export function logEvent(entry: {
         if (typeof value === "string" && /^[A-Za-z0-9._-]{1,200}$/.test(value)) payload[key] = value;
       }
     }
-    const contentHash = entry.contentHash;
-    if (!notification && typeof contentHash === "string" && /^[a-f0-9]{64}$/.test(contentHash)) payload.contentHash = contentHash;
-    for (const key of notification ? ["count", "durationMs"] as const : ["revision", "count", "refreshedCount", "version", "ruleVersion", "durationMs", "inputTokens", "outputTokens", "costMicros"] as const) {
+    if (!notification) {
+      for (const key of ["contentHash", "evidenceHash", "promptHash", "inputHash"] as const) {
+        const value = entry[key];
+        if (typeof value === "string" && /^[a-f0-9]{64}$/.test(value)) payload[key] = value;
+      }
+      for (const key of ["requestedModel", "returnedModel"] as const) {
+        const value = entry[key];
+        if (typeof value === "string" && ruleModels.has(value)) payload[key] = value;
+      }
+      if (entry.provider === "anthropic") payload.provider = entry.provider;
+      if (entry.effort === "low" || entry.effort === "medium") payload.effort = entry.effort;
+      const requestId = entry.requestId;
+      if (typeof requestId === "string" && /^req_[A-Za-z0-9_-]{1,120}$/.test(requestId)) payload.requestId = requestId;
+    }
+    for (const key of notification ? ["count", "durationMs"] as const : ["revision", "count", "refreshedCount", "version", "ruleVersion", "durationMs", "inputTokens", "outputTokens", "costMicros", "reservedCostMicros", "actualCostMicros", "schemaVersion"] as const) {
       const value = entry[key];
       if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) payload[key] = value;
     }

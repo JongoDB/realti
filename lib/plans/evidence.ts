@@ -5,22 +5,29 @@ import { searches, user } from "../db/schema";
 import type { Context } from "../deals/context";
 import { currentJurisdictions } from "../jurisdictions/model";
 import type { RuleCheck } from "../state-rules/evaluate";
-import { readImportedPacks } from "../state-rules/packs";
+import { readImportedPacks, readImportedRuleChecks } from "../state-rules/packs";
 import type { RulesConnection } from "../state-rules/persistence";
 import type { DomainTx } from "./commands";
 import { readPlanHome } from "./context-home";
 import type { GenerationInput } from "./proposals";
 
-// RLT-38 supplies independent checks. Imports and flags never manufacture a pass.
+// Imports and flags never manufacture a pass. Check authority is read from the
+// exact loaded rule and current evidence, inside the generation transaction.
 export async function loadGenerationEvidence(tx: DomainTx, state: string | null) {
   if (!state) return { packs: [], checks: [] as RuleCheck[] };
   const connection: RulesConnection = {
     async query<T>(statement: string, params?: unknown[]) {
-      if (params?.length) throw new Error("Generation evidence reader accepts static queries only");
-      return { rows: (await tx.execute(sql.raw(statement))).rows as T[] };
+      const chunks = statement.split(/(\$\d+)/).map(part => {
+        if (!/^\$\d+$/.test(part)) return sql.raw(part);
+        const index = Number(part.slice(1)) - 1;
+        if (!params || index >= params.length) throw new Error("Missing generation evidence query parameter");
+        return sql`${params[index]}`;
+      });
+      return { rows: (await tx.execute(sql.join(chunks, sql.raw("")))).rows as T[] };
     },
   };
-  return { packs: await readImportedPacks(connection), checks: [] as RuleCheck[] };
+  const packs = await readImportedPacks(connection);
+  return { packs, checks: await readImportedRuleChecks(connection, packs) };
 }
 // Server-only evidence seam. Neither commands nor actions accept client checks.
 export const generationEvidence = { load: loadGenerationEvidence };

@@ -1,0 +1,63 @@
+import type { Calendar, FactDeclaration, Rule, StatePack } from "./model";
+
+export type ReviewActor = { userId: string; email: string };
+export type RuleStatus = Rule["status"];
+export type ReviewResult<T extends object = Record<never, never>> = ({ ok: true } & T) | { ok: false; code: string };
+export type RuleCandidateContext = {
+  schemaVersion: 1;
+  state: string;
+  facts: FactDeclaration[];
+  calendars: Calendar[];
+  countyTimeZones: StatePack["countyTimeZones"];
+};
+export type ReviewFinding = {
+  field: string;
+  finding: string;
+  spans: { sourceId: string; snapshotHash: string; start: number; end: number }[];
+};
+export type RuleEvidenceView = {
+  sourceId: string; snapshotHash: string; sourceUrl: string; publisher: string;
+  quote: string; locator: { section: string; page: number | null };
+  retrievedAt: string; current: boolean;
+};
+export type RuleCheckView = {
+  id: string; stage: "draft" | "check"; result: string; checkedAt: string;
+  requestedModel: string | null; returnedModel: string | null; provider: string | null;
+  inputTokens: number | null; outputTokens: number | null;
+  contentHash: string; evidenceHash: string; findings: ReviewFinding[];
+};
+export type RuleStatusEventView = {
+  id: string; previousStatus: RuleStatus | null; nextStatus: RuleStatus;
+  revision: number; reason: string; createdAt: string; actor: string;
+};
+export type RuleReviewView = {
+  ruleId: string; version: number; contentHash: string; rule: Rule;
+  status: RuleStatus; verificationBadge: "AI-drafted" | "Confirmed"; revision: number;
+  lastVerifiedAt: string | null; confirmedAt: string | null; reviewer: string | null; basis: string | null;
+  eligibleToConfirm: boolean; blockedReasons: string[]; currentEvidenceHash: string | null;
+  citations: RuleEvidenceView[]; checks: RuleCheckView[]; history: RuleStatusEventView[];
+  affectedVersions: number; affectedSteps: number;
+};
+export type RuleReviewItemView = {
+  id: string; ruleId: string; version: number; state: "pending" | "resolved" | "dismissed";
+  kind: string; cause: string; revision: number; candidate: Rule | null; context: RuleCandidateContext | null;
+  currentRule: Rule | null; contentHash: string | null; evidenceHash: string | null;
+  findings: ReviewFinding[]; createdAt: string; updatedAt: string; dispositionReason: string | null;
+  citations: RuleEvidenceView[]; checks: RuleCheckView[]; history: RuleStatusEventView[];
+  affectedVersions: number; affectedSteps: number;
+  sourceDiffs: { sourceId: string; oldHash: string; newHash: string; oldText: string; newText: string }[];
+};
+export type RuleCorrectionView = {
+  id: string; ruleId: string; version: number; submitterRole: string; submitter: string;
+  category: string; field: string; suggestedValue: unknown; sourceId: string | null; locator: unknown;
+  state: string; revision: number; createdAt: string; dispositionReason: string | null;
+};
+export type RuleReviewOverview = {
+  rules: RuleReviewView[]; queue: RuleReviewItemView[]; corrections: RuleCorrectionView[];
+  budgets: { initial: { capMicros: number; usedMicros: number }; monthly: { capMicros: number; usedMicros: number; period: string } };
+  live: { enabled: boolean; path: string | null; disabledReasons: string[] };
+  sources: { sourceId: string; snapshotHash: string; sourceUrl: string; publisher: string; retrievedAt: string;
+    paragraphs: { index: number; text: string }[] }[];
+  jobs: { id: string; stage: string; state: string; attempts: number; code: string | null;
+    createdAt: string; reservedCostMicros: number; actualCostMicros: number | null; settled: boolean }[];
+};

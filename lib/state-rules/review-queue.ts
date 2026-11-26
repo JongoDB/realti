@@ -1,0 +1,265 @@
+import { z } from "zod";
+import { canonicalJson, readinessKeys, ruleContentHash, ruleSchema, statePackSchema, type Rule, type StatePack } from "./model";
+import { importedEnvelope } from "./packs";
+import { isRulesOwner, passingRuleCheck, reviewTransaction } from "./review";
+import { ruleCitations, snapshotEvidence, sourceParagraphs } from "./review-evidence";
+import { ruleAIAvailability } from "./ai-config";
+import { pageNumbers } from "./source-text";
+import type { RulesConnection } from "./persistence";
+import type { ReviewActor, ReviewFinding, ReviewResult, RuleCandidateContext, RuleCheckView, RuleCorrectionView, RuleEvidenceView, RuleReviewItemView, RuleReviewOverview, RuleReviewView, RuleStatusEventView } from "./review-types";
+
+const target = { itemId: z.uuid(), expectedRevision: z.number().int().positive() };
+const disposition = z.strictObject({ ...target, disposition: z.enum(["resolved", "dismissed"]), reason: z.string().trim().min(1).max(2000) });
+type Item = { id: string; rule_id: string; version: number; cause: string; state: "pending" | "resolved" | "dismissed"; revision: number; candidate: unknown; context: unknown; content_hash: string | null; evidence_hash: string | null; findings: unknown; source_diff_ids: unknown; created_at: Date | string; updated_at: Date | string; disposition_reason: string | null };
+const iso = (value: Date | string) => new Date(value).toISOString();
+const optionalIso = (value: Date | string | null) => value === null ? null : iso(value);
+const denied = { ok: false as const, code: "not_found" };
+function contextOf(raw: unknown): RuleCandidateContext | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const value = raw as RuleCandidateContext;
+  return value.schemaVersion === 1 && typeof value.state === "string" && Array.isArray(value.facts) && Array.isArray(value.calendars) && Array.isArray(value.countyTimeZones)
+    ? { schemaVersion: 1, state: value.state, facts: value.facts, calendars: value.calendars, countyTimeZones: value.countyTimeZones } : null;
+}
+function parsedRule(raw: unknown): Rule | null { const parsed = ruleSchema.safeParse(raw); return parsed.success ? importedEnvelope(parsed.data) : null; }
+const findingSchema = z.strictObject({ field: z.string(), finding: z.string(), spans: z.array(z.strictObject({ sourceId: z.string(), snapshotHash: z.string(), start: z.number().int().nonnegative(), end: z.number().int().nonnegative() })) });
+function findings(raw: unknown): ReviewFinding[] { const parsed = z.array(findingSchema).safeParse(raw); return parsed.success ? parsed.data : []; }
+async function lockedItem(db: RulesConnection, input: { itemId: string; expectedRevision: number }) {
+  const row = (await db.query<Item>("SELECT * FROM rule_review_items WHERE id=$1 FOR UPDATE", [input.itemId])).rows[0];
+  if (!row) return denied;
+  if (row.revision !== input.expectedRevision) return { ok: false as const, code: "stale_rule" };
+  if (row.state !== "pending") return { ok: false as const, code: "item_resolved" };
+  return { ok: true as const, row };
+}
+async function candidateContext(db: RulesConnection, row: Item) {
+  const context = contextOf(row.context);
+  if (context) return context;
+  const loaded = (await db.query<{ pack: unknown }>(`SELECT p.pack FROM state_rule_versions v JOIN state_pack_releases p ON p.id=v.pack_id
+    WHERE v.rule_id=$1 AND v.version=$2`, [row.rule_id, row.version])).rows[0];
+  return loaded ? contextOf(loaded.pack) : null;
+}
+
+// Findings retain the checked snapshot. An unpublished target can be edited in
+// its separate candidate item; follow only the exact server-recorded identity.
+async function linkedCandidate(db: RulesConnection, row: Item, lock = false): Promise<{ present: boolean; row: Item | null }> {
+  const raw = row.context;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) || !("candidateItemId" in raw)) return { present: false, row: null };
+  const id = z.uuid().safeParse(raw.candidateItemId);
+  if (!id.success || id.data === row.id) return { present: true, row: null };
+  const original = parsedRule(row.candidate);
+  if (original && (original.ruleId !== row.rule_id || original.version !== row.version || (row.content_hash !== null && row.content_hash !== ruleContentHash(original)))) return { present: true, row: null };
+  const target = (await db.query<Item>(`SELECT * FROM rule_review_items WHERE id=$1 AND rule_id=$2 AND version=$3${lock ? " FOR UPDATE" : ""}`,
+    [id.data, row.rule_id, row.version])).rows[0];
+  const candidate = target ? parsedRule(target.candidate) : null;
+  if (!target || target.cause !== "candidate" || !candidate || candidate.ruleId !== row.rule_id || candidate.version !== row.version || target.content_hash !== ruleContentHash(candidate)) return { present: true, row: null };
+  return { present: true, row: target };
+}
+
+// Build a strict reviewable pack from registered permitted evidence only. The
+// candidate's context remains separate from runtime authority and private intake.
+async function candidatePack(db: RulesConnection, rule: Rule, context: RuleCandidateContext, release: number, now: Date): Promise<ReviewResult<{ pack: StatePack }>> {
+  const references = [...ruleCitations(rule, context), ...context.calendars.flatMap(c => c.citations), ...context.countyTimeZones.flatMap(c => c.citations)];
+  const sources = new Map<string, StatePack["sources"][number]>();
+  for (const citation of references) {
+    const evidence = await snapshotEvidence(db, citation.sourceId, citation.snapshotHash, now);
+    if (!evidence.ok) return evidence;
+    if (!evidence.row.normalized_text.includes(citation.quote)) return { ok: false, code: "quote_invalid" };
+    const source = sources.get(citation.sourceId) ?? { sourceId: citation.sourceId, url: evidence.row.canonical_url,
+      publisher: evidence.row.publisher, rights: evidence.row.rights as "public_government" | "permitted_public", permissionNotes: evidence.row.permission_notes, synthetic: false, snapshots: [] };
+    if (!source.snapshots.some(s => s.hash === citation.snapshotHash)) source.snapshots.push({ text: evidence.row.normalized_text,
+      hash: citation.snapshotHash, retrievedAt: iso(evidence.row.fetched_at), pages: pageNumbers(evidence.row.page_map) });
+    sources.set(citation.sourceId, source);
+  }
+  const pack = statePackSchema.safeParse({ ...context, release, fixtureOnly: false, rules: [importedEnvelope(rule)], sources: [...sources.values()],
+    coverage: { topics: [], taxes: [] }, readiness: readinessKeys.map(key => ({ key, status: "pending", reason: "Pending owner review", source: null, reviewer: null, reviewedAt: null })) });
+  return pack.success ? { ok: true, pack: pack.data } : { ok: false, code: "validation" };
+}
+
+export async function editRuleCandidate(db: RulesConnection, actor: ReviewActor, input: unknown, env: Readonly<Record<string, string | undefined>>, now = new Date()): Promise<ReviewResult<{ itemId: string; revision: number }>> {
+  if (!isRulesOwner(actor, env)) return denied;
+  const parsed = z.strictObject({ ...target, candidate: ruleSchema }).safeParse(input);
+  if (!parsed.success) return { ok: false, code: "validation" };
+  return reviewTransaction(db, async () => {
+    const item = await lockedItem(db, parsed.data); if (!item.ok) return item;
+    const { row } = item;
+    const context = await candidateContext(db, row);
+    if (!context || parsed.data.candidate.ruleId !== row.rule_id || parsed.data.candidate.version !== row.version) return { ok: false as const, code: "validation" };
+    let candidate = importedEnvelope(parsed.data.candidate);
+    const dedupeKey = `manual-edit:${row.id}:${row.revision}:${ruleContentHash(candidate)}`;
+    const linked = row.cause !== "candidate" ? await linkedCandidate(db, row, true) : { present: false, row: null };
+    if (linked.present && !linked.row) return { ok: false as const, code: "validation" };
+    if (linked.row?.content_hash === ruleContentHash(candidate)) return { ok: true as const, itemId: linked.row.id, revision: linked.row.revision };
+    if (row.cause !== "candidate") {
+      const existing = (await db.query<{ id: string; revision: number }>("SELECT id,revision FROM rule_review_items WHERE dedupe_key=$1", [dedupeKey])).rows[0];
+      if (existing) return { ok: true as const, itemId: existing.id, revision: existing.revision };
+    }
+    const stable = (await db.query<{ effective_at: unknown }>("SELECT effective_at FROM state_rules WHERE rule_id=$1", [row.rule_id])).rows[0];
+    if (stable && canonicalJson(stable.effective_at) !== canonicalJson(candidate.effectiveAt)) return { ok: false as const, code: "validation" };
+    const prior = (await db.query<{ content_hash: string }>("SELECT content_hash FROM state_rule_versions WHERE rule_id=$1 AND version=$2", [row.rule_id, row.version])).rows[0];
+    if (prior && prior.content_hash !== ruleContentHash(candidate)) {
+      // Serialize allocation across separate review items for the same stable ID.
+      await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,38))", [row.rule_id]);
+      const max = (await db.query<{ version: number }>(`SELECT max(version)::integer AS version FROM (
+        SELECT version FROM state_rule_versions WHERE rule_id=$1 UNION ALL SELECT version FROM rule_review_items WHERE rule_id=$1) versions`, [row.rule_id])).rows[0].version;
+      if (max >= 2_147_483_647) return { ok: false as const, code: "validation" };
+      candidate = { ...candidate, version: max + 1 };
+    }
+    const pack = await candidatePack(db, candidate, context, 1, now); if (!pack.ok) return pack;
+    const contentHash = ruleContentHash(candidate);
+    if (row.candidate && row.content_hash === contentHash) return { ok: true as const, itemId: row.id, revision: row.revision };
+    if (row.cause !== "candidate") {
+      const created = (await db.query<{ id: string; revision: number }>(`INSERT INTO rule_review_items
+        (rule_id,version,cause,dedupe_key,candidate,context,content_hash,source_diff_ids,created_at,updated_at)
+        VALUES ($1,$2,'candidate',$3,$4,$5,$6,$7,$8,$8) RETURNING id,revision`,
+        [row.rule_id, candidate.version, dedupeKey, JSON.stringify(candidate), JSON.stringify(context), contentHash, JSON.stringify(row.source_diff_ids), now])).rows[0];
+      if (linked.present) await db.query("UPDATE rule_review_items SET context=$2,revision=revision+1,updated_at=$3 WHERE id=$1",
+        [row.id, JSON.stringify({ ...(row.context as Record<string, unknown>), candidateItemId: created.id }), now]);
+      return { ok: true as const, itemId: created.id, revision: created.revision };
+    }
+    const revision = row.revision + 1;
+    await db.query(`UPDATE rule_review_items SET candidate=$2,version=$3,content_hash=$4,evidence_hash=NULL,findings='[]',revision=$5,updated_at=$6
+      WHERE id=$1`, [row.id, JSON.stringify(candidate), candidate.version, contentHash, revision, now]);
+    return { ok: true as const, itemId: row.id, revision };
+  });
+}
+
+export async function resolveRuleReviewItem(db: RulesConnection, actor: ReviewActor, input: unknown, env: Readonly<Record<string, string | undefined>>, now = new Date()): Promise<ReviewResult<{ revision: number }>> {
+  if (!isRulesOwner(actor, env)) return denied;
+  const parsed = disposition.safeParse(input); if (!parsed.success) return { ok: false, code: "validation" };
+  return reviewTransaction(db, async () => {
+    const item = await db.query<Item>("SELECT * FROM rule_review_items WHERE id=$1 FOR UPDATE", [parsed.data.itemId]);
+    const row = item.rows[0];
+    if (!row) {
+      const correction = (await db.query<{ revision: number; state: string }>("SELECT revision,state FROM rule_corrections WHERE id=$1 FOR UPDATE", [parsed.data.itemId])).rows[0];
+      if (!correction) return denied;
+      if (correction.revision !== parsed.data.expectedRevision) return { ok: false as const, code: "stale_rule" };
+      if (correction.state !== "pending") return { ok: false as const, code: "item_resolved" };
+      await db.query(`UPDATE rule_corrections SET state=$2,disposition_reason=$3,resolved_by=$4,resolved_attribution='recorded',resolved_at=$5,revision=revision+1 WHERE id=$1`, [parsed.data.itemId, parsed.data.disposition, parsed.data.reason, actor.userId, now]);
+      return { ok: true as const, revision: correction.revision + 1 };
+    }
+    if (row.revision !== parsed.data.expectedRevision) return { ok: false as const, code: "stale_rule" };
+    if (row.state !== "pending") return { ok: false as const, code: "item_resolved" };
+    if (row.cause !== "privacy_evidence" && (/check|mismatch|insufficient_evidence|refusal|max_tokens|invalid_output/.test(row.cause) || findings(row.findings).length)) {
+      const linked = await linkedCandidate(db, row, true);
+      if (linked.present && !linked.row) return { ok: false as const, code: "check_not_passed" };
+      const selected = linked.row ?? row;
+      const loaded = selected.candidate ?? (await db.query<{ envelope: unknown }>("SELECT envelope FROM state_rule_versions WHERE rule_id=$1 AND version=$2", [row.rule_id, row.version])).rows[0]?.envelope;
+      const candidate = parsedRule(loaded); const context = await candidateContext(db, selected);
+      if (!candidate || !context) return { ok: false as const, code: "check_not_passed" };
+      const pass = await passingRuleCheck(db, candidate, context, now, row.id);
+      if (!pass.ok) return pass;
+    }
+    await db.query(`UPDATE rule_review_items SET state=$2,disposition_reason=$3,resolved_by=$4,resolved_attribution='recorded',resolved_at=$5,updated_at=$5,revision=revision+1 WHERE id=$1`, [row.id, parsed.data.disposition, parsed.data.reason, actor.userId, now]);
+    return { ok: true as const, revision: row.revision + 1 };
+  });
+}
+
+type ExportSummary = { ruleId: string; version: number; contentHash: string; evidenceHash: string; checkId: string; status: "AI-drafted"; ownerConfirmationRequired: true };
+export async function exportRuleCandidate(db: RulesConnection, actor: ReviewActor, input: unknown, env: Readonly<Record<string, string | undefined>>, now = new Date()): Promise<ReviewResult<{ pack: StatePack; summary: ExportSummary }>> {
+  if (!isRulesOwner(actor, env)) return denied;
+  const parsed = z.strictObject({ ...target, release: z.number().int().min(1).max(2_147_483_647) }).safeParse(input);
+  if (!parsed.success) return { ok: false, code: "validation" };
+  return reviewTransaction(db, async () => {
+    const item = await lockedItem(db, parsed.data); if (!item.ok) return item;
+    const rule = parsedRule(item.row.candidate); const context = await candidateContext(db, item.row);
+    if (!rule || !context) return { ok: false as const, code: "validation" };
+    const contentHash = ruleContentHash(rule);
+    if (item.row.content_hash !== contentHash) return { ok: false as const, code: "content_mismatch" };
+    const pass = await passingRuleCheck(db, rule, context, now); if (!pass.ok) return pass;
+    const packed = await candidatePack(db, rule, context, parsed.data.release, now); if (!packed.ok) return packed;
+    return { ok: true as const, pack: packed.pack, summary: { ruleId: rule.ruleId, version: rule.version, contentHash,
+      evidenceHash: pass.evidence.evidenceHash, checkId: pass.check.id, status: "AI-drafted" as const, ownerConfirmationRequired: true as const } };
+  });
+}
+
+async function evidenceViews(db: RulesConnection, rule: Rule | null, context: RuleCandidateContext | null, now: Date) {
+  const views: RuleEvidenceView[] = [];
+  if (!rule) return views;
+  for (const citation of ruleCitations(rule, context ?? undefined)) {
+    const value = await snapshotEvidence(db, citation.sourceId, citation.snapshotHash, now);
+    if (value.ok) views.push({ sourceId: citation.sourceId, snapshotHash: citation.snapshotHash,
+      sourceUrl: value.row.canonical_url, publisher: value.row.publisher, quote: citation.quote, locator: citation.locator,
+      retrievedAt: iso(value.row.fetched_at), current: value.current });
+  }
+  return views;
+}
+async function auditViews(db: RulesConnection, ruleId: string, version: number) {
+  type CheckRow = { id: string; stage: "draft" | "check"; result: string; checked_at: Date | string; requested_model: string | null; returned_model: string | null; provider: string | null; input_tokens: number | null; output_tokens: number | null; content_hash: string; evidence_hash: string; findings: unknown };
+  const checks: RuleCheckView[] = (await db.query<CheckRow>(`SELECT id,stage,result,checked_at,requested_model,returned_model,provider,input_tokens,output_tokens,content_hash,evidence_hash,findings
+    FROM rule_checks WHERE rule_id=$1 AND version=$2 ORDER BY checked_at DESC,id DESC`, [ruleId, version])).rows.map(c => ({ id: c.id, stage: c.stage,
+    result: c.result, checkedAt: iso(c.checked_at), requestedModel: c.requested_model, returnedModel: c.returned_model, provider: c.provider,
+    inputTokens: c.input_tokens, outputTokens: c.output_tokens, contentHash: c.content_hash, evidenceHash: c.evidence_hash, findings: findings(c.findings) }));
+  type EventRow = { id: string; previous_status: RuleStatusEventView["previousStatus"]; next_status: RuleStatusEventView["nextStatus"]; revision: number; reason: string; created_at: Date | string; actor_kind: string; attribution: string };
+  const history: RuleStatusEventView[] = (await db.query<EventRow>(`SELECT id,previous_status,next_status,revision,reason,created_at,actor_kind,attribution FROM rule_status_events
+    WHERE rule_id=$1 AND version=$2 ORDER BY revision`, [ruleId, version])).rows.map(e => ({ id: e.id, previousStatus: e.previous_status, nextStatus: e.next_status,
+    revision: e.revision, reason: e.reason, createdAt: iso(e.created_at), actor: e.attribution === "erased" ? "Erased account" : e.actor_kind === "owner" ? "Owner" : e.actor_kind === "import" ? "Import" : "System" }));
+  const affectedVersions = Number((await db.query<{ n: number }>("SELECT count(*)::integer AS n FROM state_rule_versions WHERE rule_id=$1", [ruleId])).rows[0].n);
+  const affectedSteps = Number((await db.query<{ n: number }>("SELECT count(*)::integer AS n FROM steps WHERE source_kind='state_rule' AND source_rule_key=$1 AND source_rule_version=$2", [ruleId, String(version)])).rows[0].n);
+  return { checks, history, affectedVersions, affectedSteps };
+}
+async function sourceDiffs(db: RulesConnection, row: Item, now: Date): Promise<RuleReviewItemView["sourceDiffs"]> {
+  const descriptor = z.strictObject({ sourceId: z.string(), oldHash: z.string().regex(/^[a-f0-9]{64}$/), newHash: z.string().regex(/^[a-f0-9]{64}$/) });
+  const diffs: RuleReviewItemView["sourceDiffs"] = [];
+  if (!Array.isArray(row.source_diff_ids)) return diffs;
+  for (const raw of row.source_diff_ids) {
+    const parsed = descriptor.safeParse(raw); if (!parsed.success) continue;
+    const before = await snapshotEvidence(db, parsed.data.sourceId, parsed.data.oldHash, now);
+    const after = await snapshotEvidence(db, parsed.data.sourceId, parsed.data.newHash, now);
+    if (before.ok && after.ok) diffs.push({ ...parsed.data, oldText: before.row.normalized_text, newText: after.row.normalized_text });
+  }
+  return diffs;
+}
+
+export async function ruleReviewOverview(db: RulesConnection, actor: ReviewActor, env: Readonly<Record<string, string | undefined>>, now = new Date()): Promise<RuleReviewOverview> {
+  if (!isRulesOwner(actor, env)) throw new Error("not_found");
+  const rules: RuleReviewView[] = [];
+  type Loaded = { rule_id: string; version: number; envelope: unknown; content_hash: string; pack: unknown; status: RuleReviewView["status"] | null; verification_badge: RuleReviewView["verificationBadge"] | null; revision: number | null; last_verified_at: Date | string | null; confirmed_at: Date | string | null; attribution: string | null; reviewer: string | null; basis: string | null };
+  const loaded = (await db.query<Loaded>(`SELECT v.rule_id,v.version,v.envelope,v.content_hash,r.pack,p.status,p.verification_badge,p.revision,p.last_verified_at,p.confirmed_at,p.attribution,u.name AS reviewer,p.basis
+    FROM state_rule_versions v JOIN state_pack_releases r ON r.id=v.pack_id LEFT JOIN rule_status_projection p USING(rule_id,version)
+    LEFT JOIN public."user" u ON u.id=p.confirmed_by ORDER BY v.rule_id,v.version DESC`)).rows;
+  for (const row of loaded) {
+    const rule = parsedRule(row.envelope), context = contextOf(row.pack); if (!rule || !context) continue;
+    const pass = await passingRuleCheck(db, rule, context, now);
+    const status = row.status ?? "AI-drafted";
+    rules.push({ ruleId: row.rule_id, version: row.version, contentHash: row.content_hash, rule: { ...rule, status, lastVerifiedAt: optionalIso(row.last_verified_at) },
+      status, verificationBadge: row.verification_badge ?? "AI-drafted", revision: row.revision ?? 1,
+      lastVerifiedAt: optionalIso(row.last_verified_at), confirmedAt: optionalIso(row.confirmed_at), reviewer: row.attribution === "erased" ? "Erased account" : row.reviewer,
+      basis: row.basis, eligibleToConfirm: status !== "retired" && pass.ok, blockedReasons: status === "retired" ? ["retired_rule"] : pass.ok ? [] : [pass.code],
+      currentEvidenceHash: pass.ok ? pass.evidence.evidenceHash : null, citations: await evidenceViews(db, rule, context, now), ...await auditViews(db, row.rule_id, row.version) });
+  }
+  const queue: RuleReviewItemView[] = [];
+  const items = (await db.query<Item>("SELECT * FROM rule_review_items ORDER BY CASE WHEN state='pending' THEN 0 ELSE 1 END,created_at,id")).rows;
+  for (const row of items) {
+    const linked = await linkedCandidate(db, row);
+    const candidate = parsedRule(linked.present ? linked.row?.candidate : row.candidate), context = await candidateContext(db, linked.row ?? row);
+    const currentRule = linked.present ? parsedRule(row.candidate) : rules.find(r => r.ruleId === row.rule_id && r.version === row.version)?.rule ?? rules.find(r => r.ruleId === row.rule_id)?.rule ?? null;
+    queue.push({ id: row.id, ruleId: row.rule_id, version: row.version, state: row.state, kind: row.cause === "candidate" || candidate ? "candidate" : "check",
+      cause: row.cause, revision: row.revision, candidate, context, currentRule, contentHash: row.content_hash, evidenceHash: row.evidence_hash,
+      findings: findings(row.findings), createdAt: iso(row.created_at), updatedAt: iso(row.updated_at), dispositionReason: row.disposition_reason,
+      citations: await evidenceViews(db, candidate ?? currentRule, context, now), ...await auditViews(db, row.rule_id, row.version), sourceDiffs: await sourceDiffs(db, row, now) });
+  }
+  type Correction = { id: string; rule_id: string; version: number; submitter_role: string; submitter_attribution: string; submitter_name: string | null; category: string; field: string; suggested_value: unknown; source_id: string | null; locator: unknown; state: string; revision: number; created_at: Date | string; disposition_reason: string | null };
+  const corrections: RuleCorrectionView[] = (await db.query<Correction>(`SELECT c.id,c.rule_id,c.version,c.submitter_role,c.submitter_attribution,u.name AS submitter_name,c.category,c.field,c.suggested_value,c.source_id,c.locator,c.state,c.revision,c.created_at,c.disposition_reason
+    FROM rule_corrections c LEFT JOIN public."user" u ON u.id=c.submitter_id ORDER BY CASE WHEN c.state='pending' THEN 0 ELSE 1 END,c.created_at,c.id`)).rows.map(c => ({ id: c.id, ruleId: c.rule_id, version: c.version,
+    submitterRole: c.submitter_role, submitter: c.submitter_attribution === "erased" ? "Erased account" : c.submitter_name ?? "Not on file", category: c.category,
+    field: c.field, suggestedValue: c.suggested_value, sourceId: c.source_id, locator: c.locator, state: c.state, revision: c.revision, createdAt: iso(c.created_at), dispositionReason: c.disposition_reason }));
+  const sources: RuleReviewOverview["sources"] = [];
+  const available = (await db.query<{ source_id: string; hash: string }>(`SELECT DISTINCT ON (s.source_id) s.source_id,p.hash FROM rule_sources s JOIN rule_source_snapshots p ON p.source_id=s.source_id
+    WHERE s.rights IN ('public_government','permitted_public') ORDER BY s.source_id,p.fetched_at DESC,p.id DESC`)).rows;
+  for (const source of available) {
+    const evidence = await snapshotEvidence(db, source.source_id, source.hash, now); if (!evidence.ok || !evidence.current) continue;
+    sources.push({ sourceId: source.source_id, snapshotHash: source.hash, sourceUrl: evidence.row.canonical_url, publisher: evidence.row.publisher,
+      retrievedAt: iso(evidence.row.fetched_at), paragraphs: sourceParagraphs(evidence.row.normalized_text).map(({ index, text }) => ({ index, text })) });
+  }
+  type Job = { id: string; job_type: string; state: string; attempts: number; error_code: string | null; created_at: Date | string; reserved_cost_micros: string | number; actual_cost_micros: string | number | null; settled_at: Date | string | null };
+  const jobs = (await db.query<Job>(`SELECT j.id,j.job_type,j.state,j.attempts,j.error_code,j.created_at,u.reserved_cost_micros,u.actual_cost_micros,u.settled_at
+    FROM rule_jobs j JOIN rule_usage u ON u.job_id=j.id WHERE u.provider='rule_ai' ORDER BY j.created_at DESC,j.id`)).rows.map(j => ({ id: j.id, stage: j.job_type,
+    state: j.state, attempts: j.attempts, code: j.error_code, createdAt: iso(j.created_at), reservedCostMicros: Number(j.reserved_cost_micros), actualCostMicros: j.actual_cost_micros === null ? null : Number(j.actual_cost_micros), settled: j.settled_at !== null }));
+  const period = now.toISOString().slice(0, 7);
+  const usage = (await db.query<{ budget_bucket: string; used: string }>(`SELECT budget_bucket,sum(CASE WHEN settled_at IS NULL THEN reserved_cost_micros ELSE coalesce(actual_cost_micros,reserved_cost_micros) END)::text AS used
+    FROM rule_usage WHERE provider='rule_ai' AND ((budget_bucket='initial' AND period='lifetime') OR (budget_bucket='monthly' AND period=$1)) GROUP BY budget_bucket`, [period])).rows;
+  const initial = ruleAIAvailability(env, "initial"), monthly = ruleAIAvailability(env, "monthly");
+  const privacyPaused = queue.some(item => item.cause === "privacy_evidence" && item.state === "pending");
+  return { rules, queue, corrections, sources, jobs, budgets: { initial: { capMicros: initial.budgetMicros, usedMicros: Number(usage.find(u => u.budget_bucket === "initial")?.used ?? 0) },
+    monthly: { capMicros: monthly.budgetMicros, usedMicros: Number(usage.find(u => u.budget_bucket === "monthly")?.used ?? 0), period } },
+    live: { enabled: !privacyPaused && (initial.enabled || monthly.enabled), path: initial.path, disabledReasons: [...new Set([...(initial.enabled || monthly.enabled ? [] : monthly.disabledReasons), ...(privacyPaused ? ["privacy_evidence"] : []), ...initial.warnings])] } };
+}

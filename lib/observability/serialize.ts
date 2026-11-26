@@ -1,7 +1,10 @@
 import { errorCodes } from "../errors";
 
-const classes = new Set(["Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "URIError", "EvalError", "AggregateError", "APIError", "MailFailure", "LimitStorageError", "AbortError", "TimeoutError"]);
+const classes = new Set(["Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "URIError", "EvalError", "AggregateError", "APIError", "AIError", "MailFailure", "LimitStorageError", "AbortError", "TimeoutError"]);
 const codes = new Set<string>([
+  // Fixed AI/review outcomes only; prompts, findings and provider bodies are never codes.
+  "disabled", "input_too_large", "invalid_input", "invalid_output", "refusal", "max_tokens", "incomplete", "privacy_evidence", "provider_denied",
+  "allowance_scope", "attempt_limit", "billing_unsettled", "check_not_passed", "content_mismatch", "dates_missing", "evidence_missing", "evidence_stale", "invalid_transition", "item_resolved", "quote_invalid", "retired_rule", "stale_check", "stale_rule", "unresolved_finding",
   // Public source-ingestion outcomes; provider response strings remain private.
   "already_attempted", "billing_cooldown", "billing_or_job_pending", "billing_settled", "blocked_content", "budget_exhausted", "content_type", "crawl_delay", "empty_pdf", "empty_source", "ingestion_busy", "ingestion_failed", "invalid_credits", "invalid_metadata", "invalid_page_map", "invalid_provider_result", "invalid_url", "invalid_usage", "invalid_utf8", "lease_expired", "lease_lost", "live_disabled", "members_only", "origin_denied", "preflight_timeout", "private_address", "provider_http_error", "provider_unavailable", "redirect_limit", "redirect_mismatch", "request_timeout", "reservation_not_uncertain", "response_too_large", "rights_denied", "robots_denied", "robots_unavailable", "secret_query", "source_http_error", "source_not_found", "source_too_large", "stale_source", "text_too_large", "truncated", "unregistered_url",
   // Fixed auth callback and Census transport failure codes.
