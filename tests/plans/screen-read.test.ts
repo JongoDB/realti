@@ -13,6 +13,8 @@ import { createDeal, closeDeal, terminateDeal } from "@/lib/deals/commands";
 import { createDocument, deleteDocument } from "@/lib/documents/commands";
 import { createSearch } from "@/lib/searches/create-search";
 import { confirmStepDate, readStepDateProposal } from "@/lib/plans/dates";
+import { generationEvidence } from "@/lib/plans/evidence";
+import { ruleContentHash } from "@/lib/state-rules/model";
 import { hash } from "@/lib/plans/proposals";
 import { planCopy } from "@/lib/copy/plan";
 import { usePlanHome } from "@/lib/plans/intake";
@@ -163,6 +165,73 @@ describe("docs/specs/plan.md — household screen and identity-free previews", (
     expect(result.groups.open.find(row => row.id === past)).toMatchObject({ orderingGroup: 1, dueState: "past_due", date: { kind: "manual", attribution: { actor: "Partner" } } });
     expect(result.groups.open.find(row => row.id === legacy.stepId)).toMatchObject({ orderingGroup: 4, dueState: null, date: { kind: "legacy" } });
     expect(result.groups.open.find(row => row.id === gap.stepId)).toMatchObject({ orderingGroup: 5, dueState: null });
+  });
+
+  it.each(["legacy first", "proposal ties"] as const)("orders group four by %s without treating proposed arithmetic as a deadline", async mode => {
+    const f = await changesFixture(), read = await api(), pack = f.pack(), source = pack.rules[0];
+    if (source.effect.kind !== "period" || !("offset" in source.effect)) throw new Error("Expected offset period fixture");
+    const effect = source.effect;
+    const next = { ...pack, release: 2, rules: [...pack.rules, ...[["alpha", 20], ["zeta", 1]].map(([name, days]) => ({ ...source, ruleId: `PA.${name}.proposal`, effect: { ...effect, offset: { ...effect.offset, days: Number(days) } } }))] };
+    f.setPack(next);
+    await f.db.insert(statePackReleases).values({ state: next.state, release: next.release, schemaVersion: 1, fixtureOnly: false, pack: next, contentHash: hash(next) }).onConflictDoNothing();
+    const { saveIntake } = await import("@/lib/plans/intake");
+    expect(await saveIntake(f.people.buyer, f.search.id, { ...mutation(), homeId: f.home.id, addressKey: addressKey(f.home), answers: { "events.contractEffective": { on: "2026-11-02", at: null, zone: null } } })).toMatchObject({ ok: true });
+    await f.db.update(steps).set({ dueOn: "2030-01-01" }).where(eq(steps.id, f.step.id));
+    const result = await read.readPlanScreen(f.people.buyer, f.search.id);
+    if (!result.ok || result.mode !== "stored") throw new Error("Expected stored Plan");
+    const keys = mode === "legacy first" ? ["PA.plan.review", "PA.alpha.proposal", "PA.zeta.proposal"] : ["PA.alpha.proposal", "PA.zeta.proposal"];
+    const selected = result.groups.open.filter(row => row.origin && keys.includes(row.origin.semanticKey));
+    expect(selected.every(row => row.orderingGroup === 4)).toBe(true);
+    expect(selected.map(row => row.origin?.semanticKey)).toEqual(keys);
+  });
+
+  it("orders national templates before a same-phase state gap instead of mixing template and topic scales", async () => {
+    const f = await changesFixture(), read = await api(), pack = f.pack(), source = pack.rules[0];
+    if (source.effect.kind !== "period") throw new Error("Expected period fixture");
+    f.setPack({ ...pack, release: 2, facts: [...pack.facts, { key: "events.reviewReceived", type: "event", label: "Review received", countsFromKey: "disclosure_received", askRole: "agent" }],
+      rules: [...pack.rules, { ...source, ruleId: "PA.review.tie", topic: "attorney_review", effect: { ...source.effect, anchor: "events.reviewReceived" } }] });
+    const { generatePlan } = await import("@/lib/plans/generation");
+    expect(await generatePlan(f.people.buyer, f.search.id, mutation(), "refresh")).toMatchObject({ ok: true });
+    const result = await read.readPlanScreen(f.people.buyer, f.search.id);
+    if (!result.ok || result.mode !== "stored") throw new Error("Expected stored Plan");
+    const selected = result.groups.open.filter(row => row.orderingGroup === 5 && (row.origin?.kind === "national" || row.title.includes("Review received")));
+    expect(selected.map(row => row.origin?.kind)).toEqual(["national", "national", "national", "national", "gap"]);
+    expect(selected.slice(0, 4).map(row => row.origin?.semanticKey)).toEqual(["buyer_agreement", "cash_to_close", "assistance", "title_contact"]);
+  });
+
+  it("keeps Next up empty when main work exists but none is actionable", async () => {
+    const f = await changesFixture(), read = await api();
+    const result = await read.readPlanScreen(f.people.buyer, f.search.id);
+    if (!result.ok || result.mode !== "stored") throw new Error("Expected stored Plan");
+    expect(read.chooseNextPlanStep, "the pure Next-up projection is exported").toBeTypeOf("function");
+    const row = result.groups.open[0], blocked = { ...row, canChange: false }, after = { ...row, id: crypto.randomUUID() };
+    expect(read.chooseNextPlanStep([blocked], [after])).toBeNull();
+    expect(read.chooseNextPlanStep([], [after])).toBe(after);
+    expect(read.chooseNextPlanStep([row], [after])).toBe(row);
+  });
+
+  it.each([false, true])("loads both current and earlier-home rule sources when the old geography is masked: %s", async masked => {
+    const f = await changesFixture(), read = await api(), pa = f.pack(), b = await otherHome(f);
+    const md = { ...pa, state: "MD", rules: pa.rules.map(rule => ({ ...rule, ruleId: rule.ruleId.replace(/^PA\./, "MD."), scope: { state: "MD" } })), countyTimeZones: [{ ...pa.countyTimeZones[0], countyFips: "24031" }] };
+    const loader = vi.mocked(generationEvidence.load).mockImplementation(async (_tx, state) => {
+      const packs = state === "PA" ? [pa] : state === "MD" ? [md] : [];
+      return { packs, checks: packs.flatMap(pack => pack.rules.map(rule => ({ ruleId: rule.ruleId, version: rule.version, contentHash: ruleContentHash(rule), result: "pass" as const }))) };
+    });
+    await f.db.update(homes).set({ jurisdictionAddressKey: addressKey(b), jurisdictionState: "MD", stateFips: "24", countyFips: "24031", countyName: "Montgomery", jurisdictionLookup: f.home.jurisdictionLookup }).where(eq(homes.id, b.id));
+    expect(await usePlanHome(f.people.buyer, f.search.id, { ...mutation(), homeId: b.id, addressKey: addressKey(b) })).toMatchObject({ ok: true });
+    if (masked) await f.db.update(homes).set({ addressLine: "Changed address without fresh geography" }).where(eq(homes.id, f.home.id));
+    loader.mockClear();
+    const before = await snapshot(f), result = await read.readPlanScreen(f.people.buyer, f.search.id);
+    if (!result.ok || result.mode !== "stored") throw new Error("Expected stored Plan");
+    expect(result.groups.earlier.find(row => row.id === f.step.id)?.source).toMatchObject({ pin: { ruleId: "PA.plan.review", ruleVersion: "1" }, originalStatus: "AI-drafted", status: "AI-drafted", checkStatus: "pass" });
+    expect(result.groups.open.find(row => row.source.pin?.ruleId === "MD.plan.review")?.source).toMatchObject({ originalStatus: "AI-drafted", status: "AI-drafted" });
+    expect(loader.mock.calls.map(call => call[1]).sort()).toEqual(["MD", "PA"]);
+    if (masked) {
+      const preview = await read.readPlanScreen(f.people.agent, f.search.id, f.home.id);
+      if (!preview.ok || preview.mode !== "preview") throw new Error("Expected preview");
+      expect(preview.preview.steps.every(row => row.source.pin === null)).toBe(true);
+    }
+    expect(await snapshot(f)).toEqual(before);
   });
 
   it("keeps closed unfinished work actionable after main work, closed done in Completed, and terminated work Earlier", async () => {

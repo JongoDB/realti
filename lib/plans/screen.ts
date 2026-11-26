@@ -264,9 +264,13 @@ function order(row: PlanScreenRow, input: ReturnType<typeof preparedInput>, now:
 }
 const phaseOrder: Record<Phase, number> = { pre_offer: 0, under_contract: 1, closing: 2, post_close: 3 };
 function compareRows(a: PlanScreenRow, b: PlanScreenRow) {
-  const dated = (a.orderingGroup === b.orderingGroup && a.orderingGroup <= 4) ? (a.dueOn ?? a.date.on ?? "9999").localeCompare(b.dueOn ?? b.date.on ?? "9999") : 0;
-  return a.orderingGroup - b.orderingGroup || dated
+  const sameGroup = a.orderingGroup === b.orderingGroup;
+  const legacyFirst = sameGroup && a.orderingGroup === 4 ? Number(b.date.kind === "legacy") - Number(a.date.kind === "legacy") : 0;
+  const dated = sameGroup && (a.orderingGroup <= 3 || a.orderingGroup === 4 && a.date.kind === "legacy" && b.date.kind === "legacy")
+    ? (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999") : 0;
+  return a.orderingGroup - b.orderingGroup || legacyFirst || dated
     || (a.origin ? phaseOrder[a.origin.phase] : 4) - (b.origin ? phaseOrder[b.origin.phase] : 4)
+    || Number(a.origin?.kind !== "national") - Number(b.origin?.kind !== "national")
     || (a.origin?.order ?? 999) - (b.origin?.order ?? 999)
     || (a.origin?.semanticKey ?? "").localeCompare(b.origin?.semanticKey ?? "") || a.id.localeCompare(b.id);
 }
@@ -274,6 +278,10 @@ function laterRow(row: PlanScreenRow, notice: string): PlanPreviewRow {
   return { title: row.title, fullText: row.origin?.fullText ?? row.title, reason: row.reason, phase: row.origin?.phase ?? "post_close", ownerRole: row.ownerRole, ownerLabel: row.ownerLabel, domain: row.domain,
     askRole: row.origin?.askRole ?? null, source: { ...row.source, ruleId: row.source.pin?.ruleId ?? null, ruleVersion: row.source.pin?.ruleVersion ?? null },
     date: row.date, notice, asOf: row.origin?.asOf ?? null, asOfZone: row.origin?.asOfZone ?? null, orderingGroup: 5 };
+}
+
+export function chooseNextPlanStep(open: readonly PlanScreenRow[], afterClosing: readonly PlanScreenRow[]): PlanScreenRow | null {
+  return (open.length ? open : afterClosing).find(row => row.canChange) ?? null;
 }
 
 type Snapshot = { screen: PlanScreen; rows: Map<string, PlanScreenRow> };
@@ -300,11 +308,20 @@ async function snapshot(tx: DomainTx, actor: string | null, searchId: string, re
   if (requestedHomeId && !home) return { screen: unavailable(), rows };
   const differentHome = requestedHomeId !== undefined && requestedHomeId !== activeId;
   const household = isHousehold(auth.role), built = plan ? await hasBuiltPlan(tx, plan.id) : false;
-  const state = (home ? currentJurisdictions(home).jurisdictionState : null) ?? savedHomes.map(currentJurisdictions).find(geo => geo.jurisdictionState)?.jurisdictionState ?? null;
+  // Historical geography retrieves immutable source metadata only. Current
+  // applicability facts still go exclusively through currentJurisdictions.
+  const states = [...new Set(savedHomes.flatMap(saved => [currentJurisdictions(saved).jurisdictionState, saved.jurisdictionState])
+    .filter((state): state is string => typeof state === "string" && /^[A-Z]{2}$/.test(state)))];
   const now = new Date();
   const overdue = await tx.select({ ruleId: ruleVersionSources.ruleId, version: ruleVersionSources.version }).from(ruleVersionSources)
     .innerJoin(ruleSources, eq(ruleSources.sourceId, ruleVersionSources.sourceId)).where(lt(ruleSources.nextDueAt, now));
-  const evidence: Evidence = { ...await generationEvidence.load(tx, state), overduePins: new Set(overdue.map(pin => pinKey(pin.ruleId, pin.version))) };
+  const loaded = await Promise.all((states.length ? states : [null]).map(state => generationEvidence.load(tx, state)));
+  const packs = new Map<string, StatePack>(), checks = new Map<string, Evidence["checks"][number]>();
+  for (const batch of loaded) {
+    for (const pack of batch.packs) packs.set(`${pack.state}@${pack.release}`, pack);
+    for (const check of batch.checks) checks.set(`${pinKey(check.ruleId, check.version)}@${check.contentHash}`, check);
+  }
+  const evidence: Evidence = { packs: [...packs.values()], checks: [...checks.values()], overduePins: new Set(overdue.map(pin => pinKey(pin.ruleId, pin.version))) };
   const privateUse = await privateUseForSearch(tx, searchId);
   const input = preparedInput(plan?.facts ?? {}, home, evidence, privateUse, now);
   const preview = previewResult(input, evidence, built, !household);
@@ -359,7 +376,7 @@ async function snapshot(tx: DomainTx, actor: string | null, searchId: string, re
   groups.afterClosing.sort(compareRows); groups.earlier.sort(compareRows);
   groups.completed.sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? "") || a.id.localeCompare(b.id));
   return { screen: { ...base, mode: "stored", household: true, groups, counts: { open: groups.open.length, later: groups.later.length, completed: groups.completed.length, earlier: groups.earlier.length, afterClosing: groups.afterClosing.length },
-    nextUp: groups.open.find(row => row.canChange) ?? groups.afterClosing.find(row => row.canChange) ?? null, notice: preview.notice, guidance: preview.guidance, reviewGaps: preview.reviewGaps }, rows };
+    nextUp: chooseNextPlanStep(groups.open, groups.afterClosing), notice: preview.notice, guidance: preview.guidance, reviewGaps: preview.reviewGaps }, rows };
 }
 
 export async function readPlanScreen(actor: string | null, searchId: string, homeId?: string | null): Promise<PlanScreen> {
