@@ -131,6 +131,12 @@ describe("docs/specs/notifications.md: weekly changes share the daily envelope",
   it("defers rather than throwing when the dispatch budget expires during digest reauthorization", async () => {
     const f = await fixture();
     await savePreferences(f.owner.id, f.searchId, { reminders: false, digest: true, copies: false });
+    const envelope = await queueDailyEnvelope({ searchId: f.searchId, userId: f.owner.id, batchOn: "2026-11-30", opportunities: [], includeDigest: true }, {
+      now: () => new Date(), evaluate: (tx, opportunity) => evaluateDigest(tx, opportunity, new Date()),
+    });
+    expect(envelope?.digest).toBe(true);
+    // A previously completed discovery leaves durable keys ready for claim.
+    await f.db.update(notificationRuntime).set({ batchOn: "2026-11-30", cursor: "ffffffff-ffff-ffff-ffff-ffffffffffff" });
     let spent = 0; const original = digestSources.readDigestCandidates;
     const observed = vi.spyOn(digestSources, "readDigestCandidates").mockImplementation(async (...args) => {
       if (args[1].mode === "selected") spent = 230_000;
@@ -153,8 +159,8 @@ describe("docs/specs/notifications.md: weekly changes share the daily envelope",
     const envelope = await queueDailyEnvelope(group, { now: () => new Date(), transport: f.mailer,
       evaluate: (tx, opportunity) => evaluateReminder(tx, opportunity, new Date()) });
     expect(envelope?.reminders).toBe(true);
-    let spent = 0; const original = digestAccess.reconcileDigestAccessInTransaction;
-    const observed = vi.spyOn(digestAccess, "reconcileDigestAccessInTransaction").mockImplementation(async (...args) => {
+    let spent = 0; const original = digestAccess.reconcileDigestAccess;
+    const observed = vi.spyOn(digestAccess, "reconcileDigestAccess").mockImplementation(async (...args) => {
       spent = 190_000; return original(...args);
     });
     try {

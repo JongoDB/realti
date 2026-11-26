@@ -22,6 +22,7 @@ export type DigestSourceRef = DigestSourceCursor & {
 export type DigestCandidateInput = {
   actorId: string; searchId: string; from: DbTimestamp; to: DbTimestamp; mode: "mail" | "feed" | "selected";
   now?: Date; cursor?: DigestSourceCursor | null; limit?: number; continueScan?: () => boolean; keys?: readonly DigestSourceKey[];
+  readOnlyBaseline?: boolean;
 };
 export type DigestCandidatePage = { events: DigestSourceRef[]; cursor: DigestSourceCursor | null; complete: boolean;
   available: boolean; reportingFrom: DbTimestamp; coverageFrom: DbTimestamp; partial: boolean };
@@ -113,20 +114,20 @@ export async function readDigestCandidates(tx: DomainTx, input: DigestCandidateI
   const empty = (available: boolean, reportingFrom = input.from): DigestCandidatePage => ({ available, events: [], cursor: null, complete: true, reportingFrom, coverageFrom, partial });
   if (!await lockSearchFence(tx, input.actorId, input.searchId)) return empty(false);
   let baseline: DigestAccessBaselineV1 | null;
-  if (capture) {
+  if (capture && !input.readOnlyBaseline) {
     baseline = await reconcileDigestAccessInTransaction(tx, input.actorId, input.searchId, { continueScan: input.continueScan });
   } else {
-    if (input.mode !== "feed") return empty(false);
+    if (!capture && input.mode !== "feed") return empty(false);
     const [runtime] = await tx.select({ generation: notificationRuntime.captureGeneration, startedAt: precise(sql`${notificationRuntime.captureStartedAt}`) })
       .from(notificationRuntime).where(eq(notificationRuntime.id, 1));
     const [pref] = await tx.select({ baseline: notificationPreferences.digestAccessBaseline }).from(notificationPreferences)
       .where(and(eq(notificationPreferences.searchId, input.searchId), eq(notificationPreferences.userId, input.actorId)));
     const decoded = digestAccessBaselineSchema.safeParse(pref?.baseline);
-    if (!runtime?.generation || !runtime.startedAt || !decoded.success || decoded.data.captureGeneration !== runtime.generation) return empty(false);
+    if (!runtime?.generation || !runtime.startedAt || !decoded.success || decoded.data.captureGeneration !== runtime.generation
+      || (capture && capture.generation !== runtime.generation)) return empty(false);
     capture = { generation: runtime.generation, startedAt: runtime.startedAt };
     baseline = decoded.data;
     // Retained reads never infer a grant or write a replacement baseline.
-    await tx.select({ id: plans.id }).from(plans).where(eq(plans.searchId, input.searchId)).for("share");
   }
   if (!baseline || baseline.captureGeneration !== capture.generation) return empty(false);
   const member = await currentMember(tx, input.searchId, input.actorId);
@@ -208,7 +209,7 @@ export async function readDigestCandidates(tx: DomainTx, input: DigestCandidateI
         const needsPersonalAssignment = !["buyer", "partner", "agent"].includes(ctx.role) && !(ctx.role === "lender" && step.domain === "financing");
         if (needsPersonalAssignment && await effectiveAssignment(tx, ctx, step) !== input.actorId) continue;
         grant = stepGrant(ctx, step, baseline, assignmentByStep.get(step.id) ?? null);
-        if (!grant && !activeCapture && needsPersonalAssignment) return empty(false, baseFrom);
+        if (!grant && (!activeCapture || input.readOnlyBaseline) && needsPersonalAssignment) return empty(false, baseFrom);
       } else {
         if (!membership || !classified.homeId || !homeSet.has(classified.homeId)) continue;
         if (classified.commentId && commentById.get(classified.commentId)?.homeId !== classified.homeId) continue;

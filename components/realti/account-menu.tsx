@@ -91,7 +91,7 @@ export function AccountMenu({
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuItem asChild className={row}>
-          <Link href={searchId ? `/notifications?searchId=${encodeURIComponent(searchId)}#updates` : "/notifications#updates"}>
+          <Link href={searchId ? `/notifications?searchId=${encodeURIComponent(searchId)}#updates` : "/notifications#updates-scope-title"}>
             <Bell aria-hidden="true" />
             {digestCopy.title}
           </Link>
