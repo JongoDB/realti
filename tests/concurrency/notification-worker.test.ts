@@ -8,6 +8,7 @@ import { getDb, setTestDb } from "../../lib/db/client";
 import * as schema from "../../lib/db/schema";
 import { MemoryMailer } from "../../lib/email/memory-mailer";
 import type { Mailer } from "../../lib/email/mailer";
+import * as reminderPolicy from "../../lib/notifications/reminders";
 import { runNotificationWorker } from "../../lib/notifications/worker";
 import { datedReminderFixture } from "../notifications/reminder-fixtures";
 import { createHardeningPool, hardeningDatabaseUrl } from "./postgres";
@@ -50,7 +51,7 @@ describe("docs/specs/notifications.md · real PG17 worker lease and duplicate gr
     await getDb().insert(schema.notificationRuntime).values({ id: 1, generation: 1, senderOrigin: "https://realti.example", projectId: "prj_test" });
     memory = new MemoryMailer();
   });
-  afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
   afterAll(async () => { setTestDb(null); await pool?.end(); });
   async function holdRuntime() {
     const client = await pool.connect();
@@ -108,15 +109,55 @@ describe("docs/specs/notifications.md · real PG17 worker lease and duplicate gr
     } finally { oldGate.release.resolve(); nextGate.release.resolve(); await Promise.allSettled([old, ...(next ? [next] : [])]); }
   });
 
+  it("a cursor resume racing a stale worker never rediscovers completed preferences or double-sends", async () => {
+    const fs = [await datedReminderFixture(1, "resume-a@example.com"), await datedReminderFixture(1, "resume-b@example.com"), await datedReminderFixture(1, "resume-c@example.com")];
+    const prefs = await getDb().select().from(schema.notificationPreferences).orderBy(schema.notificationPreferences.id);
+    expect(fs).toHaveLength(3);
+    let used = 0;
+    const read = reminderPolicy.readReminderGroup;
+    const scanning = vi.spyOn(reminderPolicy, "readReminderGroup").mockImplementation(async (...args) => { const result = await read(...args); used += 90_000; return result; });
+    const partial = await runNotificationWorker({ transport: memory, now: () => clock, elapsed: () => used });
+    expect(partial).toMatchObject({ code: "deferred", groups: 1, accepted: 1 });
+    expect((await getDb().select().from(schema.notificationRuntime))[0].cursor).toBe(prefs[0].id);
+    scanning.mockClear().mockImplementation(read); used = 0;
+    const oldGate = gatedTransport(memory); const nextGate = gatedTransport(memory);
+    // The prior run persisted the shared one-second send pacing boundary.
+    const oldAt = new Date(clock.getTime() + 1000);
+    const old = runNotificationWorker({ transport: oldGate.transport, now: () => oldAt });
+    let next: ReturnType<typeof runNotificationWorker> | undefined;
+    try {
+      await oldGate.entered.promise;
+      expect(scanning.mock.calls.map(call => call[1])).toEqual(prefs.slice(1).map(pref => pref.id));
+      let later = new Date(oldAt.getTime() + 330_001);
+      next = runNotificationWorker({ transport: nextGate.transport, now: () => later, wait: async ms => { later = new Date(later.getTime() + ms); } });
+      await nextGate.entered.promise;
+      const [successor] = await getDb().select().from(schema.notificationRuntime);
+      expect(successor.cursor).toBe("ffffffff-ffff-ffff-ffff-ffffffffffff");
+      expect(scanning.mock.calls.map(call => call[1])).toEqual(prefs.slice(1).map(pref => pref.id));
+      oldGate.release.resolve(); expect((await old).code).toBe("stale");
+      expect((await getDb().select().from(schema.notificationRuntime))[0]).toMatchObject({ cursor: successor.cursor, leaseToken: successor.leaseToken, lastSuccessAt: null });
+      nextGate.release.resolve(); expect((await next).code).toBe("ok");
+      expect(memory.sent).toHaveLength(3);
+      expect(await getDb().select().from(schema.notificationDeliveries)).toHaveLength(3);
+      expect(await getDb().select().from(schema.mailAttempts)).toHaveLength(4);
+    } finally { oldGate.release.resolve(); nextGate.release.resolve(); await Promise.allSettled([old, ...(next ? [next] : [])]); }
+  });
+
   it("production run state uses database time rather than a skewed process Date", async () => {
     vi.setSystemTime(new Date("2040-01-01T12:00:00Z"));
     const before = (await pool.query("select clock_timestamp() as now")).rows[0].now as Date;
-    expect((await runNotificationWorker({ transport: memory })).code).toBe("ok");
+    const result = await runNotificationWorker({ transport: memory });
     const after = (await pool.query("select clock_timestamp() as now")).rows[0].now as Date;
     const [runtime] = await getDb().select().from(schema.notificationRuntime).where(eq(schema.notificationRuntime.id, 1));
-    expect(runtime.runStartedAt!.getTime()).toBeGreaterThanOrEqual(before.getTime());
-    expect(runtime.lastSuccessAt!.getTime()).toBeLessThanOrEqual(after.getTime());
-    expect(runtime.batchOn).toBe(before.toISOString().slice(0, 10));
+    if (before.getUTCHours() < 10) {
+      expect(result.code).toBe("too_early");
+      expect(runtime).toMatchObject({ runStartedAt: null, lastSuccessAt: null, batchOn: null, cursor: null });
+    } else {
+      expect(result.code).toBe("ok");
+      expect(runtime.runStartedAt!.getTime()).toBeGreaterThanOrEqual(before.getTime());
+      expect(runtime.lastSuccessAt!.getTime()).toBeLessThanOrEqual(after.getTime());
+      expect(runtime.batchOn).toBe(before.toISOString().slice(0, 10));
+    }
     expect(memory.sent).toHaveLength(0);
   });
 });

@@ -18,7 +18,7 @@ export type NotificationWorkerDependencies = {
   random?: () => number;
 };
 export type NotificationWorkerResult = {
-  code: "ok" | "disabled" | "busy" | "deferred" | "stale";
+  code: "ok" | "disabled" | "busy" | "deferred" | "stale" | "too_early";
   groups: number;
   firstAttempts: number;
   attempts: number;
@@ -28,6 +28,10 @@ export type NotificationWorkerResult = {
 const budget = 240_000;
 const providerBound = 10_000;
 const dispatchMargin = providerBound + 5_000;
+const discoveryReserve = 60_000;
+// gen_random_uuid() preference IDs are v4. This reserved non-v4 UUID marks a
+// completed batch without a second cursor column or a schema change.
+const scanComplete = "ffffffff-ffff-ffff-ffff-ffffffffffff";
 const pageSize = 100;
 const firstAttemptLimit = 60;
 const enabled = () => process.env.VERCEL_ENV === "production" && process.env.NOTIFY_SEND_ENABLED === "true";
@@ -43,9 +47,11 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
   const started = elapsed();
   const remaining = () => budget - (elapsed() - started);
   const moment = (tx: DomainTx) => deps.now ? Promise.resolve(deps.now()) : databaseNow(tx);
+  if ((await getDb().transaction(moment)).getUTCHours() < 10) return { ...result, code: "too_early" };
   let dispatching = false;
   const canDispatch = () => remaining() > dispatchMargin && enabled();
-  const canEvaluate = () => (dispatching ? canDispatch() : remaining() > 0 && enabled());
+  const canDiscover = () => remaining() > discoveryReserve && enabled();
+  const canEvaluate = () => dispatching ? canDispatch() : canDiscover();
   const foundation: EnvelopeDependencies = {
     transport: deps.transport, now: deps.now, random: deps.random, canDispatch,
     evaluate: async (tx, opportunity) => {
@@ -84,40 +90,52 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
     const initial = await getDb().transaction(async tx => {
       const runtime = await lockMailRuntime(tx); const now = await moment(tx);
       if (!owns(runtime, now)) return null;
+      if (now.getUTCHours() < 10) return { early: true as const };
       batchOn = now.toISOString().slice(0, 10);
       const cursor = runtime.batchOn === batchOn ? runtime.cursor : null;
       await tx.update(runtimeTable).set({ batchOn, cursor }).where(eq(runtimeTable.id, 1));
       return { cursor };
     });
     if (!initial) { result.code = "stale"; return result; }
+    if ("early" in initial) { result.code = "too_early"; return result; }
     let cursor = initial.cursor;
+    let discoveryComplete = cursor === scanComplete;
     // Discovery commits complete groups before moving its sole UUID cursor.
     // A crash can replay an enqueue, but cannot skip a group or split its mail.
-    for (;;) {
-      if (remaining() <= 0) return result;
+    discovery: while (!discoveryComplete) {
+      if (!canDiscover()) break;
       const page = await getDb().select({ id: preferences.id }).from(preferences)
         .where(and(eq(preferences.reminders, true), cursor ? gt(preferences.id, cursor) : undefined))
         .orderBy(preferences.id).limit(pageSize);
-      if (!page.length) break;
+      if (!page.length) {
+        if (!await checkpoint(scanComplete)) { result.code = "stale"; return result; }
+        discoveryComplete = true;
+        break;
+      }
       for (const pref of page) {
-        if (remaining() <= 0 || !enabled()) return result;
-        const group = await getDb().transaction(async tx => {
-          const [runtime] = await tx.select().from(runtimeTable).where(eq(runtimeTable.id, 1));
-          const now = await moment(tx);
-          if (!runtime || !owns(runtime, now) || now.toISOString().slice(0, 10) !== batchOn) return { stale: true as const };
-          return { group: await readReminderGroup(tx, pref.id, now, () => remaining() > 0 && enabled()) };
-        });
-        if ("stale" in group) { result.code = "stale"; return result; }
-        if (remaining() <= 0) return result;
-        if (group.group) await queueDailyEnvelope(group.group, foundation);
-        if (!await checkpoint(pref.id)) { result.code = "stale"; return result; }
-        cursor = pref.id; result.groups++;
+        if (!canDiscover()) break discovery;
+        try {
+          const group = await getDb().transaction(async tx => {
+            const [runtime] = await tx.select().from(runtimeTable).where(eq(runtimeTable.id, 1));
+            const now = await moment(tx);
+            if (!runtime || !owns(runtime, now) || now.toISOString().slice(0, 10) !== batchOn) return { stale: true as const };
+            return { group: await readReminderGroup(tx, pref.id, now, canDiscover) };
+          });
+          if ("stale" in group) { result.code = "stale"; return result; }
+          if (!canDiscover()) break discovery;
+          if (group.group) await queueDailyEnvelope(group.group, foundation);
+          if (!await checkpoint(pref.id)) { result.code = "stale"; return result; }
+          cursor = pref.id; result.groups++;
+        } catch (error) {
+          if (error instanceof ReminderScanInterrupted) break discovery;
+          throw error;
+        }
       }
     }
-    if (!await checkpoint(null)) { result.code = "stale"; return result; }
 
-    // All discovered groups now exist durably. UUID scan order must not choose
-    // who gets today's scarce first attempts. Frozen retries use the same rank.
+    // Rank every durably discovered group, including prior partial invocations.
+    // Unseen preferences beyond a partial cursor wait for the next invocation;
+    // priority is global only once discovery completes. Frozen retries share it.
     const deferred = new Set<string>();
     const wait = deps.wait ?? (ms => new Promise(resolve => setTimeout(resolve, ms)));
     while (canDispatch()) {
@@ -162,7 +180,7 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
     }
     const [pending] = await getDb().select({ id: deliveries.id }).from(deliveries)
       .where(inArray(deliveries.state, ["pending", "claimed"])).limit(1);
-    completed = !pending && enabled() && remaining() > 0;
+    completed = discoveryComplete && !pending && enabled() && remaining() > 0;
     result.code = completed ? "ok" : "deferred";
     return result;
   } catch (error) {
