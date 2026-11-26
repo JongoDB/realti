@@ -33,6 +33,11 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
     };
     try {
       outcome = await runSmoke({ root: ${JSON.stringify(root)}, env: ${JSON.stringify({ APPLE_TEAM_ID: 'TEAM123456', ...env })}, signal: controller.signal, io: {
+        waitForLoad: async ({threshold,signal,onSample}) => {
+          signal?.throwIfAborted(); events.push({kind:'load-wait',threshold});
+          if (fail === 'load-wait') throw new Error('load did not settle');
+          await onSample({load:40,stableMilliseconds:180000});
+        },
         sweepResources: async () => {events.push({kind:'sweep'});},
         createResources: async () => {
           events.push({kind:'lease'});
@@ -146,6 +151,47 @@ function flow(name: string) {
 }
 
 describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
+  it('warms and verifies the build before waiting for load, outside subprocess timers and before harness or UI setup', () => {
+    const result = smoke({REALTI_SMOKE_LOAD_WAIT:'60'});
+    expect(result.error).toBeUndefined();
+    const calls = result.events as Event[];
+    const build = calls.findIndex(call => call.command === 'xcodebuild' && call.args?.includes('build'));
+    const entitlements = calls.findIndex(call => call.command === 'xcrun' && call.args?.includes('otool'));
+    const load = calls.findIndex(call => call.kind === 'load-wait');
+    const install = calls.findIndex(call => call.command === 'xcrun' && call.args?.includes('install'));
+    const harness = calls.findIndex(call => call.kind === 'start');
+    const ui = calls.findIndex(call => call.command === 'maestro');
+    expect(build).toBeGreaterThan(-1);
+    expect(entitlements).toBeGreaterThan(build);
+    expect(load).toBeGreaterThan(entitlements);
+    expect(calls[load]).toMatchObject({kind:'load-wait',threshold:60});
+    expect(install).toBeGreaterThan(load);
+    expect(harness).toBeGreaterThan(load);
+    expect(ui).toBeGreaterThan(load);
+  });
+  it('cleans its simulator and CA when the post-build load wait expires without starting the harness or UI', () => {
+    const result = smoke({REALTI_SMOKE_LOAD_WAIT:'60'}, 'load-wait');
+    expect(result.error).toContain('load did not settle');
+    expect(result.caRemoved).toBe(true);
+    const calls = result.events as Event[];
+    expect(calls.some(call => call.kind === 'start' || call.command === 'maestro')).toBe(false);
+    expect(calls).toContainEqual(expect.objectContaining({command:'xcrun',args:['simctl','delete',ownUDID]}));
+  });
+  it('keeps the load wait off by default', () => {
+    const result = smoke();
+    expect(result.error).toBeUndefined();
+    expect(result.events.some((event:Event) => event.kind === 'load-wait')).toBe(false);
+  });
+  it('passes the configured threshold to the load reader', () => {
+    const result=smoke({REALTI_SMOKE_LOAD_WAIT:'45.5'});
+    expect(result.error).toBeUndefined();
+    expect(result.events).toContainEqual({kind:'load-wait',threshold:45.5});
+  });
+  it('refuses an invalid opt-in load threshold before starting resources', () => {
+    const result = smoke({REALTI_SMOKE_LOAD_WAIT:'NaN'});
+    expect(result.error).toContain('REALTI_SMOKE_LOAD_WAIT');
+    expect(result.events).toEqual([]);
+  });
   it('saves the owned simulator native-list hierarchy for scroll-frame and tab-bar bounds inspection', () => {
     const result = smoke();
     expect(result.error).toBeUndefined();

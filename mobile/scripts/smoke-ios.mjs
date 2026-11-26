@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomInt, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer as httpServer } from 'node:http';
 import { createServer as socketServer } from 'node:net';
 import { join, resolve } from 'node:path';
@@ -10,6 +10,7 @@ import { decodeSimulatorEntitlements, verifySimulatorBuildSettings, verifySimula
 import { createSmokeCA } from './smoke-tls-ca.mjs';
 import { createSmokeResources, sweepSmokeResources } from './smoke-resources.mjs';
 import { startTlsProxy } from './smoke-tls-proxy.mjs';
+import { smokeLoadThreshold, waitForSmokeLoad } from './smoke-load.mjs';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
 const bundle = 'com.jongodb.realti';
@@ -143,7 +144,8 @@ async function waitReady(url, child, signal) {
 /** Public runner boundary; tests replace only commands, listeners and readiness I/O. */
 export async function runSmoke({ root = repository, env: source = process.env, io: overrides = {}, signal } = {}) {
   const env = configuration(source);
-  const io = { checkPorts, serveFixture, start: startSmokeProcess, run, waitReady, createCA: createSmokeCA, createResources: createSmokeResources, sweepResources: sweepSmokeResources, startTlsProxy, ...overrides };
+  const loadThreshold = smokeLoadThreshold(source.REALTI_SMOKE_LOAD_WAIT);
+  const io = { checkPorts, serveFixture, start: startSmokeProcess, run, waitReady, createCA: createSmokeCA, createResources: createSmokeResources, sweepResources: sweepSmokeResources, startTlsProxy, waitForLoad: waitForSmokeLoad, ...overrides };
   const mobile = join(root, 'mobile');
   const evidence = join(root, '.smoke-evidence', `${Date.now()}-${randomUUID()}`);
   await mkdir(evidence, { recursive: true, mode: 0o700 });
@@ -225,6 +227,10 @@ export async function runSmoke({ root = repository, env: source = process.env, i
     const embedded = decodeSimulatorEntitlements(section, architecture);
     receipt.entitlements = verifySimulatorEntitlements(embedded, `${env.APPLE_TEAM_ID}.${bundle}`);
     await writeFile(join(evidence, 'embedded-entitlements.plist'), embedded, { mode: 0o600 });
+    // Warm this head's artifact, then wait outside command deadlines. Keep the
+    // default unchanged elsewhere; the gate opts in while holding its lock.
+    if (loadThreshold !== null) await io.waitForLoad({ threshold: loadThreshold, signal,
+      onSample: sample => appendFile(join(evidence, 'load-wait.jsonl'), `${JSON.stringify({ time: new Date().toISOString(), ...sample })}\n`, { mode: 0o600 }) });
     await command('xcrun', ['simctl', 'install', simulator, app]);
     let upstreamPort;
     const fixturePort = Number(new URL(fixture.url).port);
