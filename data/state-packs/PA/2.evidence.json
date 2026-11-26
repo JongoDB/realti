@@ -142,7 +142,7 @@
         "68 Pa.C.S. 7303",
         "68 Pa.C.S. 7313(a)"
       ],
-      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash.",
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash. The saved response bodies for ?67 and ?83 were byte-identical (2,328,678 bytes, SHA-256 7d2cf7c5b36364ae1974035a17d9fc0bcd23150b2a44f44def9b246b35f8a055) at their distinct recorded UTC times; both original URL receipts are retained. This is verified local byte equality, not an assumed URL alias or new retrieval.",
       "normalizedTextBytes": 945733,
       "normalizedTextBasis": "Local complete-response research text: HTML head/scripts/styles/tags removed, whitespace collapsed; PDF pdftotext -raw. Not a provider response or freshness check."
     },
@@ -431,7 +431,7 @@
     {
       "sourceId": "PA.public.state-family-transfer",
       "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=2012&SessInd=0&ActNum=0085.",
-      "checkedAtUtc": "2026-11-26T16:49:13.356321+00:00",
+      "checkedAtUtc": "2026-11-26T16:49:13.356321Z",
       "status": 200,
       "bytes": 375839,
       "rawSha256": "b8b79472e04f6aad8fce2cf3c5890c78c76e46fb20a4d034b923e31ff01518ef",
@@ -450,7 +450,7 @@
     {
       "sourceId": "PA.public.local-transfer-authority",
       "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=1965&SessInd=0&ActNum=0511.",
-      "checkedAtUtc": "2026-11-26T16:49:13.677039+00:00",
+      "checkedAtUtc": "2026-11-26T16:49:13.677039Z",
       "status": 200,
       "bytes": 460466,
       "rawSha256": "8bc164e3aa395e3bd064584822700326d7b70250f54b2fa3bcdd6594d35f33ce",
@@ -470,7 +470,7 @@
     {
       "sourceId": "PA.public.local-transfer-authority-effective",
       "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=2008&SessInd=0&ActNum=0032.",
-      "checkedAtUtc": "2026-11-26T16:51:41.590667+00:00",
+      "checkedAtUtc": "2026-11-26T16:51:41.590667Z",
       "status": 200,
       "bytes": 416818,
       "rawSha256": "4b59028f7e097c7366f2b905e624ff2fb06652a80b4778e904af38587b51f0ce",
@@ -490,7 +490,7 @@
     {
       "sourceId": "PA.public.school-transfer-authority",
       "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=2005&SessInd=0&ActNum=0040.",
-      "checkedAtUtc": "2026-11-26T16:51:41.864319+00:00",
+      "checkedAtUtc": "2026-11-26T16:51:41.864319Z",
       "status": 200,
       "bytes": 147459,
       "rawSha256": "a3c08a41f318b1b7c86a3dd0a14706c9ac7a59022f011c8d0c08d2ebe648ab00",
@@ -513,7 +513,7 @@
     {
       "sourceId": "PA.public.home-rule-authority",
       "url": "https://www.palegis.us/statutes/consolidated/view-statute?29&iFrame=true&txtType=HTM&ttl=53&div=00.&chpt=029.&sctn=062.&subsctn=000.",
-      "checkedAtUtc": "2026-11-26T16:50:22.255659+00:00",
+      "checkedAtUtc": "2026-11-26T16:50:22.255659Z",
       "status": 200,
       "bytes": 14829,
       "rawSha256": "cfcd4ad325b1a327972b229e892741829cffb11eef7f03eb0f4395c7e5f28702",
@@ -532,7 +532,7 @@
     {
       "sourceId": "PA.public.home-rule-scope",
       "url": "https://www.palegis.us/statutes/consolidated/view-statute?83&iFrame=true&txtType=HTM&ttl=53&div=00.&chpt=029.&sctn=001.&subsctn=000.",
-      "checkedAtUtc": "2026-11-26T16:52:22.798403+00:00",
+      "checkedAtUtc": "2026-11-26T16:52:22.798403Z",
       "status": 200,
       "bytes": 9802,
       "rawSha256": "7cb4b481b5a314c00b4420cd440f0d9b75857c1c059a3554e1ff45cb94255dae",
@@ -549,7 +549,7 @@
     {
       "sourceId": "PA.public.philadelphia-transfer",
       "url": "https://phila.legistar.com/View.ashx?M=F&ID=14295301&GUID=926A291A-8292-4083-8A74-6A951D4F0D5D",
-      "checkedAtUtc": "2026-11-26T17:03:23.028825+00:00",
+      "checkedAtUtc": "2026-11-26T17:03:23.028825Z",
       "status": 200,
       "bytes": 235263,
       "rawSha256": "b39fba94a533327c7e28c8e9a09acd00903b7ae225dffa3e314ce29b50c29dbe",
@@ -572,6 +572,40 @@
       },
       "enactmentMetadataUrl": "https://phila.legistar.com/LegislationDetail.aspx?GUID=6E686F84-B0AF-4A62-B0EA-5D03920A40EA&ID=7261138",
       "enactmentMetadataRawSha256": "95d10d41fa50553980ab11ccda8c24dd3b97aaf2d00249625743c70ebfcfe1df"
+    },
+    {
+      "sourceId": "PA.public.allegheny-transfer-guidance",
+      "url": "https://www.alleghenycounty.us/Services/Property-Assessments-and-Real-Estate/Realty-Transfer-Taxes/Local-Tax-Rates",
+      "checkedAtUtc": "2026-11-26T16:49:32.931003Z",
+      "status": 200,
+      "bytes": 333277,
+      "rawSha256": "99e93a78fced9c70c0bfb93189570bc511ec669cd7c6b63f7109c01873d6e8f5",
+      "contentType": "text/html; charset=utf-8",
+      "snapshotHash": "dbcab15d9160f17ec2ff0a5f093af0761b0866d2593d318daef46bded3a38211",
+      "extraction": "Short actual official guidance excerpt; not operative statutory authority",
+      "sections": [
+        "Local Tax Rates, Pittsburgh municipal and district rows"
+      ],
+      "review": "Pending owner rights review and independent checking. Conflicting guidance is retained as an explanatory, null-effective-date task only; neither rate is adopted.",
+      "normalizedTextBytes": 23915,
+      "normalizedTextBasis": "Local complete-response HTML research text, head/scripts/styles/tags removed and whitespace collapsed; no provider or freshness claim."
+    },
+    {
+      "sourceId": "PA.public.pittsburgh-finance-guidance",
+      "url": "https://www.pittsburghpa.gov/City-Government/Finance-Budget/Taxes",
+      "checkedAtUtc": "2026-11-26T16:49:33.297225Z",
+      "status": 200,
+      "bytes": 173484,
+      "rawSha256": "3f6b2d8678b2c894d0f76904c67af2a724aaea69b68d39e245ddb962acb86808",
+      "contentType": "text/html; charset=utf-8",
+      "snapshotHash": "ab5980edc58b17b69282b11c1d694b8bcb5e73e6a98f11ea2122a312045e699d",
+      "extraction": "Short actual official guidance excerpt; not operative statutory authority",
+      "sections": [
+        "Realty Transfer, Tax Rates"
+      ],
+      "review": "Pending owner rights review and independent checking. Conflicting guidance is retained as an explanatory, null-effective-date task only; neither rate is adopted.",
+      "normalizedTextBytes": 39727,
+      "normalizedTextBasis": "Local complete-response HTML research text, head/scripts/styles/tags removed and whitespace collapsed; no provider or freshness claim."
     }
   ],
   "retrievals": [
@@ -1417,7 +1451,7 @@
     },
     {
       "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=2012&SessInd=0&ActNum=0085.",
-      "checkedAtUtc": "2026-11-26T16:49:13.356321+00:00",
+      "checkedAtUtc": "2026-11-26T16:49:13.356321Z",
       "status": 200,
       "bytes": 375839,
       "rawSha256": "b8b79472e04f6aad8fce2cf3c5890c78c76e46fb20a4d034b923e31ff01518ef",
@@ -1426,7 +1460,7 @@
     },
     {
       "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=1965&SessInd=0&ActNum=0511.",
-      "checkedAtUtc": "2026-11-26T16:49:13.677039+00:00",
+      "checkedAtUtc": "2026-11-26T16:49:13.677039Z",
       "status": 200,
       "bytes": 460466,
       "rawSha256": "8bc164e3aa395e3bd064584822700326d7b70250f54b2fa3bcdd6594d35f33ce",
@@ -1435,7 +1469,7 @@
     },
     {
       "url": "https://www.palegis.us/statutes/consolidated/view-statute?txtType=HTM&ttl=53&div=0&chpt=29&sctn=62&subsctn=0",
-      "checkedAtUtc": "2026-11-26T16:49:13.977381+00:00",
+      "checkedAtUtc": "2026-11-26T16:49:13.977381Z",
       "status": 200,
       "bytes": 21819,
       "rawSha256": "d44b10a075980106eb2959794c102fdfc48257e4735415bdff202da8f34883c6",
@@ -1444,7 +1478,7 @@
     },
     {
       "url": "https://www.palegis.us/statutes/consolidated/view-statute?29&iFrame=true&txtType=HTM&ttl=53&div=00.&chpt=029.&sctn=062.&subsctn=000.",
-      "checkedAtUtc": "2026-11-26T16:50:22.255659+00:00",
+      "checkedAtUtc": "2026-11-26T16:50:22.255659Z",
       "status": 200,
       "bytes": 14829,
       "rawSha256": "cfcd4ad325b1a327972b229e892741829cffb11eef7f03eb0f4395c7e5f28702",
@@ -1453,7 +1487,7 @@
     },
     {
       "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=2008&SessInd=0&ActNum=0032.",
-      "checkedAtUtc": "2026-11-26T16:51:41.590667+00:00",
+      "checkedAtUtc": "2026-11-26T16:51:41.590667Z",
       "status": 200,
       "bytes": 416818,
       "rawSha256": "4b59028f7e097c7366f2b905e624ff2fb06652a80b4778e904af38587b51f0ce",
@@ -1462,7 +1496,7 @@
     },
     {
       "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=2005&SessInd=0&ActNum=0040.",
-      "checkedAtUtc": "2026-11-26T16:51:41.864319+00:00",
+      "checkedAtUtc": "2026-11-26T16:51:41.864319Z",
       "status": 200,
       "bytes": 147459,
       "rawSha256": "a3c08a41f318b1b7c86a3dd0a14706c9ac7a59022f011c8d0c08d2ebe648ab00",
@@ -1471,7 +1505,7 @@
     },
     {
       "url": "https://www.palegis.us/statutes/consolidated/view-statute?txtType=HTM&ttl=53&div=0&chpt=29&sctn=1&subsctn=0",
-      "checkedAtUtc": "2026-11-26T16:51:42.103073+00:00",
+      "checkedAtUtc": "2026-11-26T16:51:42.103073Z",
       "status": 200,
       "bytes": 21819,
       "rawSha256": "f5ff73a77a0c56b840f35c71c4b21f1d210459689ead2905b8a17fb8dfb2a79f",
@@ -1480,7 +1514,7 @@
     },
     {
       "url": "https://www.palegis.us/statutes/consolidated/view-statute?83&iFrame=true&txtType=HTM&ttl=53&div=00.&chpt=029.&sctn=001.&subsctn=000.",
-      "checkedAtUtc": "2026-11-26T16:52:22.798403+00:00",
+      "checkedAtUtc": "2026-11-26T16:52:22.798403Z",
       "status": 200,
       "bytes": 9802,
       "rawSha256": "7cb4b481b5a314c00b4420cd440f0d9b75857c1c059a3554e1ff45cb94255dae",
@@ -1489,7 +1523,7 @@
     },
     {
       "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=1996&SessInd=0&ActNum=0177.",
-      "checkedAtUtc": "2026-11-26T16:53:25.620280+00:00",
+      "checkedAtUtc": "2026-11-26T16:53:25.620280Z",
       "status": 200,
       "bytes": 873,
       "rawSha256": "f0a93b043c9f1a37577f03c8ddaa4aeae859682fa7360d5b2977f45daec866c7",
@@ -1498,7 +1532,7 @@
     },
     {
       "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=PDF&SessYr=1996&SessInd=0&ActNum=0177.",
-      "checkedAtUtc": "2026-11-26T16:54:37.288129+00:00",
+      "checkedAtUtc": "2026-11-26T16:54:37.288129Z",
       "status": 200,
       "bytes": 43985,
       "rawSha256": "b6ed57ed03b6448c92ba3849c105238420ca5ac5a821cb6965b797adf525f977",
@@ -1507,7 +1541,7 @@
     },
     {
       "url": "https://www.palegis.us/statutes/unconsolidated/law-information?SessYr=1996&SessInd=0&ActNum=0177.",
-      "checkedAtUtc": "2026-11-26T16:54:37.496312+00:00",
+      "checkedAtUtc": "2026-11-26T16:54:37.496312Z",
       "status": 200,
       "bytes": 29055,
       "rawSha256": "ec4405df4b445229a14d7cd6c713c5667ae135f83d94162967c3215614a71274",
@@ -1516,7 +1550,7 @@
     },
     {
       "url": "https://www.phila.gov/services/payments-assistance-taxes/taxes/property-and-real-estate-taxes/realty-transfer-tax/",
-      "checkedAtUtc": "2026-11-26T16:49:32.804195+00:00",
+      "checkedAtUtc": "2026-11-26T16:49:32.804195Z",
       "status": 403,
       "bytes": 919,
       "rawSha256": "04bbf00a74c3a5addcaebb98be8bed518834be7927cf5e62601ca570cbf3712c",
@@ -1526,7 +1560,7 @@
     },
     {
       "url": "https://www.phila.gov/departments/department-of-revenue/forms-documents/regulations-rulings/tax-rate-history/",
-      "checkedAtUtc": "2026-11-26T16:49:32.804801+00:00",
+      "checkedAtUtc": "2026-11-26T16:49:32.804801Z",
       "status": 403,
       "bytes": 919,
       "rawSha256": "a216aaa730a84a0102ea055d5a137c9310fc7869ec2a6d00eb49fc32b1675ef3",
@@ -1536,7 +1570,7 @@
     },
     {
       "url": "https://www.alleghenycounty.us/Services/Property-Assessments-and-Real-Estate/Realty-Transfer-Taxes",
-      "checkedAtUtc": "2026-11-26T16:49:32.809251+00:00",
+      "checkedAtUtc": "2026-11-26T16:49:32.809251Z",
       "status": 200,
       "bytes": 298226,
       "rawSha256": "8a49c45c909aab3c12991edc79539180f00952c7613fe8b5e45330af4a877195",
@@ -1546,7 +1580,7 @@
     },
     {
       "url": "https://www.alleghenycounty.us/Services/Property-Assessments-and-Real-Estate/Realty-Transfer-Taxes/Local-Tax-Rates",
-      "checkedAtUtc": "2026-11-26T16:49:32.931003+00:00",
+      "checkedAtUtc": "2026-11-26T16:49:32.931003Z",
       "status": 200,
       "bytes": 333277,
       "rawSha256": "99e93a78fced9c70c0bfb93189570bc511ec669cd7c6b63f7109c01873d6e8f5",
@@ -1556,7 +1590,7 @@
     },
     {
       "url": "https://www.delcopa.gov/recorder-deeds/transfer-taxes",
-      "checkedAtUtc": "2026-11-26T16:49:32.933506+00:00",
+      "checkedAtUtc": "2026-11-26T16:49:32.933506Z",
       "status": 200,
       "bytes": 171268,
       "rawSha256": "20d4443fd43e80772e4fc39695cf5ab78d9fbd8b52a261e5e3d585014560d3b5",
@@ -1566,7 +1600,7 @@
     },
     {
       "url": "https://www.pittsburghpa.gov/City-Government/Finance-Budget/Taxes",
-      "checkedAtUtc": "2026-11-26T16:49:33.297225+00:00",
+      "checkedAtUtc": "2026-11-26T16:49:33.297225Z",
       "status": 200,
       "bytes": 173484,
       "rawSha256": "3f6b2d8678b2c894d0f76904c67af2a724aaea69b68d39e245ddb962acb86808",
@@ -1576,7 +1610,7 @@
     },
     {
       "url": "https://tigerweb.geo.census.gov/tigerwebmain/Files/acs26/tigerweb_acs26_sduni_pa.html",
-      "checkedAtUtc": "2026-11-26T16:51:44.925520+00:00",
+      "checkedAtUtc": "2026-11-26T16:51:44.925520Z",
       "status": 200,
       "bytes": 384509,
       "rawSha256": "61b72187d1da214628aae7457d3e55df4b30586525b4307b6c8707e29db8d34b",
@@ -1586,7 +1620,7 @@
     },
     {
       "url": "https://www.pittsburghpa.gov/City-Government/Legal-Services/City-Ordinances",
-      "checkedAtUtc": "2026-11-26T16:51:44.927387+00:00",
+      "checkedAtUtc": "2026-11-26T16:51:44.927387Z",
       "status": 302,
       "bytes": 144,
       "rawSha256": "4a4443afae9d9070d9e7f69e3472224a85605abad6aadd994997e1cec0e2c0e0",
@@ -1596,7 +1630,7 @@
     },
     {
       "url": "https://www.pittsburghpa.gov/City-Government/The-City-Council/Legislative-Information",
-      "checkedAtUtc": "2026-11-26T16:51:44.928993+00:00",
+      "checkedAtUtc": "2026-11-26T16:51:44.928993Z",
       "status": 200,
       "bytes": 135013,
       "rawSha256": "de9f899acb5470475b1550152eb028d07785a1dcff6867fa360b4c60f40065f0",
@@ -1606,7 +1640,7 @@
     },
     {
       "url": "https://library.municode.com/robots.txt",
-      "checkedAtUtc": "2026-11-26T16:52:49.989205+00:00",
+      "checkedAtUtc": "2026-11-26T16:52:49.989205Z",
       "status": 200,
       "bytes": 2676,
       "rawSha256": "3073d1e371afb3271c7666148766fedc5145f7d8440f7114062db79b7bd58add",
@@ -1616,7 +1650,7 @@
     },
     {
       "url": "https://ecode360.com/robots.txt",
-      "checkedAtUtc": "2026-11-26T16:53:39.261828+00:00",
+      "checkedAtUtc": "2026-11-26T16:53:39.261828Z",
       "status": 200,
       "bytes": 3613,
       "rawSha256": "17a433edcae7310d8ff807fc7047cb453b8d15d74a8c62f38e5fe73fe171ed27",
@@ -1626,7 +1660,7 @@
     },
     {
       "url": "https://library.municode.com/pa/pittsburgh/codes/code_of_ordinances?nodeId=COOR_TITTWOFI_ARTVIIBURETA_CH255RETRTA_S255.02IMTA",
-      "checkedAtUtc": "2026-11-26T16:55:48.149665+00:00",
+      "checkedAtUtc": "2026-11-26T16:55:48.149665Z",
       "status": 403,
       "bytes": 5788,
       "rawSha256": "606f7c9438abc623b28eacf70a26e8188289dd6b1870cd6658c06fcae872d169",
@@ -1636,7 +1670,7 @@
     },
     {
       "url": "https://codelibrary.amlegal.com/robots.txt",
-      "checkedAtUtc": "2026-11-26T16:55:48.151655+00:00",
+      "checkedAtUtc": "2026-11-26T16:55:48.151655Z",
       "status": 200,
       "bytes": 2883,
       "rawSha256": "3727cb7fdec084433adb1867fe01fc6a943149111ad7b1364c32fdcda753561f",
@@ -1646,7 +1680,7 @@
     },
     {
       "url": "https://phila.legistar.com/robots.txt",
-      "checkedAtUtc": "2026-11-26T16:55:48.153561+00:00",
+      "checkedAtUtc": "2026-11-26T16:55:48.153561Z",
       "status": 404,
       "bytes": 1245,
       "rawSha256": "dc1d54dab6ec8c00f70137927504e4f222c8395f10760b6beecfcfa94e08249f",
@@ -1656,7 +1690,7 @@
     },
     {
       "url": "https://tigerweb.geo.census.gov/tigerwebmain/Files/acs26/tigerweb_acs26_cousub_pa.html",
-      "checkedAtUtc": "2026-11-26T16:55:48.237476+00:00",
+      "checkedAtUtc": "2026-11-26T16:55:48.237476Z",
       "status": 200,
       "bytes": 2288435,
       "rawSha256": "814965cca74d590d5fa03941fa4cca58292687dda02358e2829f08881dcfd747",
@@ -1666,7 +1700,7 @@
     },
     {
       "url": "https://codelibrary.amlegal.com/codes/philadelphia/latest/philadelphia_pa/0-0-0-298210",
-      "checkedAtUtc": "2026-11-26T16:56:44.249145+00:00",
+      "checkedAtUtc": "2026-11-26T16:56:44.249145Z",
       "status": 403,
       "bytes": 5607,
       "rawSha256": "8575ba0629439dba6203a5095bce04a406d940c1701614fab7d04bf7469c3e98",
@@ -1676,7 +1710,7 @@
     },
     {
       "url": "https://phila.legistar.com/ViewReport.ashx?GID=30&GUID=2D649201-B4A9-4DD8-B637-C74C76050B99&ID=6112246&M=R&N=Text&Title=Legislation+Text",
-      "checkedAtUtc": "2026-11-26T16:56:44.249534+00:00",
+      "checkedAtUtc": "2026-11-26T16:56:44.249534Z",
       "status": 200,
       "bytes": 199080,
       "rawSha256": "9186fc66ed6d90ab84332ae838397786e3a964b24ca0e6242b9f0d1c12f33ea9",
@@ -1686,7 +1720,7 @@
     },
     {
       "url": "https://phila.legistar.com/LegislationDetail.aspx?ID=6112246&GUID=2D649201-B4A9-4DD8-B637-C74C76050B99",
-      "checkedAtUtc": "2026-11-26T16:58:49.687347+00:00",
+      "checkedAtUtc": "2026-11-26T16:58:49.687347Z",
       "status": 200,
       "bytes": 19,
       "rawSha256": "db3194faa729d9d69e9aa6909d1d354358d5cb8907f156847af90d4ce4bdd675",
@@ -1696,7 +1730,7 @@
     },
     {
       "url": "https://phila.legistar.com/LegislationDetail.aspx?GUID=6E686F84-B0AF-4A62-B0EA-5D03920A40EA&ID=7261138",
-      "checkedAtUtc": "2026-11-26T17:02:10.984521+00:00",
+      "checkedAtUtc": "2026-11-26T17:02:10.984521Z",
       "status": 200,
       "bytes": 308511,
       "rawSha256": "95d10d41fa50553980ab11ccda8c24dd3b97aaf2d00249625743c70ebfcfe1df",
@@ -1706,7 +1740,7 @@
     },
     {
       "url": "https://phila.legistar.com/View.ashx?M=F&ID=14295301&GUID=926A291A-8292-4083-8A74-6A951D4F0D5D",
-      "checkedAtUtc": "2026-11-26T17:03:23.028825+00:00",
+      "checkedAtUtc": "2026-11-26T17:03:23.028825Z",
       "status": 200,
       "bytes": 235263,
       "rawSha256": "b39fba94a533327c7e28c8e9a09acd00903b7ae225dffa3e314ce29b50c29dbe",
@@ -1716,7 +1750,7 @@
     },
     {
       "url": "https://dced.pa.gov/robots.txt",
-      "checkedAtUtc": "2026-11-26T17:09:28.262178+00:00",
+      "checkedAtUtc": "2026-11-26T17:09:28.262178Z",
       "status": 200,
       "bytes": 190,
       "rawSha256": "401293a0e909fa4b96953719d997bca9b284576a9b086917654df9b30c3211bc",
@@ -1726,7 +1760,7 @@
     },
     {
       "url": "https://dced.pa.gov/local-government/municipal-statistics/",
-      "checkedAtUtc": "2026-11-26T17:09:28.505753+00:00",
+      "checkedAtUtc": "2026-11-26T17:09:28.505753Z",
       "status": 200,
       "bytes": 159295,
       "rawSha256": "3c6fe132a79281e54030bc7d7e4903b7f8d772733180ddfaf0bf9bd7000582cb",
@@ -1736,7 +1770,7 @@
     },
     {
       "url": "https://www.bwschools.net/robots.txt",
-      "checkedAtUtc": "2026-11-26T17:09:28.782045+00:00",
+      "checkedAtUtc": "2026-11-26T17:09:28.782045Z",
       "status": 200,
       "bytes": 12449,
       "rawSha256": "494678da26aff176efd02969092369f0f1dc833beac6cb7f8d5e3da653ba7694",
@@ -1746,7 +1780,7 @@
     },
     {
       "url": "https://www.bwschools.net/departments/business",
-      "checkedAtUtc": "2026-11-26T17:09:28.971464+00:00",
+      "checkedAtUtc": "2026-11-26T17:09:28.971464Z",
       "status": 200,
       "bytes": 100490,
       "rawSha256": "5283fa8168f86222607ffe9bbc4685aee7beb3f53244ce2921aae44d89dec9e5",
@@ -1756,7 +1790,7 @@
     },
     {
       "url": "https://apps.dced.pa.gov/robots.txt",
-      "checkedAtUtc": "2026-11-26T17:10:10.062394+00:00",
+      "checkedAtUtc": "2026-11-26T17:10:10.062394Z",
       "status": 200,
       "bytes": 189,
       "rawSha256": "01e8db6863fe1e4082f3d430ad26670db5ab0f28badf9899d02b6b565d2b572f",
@@ -1766,7 +1800,7 @@
     },
     {
       "url": "https://www.bwschools.net/school-board/budget",
-      "checkedAtUtc": "2026-11-26T17:10:10.288924+00:00",
+      "checkedAtUtc": "2026-11-26T17:10:10.288924Z",
       "status": 200,
       "bytes": 101282,
       "rawSha256": "0975b7388c5a60c61f6029763d254f0d39e9327b00c21354d917c8964aa3509e",
@@ -1776,7 +1810,7 @@
     },
     {
       "url": "https://www.pittsburghpa.gov/files/assets/city/v/1/dcp/documents/planning-commission/other/city-council-notice-for-website-bda-2025-12382-council-bill-2026-0519.pdf",
-      "checkedAtUtc": "2026-11-26T17:10:12.626746+00:00",
+      "checkedAtUtc": "2026-11-26T17:10:12.626746Z",
       "status": 301,
       "bytes": 279,
       "rawSha256": "26f9c88b296013841ff9e0302e03a835c0f980573dc2f5a65fcd6fa773e1fd5f",
@@ -1786,7 +1820,7 @@
     },
     {
       "url": "https://www.pittsburghpa.gov/files/assets/city/v/1/dcp/documents/planning-commission/council-hearings-or-other/other/city-council-notice-for-website-bda-2025-12382-council-bill-2026-0519.pdf",
-      "checkedAtUtc": "2026-11-26T17:10:12.830595+00:00",
+      "checkedAtUtc": "2026-11-26T17:10:12.830595Z",
       "status": 200,
       "bytes": 208657,
       "rawSha256": "a9a4457ff41135e6eef826896c577c87b2c3ff53812fa7d615b7cebcfa0e9b8f",
@@ -1796,7 +1830,7 @@
     },
     {
       "url": "https://www.pittsburghpa.gov/files/assets/city/v/1/dcp/documents/planning-commission/council-hearings-or-other/other/city-council-notice-for-website-bda-2025-12382-council-bill-2026-0519.pdf",
-      "checkedAtUtc": "2026-11-26T17:11:28.562119+00:00",
+      "checkedAtUtc": "2026-11-26T17:11:28.562119Z",
       "status": 200,
       "bytes": 208657,
       "rawSha256": "a9a4457ff41135e6eef826896c577c87b2c3ff53812fa7d615b7cebcfa0e9b8f",
@@ -1806,7 +1840,7 @@
     },
     {
       "url": "https://apps.dced.pa.gov/Munstats-public/ReportInformation2.aspx?report=taxes_Dyn_Excel",
-      "checkedAtUtc": "2026-11-26T17:11:28.866448+00:00",
+      "checkedAtUtc": "2026-11-26T17:11:28.866448Z",
       "status": 200,
       "bytes": 50979,
       "rawSha256": "277ffd42bff2b2aa0a155a25a610802274e105cdd9089a83097dc7f41eafa074",
@@ -1816,7 +1850,7 @@
     },
     {
       "url": "https://www.pghschools.org/robots.txt",
-      "checkedAtUtc": "2026-11-26T17:12:23.990306+00:00",
+      "checkedAtUtc": "2026-11-26T17:12:23.990306Z",
       "status": 200,
       "bytes": 42141,
       "rawSha256": "c45dc0ec27ec1d0400deaac721ca7969ca434d0192f6a6756bbc78839bde681e",
@@ -1826,13 +1860,85 @@
     },
     {
       "url": "https://www.bwschools.net/fs/resource-manager/view/4aab3a54-8758-4ce1-998b-a2f69f761f82",
-      "checkedAtUtc": "2026-11-26T17:12:24.185900+00:00",
+      "checkedAtUtc": "2026-11-26T17:12:24.185900Z",
       "status": 302,
       "bytes": 0,
       "rawSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "contentType": "text/html; charset=utf-8",
       "researchKey": "Final-BW-budget-file",
       "researchOutcome": "unavailable"
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information?ActNum=0045.&SessInd=1&SessYr=1932",
+      "checkedAtUtc": "2026-11-26T18:07:53.667121Z",
+      "status": 200,
+      "bytes": 37129,
+      "rawSha256": "d8a2d1971972ce86b041b689ca379517055f6388b8a05deeb7fbcfdf949a467e",
+      "redirectChain": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?txtType=HTM&SessYr=1932&ActNum=0045.&SessInd=1",
+      "checkedAtUtc": "2026-11-26T18:09:52.800400Z",
+      "status": 200,
+      "bytes": 21547,
+      "rawSha256": "241c990daabca50bf9a59a0614ccd2bf2922eb9d1089223b067738b57141c1ab",
+      "redirectChain": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?74&iFrame=true&txtType=HTM&SessYr=1932&ActNum=0045.&SessInd=1",
+      "checkedAtUtc": "2026-11-26T18:11:03.489261Z",
+      "status": 200,
+      "bytes": 21546,
+      "rawSha256": "6567f836dae34a18eae458e866e839a80822e0e2a31af133a6ab1c327b57447b",
+      "redirectChain": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information?SessYr=1932&SessInd=0&ActNum=45",
+      "checkedAtUtc": "2026-11-26T18:11:29.129327Z",
+      "status": 200,
+      "bytes": 20436,
+      "rawSha256": "3e76c20daff01ed00e02107dac2cfe5e6dbe25a903d447567e3aaa3778f07ea1",
+      "redirectChain": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?txtType=HTM&SessYr=1932&ActNum=0045.&SessInd=0",
+      "checkedAtUtc": "2026-11-26T18:11:29.392675Z",
+      "status": 200,
+      "bytes": 21547,
+      "rawSha256": "9d8786e2a896013d73916df19905da38db82c4a7d0cc79880e5a3a8f987f1277",
+      "redirectChain": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?SessYr=1932&SessInd=1&ActNum=45&txtType=HTM&sectionDesc=1",
+      "checkedAtUtc": "2026-11-26T18:12:45.706699Z",
+      "status": 200,
+      "bytes": 12640,
+      "rawSha256": "27b92a5f762ee4d12f7dd50601942aa1e5040e13b1c9fca2ba089bd2766be44a",
+      "redirectChain": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?txtType=PDF&SessYr=1932&ActNum=0045.&SessInd=1",
+      "checkedAtUtc": "2026-11-26T18:13:15.166348Z",
+      "status": 200,
+      "bytes": 21547,
+      "rawSha256": "0d904e819701f4a8851189307256b9e806bfffcd964ed67d905475b7a9074b63",
+      "redirectChain": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?SessYr=1932&SessInd=1&ActNum=45&txtType=PDF&sectionDesc=1",
+      "checkedAtUtc": "2026-11-26T18:13:43.950991Z",
+      "status": 200,
+      "bytes": 12640,
+      "rawSha256": "62a464271583451cffb95e57b1a569992842c9c561b772bb4ab5617359367869",
+      "redirectChain": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=1932&SessInd=1&ActNum=45",
+      "checkedAtUtc": "2026-11-26T18:14:08.840560Z",
+      "status": 200,
+      "bytes": 21546,
+      "rawSha256": "a4ad8e8e786de2416256e29bd91850ebbcf54ea8c36823e640cc446a3d1e2e09",
+      "redirectChain": []
     }
   ],
   "gaps": [
@@ -2019,7 +2125,7 @@
       "basis": "Original effective date not established by the retrieved evidence. Explanation only; retrieval does not establish commencement. Owner verification and independent checking remain pending."
     },
     "State version 2 uses January 1, 2014, the latest material basis across the existing 2014 rate wording and the July 2, 2012 Act 85 family exclusion. It is not the origin of the rate or every exclusion.",
-    "Philadelphia municipal candidate uses the certified ordinance date July 1, 2025. Its source rights and later-current-law reconciliation remain pending.",
+    "Philadelphia certified rate/date remain research context only. Independent enabling authority was not captured, so the release has an explanatory municipal task, no operative local tax or positive coverage.",
     "T13 enabling/cap/split review uses July 2, 2008; T14 carries October 5, 2005 document applicability. Neither establishes a local levy or rate.",
     "T15 subsection commencement is not captured; no date is inferred from a different subsection amendment or metadata. Unsupported local components are task gaps with null starts, never null-start taxes."
   ],
@@ -2034,28 +2140,7 @@
     "schemaVersion": 1,
     "state": "PA",
     "release": 2,
-    "authorities": [
-      {
-        "ruleId": "PA.municipality.4210160000.transfer",
-        "version": 1,
-        "kind": "special_statute",
-        "citations": [
-          {
-            "sourceId": "PA.public.philadelphia-transfer",
-            "snapshotHash": "5a138f8d1b24d0c21d5dc9838e8c856c13bab42838916f9cf0ba501cbd931f70",
-            "locator": {
-              "section": "Certified Bill 250211, Philadelphia Code 19-1403(1)(j), new matter",
-              "page": 1
-            },
-            "quote": "three and five hundred seventy-eight thousandths percent (3.578%) for the period commencing July 1, 2025 and thereafter."
-          }
-        ],
-        "rateCeiling": {
-          "numerator": 3578,
-          "denominator": 100000
-        }
-      }
-    ],
+    "authorities": [],
     "agreements": []
   },
   "localResearch": {
@@ -2075,7 +2160,9 @@
             "effectiveFrom": "2025-07-01",
             "proof": "actual enacted certified ordinance",
             "source": "T16-bill250211-certified",
-            "locator": "§19-1403(1)(j), p1; SECTION 2 p2"
+            "locator": "§19-1403(1)(j), p1; SECTION 2 p2",
+            "evidenceClass": "Certified rate-setting ordinance only; independent enabling provision missing. Research context, not an operative release tax.",
+            "gap": "philadelphia_independent_enabling_authority"
           },
           {
             "kind": "school",
@@ -2261,7 +2348,7 @@
       },
       {
         "key": "philadelphia_additional_school_zero",
-        "reason": "The City ordinance proves its 3.578% levy. It does not prove an additional school-district component is zero or legally unavailable.",
+        "reason": "The certified City ordinance states a rate, but independent enabling authority remains uncaptured. It also does not establish that an additional school-district component is zero or legally unavailable.",
         "sources": [
           "T16-bill250211-certified"
         ],
@@ -2341,7 +2428,106 @@
       "Recorder 2020-04-01 commercial transition",
       "City Finance 2026-03-05 page update",
       "Delaware recorder 2026-11-16 page update"
-    ]
+    ],
+    "enablingAuthorityGap": {
+      "jurisdiction": "Philadelphia",
+      "status": "actual_statutory_text_not_captured",
+      "provision": "Sterling Act, Act 45 of 1932 Special Session 1, section 1 (53 P.S. 15971)",
+      "metadataEstablished": "Official metadata identifies the Act and August 5, 1932 enactment; metadata does not establish operative power.",
+      "result": "Published full-text and section endpoints returned HTTP 200 document-not-found error VS-8 or VS-5 pages. No actual enabling provision is registered, no current-law or effective-date inference is made.",
+      "requests": [
+        {
+          "url": "https://www.palegis.us/statutes/unconsolidated/law-information?ActNum=0045.&SessInd=1&SessYr=1932",
+          "checkedAtUtc": "2026-11-26T18:07:53.667121Z",
+          "status": 200,
+          "bytes": 37129,
+          "rawSha256": "d8a2d1971972ce86b041b689ca379517055f6388b8a05deeb7fbcfdf949a467e",
+          "redirectChain": [],
+          "outcome": "law_identity_metadata"
+        },
+        {
+          "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?txtType=HTM&SessYr=1932&ActNum=0045.&SessInd=1",
+          "checkedAtUtc": "2026-11-26T18:09:52.800400Z",
+          "status": 200,
+          "bytes": 21547,
+          "rawSha256": "241c990daabca50bf9a59a0614ccd2bf2922eb9d1089223b067738b57141c1ab",
+          "redirectChain": [],
+          "outcome": "not_operative_text"
+        },
+        {
+          "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?74&iFrame=true&txtType=HTM&SessYr=1932&ActNum=0045.&SessInd=1",
+          "checkedAtUtc": "2026-11-26T18:11:03.489261Z",
+          "status": 200,
+          "bytes": 21546,
+          "rawSha256": "6567f836dae34a18eae458e866e839a80822e0e2a31af133a6ab1c327b57447b",
+          "redirectChain": [],
+          "outcome": "not_operative_text"
+        },
+        {
+          "url": "https://www.palegis.us/statutes/unconsolidated/law-information?SessYr=1932&SessInd=0&ActNum=45",
+          "checkedAtUtc": "2026-11-26T18:11:29.129327Z",
+          "status": 200,
+          "bytes": 20436,
+          "rawSha256": "3e76c20daff01ed00e02107dac2cfe5e6dbe25a903d447567e3aaa3778f07ea1",
+          "redirectChain": [],
+          "outcome": "not_operative_text"
+        },
+        {
+          "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?txtType=HTM&SessYr=1932&ActNum=0045.&SessInd=0",
+          "checkedAtUtc": "2026-11-26T18:11:29.392675Z",
+          "status": 200,
+          "bytes": 21547,
+          "rawSha256": "9d8786e2a896013d73916df19905da38db82c4a7d0cc79880e5a3a8f987f1277",
+          "redirectChain": [],
+          "outcome": "not_operative_text"
+        },
+        {
+          "url": "https://www.palegis.us/statutes/consolidated/view-statute?SessYr=1932&SessInd=1&ActNum=45&txtType=HTM&sectionDesc=1",
+          "checkedAtUtc": "2026-11-26T18:12:45.706699Z",
+          "status": 200,
+          "bytes": 12640,
+          "rawSha256": "27b92a5f762ee4d12f7dd50601942aa1e5040e13b1c9fca2ba089bd2766be44a",
+          "redirectChain": [],
+          "outcome": "not_operative_text"
+        },
+        {
+          "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?txtType=PDF&SessYr=1932&ActNum=0045.&SessInd=1",
+          "checkedAtUtc": "2026-11-26T18:13:15.166348Z",
+          "status": 200,
+          "bytes": 21547,
+          "rawSha256": "0d904e819701f4a8851189307256b9e806bfffcd964ed67d905475b7a9074b63",
+          "redirectChain": [],
+          "outcome": "not_operative_text"
+        },
+        {
+          "url": "https://www.palegis.us/statutes/consolidated/view-statute?SessYr=1932&SessInd=1&ActNum=45&txtType=PDF&sectionDesc=1",
+          "checkedAtUtc": "2026-11-26T18:13:43.950991Z",
+          "status": 200,
+          "bytes": 12640,
+          "rawSha256": "62a464271583451cffb95e57b1a569992842c9c561b772bb4ab5617359367869",
+          "redirectChain": [],
+          "outcome": "not_operative_text"
+        },
+        {
+          "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=1932&SessInd=1&ActNum=45",
+          "checkedAtUtc": "2026-11-26T18:14:08.840560Z",
+          "status": 200,
+          "bytes": 21546,
+          "rawSha256": "a4ad8e8e786de2416256e29bd91850ebbcf54ea8c36823e640cc446a3d1e2e09",
+          "redirectChain": [],
+          "outcome": "not_operative_text"
+        }
+      ],
+      "releaseTreatment": "PA.municipality.4210160000.transfer-review explanatory task; no numeric local component, positive coverage or special-authority assertion.",
+      "existingLteaCheck": {
+        "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=1965&SessInd=0&ActNum=0511.",
+        "rawSha256": "8bc164e3aa395e3bd064584822700326d7b70250f54b2fa3bcdd6594d35f33ce",
+        "bytes": 460466,
+        "locator": "LTEA 301.1(a), municipal classes; 311 introductory rate limitation",
+        "quote": "cities of the second class, cities of the second class A, cities of the third class",
+        "finding": "The enumeration omits first-class cities but supplies no express first-class-city exclusion from the act or transfer-tax cap. Section 311 limits taxes under this chapter. Chapter 5 income-administration definitions and Philadelphia employee-withholding exemption do not establish a transfer-tax cap exception. No enabling authority or exception is inferred from this absence."
+      }
+    }
   },
   "finalResearchPass": {
     "networkStopped": true,
