@@ -38,7 +38,7 @@ export default async function RulesAdminPage({searchParams}: {searchParams?:Prom
       <h1 className="font-display text-[34px] leading-tight font-bold tracking-[-0.035em] text-ink lg:text-[40px]">{c.title}</h1>
       <p className="mt-2 text-muted">{c.intro}</p>
       {itemId&&!detail?<p className="mt-4 text-sm">{reviewCopy.pendingUnavailable}</p>:null}
-      <RuleReviewPanel view={review} filters={filters} detail={detail} selectedRule={selectedRule} selectedSource={selectedEvidence}/>
+      <RuleReviewPanel view={review} filters={filters} detail={detail} selectedRule={selectedRule} selectedSource={selectedEvidence} showDraft={value("draft")==="1"}/>
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
         <div className="flex min-w-0 flex-col gap-6">
           <section aria-labelledby="budget-heading" className={card}>
@@ -69,7 +69,7 @@ export default async function RulesAdminPage({searchParams}: {searchParams?:Prom
             </li>)}</ul>}
             <div className="mt-3 flex gap-4 text-sm">{(view.sourcePagination?.page??1)>1?<a className="inline-flex min-h-11 items-center text-brand underline" href={reviewHref({sourcePage:(view.sourcePagination?.page??1)-1})}>{reviewCopy.previousPage}</a>:null}{view.sourcePagination?.hasMore?<a className="inline-flex min-h-11 items-center text-brand underline" href={reviewHref({sourcePage:(view.sourcePagination?.page??1)+1})}>{reviewCopy.nextPage}</a>:null}</div>
           </section>
-          <section aria-labelledby="jobs-heading" className={card}><h2 id="jobs-heading" className="font-display text-xl font-bold">{c.jobs}</h2>
+          {selectedSource?<><section aria-labelledby="jobs-heading" className={card}><h2 id="jobs-heading" className="font-display text-xl font-bold">{c.jobs}</h2>
             {!view.jobs.some(job=>job.jobType==="ingest")?<p className="mt-3 text-sm text-muted">{c.noJobs}</p>:<ul className="mt-3 flex flex-col gap-3">{view.jobs.filter(job=>job.jobType==="ingest").map((job) => <li key={job.id} className="border-t border-line pt-3 text-sm">
               <p className="font-semibold break-words">{job.sourceId}</p><p>{c.states[job.state] ?? c.notOnFile} · {date(job.createdAt)}</p>{job.errorCode?<p className="mt-1 text-no-text">{rulesError(job.errorCode)}</p>:null}
               <p>{c.recordedCredits}: {view.reservations.find(r=>r.jobId===job.id)?.actualCredits ?? c.notOnFile}</p>
@@ -83,7 +83,7 @@ export default async function RulesAdminPage({searchParams}: {searchParams?:Prom
               <p className="mt-1">{Array.isArray(snapshot.pages)&&snapshot.pages.length?`${c.pages}: ${snapshot.pages.join(", ")}`:c.pageUnknown}</p>
               <a className="mt-2 inline-flex min-h-11 items-center text-brand underline" href={reviewHref({sourceId:snapshot.sourceId,hash:snapshot.hash})}>{c.snapshot}</a>
             </li>)}</ul>}
-          </section>
+          </section></>:null}
         </div>
       </div>
     </main>
