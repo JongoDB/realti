@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
+import { invalidateSearchMutation } from "@/lib/searches/invalidation";
 import { getSession, requestMagicLink } from "@/lib/auth";
 import { headers } from "next/headers";
 import { getEnv } from "@/lib/env";
@@ -25,7 +25,7 @@ export async function renameSearchAction(_previous: RenameResult | null, formDat
     return result.code === "validation" ? { ok: false, code: "validation", field: "name", name } : { ok: false, code: result.code };
   }
   // The frame shows the name on every page in the search.
-  revalidatePath(`/s/${searchId}`, "layout");
+  invalidateSearchMutation(searchId, "rename");
   return { ok: true };
 }
 
@@ -34,8 +34,7 @@ export async function leaveSearchAction(searchId: string): Promise<{ ok: false; 
   const session = await getSession();
   const result = await leaveSearch(session?.user.id ?? null, searchId);
   if (!result.ok) return result;
-  revalidatePath(`/s/${searchId}`, "layout");
-  revalidatePath("/");
+  invalidateSearchMutation(searchId, "leave");
   redirect("/?left=1");
 }
 
@@ -45,8 +44,7 @@ export async function scheduleSearchDeletionAction(searchId: string, confirmatio
   const actor = session ? { userId: session.user.id, sessionCreatedAt: session.session.createdAt } : null;
   const result = await scheduleSearchDeletion(actor, searchId, confirmation, mutationId);
   if (result.ok) {
-    revalidatePath(`/s/${searchId}`, "layout");
-    revalidatePath("/");
+    invalidateSearchMutation(searchId, "schedule-deletion");
   }
   return result;
 }
@@ -56,8 +54,7 @@ export async function undoSearchDeletionAction(searchId: string) {
   const actor = session ? { userId: session.user.id, sessionCreatedAt: session.session.createdAt } : null;
   const result = await undoSearchDeletion(actor, searchId);
   if (result.ok) {
-    revalidatePath(`/s/${searchId}`, "layout");
-    revalidatePath("/");
+    invalidateSearchMutation(searchId, "undo-deletion");
   }
   return result;
 }
