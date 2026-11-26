@@ -1,4 +1,5 @@
 export const rulesCopy = {
+  viewSource:"View source",
   recordedCredits:"Recorded credits", settle:"Settle", actualCredits:"Actual dashboard credits", settled:"Reservation settled. The source can be retried immediately.", settlementHelp:"Enter the credits billed in the Firecrawl dashboard, including 0 when no credits were billed.",
   title: "Rule sources", back: "All searches", intro: "Register permitted public evidence and check its latest text.",
   budget: "Ingestion budget", disabled: "Live ingestion is off. The owner must approve sources and configure the live flag, key and positive credit cap.",
@@ -36,6 +37,7 @@ export const rulesCopy = {
 export function rulesError(code: string) {return rulesCopy.errors[code] ?? rulesCopy.failure;}
 
 export const reviewCopy = {
+  viewReview:"View review item",viewProposed:"View proposed rule",viewRule:"View rule",reviewHistory:"Resolved review items",previousPage:"Previous page",nextPage:"Next page",viewSource:"View permitted source",backToReview:"Back to review list",pendingUnavailable:"This review item is no longer pending. Return to the review list.",
   sourceQuoteChanged:"This quote no longer appears exactly once in the changed source. Review the full diff.",noProposedRule:"No proposed rule on file",sourceDiffUnavailable:"Source comparison is not on file. Review permitted source evidence.",ruleDiff:"Rule changes",noRuleChanges:"No rule content changes on file.",added:"Added",removed:"Removed",unchanged:"Unchanged",quotedText:"Quoted text",diffSimplified:"Showing complete changed sections for this large source.",
   source_retarget_unavailable:"New evidence could not safely retarget this rule. Review the source changes and prepare a revised candidate.",
   title:"Rule review queue", intro:"Review one public rule at a time. Resolving an item does not confirm a rule. Pack import remains a reviewed script.",

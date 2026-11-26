@@ -5,7 +5,7 @@ import { buildSourceDiff, ruleFieldChanges, type SourceDiffInput } from "@/lib/s
 import { SourceDiff } from "@/app/admin/state-rules/source-diff";
 import { RuleDiff } from "@/app/admin/state-rules/rule-diff";
 import { RuleReviewPanel } from "@/app/admin/state-rules/review-panel";
-import type { RuleReviewOverview } from "@/lib/state-rules/review-types";
+import type { RuleReviewOverview, RuleReviewItemView, RuleReviewView } from "@/lib/state-rules/review-types";
 import { ruleSchema } from "@/lib/state-rules/model";
 import { rule } from "../fixtures/state-packs/builders";
 
@@ -84,13 +84,14 @@ describe("docs/specs/state-rules.md — RLT-39 owner source and rule diffs", () 
     }));
     const view: RuleReviewOverview = { rules: [], queue, corrections: [], budgets: { initial: { capMicros: 0, usedMicros: 0 }, monthly: { capMicros: 0, usedMicros: 0, period: "2026-11" } },
       live: { enabled: false, path: null, disabledReasons: [] }, sources: [], jobs: [] };
-    const html = renderToStaticMarkup(createElement(RuleReviewPanel, { view, filters: {} }));
+    const selectedRule:RuleReviewView={ruleId:currentRule.ruleId,version:1,contentHash:"synthetic",rule:currentRule,status:"AI-drafted",verificationBadge:"AI-drafted",revision:1,lastVerifiedAt:null,confirmedAt:null,reviewer:null,basis:null,eligibleToConfirm:false,blockedReasons:[],currentEvidenceHash:null,citations:[],checks:[],history:[],affectedVersions:1,affectedSteps:0};
+    const html = renderToStaticMarkup(createElement(RuleReviewPanel, { view, filters: {}, detail:queue[0], selectedRule }));
     const names = [...html.matchAll(/<(?:form|section)\b[^>]*\baria-label="([^"]+)"/g)].map(match => match[1]);
     expect(new Set(names).size).toBe(names.length);
     for (const heading of ["Current rule", "Proposed rule", "Quoted public evidence", "Independent check findings"]) expect(html).toContain(`<h4 class="font-semibold">${heading}</h4>`);
-    expect(html.match(/>Save candidate<\/button>/g)).toHaveLength(2);
-    expect(html.match(/>Dismiss item<\/button>/g)).toHaveLength(2);
-    expect(html.match(/<label[^>]*>Disposition reason<\/label>/g)).toHaveLength(4);
+    expect(html.match(/>Save candidate<\/button>/g)).toHaveLength(1);
+    expect(html.match(/>Dismiss item<\/button>/g)).toHaveLength(1);
+    expect(html.match(/<label[^>]*>Disposition reason<\/label>/g)).toHaveLength(2);
     expect(html.match(/<form\b/g)!.length).toBeGreaterThan(10);
   });
   it("shows changed material fields and retains the current rule when no proposed rule exists", () => {
@@ -100,19 +101,19 @@ describe("docs/specs/state-rules.md — RLT-39 owner source and rule diffs", () 
     expect(ruleFieldChanges(currentRule, { ...currentRule, lastVerifiedAt: "2026-11-26T12:00:00Z" })).toEqual([]);
     const changed = renderToStaticMarkup(createElement(RuleDiff, { currentRule, candidate }));
     expect(changed).toContain("Proposed public statement"); expect(changed).toContain("Original public task"); expect(changed).toContain("Proposed public task");
-    const view: RuleReviewOverview = { rules: [], queue: [{ id: "review-synthetic", ruleId: currentRule.ruleId, version: 1, state: "pending", kind: "check", cause: "source_changed", revision: 1,
+    const root:RuleReviewItemView={ id: "review-synthetic", ruleId: currentRule.ruleId, version: 1, state: "pending", kind: "check", cause: "source_changed", revision: 1,
       currentRule, candidate: null, context: null, redraftRequired: true, contentHash: null, evidenceHash: null, findings: [], createdAt: "2026-11-26T12:00:00Z", updatedAt: "2026-11-26T12:00:00Z", dispositionReason: null,
       citations: [], checks: [], history: [], affectedVersions: 1, affectedSteps: 0, sourceDiffs: [],
-    }], corrections: [], budgets: { initial: { capMicros: 0, usedMicros: 0 }, monthly: { capMicros: 0, usedMicros: 0, period: "2026-11" } },
+    };
+    const view: RuleReviewOverview = { rules: [], queue: [root], corrections: [], budgets: { initial: { capMicros: 0, usedMicros: 0 }, monthly: { capMicros: 0, usedMicros: 0, period: "2026-11" } },
       live: { enabled: false, path: null, disabledReasons: [] }, sources: [], jobs: [] };
-    const html = renderToStaticMarkup(createElement(RuleReviewPanel, { view, filters: {} }));
+    const html = renderToStaticMarkup(createElement(RuleReviewPanel, { view, filters: {}, detail:root }));
     expect(html).toContain(currentRule.statement); expect(html).toContain(currentRule.reason);
     expect(html).toContain("No proposed rule on file");
     expect(html).toContain("New evidence could not safely retarget this rule. Review the source changes and prepare a revised candidate.");
     // Source-change roots retain the old loaded envelope in candidate for edit
     // mechanics. A real retarget proposal is a separate candidate item.
-    const root = view.queue[0];
-    const retained = renderToStaticMarkup(createElement(RuleReviewPanel, { view: { ...view, queue: [{ ...root, currentRule: null, candidate: currentRule }] }, filters: {} }));
+    const retained = renderToStaticMarkup(createElement(RuleReviewPanel, { view, filters: {}, detail:{ ...root, currentRule:null, candidate:currentRule } }));
     expect(retained).toContain("No proposed rule on file");
     expect(retained).not.toContain("No rule content changes on file.");
     expect(retained).toContain(currentRule.statement);

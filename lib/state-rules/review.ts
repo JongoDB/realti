@@ -142,4 +142,4 @@ export async function setRuleStatus(db: RulesConnection, actor: ReviewActor, inp
   });
 }
 
-export { editRuleCandidate, resolveRuleReviewItem, exportRuleCandidate, ruleReviewOverview } from "./review-queue";
+export { editRuleCandidate, resolveRuleReviewItem, exportRuleCandidate, ruleReviewOverview, ruleReviewItem, ruleReviewRule, ruleReviewSource } from "./review-queue";

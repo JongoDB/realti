@@ -1,7 +1,7 @@
 import {createElement} from "react";
 import {renderToStaticMarkup} from "react-dom/server";
 import {describe,expect,it,vi} from "vitest";
-import type {RuleReviewOverview} from "../../lib/state-rules/review-types";
+import type {RuleReviewOverview,RuleReviewItemView} from "../../lib/state-rules/review-types";
 import {elements,textContent} from "../helpers/html";
 vi.mock("../../app/admin/state-rules/review-actions",()=>({ruleReviewAction:vi.fn()}));
 const overview=():RuleReviewOverview=>({rules:[],queue:[],corrections:[],budgets:{initial:{capMicros:0,usedMicros:0},monthly:{capMicros:0,usedMicros:0,period:'2026-11'}},live:{enabled:false,path:null,disabledReasons:[]},sources:[],jobs:[]});
@@ -29,8 +29,8 @@ describe("docs/specs/state-rules.md · RLT-38 explicit initial-drafting closure 
  });
  it("offers only dismissal for a candidate-free operational failure",async()=>{
   const {RuleReviewPanel}=await import("../../app/admin/state-rules/review-panel");const view=overview();
-  view.queue=[{id:'timed-out',ruleId:'PA.notice',version:1,state:'pending',kind:'operational',cause:'timeout',revision:1,candidate:null,context:null,currentRule:null,contentHash:null,evidenceHash:null,findings:[],createdAt:'2026-11-21T12:00:00Z',updatedAt:'2026-11-21T12:00:00Z',dispositionReason:null,citations:[],checks:[],history:[],affectedVersions:0,affectedSteps:0,sourceDiffs:[]}];
-  const html=renderToStaticMarkup(createElement(RuleReviewPanel,{view,filters:{}}));
+  const detail:RuleReviewItemView={id:'timed-out',ruleId:'PA.notice',version:1,state:'pending',kind:'operational',cause:'timeout',revision:1,candidate:null,context:null,currentRule:null,contentHash:null,evidenceHash:null,findings:[],createdAt:'2026-11-21T12:00:00Z',updatedAt:'2026-11-21T12:00:00Z',dispositionReason:null,citations:[],checks:[],history:[],affectedVersions:0,affectedSteps:0,sourceDiffs:[]};view.queue=[detail];
+  const html=renderToStaticMarkup(createElement(RuleReviewPanel,{view,filters:{},detail}));
   expect(elements(html,'form').filter(form=>form.html.includes('name="itemId" value="timed-out"')).map(form=>form.html.includes('value="dismissed"'))).toEqual([true]);
  });
 });
