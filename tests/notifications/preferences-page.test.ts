@@ -39,7 +39,7 @@ describe("docs/specs/notifications.md: authenticated Email preferences (55a)", (
     expect(cache.revalidatePath).not.toHaveBeenCalled();
   });
 
-  it("renders the account frame and global control without subscribing or disclosing a search", async () => {
+  it("renders the account frame and an own-scope selector without subscribing or disclosing search names", async () => {
     const search = await createSearch(actor.userId, "PRIVATE-SEARCH-CANARY");
     if (!search.ok) throw new Error("fixture search");
     const html = renderToStaticMarkup(await page());
@@ -48,7 +48,7 @@ describe("docs/specs/notifications.md: authenticated Email preferences (55a)", (
     expect(buttonNames(html)).toContain("Stop all optional Realti email");
     expect(html).toContain("Sign-in, invitation and offer-request emails are separate.");
     expect(html).not.toContain("PRIVATE-SEARCH-CANARY");
-    expect(html).not.toContain(search.searchId);
+    expect(html).toContain(`value="${search.searchId}"`);
     expect(await getDb().select().from(notificationUsers)).toEqual([]);
     expect(await getDb().select().from(notificationPreferences)).toEqual([]);
   });

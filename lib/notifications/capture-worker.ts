@@ -5,6 +5,7 @@ import { notificationPreferences, notificationRuntime, searches } from "../db/sc
 import { mailOrigin } from "../email/config";
 import { databaseNow } from "../email/meter";
 import { logEvent } from "../log";
+import { publishDigestFooterReadiness } from "./footer";
 import { captureBarrier } from "./capture";
 import { DigestAccessInterrupted, reconcileDigestAccess } from "./digest-access";
 import { observeWarningBatch } from "./warning-observer";
@@ -28,6 +29,7 @@ export async function runNotificationCapture(options: { elapsed?: () => number }
     const capture = await captureBarrier(tx);
     const [runtime] = await tx.select().from(notificationRuntime).where(eq(notificationRuntime.id, 1)).for("update");
     if (!runtime || runtime.senderOrigin !== origin || runtime.projectId !== process.env.VERCEL_PROJECT_ID) return null;
+    await publishDigestFooterReadiness(tx, runtime);
     const now = await databaseNow(tx);
     if (runtime.leaseExpiresAt && runtime.leaseExpiresAt > now) return capture ? "busy" as const : null;
     const token = crypto.randomUUID();

@@ -8,6 +8,7 @@ import { effectiveAssignment, planContext, stepVisible, uuidPattern } from "../d
 import { lockSearchFence } from "../data-rights/guards";
 import { lockNotificationUser, notificationAccess } from "./preferences";
 import { captureBarrier } from "./capture";
+import type { DomainTx } from "../plans/commands";
 
 // Keep the SQL timestamp string, including microseconds. Access cutoffs are
 // compared in PostgreSQL rather than rounded through JavaScript Date.
@@ -46,9 +47,14 @@ export class DigestAccessInterrupted extends Error {
 }
 export async function reconcileDigestAccess(actor: string | null, searchId: string, options: { continueScan?: () => boolean } = {}): Promise<DigestAccessBaselineV1 | null> {
   if (!actor || !uuidPattern.test(searchId)) return null;
+  return getDb().transaction(tx => reconcileDigestAccessInTransaction(tx, actor, searchId, options));
+}
+
+/** Queue and feed callers own the transaction; tracking commits only with it. */
+export async function reconcileDigestAccessInTransaction(tx: DomainTx, actor: string | null, searchId: string, options: { continueScan?: () => boolean } = {}): Promise<DigestAccessBaselineV1 | null> {
+  if (!actor || !uuidPattern.test(searchId)) return null;
   const check = () => { if (options.continueScan && !options.continueScan()) throw new DigestAccessInterrupted(); };
   check();
-  return getDb().transaction(async tx => {
     await tx.execute(sql`set local lock_timeout='2s'`);
     await tx.execute(sql`set local statement_timeout='5s'`);
     const capture = await captureBarrier(tx);
@@ -143,5 +149,4 @@ export async function reconcileDigestAccess(actor: string | null, searchId: stri
     await tx.insert(notificationPreferences).values({ searchId, userId: actor, digestAccessBaseline: value })
       .onConflictDoUpdate({ target: [notificationPreferences.searchId, notificationPreferences.userId], set: { digestAccessBaseline: value } });
     return value;
-  });
 }

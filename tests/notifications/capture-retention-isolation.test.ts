@@ -17,6 +17,7 @@ describe("docs/specs/notifications.md — RLT-56 Part 2 retention row isolation"
   let client:PGlite;let db:AppDatabase;let ids:Awaited<ReturnType<typeof seed>>;
   let mutations:{query:string;params:unknown[]}[];let budget:()=>boolean;let afterMutation:((params:unknown[])=>void)|undefined;
   beforeEach(async()=>{
+    vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(now);
     client=await createTestDatabase();ids=await seed(client);mutations=[];budget=()=>true;afterMutation=undefined;
     db=drizzle(client,{schema,logger:{logQuery(query,params){
       if(/^(delete from "search_changes"|update "notification_digest_items")/i.test(query)) {
@@ -24,7 +25,7 @@ describe("docs/specs/notifications.md — RLT-56 Part 2 retention row isolation"
       }
     }}}) as unknown as AppDatabase;
   });
-  afterEach(async()=>{vi.restoreAllMocks();vi.unstubAllEnvs();setTestDb(null);await client?.close();});
+  afterEach(async()=>{vi.restoreAllMocks();vi.unstubAllEnvs();setTestDb(null);await client?.close();vi.useRealTimers();});
   async function journal(n=3) {
     for(let k=1;k<=n;k++) await client.query("INSERT INTO search_changes(id,search_id,kind,origin_id,home_id,capture_generation,occurred_at) VALUES($1,$2,'home.updated',gen_random_uuid(),$3,1,'2026-10-01T12:00Z')",[id(k),ids.search,ids.home]);
   }
@@ -102,6 +103,8 @@ describe("docs/specs/notifications.md — RLT-56 Part 2 retention row isolation"
     expect((await client.query("SELECT id FROM search_changes ORDER BY id")).rows).toEqual([{id:id(2)},{id:id(3)}]);
   });
   it("the real worker passes a poisoned first row, drains later pages once and retries only in a fresh invocation",async()=>{
+    // Pin PGlite's SQL clock too: capture uses it for leases, fences and cutoff.
+    expect((await client.query<{now:Date}>("SELECT clock_timestamp() AS now")).rows[0].now).toEqual(now);
     await journal(105);await poisonJournal(id(1));setTestDb(db);
     vi.stubEnv("VERCEL_ENV","production");vi.stubEnv("VERCEL_PROJECT_ID","prj_retention_isolation");
     vi.stubEnv("BETTER_AUTH_URL","https://realti.example");vi.stubEnv("NOTIFY_SEND_ENABLED","false");
