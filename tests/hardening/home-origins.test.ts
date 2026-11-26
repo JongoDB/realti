@@ -1,0 +1,77 @@
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getDb } from "../../lib/db/client";
+import { homes } from "../../lib/db/schema";
+import { saveHome, updateHome } from "../../lib/homes/commands";
+import { importHomes } from "../../lib/homes/import-list";
+import { refreshListingPhotos } from "../../lib/homes/listing-photos";
+import { issueListingReceipt } from "../../lib/homes/listing-receipt";
+import { parseListingUrl } from "../../lib/listings/parse-url";
+import { commandFixture } from "../deals/command-fixtures";
+import { resetApp } from "../helpers/db";
+
+const canonical = (value: string) => { const p = parseListingUrl(value); if (!p.ok) throw new Error(p.code); return p.canonicalUrl; };
+const url = (n: number) => `https://www.zillow.com/homedetails/${n}-Main-St-Austin-TX-78701/${n}_zpid/`;
+
+describe("docs/specs/ci-hardening.md · RLT-32 trusted home origins", () => {
+  beforeEach(async () => { await resetApp(); vi.stubEnv("LISTING_PROVENANCE_ENABLED", "true"); });
+  async function stored(id: string) { return (await getDb().select().from(homes).where(eq(homes.id, id)))[0]; }
+
+  it("only unrevised normalized receipt values get listing; typed, forged and mismatched values remain user", async () => {
+    const f = await commandFixture();
+    const facts = { beds: 3, baths: 2, traits: { stories: 2, fenced: false } };
+    const readReceipt = issueListingReceipt({ actorId: f.people.buyer, searchId: f.search.id, canonicalUrl: canonical(url(2)), facts }, process.env.AUTH_SECRET!);
+    const saved = await saveHome(f.people.buyer, f.search.id, { url: url(2), facts: { ...facts, baths: 4 }, readReceipt, revisedFields: ["beds", "traits.fenced"] });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) throw new Error(saved.code);
+    expect((await stored(saved.homeId)).fieldProvenance).toEqual({ beds: "user", baths: "user", "traits.stories": "listing", "traits.fenced": "user" });
+    const forged = await saveHome(f.people.buyer, f.search.id, { url: url(3), facts, readReceipt: `${readReceipt}tampered` });
+    if (!forged.ok) throw new Error(forged.code);
+    expect((await stored(forged.homeId)).fieldProvenance).toEqual({ beds: "user", baths: "user", "traits.stories": "user", "traits.fenced": "user" });
+  });
+
+  it("missing or expired receipts preserve typed facts without fetching or fabricated listing attribution", async () => {
+    const f = await commandFixture();
+    const facts = { beds: 3, traits: { stories: 2 } };
+    const readReceipt = issueListingReceipt({ actorId: f.people.buyer, searchId: f.search.id, canonicalUrl: canonical(url(2)), facts }, process.env.AUTH_SECRET!, Date.now() - 86_400_001);
+    const transport = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", transport);
+    const saved = await saveHome(f.people.buyer, f.search.id, { url: url(2), facts, readReceipt });
+    if (!saved.ok) throw new Error(saved.code);
+    expect((await stored(saved.homeId)).fieldProvenance).toEqual({ beds: "user", "traits.stories": "user" });
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it("a matched reread changes only supplied facts and origins, preserving historical unknown entries", async () => {
+    const f = await commandFixture();
+    await getDb().update(homes).set({ canonicalUrl: url(1), sourceUrl: url(1), beds: 4, baths: 2, traitFacts: { fenced: true }, fieldProvenance: { beds: "user", baths: "user", "traits.fenced": "listing" } }).where(eq(homes.id, f.home.id));
+    const facts = { beds: 3, traits: { stories: 2 } };
+    const readReceipt = issueListingReceipt({ actorId: f.people.buyer, searchId: f.search.id, canonicalUrl: url(1), facts }, process.env.AUTH_SECRET!);
+    expect(await updateHome(f.people.buyer, f.search.id, f.home.id, facts, { readReceipt })).toMatchObject({ ok: true });
+    const row = await stored(f.home.id);
+    expect(row.beds).toBe(3); expect(row.baths).toBe(2);
+    expect(row.traitFacts).toEqual({ fenced: true, stories: 2 });
+    expect(row.fieldProvenance).toEqual({ beds: "listing", baths: "user", "traits.fenced": "listing", "traits.stories": "listing" });
+  });
+
+  it("bulk import attributes a server-parsed accepted URL address without a second read", async () => {
+    const f = await commandFixture();
+    const transport = vi.fn<typeof fetch>(async () => new Response("refused", { status: 403 }));
+    expect(await importHomes(f.people.buyer, f.search.id, url(2), transport)).toMatchObject({ ok: true, added: 1, fromLink: 1 });
+    const [row] = await getDb().select().from(homes).where(eq(homes.canonicalUrl, canonical(url(2))));
+    expect(row.addressLine).toBe("2 Main St");
+    expect(row.fieldProvenance).toMatchObject({ address_line: "listing", city: "listing", state: "listing", zip: "listing" });
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  it("photo-only backfill leaves every fact and provenance entry untouched", async () => {
+    const f = await commandFixture();
+    await getDb().update(homes).set({ source: "zillow", sourceUrl: url(1), canonicalUrl: url(1), beds: 4, fieldProvenance: { beds: "user", address_line: "listing" } }).where(eq(homes.id, f.home.id));
+    const before = await stored(f.home.id);
+    const transport = vi.fn<typeof fetch>(async () => new Response("refused", { status: 403 }));
+    expect(await refreshListingPhotos(f.people.buyer, f.search.id, f.home.id, transport)).toMatchObject({ ok: true });
+    const after = await stored(f.home.id);
+    expect(after.beds).toBe(before.beds); expect(after.addressLine).toBe(before.addressLine);
+    expect(after.fieldProvenance).toEqual(before.fieldProvenance);
+  });
+});
