@@ -36,6 +36,7 @@ import {
   withTyped,
   type FactName,
   type Facts,
+  type FactValues,
 } from "../fact-values";
 import type { HomeFormState, ImportFormState } from "../form-state";
 import {
@@ -49,6 +50,15 @@ import {
   SubPageHeader,
   type LinkLine,
 } from "../listing-parts";
+
+const receiptNames: Partial<Record<FactName, string>> = {
+  price: "priceCents", hoa: "hoaMonthlyCents", tax: "taxAnnualCents",
+  stories: "traits.stories", hvac: "traits.hvac", foundation: "traits.foundation",
+  garageStalls: "traits.garageStalls", neighbors: "traits.neighbors", hoaPresence: "traits.hoa",
+  subdivision: "traits.subdivision", jurisdiction: "traits.jurisdiction", carpet: "traits.carpet",
+  road: "traits.road", outbuilding: "traits.outbuilding", fenced: "traits.fenced",
+  finishedBasement: "traits.finishedBasement", appliances: "traits.appliances",
+};
 
 // Where the link stands: nothing yet, a link Realti can't use, a link it keeps without reading,
 // a read running, a read that came back (with the refused-page notice when the address came
@@ -77,6 +87,9 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
 
   const [link, setLink] = useState("");
   const [facts, setFacts] = useState<Facts>({ values: emptyFacts, read: noFields, uncertain: noFields });
+  const factsNow = useRef(facts);
+  const [readReceipt, setReadReceipt] = useState<string | null>(null);
+  const [revisedFields, setRevisedFields] = useState<ReadonlySet<string>>(new Set());
   const [read, setRead] = useState<Read>({ kind: "idle" });
   const [source, setSource] = useState<Source>("other");
   // The listing image and gallery from the last read. Editing the link drops them, so they never land
@@ -136,6 +149,19 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
     timer.current = null;
   }
 
+  function applyIncoming(incoming: Partial<FactValues>, uncertain: ReadonlySet<FactName>) {
+    const current = factsNow.current;
+    const supplied = new Set(Object.keys(incoming)
+      .filter(name => !current.values[name as FactName].trim())
+      .map(name => receiptNames[name as FactName] ?? name));
+    // A fresh read may fill a value the person previously cleared. Values already
+    // typed remain theirs, including values equal to this read's extraction.
+    setRevisedFields(revisions => new Set([...revisions].filter(name => !supplied.has(name))));
+    const next = applyRead(current, incoming, uncertain);
+    factsNow.current = next;
+    setFacts(next);
+  }
+
   async function readLink(url: string, site: string, seq: number) {
     setRead({ kind: "reading", site });
     let result: Awaited<ReturnType<typeof previewListingAction>>;
@@ -164,15 +190,16 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
         return;
       }
       const address = factsFromRead({ ...postal, state: postal.state ?? undefined, zip: postal.zip ?? undefined }, {});
-      setFacts((current) => applyRead(current, address, noFields));
+      applyIncoming(address, noFields);
       setRead({ kind: "read", site, notice: `${result.message} ${addCopy.addressFromLink}` });
       return;
     }
+    setReadReceipt("readReceipt" in result ? result.readReceipt : null);
     setImageUrl(result.imageUrl ?? "");
     setPhotoUrls(result.notice ? null : result.photoUrls);
     const incoming = factsFromRead(result.facts, result.traits);
     const uncertain = uncertainFields(result.uncertain);
-    setFacts((current) => applyRead(current, incoming, uncertain));
+    applyIncoming(incoming, uncertain);
     setRead({ kind: "read", site, notice: result.notice });
   }
 
@@ -206,9 +233,11 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
     // Repeating the same link may be refused by the member budget. Keep its
     // existing facts and gallery; only a different link invalidates the read.
     if (changed) {
+      setReadReceipt(null);
       setImageUrl("");
       setPhotoUrls(null);
-      setFacts(dropRead);
+      factsNow.current = dropRead(factsNow.current);
+      setFacts(factsNow.current);
     }
     setDismissed(state);
     cancelPending();
@@ -237,7 +266,9 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
   }
 
   function changeFact(name: FactName, value: string) {
-    setFacts((current) => withTyped(current, name, value));
+    factsNow.current = withTyped(factsNow.current, name, value);
+    setFacts(factsNow.current);
+    setRevisedFields(current => new Set([...current, receiptNames[name] ?? name]));
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -289,6 +320,8 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
           <input type="hidden" name="searchId" value={searchId} />
           <input type="hidden" name="url" value={link.trim()} />
           <input type="hidden" name="imageUrl" value={imageUrl} />
+          {readReceipt ? <input type="hidden" name="readReceipt" value={readReceipt} /> : null}
+          <input type="hidden" name="revisedFields" value={JSON.stringify([...revisedFields])} />
           {photoUrls ? <input type="hidden" name="photoUrls" value={JSON.stringify(photoUrls)} /> : null}
           <div className={cn(pageColumn, "flex-1")}>
             <SubPageHeader title={addCopy.title} closeHref={`/s/${searchId}`} />

@@ -20,7 +20,10 @@ import {
   roadValues,
   type TraitFacts,
 } from "@/lib/brief/model";
-import { deleteHome, deleteHomes, saveHome, updateHome, type HomeFactsInput } from "@/lib/homes/commands";
+import { deleteHome, deleteHomes, normalizeHomeFacts, saveHome, updateHome, type HomeFactsInput } from "@/lib/homes/commands";
+import { getEnv } from "@/lib/env";
+import { issueListingReceipt } from "@/lib/homes/listing-receipt";
+import { parseListingUrl } from "@/lib/listings/parse-url";
 import { importHomes } from "@/lib/homes/import-list";
 import { homesMissingListingPhotos, listingPhotosPerRun, refreshListingPhotos } from "@/lib/homes/listing-photos";
 import { isListingLimitFailure, readForMember } from "@/lib/listings/read-for-member";
@@ -138,7 +141,7 @@ function readTraits(form: FormData): TraitFacts | undefined | "invalid" {
   ) {
     return "invalid";
   }
-  return {
+  const values = {
     hvac,
     foundation,
     garageStalls,
@@ -153,6 +156,7 @@ function readTraits(form: FormData): TraitFacts | undefined | "invalid" {
     finishedBasement: finishedBasement === "absent" ? null : finishedBasement,
     appliances: appliances === "absent" ? null : appliances,
   };
+  return Object.fromEntries(Object.entries(values).filter(([key]) => form.has(key === "hoa" ? "hoaPresence" : key))) as TraitFacts;
 }
 
 function readFacts(form: FormData): { ok: true; facts: HomeFactsInput } | { ok: false; field: string } {
@@ -185,28 +189,28 @@ function readFacts(form: FormData): { ok: true; facts: HomeFactsInput } | { ok: 
   if (garageRaw != null && garageRaw !== "true" && garageRaw !== "false") {
     return { ok: false, field: "garage" };
   }
-  facts.addressLine = textOrNull(form, "addressLine");
-  facts.city = textOrNull(form, "city");
-  facts.state = textOrNull(form, "state");
-  facts.zip = textOrNull(form, "zip");
-  facts.priceCents = price;
-  facts.hoaMonthlyCents = hoa;
-  facts.taxAnnualCents = tax;
-  facts.beds = beds;
-  facts.baths = baths;
-  facts.sqft = sqft;
-  facts.lotSqft = lotSqft;
-  facts.yearBuilt = yearBuilt;
-  facts.daysOnMarket = daysOnMarket;
-  facts.parkingSpaces = parkingSpaces;
-  facts.propertyType = textOrNull(form, "propertyType");
-  facts.status = textOrNull(form, "status");
-  facts.summary = textOrNull(form, "summary");
-  facts.garage = garageRaw == null ? null : garageRaw === "true";
+  if (form.has("addressLine")) facts.addressLine = textOrNull(form, "addressLine");
+  if (form.has("city")) facts.city = textOrNull(form, "city");
+  if (form.has("state")) facts.state = textOrNull(form, "state");
+  if (form.has("zip")) facts.zip = textOrNull(form, "zip");
+  if (form.has("price")) facts.priceCents = price;
+  if (form.has("hoa")) facts.hoaMonthlyCents = hoa;
+  if (form.has("tax")) facts.taxAnnualCents = tax;
+  if (form.has("beds")) facts.beds = beds;
+  if (form.has("baths")) facts.baths = baths;
+  if (form.has("sqft")) facts.sqft = sqft;
+  if (form.has("lotSqft")) facts.lotSqft = lotSqft;
+  if (form.has("yearBuilt")) facts.yearBuilt = yearBuilt;
+  if (form.has("daysOnMarket")) facts.daysOnMarket = daysOnMarket;
+  if (form.has("parkingSpaces")) facts.parkingSpaces = parkingSpaces;
+  if (form.has("propertyType")) facts.propertyType = textOrNull(form, "propertyType");
+  if (form.has("status")) facts.status = textOrNull(form, "status");
+  if (form.has("summary")) facts.summary = textOrNull(form, "summary");
+  if (form.has("garage")) facts.garage = garageRaw == null ? null : garageRaw === "true";
   const traits = readTraits(form);
   if (traits === "invalid") return { ok: false, field: "traits" };
   if (traits) facts.traits = form.has("stories") ? { ...traits, stories } : traits;
-  else if (typeof stories === "number") facts.traits = { stories };
+  else if (form.has("stories")) facts.traits = { stories };
   return { ok: true, facts };
 }
 
@@ -219,6 +223,17 @@ function postedPhotoUrls(form: FormData): unknown {
     return JSON.parse(raw) as unknown;
   } catch {
     return undefined;
+  }
+}
+
+function postedRevisions(form: FormData): unknown {
+  const raw = form.get("revisedFields");
+  if (typeof raw !== "string") return undefined;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    // Malformed revision metadata must not grant listing ownership.
+    return null;
   }
 }
 
@@ -239,7 +254,16 @@ export async function previewListingAction(searchId: string, url: string) {
   if (!session) return { ok: false as const, code: "unauthenticated" as const };
   const access = await requireMember(session.user.id, searchId);
   if (!access.ok) return access;
-  return readForMember(access, { kind: "listing", url }, await listingFetch());
+  const result = await readForMember(access, { kind: "listing", url }, await listingFetch());
+  if (!result.ok || !result.fetched || !result.matched) return result;
+  const parsed = parseListingUrl(url);
+  if (!parsed.ok) return result;
+  const normalized = normalizeHomeFacts({ ...result.facts, traits: result.traits });
+  if (!normalized.ok) return result;
+  const readReceipt = issueListingReceipt({
+    actorId: session.user.id, searchId, canonicalUrl: parsed.canonicalUrl, facts: normalized.facts,
+  }, getEnv().AUTH_SECRET);
+  return { ...result, readReceipt };
 }
 
 export type ListingPhotosResult =
@@ -310,6 +334,8 @@ export async function saveHomeAction(_previous: HomeFormState, formData: FormDat
     facts: facts.facts,
     imageUrl: textOrNull(formData, "imageUrl"),
     photoUrls: postedPhotoUrls(formData),
+    readReceipt: formData.get("readReceipt") ?? undefined,
+    revisedFields: postedRevisions(formData),
   });
   if (!result.ok && result.code === "unauthenticated") redirect("/login");
   if (!result.ok && result.code === "not_found") notFound();
@@ -332,8 +358,13 @@ export async function updateHomeAction(_previous: HomeFormState, formData: FormD
   if (!facts.ok) return { ok: false, code: "validation", field: facts.field };
   // The image and gallery fields are present only after a re-read of the listing.
   const reread =
-    formData.has("imageUrl") || formData.has("photoUrls")
-      ? { imageUrl: textOrNull(formData, "imageUrl"), photoUrls: postedPhotoUrls(formData) }
+    formData.has("imageUrl") || formData.has("photoUrls") || formData.has("readReceipt") || formData.has("revisedFields")
+      ? {
+          ...(formData.has("imageUrl") ? { imageUrl: textOrNull(formData, "imageUrl") } : {}),
+          ...(formData.has("photoUrls") ? { photoUrls: postedPhotoUrls(formData) } : {}),
+          ...(formData.has("readReceipt") ? { readReceipt: formData.get("readReceipt") } : {}),
+          ...(formData.has("revisedFields") ? { revisedFields: postedRevisions(formData) } : {}),
+        }
       : undefined;
   const fetchImpl = await censusFetch();
   const factsDeps = await propertyFactsDeps();

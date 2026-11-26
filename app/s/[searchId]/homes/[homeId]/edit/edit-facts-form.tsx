@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { previewListingAction, updateHomeAction } from "../../actions";
 import { FactRows } from "../../fact-fields";
 import {
+  factNames,
   factsFromRead,
   noFields,
   replaceWithRead,
@@ -33,6 +34,15 @@ import {
   SubPageHeader,
   type LinkLine,
 } from "../../listing-parts";
+
+const receiptNames: Partial<Record<FactName, string>> = {
+  price: "priceCents", hoa: "hoaMonthlyCents", tax: "taxAnnualCents",
+  stories: "traits.stories", hvac: "traits.hvac", foundation: "traits.foundation",
+  garageStalls: "traits.garageStalls", neighbors: "traits.neighbors", hoaPresence: "traits.hoa",
+  subdivision: "traits.subdivision", jurisdiction: "traits.jurisdiction", carpet: "traits.carpet",
+  road: "traits.road", outbuilding: "traits.outbuilding", fenced: "traits.fenced",
+  finishedBasement: "traits.finishedBasement", appliances: "traits.appliances",
+};
 
 type Read =
   | { kind: "idle" }
@@ -67,6 +77,11 @@ export function EditFactsForm({
   const [state, dispatch, saving] = useActionState(updateHomeAction, null);
   const [navigating, startNavigation] = useTransition();
   const [facts, setFacts] = useState<Facts>({ values: initial, read: noFields, uncertain: noFields });
+  const initialValues = useRef({ ...initial });
+  const rereadFields = useRef<ReadonlySet<FactName>>(noFields);
+  const [patchFields, setPatchFields] = useState<ReadonlySet<FactName>>(new Set());
+  const [readReceipt, setReadReceipt] = useState<string | null>(null);
+  const [revisedFields, setRevisedFields] = useState<ReadonlySet<string>>(new Set());
   const [read, setRead] = useState<Read>({ kind: "idle" });
   // null until the listing is read again. Only a re-read posts the image and gallery
   // (updateHomeAction), so a plain save keeps the stored ones. A refused page whose address came
@@ -110,18 +125,42 @@ export function EditFactsForm({
       setRead({ kind: "refused", message: result.message });
       return;
     }
+    setReadReceipt("readReceipt" in result ? result.readReceipt : null);
     setRereadImage(result.imageUrl ?? "");
     setRereadPhotos(result.notice ? null : result.photoUrls);
     const incoming = factsFromRead(result.facts, result.traits);
     const uncertain = uncertainFields(result.uncertain);
     setFacts((current) => replaceWithRead(current, incoming, uncertain));
+    const supplied = Object.keys(incoming) as FactName[];
+    rereadFields.current = new Set([...rereadFields.current, ...supplied]);
+    setPatchFields(current => new Set([...current, ...supplied]));
+    setRevisedFields(current => {
+      const next = new Set(current);
+      for (const name of supplied) next.delete(receiptNames[name] ?? name);
+      return next;
+    });
     setRead({ kind: "read", site, notice: result.notice });
+  }
+
+  function changeFact(name: FactName, value: string) {
+    setFacts(current => withTyped(current, name, value));
+    setPatchFields(current => {
+      const next = new Set(current);
+      if (value === initialValues.current[name]) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+    setRevisedFields(current => new Set([...current, receiptNames[name] ?? name]));
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     const data = new FormData(event.currentTarget);
+    // Compare with this form's initial snapshot, never the latest server row.
+    for (const name of factNames) {
+      if (!patchFields.has(name) && !rereadFields.current.has(name)) data.delete(name);
+    }
     startTransition(() => dispatch(data));
   }
 
@@ -145,6 +184,8 @@ export function EditFactsForm({
       <form onSubmit={submit} className="flex flex-1 flex-col" noValidate>
         <input type="hidden" name="searchId" value={searchId} />
         <input type="hidden" name="homeId" value={homeId} />
+        {readReceipt ? <input type="hidden" name="readReceipt" value={readReceipt} /> : null}
+        <input type="hidden" name="revisedFields" value={JSON.stringify([...revisedFields])} />
         {rereadImage !== null ? <input type="hidden" name="imageUrl" value={rereadImage} /> : null}
         {rereadPhotos !== null ? <input type="hidden" name="photoUrls" value={JSON.stringify(rereadPhotos)} /> : null}
         <div className={cn(pageColumn, "flex-1")}>
@@ -179,7 +220,7 @@ export function EditFactsForm({
 
             <FactRows
               values={facts.values}
-              onChange={(name: FactName, value: string) => setFacts((current) => withTyped(current, name, value))}
+              onChange={changeFact}
               readFrom={
                 read.kind === "read" && !read.notice
                   ? { site: read.site, fields: facts.read, uncertain: facts.uncertain }
