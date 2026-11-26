@@ -35,14 +35,17 @@ function gatedTransport(memory: MemoryMailer) {
 describe("docs/specs/notifications.md · real PG17 worker lease and duplicate group races", () => {
   let pool: Pool;
   let memory: MemoryMailer;
-  const clock = new Date(); clock.setUTCHours(12, 0, 0, 0);
+  let clock: Date;
   beforeAll(async () => {
     // The shared guard validates the explicitly supplied disposable target.
     hardeningDatabaseUrl();
     pool = createHardeningPool();
-    const { rows } = await pool.query("select current_database() as db, current_setting('server_version_num')::int as version");
+    const { rows } = await pool.query("select current_database() as db, current_setting('server_version_num')::int as version, clock_timestamp() as now");
     expect(rows[0]).toMatchObject({ db: "realti_ci_hardening" });
     expect(rows[0].version).toBeGreaterThanOrEqual(170000); expect(rows[0].version).toBeLessThan(180000);
+    // Real PostgreSQL consent timestamps ignore the process fake Date. Keep
+    // the injected race clock after them at every real UTC hour.
+    clock = new Date(rows[0].now); clock.setUTCDate(clock.getUTCDate() + 1); clock.setUTCHours(12, 0, 0, 0);
     await migrate(drizzle(pool, { schema }), { migrationsFolder: "./drizzle" });
     setTestDb(drizzle(pool, { schema }));
   });
