@@ -97,9 +97,10 @@ describe("docs/specs/native-apps.md · authoritative native homes navigation", (
 
   it("allows an older client without the nav field to parse the additive response", async () => {
     const { raw } = await responseFixture();
-    const oldClient = apiResponseSchema(homesListDataSchema.omit({ nav: true }));
-    const { nav, ...olderData } = raw.data;
+    const oldClient = apiResponseSchema(homesListDataSchema.omit({ nav: true, allSearches: true }));
+    const { nav, allSearches, ...olderData } = raw.data;
     expect(nav).toHaveLength(5);
+    expect(typeof allSearches).toBe("boolean");
     expect(oldClient.parse(raw)).toEqual({ ok: true, data: olderData });
   });
 

@@ -89,6 +89,7 @@ export const homesListDataSchema = z.object({
   searchId: z.string(),
   searchName: z.string(),
   nav: navItemsResponseSchema.optional().catch(undefined),
+  allSearches: z.boolean().optional().catch(undefined),
   viewer: personSchema,
   state: homesListStateSchema,
   homes: z.array(homeCardSchema),
