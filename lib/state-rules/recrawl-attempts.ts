@@ -23,7 +23,7 @@ function classify(attempts: number, child: Child | null, code: string | null, no
   if (child?.state === "succeeded") return { state: "succeeded", attempts, retryAt: null, uncertain: false, code: null };
   if (!child || deferred.has(code ?? child.error_code ?? "")) return { state: "postponed", attempts: Math.max(0, attempts - 1), retryAt: new Date(now.getTime() + 60_000).toISOString(), uncertain: false, code };
   const unknown = child.usage_id !== null && child.settled_at === null;
-  if (unknown) {
+  if (unknown && retryable.has(code ?? child.error_code ?? "")) {
     const finished = new Date(child.finished_at ?? child.lease_until ?? now);
     return { state: attempts >= 3 ? "failed" : "postponed", attempts, retryAt: new Date(finished.getTime() + uncertainIngestionCooldownMs).toISOString(), uncertain: true, code: code ?? child.error_code ?? "billing_unsettled" };
   }
@@ -35,6 +35,14 @@ function classify(attempts: number, child: Child | null, code: string | null, no
 
 export async function beginRecrawlAttempt(db: RulesConnection, sourceId: string, scheduledDate: string, now: Date): Promise<RecrawlAttempt | null> {
   return ingestionTransaction(db, async () => {
+    // A new check date does not waive a permanent provider/rights/validation
+    // disposition. Only a later successful owner recovery releases that fence.
+    const blocked = await db.query(`SELECT j.id FROM rule_jobs j JOIN rule_sources s USING(source_id)
+      WHERE j.job_type='rule_source_recrawl' AND j.source_id=$1 AND j.state='failed'
+      AND NOT(coalesce(j.error_code,'attempt_failed')=ANY($2::text[]))
+      AND (s.last_success_at IS NULL OR s.last_success_at<=coalesce(j.finished_at,j.created_at)) LIMIT 1`,
+      [sourceId, [...retryable, ...deferred]]);
+    if (blocked.rows.length) return null;
     const logicalKey = `${sourceId}:${scheduledDate}`;
     const initial: Cursor = { schemaVersion: 1, calls: 0, lastKey: null, retryAt: null, uncertain: false, leaseToken: null };
     await db.query("INSERT INTO rule_jobs(job_type,idempotency_key,source_id,state,cursor,created_at) VALUES('rule_source_recrawl',$1,$2,'pending',$3,$4) ON CONFLICT(job_type,idempotency_key) DO NOTHING", [logicalKey, sourceId, JSON.stringify(initial), now]);

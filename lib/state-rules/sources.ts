@@ -9,7 +9,7 @@ import { ingestionTransaction } from "./persistence";
 import { publicAddress } from "./source-preflight";
 import { checkSourceUrl, validateSource } from "./source-rights";
 import { invalidateSourceChange, recordSourceOverdue } from "./source-invalidation";
-import { sourceCheckWindow } from "./freshness";
+import { sourceOverdueDeadlines } from "./freshness";
 import { IngestionError, type FetchEvidence, type IngestionOptions, type IngestionResult, type Source, type SourceDb, type SourceKind } from "./source-types";
 
 export async function registerSource(db: SourceDb, input: unknown): Promise<void> {
@@ -56,7 +56,7 @@ export async function ingestSource(db: SourceDb, sourceId: string, options: Inge
   // Commit the deadline fence before any preflight/provider work can succeed.
   await ingestionTransaction(db,async()=>{
     const current=(await db.query<{intervalDays:number;lastSuccessAt:Date|string|null;nextDueAt:Date|string}>(`SELECT interval_days AS "intervalDays",last_success_at AS "lastSuccessAt",next_due_at AS "nextDueAt" FROM rule_sources WHERE source_id=$1 FOR UPDATE`,[sourceId])).rows[0];
-    if(current){const window=sourceCheckWindow(current,now);if(window.overdue)await recordSourceOverdue(db,sourceId,window.deadline,now);}
+    if(current)for(const deadline of sourceOverdueDeadlines(current,now))await recordSourceOverdue(db,sourceId,deadline,now);
   },false);
   const maxPages=source.maxPdfPages ?? rulePdfMaxPages;
   const reservation=await reserveIngestion(db,source,options.idempotencyKey,maxPages+1,gate.cap,live,now,options.expectedLastAttemptAt);
