@@ -28,6 +28,7 @@ import type { VoteValue } from "@/lib/homes/collaborate";
 import type { HomeListItem } from "@/lib/homes/commands";
 import { cardGallery } from "@/lib/homes/gallery";
 import { homeTileActions } from "@/lib/tile-actions";
+import { planCopy } from "@/lib/copy/plan";
 import type { StoredSearchRole } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
@@ -114,6 +115,11 @@ function HomeTileMenu({ home, searchId, role, selecting, onSelect, children }: {
             case "open-new-tab": return (
               <DropdownMenuItem key={action} asChild className="h-11">
                 <a href={href} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />{tileCopy.openNewTab}</a>
+              </DropdownMenuItem>
+            );
+            case "plan": return (
+              <DropdownMenuItem key={action} asChild className="h-11">
+                <Link href={`/s/${searchId}/plan?homeId=${home.id}`}><House aria-hidden="true" />{planCopy.viewHome}</Link>
               </DropdownMenuItem>
             );
             case "listing": return (

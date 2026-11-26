@@ -1,7 +1,7 @@
 import { isHousehold, storedSearchRoles } from "./roles";
 
 type SearchTileAction = "open" | "open-new-tab" | "rename" | "invite" | "leave" | "delete";
-type HomeTileAction = "open" | "open-new-tab" | "listing" | "copy-address" | "edit" | "select" | "remove";
+type HomeTileAction = "open" | "open-new-tab" | "plan" | "listing" | "copy-address" | "edit" | "select" | "remove";
 
 export function searchTileActions(role: string, state?: { scheduled?: boolean; canDelete?: boolean }): SearchTileAction[] {
   if (!storedSearchRoles.some((storedRole) => storedRole === role)) return [];
@@ -17,7 +17,7 @@ export function homeTileActions(
 ): HomeTileAction[] {
   if (state.selecting || !storedSearchRoles.some((storedRole) => storedRole === role)) return [];
 
-  const actions: HomeTileAction[] = ["open", "open-new-tab", "listing"];
+  const actions: HomeTileAction[] = ["open", "open-new-tab", ...(role === "family" ? [] : ["plan" as const]), "listing"];
   if (state.hasAddress) actions.push("copy-address");
   if (isHousehold(role)) {
     actions.push("edit", "select");
