@@ -38,11 +38,15 @@ export async function runNotificationCapture(options: { elapsed?: () => number }
   const ownedRun = run;
   result.code = "deferred";
   async function owns() {
-    const { rows } = await getDb().execute<{ owned: boolean }>(sql`select exists(select 1 from notification_runtime
-      where id=1 and lease_token=${ownedRun.token}::uuid and generation=${ownedRun.generation}
-        and capture_protocol=1 and capture_generation=${ownedRun.captureGeneration}
-        and lease_expires_at>clock_timestamp() and (clock_timestamp() at time zone 'UTC')::date=${ownedRun.on}::date) as owned`);
-    return rows[0].owned;
+    return getDb().transaction(async tx => {
+      await tx.execute(sql`set local lock_timeout='2s'`);
+      await tx.execute(sql`set local statement_timeout='5s'`);
+      const { rows } = await tx.execute<{ owned: boolean }>(sql`select exists(select 1 from notification_runtime
+        where id=1 and lease_token=${ownedRun.token}::uuid and generation=${ownedRun.generation}
+          and capture_protocol=1 and capture_generation=${ownedRun.captureGeneration}
+          and lease_expires_at>clock_timestamp() and (clock_timestamp() at time zone 'UTC')::date=${ownedRun.on}::date) as owned`);
+      return rows[0].owned;
+    });
   }
   try {
     while (continuing()) {
