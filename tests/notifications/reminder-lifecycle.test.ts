@@ -85,7 +85,8 @@ async function warningFixture(kind: "missing" | "changed" | "retired" | "overdue
       await tx.insert(stateRules).values({ ruleId: rule.ruleId, effectiveAt: rule.effectiveAt });
       await tx.insert(stateRuleVersions).values({ ruleId: rule.ruleId, version: 1, envelope: rule, contentHash: ruleContentHash(rule), packId: releaseRow.id, origin: "import" });
       const source = pack.sources[0], snapshot = source.snapshots[0];
-      await tx.insert(ruleSources).values({ sourceId, canonicalUrl: "https://example.com/public-rule", publisher: "Fixture", rights: "permitted_public", permissionNotes: "Synthetic evidence only", allowedHost: "example.com", allowedPath: "/public-rule", health: "healthy", nextDueAt: new Date(clock.getTime() + (kind === "overdue" ? -1 : 86400000)) });
+      await tx.insert(ruleSources).values({ sourceId, canonicalUrl: "https://example.com/public-rule", publisher: "Fixture", rights: "permitted_public", permissionNotes: "Synthetic evidence only", allowedHost: "example.com", allowedPath: "/public-rule", health: "healthy", intervalDays: 30,
+        lastSuccessAt: new Date(clock.getTime() - (kind === "overdue" ? 31 : 10) * 86400000), nextDueAt: new Date(clock.getTime() + (kind === "overdue" ? -1 : 20) * 86400000) });
       await tx.insert(ruleSourceSnapshots).values({ sourceId, hash: snapshot.hash, normalizedText: snapshot.text, fetchedAt: clock, pageMap: [] });
       await tx.insert(ruleVersionSources).values({ ruleId: rule.ruleId, version: 1, sourceId, snapshotHash: snapshot.hash, quote: rule.citations[0].quote, locator: rule.citations[0].locator });
     });
@@ -292,9 +293,9 @@ describe("docs/specs/notifications.md — real reminder lifecycle acceptance", (
       expect((await group(f))?.opportunities).toMatchObject([{ warning: false }]);
       f.rule.status = "retired";
     } else if (kind === "overdue") {
-      await f.db.update(ruleSources).set({ nextDueAt: new Date(clock.getTime() + 86400000) }).where(eq(ruleSources.sourceId, f.sourceId));
+      await f.db.update(ruleSources).set({ lastSuccessAt: clock, nextDueAt: new Date(clock.getTime() + 30 * 86400000) }).where(eq(ruleSources.sourceId, f.sourceId));
       expect((await group(f))?.opportunities).toMatchObject([{ warning: false }]);
-      await f.db.update(ruleSources).set({ nextDueAt: new Date(clock.getTime() - 1) }).where(eq(ruleSources.sourceId, f.sourceId));
+      await f.db.update(ruleSources).set({ lastSuccessAt: new Date(clock.getTime() - 31 * 86400000), nextDueAt: new Date(clock.getTime() - 86400000) }).where(eq(ruleSources.sourceId, f.sourceId));
     }
     expect((await worker()).accepted).toBe(1);
     expect(app.mailer.sent).toHaveLength(1);

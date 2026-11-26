@@ -12,6 +12,7 @@ import { toRulesFacts } from "../state-rules/intake-adapter";
 import { evaluateCondition, evaluateScope } from "../state-rules/conditions";
 import { selectRuleVersion } from "../state-rules/selection";
 import { canonicalJson } from "../state-rules/model";
+import { sourceCheckWindow } from "../state-rules/freshness";
 import type { queueDailyEnvelope } from "./envelopes";
 import { accessEpochKey, notificationAccess } from "./preferences";
 import { REMINDER_LEADS, readReminderDateContexts, reminderTimingFromContext, type ReminderDateContext } from "./reminder-dates";
@@ -125,10 +126,10 @@ async function ruleWarning(tx: DomainTx, ctx: Context, step: Step, now: Date, zo
   const versions = packs.flatMap(pack => pack.rules).filter(rule => rule.ruleId === step.sourceRuleKey);
   const exact = versions.find(rule => rule.version === version);
   if (!exact || ["needs-re-check", "retired"].includes(exact.status)) return true;
-  const sources = await tx.select({ health: ruleSources.health, nextDueAt: ruleSources.nextDueAt }).from(ruleVersionSources)
+  const sources = await tx.select({ health: ruleSources.health, intervalDays: ruleSources.intervalDays, lastSuccessAt: ruleSources.lastSuccessAt, nextDueAt: ruleSources.nextDueAt }).from(ruleVersionSources)
     .innerJoin(ruleSources, eq(ruleSources.sourceId, ruleVersionSources.sourceId))
     .where(and(eq(ruleVersionSources.ruleId, step.sourceRuleKey), eq(ruleVersionSources.version, version)));
-  if (!sources.length || sources.some(source => source.health !== "healthy" || source.nextDueAt <= now)) return true;
+  if (!sources.length || sources.some(source => source.health !== "healthy" || sourceCheckWindow(source, now).overdue)) return true;
   const [dealHome] = ctx.deal?.homeId ? await tx.select().from(homes).where(and(eq(homes.id, ctx.deal.homeId), eq(homes.searchId, ctx.searchId))) : [];
   const home = ctx.deal ? dealHome ?? null : await readPlanHome(tx, ctx);
   const declarations = [...new Map(packs.flatMap(pack => pack.facts).map(fact => [fact.key, fact])).values()];
