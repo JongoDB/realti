@@ -1,5 +1,6 @@
 import { searchAvailable } from "../data-rights/guards";
 import "server-only";
+import { captureBarrier, journalChange } from "../notifications/capture";
 import { planCopy } from "../copy/plan";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -55,6 +56,7 @@ export async function syncPlan(tx: DomainTx, ctx: Context, event: { parentEventI
       sourceLocator: generated.source.locator, sourceRuleKey: generated.source.ruleId, sourceRuleVersion: generated.source.ruleVersion,
     }).returning();
     if (step.planId !== ctx.plan.id || step.dealId !== null) throw new Error("Generated Step scope mismatch");
+    await journalChange(tx, await captureBarrier(tx), { searchId: ctx.searchId, kind: "step.created", originId: step.id, actorUserId: ctx.actor, stepId: step.id });
     const [origin] = await tx.insert(planStepOrigins).values({
       stepId: step.id, planId: ctx.plan.id, contextKey: candidate.contextKey,
       originKind: candidate.originKind, semanticKey: candidate.semanticKey, originVersion: candidate.originVersion,

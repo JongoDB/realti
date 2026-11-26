@@ -1,8 +1,10 @@
 import { lockSearchFence } from "../data-rights/guards";
+import { randomUUID } from "node:crypto";
+import { captureBarrier, captureVoteSubjectKey, journalChange } from "../notifications/capture";
 import { and, asc, count, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { isRole, requireMember, requireRenderMember, type Role } from "../authz";
 import { getDb } from "../db/client";
-import { comments, homes, householdNotes, searches, user, votes } from "../db/schema";
+import { comments, homes, householdNotes, searches, searchChanges, user, votes } from "../db/schema";
 import { logEvent } from "../log";
 import { personName } from "../names";
 import { readRenderSearchPeople } from "../searches/people";
@@ -101,12 +103,13 @@ function requiredBody(value: unknown): { ok: true; body: string } | { ok: false;
   return { ok: true, body: text };
 }
 
-async function loadHome(searchId: string, homeId: string, db: Pick<ReturnType<typeof getDb>, "select"> = getDb()) {
+async function loadHome(searchId: string, homeId: string, db: Pick<ReturnType<typeof getDb>, "select"> = getDb(), lock = false) {
   if (!uuidPattern.test(homeId)) return null;
-  const [row] = await db
+  const query = db
     .select({ id: homes.id })
     .from(homes)
     .where(and(eq(homes.id, homeId), eq(homes.searchId, searchId)));
+  const [row] = lock ? await query.for("update") : await query;
   return row ?? null;
 }
 
@@ -321,13 +324,16 @@ export async function setVote(actorUserId: string | null, searchId: string, home
   const access = await requireMember(actorUserId, searchId);
   if (!access.ok) return access;
   return getDb().transaction(async tx => {
+    const capture = await captureBarrier(tx);
     if (!await lockSearchFence(tx, access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
-    const home = await loadHome(searchId, homeId, tx);
+    const home = await loadHome(searchId, homeId, tx, true);
     if (!home) return { ok: false as const, code: "not_found" as const };
     const vote = voteValue(input.vote);
     if (!vote) return { ok: false as const, code: "validation" as const };
     const note = optionalNote(input.note);
     if (!note.ok) return note;
+    const [previous] = await tx.select({ vote: votes.vote }).from(votes)
+      .where(and(eq(votes.homeId, home.id), eq(votes.userId, access.userId)));
     await tx
       .insert(votes)
       .values({
@@ -347,6 +353,7 @@ export async function setVote(actorUserId: string | null, searchId: string, home
           updatedAt: new Date(),
         },
       });
+    if (previous?.vote !== vote && capture) await journalChange(tx, capture, { searchId, kind: "vote.changed", originId: randomUUID(), actorUserId: access.userId, homeId: home.id, voteSubjectKey: await captureVoteSubjectKey(tx, home.id, access.userId) });
     logEvent({
       msg: "vote upserted",
       event: "vote.upserted",
@@ -362,10 +369,12 @@ export async function clearVote(actorUserId: string | null, searchId: string, ho
   const access = await requireMember(actorUserId, searchId);
   if (!access.ok) return access;
   return getDb().transaction(async tx => {
+    const capture = await captureBarrier(tx);
     if (!await lockSearchFence(tx, access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
-    const home = await loadHome(searchId, homeId, tx);
+    const home = await loadHome(searchId, homeId, tx, true);
     if (!home) return { ok: false as const, code: "not_found" as const };
-    await tx.delete(votes).where(and(eq(votes.homeId, home.id), eq(votes.userId, access.userId)));
+    const removed = await tx.delete(votes).where(and(eq(votes.homeId, home.id), eq(votes.userId, access.userId))).returning({ userId: votes.userId });
+    if (removed.length && capture) await journalChange(tx, capture, { searchId, kind: "vote.changed", originId: randomUUID(), actorUserId: access.userId, homeId: home.id, voteSubjectKey: await captureVoteSubjectKey(tx, home.id, access.userId) });
     return { ok: true as const };
   });
 }
@@ -467,12 +476,13 @@ export async function addComment(actorUserId: string | null, searchId: string, h
   if (!parsed.ok) return parsed;
   try {
     return await getDb().transaction(async (tx) => {
+      const capture = await captureBarrier(tx);
       if (!await lockSearchFence(tx, access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext('comment-rate'), hashtext(${access.userId}))`);
       const [home] = await tx
         .select({ id: homes.id })
         .from(homes)
-        .where(and(eq(homes.id, homeId), eq(homes.searchId, searchId)));
+        .where(and(eq(homes.id, homeId), eq(homes.searchId, searchId))).for("update");
       if (!home) return { ok: false as const, code: "not_found" as const };
       const since = new Date(Date.now() - hourMs);
       const [rate] = await tx
@@ -493,6 +503,7 @@ export async function addComment(actorUserId: string | null, searchId: string, h
         })
         .returning({ id: comments.id });
       if (!inserted) throw new Error("comment insert failed");
+      await journalChange(tx, capture, { searchId, kind: "comment.added", originId: inserted.id, actorUserId: access.userId, homeId: home.id, commentId: inserted.id });
       return { ok: true as const, commentId: inserted.id };
     });
   } catch (error) {
@@ -506,8 +517,9 @@ export async function deleteComment(actorUserId: string | null, searchId: string
   const access = await requireMember(actorUserId, searchId);
   if (!access.ok) return access;
   return getDb().transaction(async tx => {
+    await captureBarrier(tx);
     if (!await lockSearchFence(tx, access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
-    const home = await loadHome(searchId, homeId, tx);
+    const home = await loadHome(searchId, homeId, tx, true);
     if (!home) return { ok: false as const, code: "not_found" as const };
     if (!uuidPattern.test(commentId)) return { ok: false as const, code: "not_found" as const };
     const [comment] = await tx
@@ -522,6 +534,7 @@ export async function deleteComment(actorUserId: string | null, searchId: string
       .where(and(eq(comments.id, comment.id), isNull(comments.deletedAt)))
       .returning({ id: comments.id });
     if (updated.length === 0) return { ok: false as const, code: "not_found" as const };
+    await tx.delete(searchChanges).where(and(eq(searchChanges.searchId, searchId), eq(searchChanges.commentId, comment.id)));
     return { ok: true as const, commentId: comment.id };
   });
 }

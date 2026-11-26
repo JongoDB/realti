@@ -1,4 +1,6 @@
 import { getEnv } from "../env-runtime";
+import { randomUUID } from "node:crypto";
+import { captureBarrier, journalChange } from "../notifications/capture";
 import { listingReceiptFields } from "./listing-receipt-core";
 import { lockSearchFence } from "../data-rights/guards";
 import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
@@ -592,6 +594,7 @@ export async function saveHome(
   const gallery = acceptListingPhotoUrls(input.photoUrls, parsed.source);
   const imageUrl = gallery?.[0] ?? acceptListingImageUrl(input.imageUrl, parsed.source);
   const saved = await getDb().transaction(async (tx) => {
+    await captureBarrier(tx);
     if (!await lockSearchFence(tx, access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('home-cap'), hashtext(${searchId}))`);
     const existing = parsed.sourceListingId
@@ -621,6 +624,7 @@ export async function saveHome(
     if (beforeHomeInsert) await beforeHomeInsert(tx);
     try {
       const homeId = await tx.transaction(async (inner) => {
+        const capture = await captureBarrier(inner);
         homeInsertAttempts += 1;
         const [row] = await inner
           .insert(homes)
@@ -656,6 +660,7 @@ export async function saveHome(
           })
           .returning({ id: homes.id });
         if (!row) throw new Error("home insert failed");
+        await journalChange(inner, capture, { searchId, kind: "home.added", originId: row.id, actorUserId: access.userId, homeId: row.id });
         return row.id;
       });
       return { ok: true as const, homeId };
@@ -693,6 +698,7 @@ export async function updateHome(
   if (!normalized.ok) return normalized;
   const facts = normalized.facts;
   const result = await getDb().transaction(async tx => {
+    const capture = await captureBarrier(tx);
     if (!await lockSearchFence(tx, access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
     const [row] = await tx.select().from(homes).where(and(eq(homes.id, homeId), eq(homes.searchId, searchId))).for("update");
     if (!row) return { ok: false as const, code: "not_found" as const };
@@ -723,6 +729,7 @@ export async function updateHome(
       }
       if (JSON.stringify(next) !== JSON.stringify(row.traitFacts)) changes.traitFacts = next;
     }
+    const materialChange = Object.keys(changes).length > 0;
     if (JSON.stringify(provenance) !== JSON.stringify(row.fieldProvenance)) changes.fieldProvenance = provenance;
     // Origin metadata alone is not a photo re-read. Empty listing galleries retain the cover.
     const nextGallery = reread && Object.prototype.hasOwnProperty.call(reread, "photoUrls")
@@ -735,6 +742,7 @@ export async function updateHome(
     if (!Object.keys(changes).length) return { ok: true as const, homeId: row.id, addressChanged: false, changed: false };
     await tx.update(homes).set({ ...changes, ...(addressChanged ? clearedJurisdictions : {}), updatedAt: new Date() })
       .where(and(eq(homes.id, row.id), eq(homes.searchId, searchId)));
+    if (materialChange) await journalChange(tx, capture, { searchId, kind: "home.updated", originId: randomUUID(), actorUserId: access.userId, homeId: row.id });
     return { ok: true as const, homeId: row.id, addressChanged, changed: true };
   }).catch(error => {
     if (postgresErrorCode(error) === "23514") return { ok: false as const, code: "validation" as const };
