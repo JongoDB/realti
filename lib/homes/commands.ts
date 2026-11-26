@@ -736,6 +736,9 @@ export async function updateHome(
     await tx.update(homes).set({ ...changes, ...(addressChanged ? clearedJurisdictions : {}), updatedAt: new Date() })
       .where(and(eq(homes.id, row.id), eq(homes.searchId, searchId)));
     return { ok: true as const, homeId: row.id, addressChanged, changed: true };
+  }).catch(error => {
+    if (pgCode(error) === "23514") return { ok: false as const, code: "validation" as const };
+    throw error;
   });
   if (!result.ok) return result;
   if (result.changed) await logEvent({ msg: "home updated", event: "home.updated", userId: access.userId, searchId, homeId: result.homeId });
