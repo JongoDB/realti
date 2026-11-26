@@ -25,7 +25,7 @@ export function forbiddenForm(url: URL) {
   return (association && (/form|download|\.pdf$|contract|agreement/i.test(path)||/(?:^|[?&])attachment_id=/i.test(query))) ||
     /(?:^|[\/_ .?=&-])(?:par|parealtors|pennsylvania.realtors|mdrealtor|maryland.realtors|gcaar)(?:[\/_ .?=&-]|$)/i.test(`${path}?${query}`);
 }
-export function checkSourceUrl(source: Source, input: string, robots = false): URL {
+function checkSourceIdentityUrl(source: Source, input: string, robots = false): URL {
   let url: URL;
   try { url = new URL(input); } catch { throw new IngestionError("invalid_url"); }
   if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443") || url.hash)
@@ -37,12 +37,22 @@ export function checkSourceUrl(source: Source, input: string, robots = false): U
   if (url.hostname !== source.allowedHost.toLowerCase() ||
     url.pathname !== (robots ? "/robots.txt" : source.allowedPath)) throw new IngestionError("unregistered_url");
   if (/[\x00-\x20\\]/.test(decodeURIComponent(url.pathname))) throw new IngestionError("invalid_url");
+  return url;
+}
+export function checkSourceUrl(source: Source, input: string, robots = false): URL {
+  const url = checkSourceIdentityUrl(source, input, robots);
   if (!robots && !["public_government", "permitted_public"].includes(source.rights)) throw new IngestionError("rights_denied");
   return url;
 }
-export function validateSource(input: unknown): Source {
+// Rights-pending registration records an official reference, never fetch authority.
+export function validateSourceRegistration(input: unknown): Source {
   const source = sourceSchema.parse(input);
+  if (source.rights === "members_only") throw new IngestionError("rights_denied");
+  checkSourceIdentityUrl(source, source.canonicalUrl);
+  return source;
+}
+export function validateSource(input: unknown): Source {
+  const source = validateSourceRegistration(input);
   if (!["public_government", "permitted_public"].includes(source.rights)) throw new IngestionError("rights_denied");
-  checkSourceUrl(source, source.canonicalUrl);
   return source;
 }

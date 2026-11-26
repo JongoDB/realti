@@ -7,13 +7,13 @@ import { canonicalEvidence } from "./source-text";
 import { hostDelay, liveFirecrawl, reserveIngestion, settleIngestion } from "./jobs";
 import { ingestionTransaction } from "./persistence";
 import { publicAddress } from "./source-preflight";
-import { checkSourceUrl, validateSource } from "./source-rights";
+import { checkSourceUrl, validateSource, validateSourceRegistration } from "./source-rights";
 import { invalidateSourceChange, recordSourceOverdue } from "./source-invalidation";
 import { sourceOverdueDeadlines } from "./freshness";
 import { IngestionError, type FetchEvidence, type IngestionOptions, type IngestionResult, type Source, type SourceDb, type SourceKind } from "./source-types";
 
 export async function registerSource(db: SourceDb, input: unknown): Promise<void> {
-  const source=validateSource(input);
+  const source=validateSourceRegistration(input);
   const host=source.allowedHost.replace(/^\[|\]$/g,"");
   if ((isIP(host) && !publicAddress(host)) || host==="localhost" || /\.(local|localhost|internal)$/.test(host)) throw new IngestionError("private_address");
   await db.query(`INSERT INTO rule_sources (source_id,canonical_url,publisher,rights,permission_notes,allowed_host,allowed_path,max_pdf_pages,interval_days)
