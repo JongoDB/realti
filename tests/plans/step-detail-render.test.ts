@@ -86,4 +86,48 @@ describe("docs/specs/plan.md — Step detail composes existing controls", () => 
     expect(html).toContain("Time of day: Not on file · Ask your lender");
     expect(html).not.toContain("Past due"); expect(html).not.toContain("Confirmed by");
   });
+  for (const kind of ["proposed", "unresolved"] as const) {
+    it(`names who can confirm the ${kind} date and its inputs inside the Date details`, () => {
+      const html = render({ ...common, mode: "preview", source: { ...source, askRole: kind === "proposed" ? "lender" : null },
+        date: { ...date, kind, on: kind === "unresolved" ? null : date.on, attribution: null },
+      });
+      const details = html.match(/<section[^>]*><h2[^>]*>Date<\/h2>[\s\S]*?<\/section>/)?.[0];
+      expect(details).toContain(`Confirm the date and its inputs with your ${kind === "proposed" ? "lender" : "agent or attorney"}`);
+      expect(details).not.toContain("Confirmed by");
+    });
+  }
+  it("labels metadata-only files and missing required documents without exposing guarded titles", () => {
+    const html = render({ ...common, mode: "stored", searchId: "search", completion, requiredDocumentRole: "lender",
+      documents: [{ title: "Mortgage planning checklist", available: true, metadataOnly: true }, { title: "PRIVATE DOCUMENT TITLE", available: false, metadataOnly: true }],
+    });
+    expect(html).toContain("Mortgage planning checklist");
+    expect(html.match(/File: Not on file/g) ?? []).toHaveLength(1);
+    expect(html).toContain("Document: Not on file · Ask your lender for the signed copy");
+    expect(html).not.toContain("PRIVATE DOCUMENT TITLE");
+    const missing = render({ ...common, mode: "preview", requiredDocumentRole: "lender" });
+    expect(missing).toContain("Document: Not on file · Ask your lender for the signed copy");
+    const storedFile = render({ ...common, mode: "preview", documents: [{ title: "Shared checklist", available: true, metadataOnly: false }] });
+    expect(storedFile).not.toContain("File: Not on file");
+  });
+  it("keeps required signed-copy guidance when a visible document has a stored file", () => {
+    // The safe boolean represents file presence, not verification or signedness.
+    const html = render({ ...common, mode: "stored", searchId: "search", completion, requiredDocumentRole: "lender",
+      documents: [{ title: "Shared lender checklist", available: true, metadataOnly: false }],
+    });
+    expect(html).toContain("Shared lender checklist");
+    expect(html).toContain("Document: Not on file · Ask your lender for the signed copy");
+    expect(html).not.toContain("File: Not on file");
+    expect(html).not.toMatch(/signed (?:copy|document) (?:on file|available|verified)/i);
+  });
+  it("keeps document headings without duplicate named regions across preview details", () => {
+    const html = renderToStaticMarkup(createElement("div", null,
+      createElement(StepDetail, { ...common, mode: "preview", requiredDocumentRole: "lender" }),
+      createElement(StepDetail, { ...common, title: "Confirm the title checklist", mode: "preview", requiredDocumentRole: "title company" }),
+    ));
+    expect(html.match(/<h2[^>]*>Documents<\/h2>/g)).toHaveLength(2);
+    expect(html).not.toMatch(/<section[^>]*aria-label=/);
+    expect(html).toContain("Ask your lender for the signed copy");
+    expect(html).toContain("Ask your title company for the signed copy");
+    expect(html).not.toContain("PRIVATE-STEP-ID"); expect(html).not.toContain("Mark done");
+  });
 });

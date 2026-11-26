@@ -1,7 +1,7 @@
 import "server-only";
-import { and, eq, isNull, lt } from "drizzle-orm";
+import { and, eq, isNull, lt, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { deals, documents, homes, plans, planStepOrigins, ruleSources, ruleVersionSources, searches, stepDocuments, steps, type PlanFacts } from "../db/schema";
+import { deals, documents, homes, plans, planStepOrigins, ruleSources, ruleVersionSources, searches, statePackReleases, stateRuleVersions, stepDocuments, steps, type PlanFacts } from "../db/schema";
 import { searchAvailable } from "../data-rights/guards";
 import { currentMember, effectiveAssignment, planContext, uuidPattern, type Context, type Step } from "../deals/context";
 import { documentVisible, stepActionPermission } from "../deals/access";
@@ -31,10 +31,11 @@ import type { CompletionView } from "./completion";
 import type { DateProposal, Phase } from "./origins";
 
 export type PlanScreenHome = { id: string; address: string | null; addressKey: string };
+export type CalendarEvidence = { calendarId: string; version: number; coverageStart: string; coverageEnd: string };
 export type PlanScreenOrigin = {
   kind: "national" | "rule" | "gap"; contextKey: string; semanticKey: string;
   phase: Phase; order: number; asOf: string; asOfZone: string;
-  templateVerifiedOn: string | null; askRole: string | null; fullText: string;
+  templateVerifiedOn: string | null; askRole: string | null; fullText: string; requiredDocumentCode?: string | null;
 };
 export type PlanScreenRow = {
   id: string; dealId: string | null; title: string; reason: string; domain: string;
@@ -47,7 +48,7 @@ export type PlanScreenRow = {
 };
 export type PlanPreviewRow = {
   title: string; fullText: string; reason: string; phase: Phase; ownerRole: string | null;
-  ownerLabel: string | null; domain: string | null; askRole: string | null;
+  ownerLabel: string | null; domain: string | null; askRole: string | null; requiredDocumentRole: string | null;
   source: RuleSourceView & { ruleId: string | null; ruleVersion: string | null };
   date: StepDateView; notice: string; asOf: string | null; asOfZone: string | null;
   orderingGroup: 5;
@@ -74,7 +75,7 @@ export type PlanScreen = PlanScreenPreview | PlanScreenStored | PlanScreenFailur
 export type PlanStepDetail = PlanScreenFailure | {
   ok: true; mode: "stored"; searchName: string; context: PlanScreenHome | null;
   activeHome: PlanScreenHome | null; phase: "before_contract" | "under_contract";
-  row: PlanScreenRow; completion: CompletionView; documents: { title: string | null; available: boolean }[];
+  row: PlanScreenRow; completion: CompletionView; documents: { title: string | null; available: boolean; metadataOnly: boolean }[]; dateCalendar: CalendarEvidence | null; requiredDocumentRole: string | null;
 };
 
 
@@ -93,14 +94,15 @@ function conventionView(value: unknown) {
   const convention = record(value), period = record(convention.period);
   return { zone: text(convention.propertyZone), cutoff: text(period.cutoff), computedUtc: text(convention.computedUtc) };
 }
-function derivation(value: unknown, fromOn: string | null = null, days: number | null = null, basis: string | null = null, includeInputEvidence = true): StepDateView["derivation"] {
+function derivation(value: unknown, fromOn: string | null = null, days: number | null = null, basis: string | null = null, includeInputEvidence = true, calendar: CalendarEvidence | null = null): StepDateView["derivation"] {
   const convention = record(value), period = record(convention.period), annual = record(period.annual), offset = record(period.offset);
   if (!Object.keys(convention).length && fromOn === null && days === null && basis === null) return [];
   const inputs = record(convention.inputs), anchor = text(period.anchor), anchorChoice = record(period.anchorChoice);
   const anchorValue = record(record(anchor ? inputs[anchor] : null).value);
   const dayInput = text(record(offset.days).fact), dayValue = dayInput ? record(inputs[dayInput]).value : undefined;
   const actualDays = days ?? (typeof offset.days === "number" ? offset.days : includeInputEvidence && typeof dayValue === "number" ? dayValue : null);
-  const absolute = record(convention.absoluteDate), coverage = record(convention.calendarCoverage);
+  const absolute = record(convention.absoluteDate);
+  const coverage = calendar && calendar.calendarId === period.calendarId && calendar.version === period.calendarVersion ? calendar : null;
   let utcOffset: string | null = null;
   const at = text(convention.computedUtc), zone = text(convention.propertyZone);
   if (at && zone && Number.isFinite(Date.parse(at))) {
@@ -114,7 +116,7 @@ function derivation(value: unknown, fromOn: string | null = null, days: number |
     { label: "Direction", value: text(offset.direction) },
     { label: "Include anchor", value: typeof period.includeAnchor === "boolean" ? String(period.includeAnchor) : null },
     { label: "Calendar", value: text(period.calendarId) }, { label: "Calendar version", value: typeof period.calendarVersion === "number" ? String(period.calendarVersion) : null },
-    { label: "Calendar coverage", value: text(coverage.start) && text(coverage.end) ? `${coverage.start} – ${coverage.end}` : null },
+    { label: "Calendar coverage", value: coverage ? `${coverage.coverageStart} – ${coverage.coverageEnd}` : null },
     { label: "Roll", value: text(period.roll) }, { label: "Cutoff", value: text(period.cutoff) },
     { label: "Property zone", value: zone }, { label: "UTC offset", value: utcOffset },
     { label: "Annual month", value: typeof annual.month === "number" ? String(annual.month) : null },
@@ -135,10 +137,15 @@ function derivation(value: unknown, fromOn: string | null = null, days: number |
 }
 
 // Pure presentation only: never recalculates a date or invents missing evidence.
-export function presentPlanDateProposal(proposal: DateProposal | null, missing: string[] = []): StepDateView {
+export function presentPlanDateProposal(proposal: DateProposal | null, missing: string[] = [], calendar: CalendarEvidence | null = null): StepDateView {
   if (!proposal) return { ...blankDate(), kind: missing.length ? "unresolved" : "none", missing: [...missing] };
   return { ...blankDate(), kind: proposal.on ? "proposed" : "unresolved", on: proposal.on,
-    ...conventionView(proposal.convention), missing: [...missing], derivation: derivation(proposal.convention) };
+    ...conventionView(proposal.convention), missing: [...missing], derivation: derivation(proposal.convention, null, null, null, true, calendar) };
+}
+function exactCalendar(evidence: Evidence, convention: unknown): CalendarEvidence | null {
+  const period = record(record(convention).period);
+  const found = evidence.packs.flatMap(pack => pack.calendars).find(calendar => calendar.calendarId === period.calendarId && calendar.version === period.calendarVersion);
+  return found ? { calendarId: found.calendarId, version: found.version, coverageStart: found.coverageStart, coverageEnd: found.coverageEnd } : null;
 }
 function preparedInput(facts: PlanFacts, home: Home | null, evidence: Evidence, privateUse: boolean, now: Date) {
   const state = home ? currentJurisdictions(home).jurisdictionState : null;
@@ -188,17 +195,20 @@ function sourceView(source: { kind: "manual" | "state_rule" | "document"; url: s
 }
 function previewRow(candidate: Candidate, evidence: Evidence, input: ReturnType<typeof preparedInput>, notice: string): PlanPreviewRow {
   const generated = candidate.generatedFields, proposal = candidate.dateProposal;
-  const date = presentPlanDateProposal(proposal);
+  const calendar = exactCalendar(evidence, proposal?.convention);
+  const date = presentPlanDateProposal(proposal, [], calendar);
+  const source = sourceView(generated.source, evidence, input, generated);
   // Previews expose the public rule descriptor, never saved input evidence.
-  if (proposal) date.derivation = derivation(proposal.convention, null, null, null, false);
+  if (proposal) date.derivation = derivation(proposal.convention, null, null, null, false, calendar);
   return { title: generated.title, fullText: generated.fullText, reason: generated.reason, phase: candidate.phase, ownerRole: generated.ownerRole, ownerLabel: label(generated.ownerRole), domain: generated.domain,
-    askRole: generated.askRole, source: { ...sourceView(generated.source, evidence, input, generated), ruleId: generated.source.ruleId, ruleVersion: generated.source.ruleVersion },
+    askRole: generated.askRole, requiredDocumentRole: generated.requiredDocumentCode ? source.askRole ?? "agent or attorney" : null,
+    source: { ...source, ruleId: generated.source.ruleId, ruleVersion: generated.source.ruleVersion },
     date, notice, asOf: generated.asOf, asOfZone: generated.asOfZone, orderingGroup: 5 };
 }
 function previewResult(input: ReturnType<typeof preparedInput>, evidence: Evidence, built: boolean, agent: boolean): PlanPreview {
   const proposal = proposePlan(input.input);
   const map = (candidate: Candidate) => previewRow(candidate, evidence, input, proposal.notice);
-  const later: PlanPreviewRow = { ...homesteadPreview, fullText: homesteadPreview.title, ownerRole: null, ownerLabel: null, domain: null, askRole: null,
+  const later: PlanPreviewRow = { ...homesteadPreview, fullText: homesteadPreview.title, ownerRole: null, ownerLabel: null, domain: null, askRole: null, requiredDocumentRole: null,
     source: { ...sourceView({ kind: "manual", url: null, quote: null, locator: null, ruleId: null, ruleVersion: null }, evidence, input), ruleId: null, ruleVersion: null },
     date: blankDate(), notice: proposal.notice, asOf: null, asOfZone: null, orderingGroup: 5 };
   // This is the canonical proposal computation and identity-free allowlist used
@@ -209,7 +219,7 @@ function previewResult(input: ReturnType<typeof preparedInput>, evidence: Eviden
 }
 function originView(origin: Origin): PlanScreenOrigin {
   const g = origin.generatedFields;
-  return { kind: origin.originKind, contextKey: origin.contextKey, semanticKey: origin.semanticKey, phase: origin.phase, order: g.order, asOf: g.asOf, asOfZone: g.asOfZone, templateVerifiedOn: g.templateVerifiedOn, askRole: g.askRole, fullText: g.fullText };
+  return { kind: origin.originKind, contextKey: origin.contextKey, semanticKey: origin.semanticKey, phase: origin.phase, order: g.order, asOf: g.asOf, asOfZone: g.asOfZone, templateVerifiedOn: g.templateVerifiedOn, askRole: g.askRole, fullText: g.fullText, requiredDocumentCode: g.requiredDocumentCode ?? null };
 }
 function readOnlyReason(origin: Origin | undefined, activeContext: string, terminated: boolean): PlanScreenRow["readOnlyReason"] {
   if (terminated) return "terminated";
@@ -226,7 +236,7 @@ function currentDateProposal(step: Step, origin: Origin | undefined, input: Retu
   const version = Number(step.sourceRuleVersion);
   return Number.isSafeInteger(version) ? calculateDateProposal(input.input, { ruleId: origin.semanticKey, version }) : null;
 }
-function dateView(step: Step, state: StepDateState, origin: Origin | undefined, input: ReturnType<typeof preparedInput>, ctx: Context, calculated: ReturnType<typeof currentDateProposal>) {
+function dateView(step: Step, state: StepDateState, origin: Origin | undefined, input: ReturnType<typeof preparedInput>, ctx: Context, calculated: ReturnType<typeof currentDateProposal>, evidence: Evidence) {
   const date = blankDate();
   date.zone = input.zone;
   if (state.kind !== "none") {
@@ -237,13 +247,13 @@ function dateView(step: Step, state: StepDateState, origin: Origin | undefined, 
     }
     if (state.kind === "confirmed") {
       Object.assign(date, conventionView(step.countingConvention));
-      date.derivation = derivation(step.countingConvention, step.countsFromOn, step.periodDays, step.dayBasis);
+      date.derivation = derivation(step.countingConvention, step.countsFromOn, step.periodDays, step.dayBasis, true, exactCalendar(evidence, step.countingConvention));
     }
     return date;
   }
   if (calculated) {
     if (calculated.eligible) {
-      Object.assign(date, presentPlanDateProposal(calculated.proposal, calculated.questions));
+      Object.assign(date, presentPlanDateProposal(calculated.proposal, calculated.questions, exactCalendar(evidence, calculated.proposal.convention)));
     } else if (origin?.dateProposal) {
       date.kind = "unresolved";
       date.missing = calculated.questions;
@@ -276,7 +286,8 @@ function compareRows(a: PlanScreenRow, b: PlanScreenRow) {
 }
 function laterRow(row: PlanScreenRow, notice: string): PlanPreviewRow {
   return { title: row.title, fullText: row.origin?.fullText ?? row.title, reason: row.reason, phase: row.origin?.phase ?? "post_close", ownerRole: row.ownerRole, ownerLabel: row.ownerLabel, domain: row.domain,
-    askRole: row.origin?.askRole ?? null, source: { ...row.source, ruleId: row.source.pin?.ruleId ?? null, ruleVersion: row.source.pin?.ruleVersion ?? null },
+    askRole: row.origin?.askRole ?? null, requiredDocumentRole: row.origin?.requiredDocumentCode ? row.source.askRole ?? "agent or attorney" : null,
+    source: { ...row.source, ruleId: row.source.pin?.ruleId ?? null, ruleVersion: row.source.pin?.ruleVersion ?? null },
     date: row.date, notice, asOf: row.origin?.asOf ?? null, asOfZone: row.origin?.asOfZone ?? null, orderingGroup: 5 };
 }
 
@@ -284,7 +295,7 @@ export function chooseNextPlanStep(open: readonly PlanScreenRow[], afterClosing:
   return (open.length ? open : afterClosing).find(row => row.canChange) ?? null;
 }
 
-type Snapshot = { screen: PlanScreen; rows: Map<string, PlanScreenRow> };
+type Snapshot = { screen: PlanScreen; rows: Map<string, PlanScreenRow>; dateCalendar?: CalendarEvidence | null };
 async function authorization(tx: DomainTx, actor: string | null, searchId: string, householdOnly = false) {
   if (!actor) return { ok: false as const, code: "unauthenticated" as const };
   if (!uuidPattern.test(searchId) || !await searchAvailable(tx, searchId)) return unavailable();
@@ -308,9 +319,13 @@ async function snapshot(tx: DomainTx, actor: string | null, searchId: string, re
   if (requestedHomeId && !home) return { screen: unavailable(), rows };
   const differentHome = requestedHomeId !== undefined && requestedHomeId !== activeId;
   const household = isHousehold(auth.role), built = plan ? await hasBuiltPlan(tx, plan.id) : false;
+  const pinnedStates = household && plan ? await tx.selectDistinct({ state: statePackReleases.state }).from(steps)
+    .innerJoin(stateRuleVersions, and(eq(stateRuleVersions.ruleId, steps.sourceRuleKey), eq(sql`${stateRuleVersions.version}::text`, steps.sourceRuleVersion)))
+    .innerJoin(statePackReleases, eq(statePackReleases.id, stateRuleVersions.packId))
+    .where(and(eq(steps.planId, plan.id), eq(steps.sourceKind, "state_rule"))) : [];
   // Historical geography retrieves immutable source metadata only. Current
   // applicability facts still go exclusively through currentJurisdictions.
-  const states = [...new Set(savedHomes.flatMap(saved => [currentJurisdictions(saved).jurisdictionState, saved.jurisdictionState])
+  const states = [...new Set([...savedHomes.flatMap(saved => [currentJurisdictions(saved).jurisdictionState, saved.jurisdictionState]), ...pinnedStates.map(pin => pin.state)]
     .filter((state): state is string => typeof state === "string" && /^[A-Z]{2}$/.test(state)))];
   const now = new Date();
   const overdue = await tx.select({ ruleId: ruleVersionSources.ruleId, version: ruleVersionSources.version }).from(ruleVersionSources)
@@ -344,6 +359,7 @@ async function snapshot(tx: DomainTx, actor: string | null, searchId: string, re
   inputs.set(contextKey(home), input);
   const activeContext = contextKey(activeHome);
   const groups: PlanScreenStored["groups"] = { open: [], later: [...preview.later], completed: [], earlier: [], afterClosing: [] };
+  let dateCalendar: CalendarEvidence | null = null;
   for (const step of stepRows) {
     const origin = originsById.get(step.id), deal = ctx.dealRows.find(deal => deal.id === step.dealId);
     if (step.dealId && !deal) continue;
@@ -358,7 +374,8 @@ async function snapshot(tx: DomainTx, actor: string | null, searchId: string, re
     const permission = await stepActionPermission(tx, stepCtx, step, "complete", assignment);
     const readOnly = readOnlyReason(origin, activeContext, deal?.status === "terminated");
     const calculated = currentDateProposal(step, origin, currentInput);
-    const date = dateView(step, dates.get(step.id) ?? { kind: "none" }, origin, currentInput, ctx, calculated);
+    if (step.id === detailStepId && calculated?.eligible) dateCalendar = exactCalendar(evidence, calculated.proposal.convention);
+    const date = dateView(step, dates.get(step.id) ?? { kind: "none" }, origin, currentInput, ctx, calculated, evidence);
     const source = sourceView({ kind: step.sourceKind as RuleSourceView["kind"], url: step.sourceUrl, quote: step.sourceQuote, locator: step.sourceLocator, ruleId: step.sourceRuleKey, ruleVersion: step.sourceRuleVersion }, evidence, currentInput, origin?.generatedFields, available);
     if (!available) source.warnings.push(step.sourceKind === "manual" ? dealCopy.sourceNotOnFile : dealCopy.sourceUnavailable);
     const row: PlanScreenRow = { id: step.id, dealId: step.dealId, title: step.title, reason: step.reason, domain: step.domain, ownerRole: step.ownerRole, assignedUserId: assignment,
@@ -376,7 +393,7 @@ async function snapshot(tx: DomainTx, actor: string | null, searchId: string, re
   groups.afterClosing.sort(compareRows); groups.earlier.sort(compareRows);
   groups.completed.sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? "") || a.id.localeCompare(b.id));
   return { screen: { ...base, mode: "stored", household: true, groups, counts: { open: groups.open.length, later: groups.later.length, completed: groups.completed.length, earlier: groups.earlier.length, afterClosing: groups.afterClosing.length },
-    nextUp: chooseNextPlanStep(groups.open, groups.afterClosing), notice: preview.notice, guidance: preview.guidance, reviewGaps: preview.reviewGaps }, rows };
+    nextUp: chooseNextPlanStep(groups.open, groups.afterClosing), notice: preview.notice, guidance: preview.guidance, reviewGaps: preview.reviewGaps }, rows, dateCalendar };
 }
 
 export async function readPlanScreen(actor: string | null, searchId: string, homeId?: string | null): Promise<PlanScreen> {
@@ -393,11 +410,13 @@ export async function readPlanStepDetail(actor: string | null, searchId: string,
     const attached = await tx.select({ doc: documents }).from(stepDocuments).innerJoin(documents, eq(documents.id, stepDocuments.documentId)).where(eq(stepDocuments.stepId, stepId));
     const ctx = await planContext(tx, actor, searchId, row.dealId, renderState(), true);
     if (!ctx.ok) return unavailable();
-    const visible: { title: string | null; available: boolean }[] = [];
+    const visible: { title: string | null; available: boolean; metadataOnly: boolean }[] = [];
+    const requiredCode = row.origin?.requiredDocumentCode;
     for (const { doc } of attached) {
       const allowed = await documentVisible(tx, ctx, doc);
-      visible.push({ title: allowed ? doc.title : null, available: allowed });
+      visible.push({ title: allowed ? doc.title : null, available: allowed, metadataOnly: !(allowed && doc.storageRef) });
     }
-    return { ok: true, mode: "stored", searchName: found.screen.searchName, context: found.screen.context, activeHome: found.screen.activeHome, phase: found.screen.phase, row, completion: completion.view, documents: visible };
+    const requiredDocumentRole = requiredCode ? row.source.askRole ?? "agent or attorney" : null;
+    return { ok: true, mode: "stored", searchName: found.screen.searchName, context: found.screen.context, activeHome: found.screen.activeHome, phase: found.screen.phase, row, completion: completion.view, documents: visible, dateCalendar: found.dateCalendar ?? null, requiredDocumentRole };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }

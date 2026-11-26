@@ -8,4 +8,7 @@ describe("docs/specs/plan.md · failed Plan actions", () => {
   it("never echoes arbitrary server error text into the Plan", () => {
     expect(planActionError("PRIVATE-DATABASE-DETAIL")).toBe(planCopy.actionFailed);
   });
+  it("preserves the fixed unreadable-intake failure on mutations", () => {
+    expect(planActionError("intake_unreadable")).toBe(planCopy.unreadable);
+  });
 });

@@ -55,7 +55,7 @@ export function DateConfirmation({ searchId, stepId, label = "Confirm date", onS
       {pending && !view ? <p role="status">{copy.loadingDate}</p> : null}
       {view ? <div className="grid min-w-0 gap-4 break-words [overflow-wrap:anywhere]">
         <p className="font-semibold">{view.title}</p>
-        <p className="text-sm">{copy.dateLabels[view.date.kind]}{view.date.on ? <> · <EvidenceDate value={view.date.on} /></> : null}</p>
+        <p className="text-sm">{copy.dateLabels[view.date.kind]}{view.date.on ? <> · <EvidenceDate value={view.date.on} /></> : null}{view.date.kind === "proposed" || view.date.kind === "unresolved" ? ` · ${copy.confirmDateInputs(view.source.askRole ?? "agent or attorney")}` : null}</p>
         <p className="text-sm text-muted">{view.date.cutoff ? `${view.date.cutoff} · ${view.date.zone ?? copy.notOnFile}` : `${copy.noCutoff} · ${copy.ask(view.source.askRole ?? "agent or attorney")}`}</p>
         {view.date.computedUtc ? <p className="text-sm">{copy.calculatedInstant}: {view.date.computedUtc}</p> : null}
         <dl className="grid text-sm">{view.date.derivation.map((row, i) => <div key={i} className="grid grid-cols-2 gap-3 border-t border-line py-2"><dt className="text-muted">{row.label}</dt><dd className="min-w-0 text-right">{row.value ?? copy.notOnFile}</dd></div>)}</dl>

@@ -43,7 +43,7 @@ export async function readDateConfirmationAction(searchId: string, stepId: strin
     if (detail.completion.version !== view.expectedVersion) return { ok: false as const, code: "stale_step" as const };
     return { ok: true as const, title: detail.row.title, eligible: view.eligible,
       expectedVersion: view.expectedVersion, expectedProposalHash: view.expectedProposalHash,
-      date: presentPlanDateProposal(view.proposal, view.questions), source: detail.row.source };
+      date: presentPlanDateProposal(view.proposal, view.questions, detail.dateCalendar), source: detail.row.source };
   } catch (error) {
     logEvent({ level: "error", msg: "plan generation failed", event: "plan.failed", searchId, error });
     return { ok: false as const, code: "failed" as const };

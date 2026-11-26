@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { preparePlanRequest } from "../../app/s/[searchId]/plan/plan-request";
-import type { PlanScreenBase } from "../../lib/plans/screen";
-const view: PlanScreenBase = { ok: true, searchName: "Search", context: { id: "home-A", address: "A", addressKey: "address-A" }, activeHome: null, phase: "before_contract", built: false, revision: 1, household: true, canUseHome: true, canBuild: false, canRefresh: false };
+import { preparePlanRequest, type PlanControlsView } from "../../app/s/[searchId]/plan/plan-request";
+const view: PlanControlsView = { context: { id: "home-A", addressKey: "address-A" }, revision: 1, canUseHome: true, canBuild: false, canRefresh: false };
 describe("docs/specs/plan.md · retry identity", () => {
   it("never replays a possibly committed Use home A as success for home B", () => {
     const a = preparePlanRequest(null, "search", "context", view, () => "request-A");
-    const b = preparePlanRequest(a, "search", "context", { ...view, context: { id: "home-B", address: "B", addressKey: "address-B" } }, () => "request-B");
+    const b = preparePlanRequest(a, "search", "context", { ...view, context: { id: "home-B", addressKey: "address-B" } }, () => "request-B");
     expect(b.input).toMatchObject({ mutationId: "request-B", homeId: "home-B", addressKey: "address-B" });
   });
   it("retries the exact original payload after an ambiguous response even when revision changes", () => {

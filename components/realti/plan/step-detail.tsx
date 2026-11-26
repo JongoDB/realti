@@ -24,7 +24,8 @@ type DetailFields = {
   backHref: string;
   source: RuleSourceView;
   date: StepDateView;
-  documents?: { title: string | null; available: boolean }[];
+  documents?: { title: string | null; available: boolean; metadataOnly?: boolean }[];
+  requiredDocumentRole?: string | null;
 };
 export type StepDetailProps = DetailFields & (
   | { mode: "stored"; searchId: string; completion: CompletionView; actions?: ReactNode }
@@ -56,7 +57,7 @@ export function StepDetail(props: StepDetailProps) {
     <RuleSource value={props.source} />
     <section className="grid min-w-0 gap-3 rounded-card border border-line bg-surface p-4 lg:p-[18px]">
       <h2 className="font-display text-[19px] font-bold tracking-[-0.02em]">{copy.dateTitle}</h2>
-      <p className="text-sm font-semibold">{date.kind === "legacy" ? `${copy.dateLabels.legacy} · ${ask}` : copy.dateLabels[date.kind]}</p>
+      <p className="text-sm font-semibold">{date.kind === "legacy" ? `${copy.dateLabels.legacy} · ${ask}` : copy.dateLabels[date.kind]}{date.kind === "proposed" || date.kind === "unresolved" ? ` · ${copy.confirmDateInputs(props.source.askRole ?? "agent or attorney")}` : null}</p>
       {date.on ? <p><EvidenceDate value={date.on} /></p> : null}
       {date.on ? <p className="text-sm text-muted">{date.cutoff ? `${date.cutoff} · ${date.zone ?? copy.notOnFile}` : `${copy.noCutoff} · ${ask}`}</p> : null}
       {date.on && date.cutoff && date.computedUtc ? <p className="text-sm"><CutoffInstant at={date.computedUtc} zone={date.zone} /></p> : null}
@@ -65,9 +66,10 @@ export function StepDetail(props: StepDetailProps) {
       {date.missing.length ? <ul className="grid gap-2 text-sm">{date.missing.map((missing, index) => <li key={index}>{missing}</li>)}</ul> : null}
       {date.derivation.length ? <dl className="grid min-w-0 text-sm">{date.derivation.map((row, index) => <div key={index} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-3 border-t border-line py-2"><dt className="text-muted">{row.label}</dt><dd className="min-w-0 break-words text-right">{row.value ?? copy.notOnFile}</dd></div>)}</dl> : null}
     </section>
-    {props.documents ? <section aria-label={copy.documentsTitle} className="grid min-w-0 gap-3 rounded-card border border-line bg-surface p-4 lg:p-[18px]">
+    {props.documents || props.requiredDocumentRole ? <section className="grid min-w-0 gap-3 rounded-card border border-line bg-surface p-4 lg:p-[18px]">
       <h2 className="font-display text-[19px] font-bold tracking-[-0.02em]">{copy.documentsTitle}</h2>
-      {props.documents.length ? <ul className="grid gap-2 text-sm">{props.documents.map((doc, index) => <li key={index}>{doc.available ? doc.title ?? copy.documentNotOnFile : copy.documentNotOnFile}</li>)}</ul> : <p className="text-sm text-muted">{copy.documentNotOnFile}</p>}
+      {props.documents?.length ? <ul className="grid gap-2 text-sm">{props.documents.map((doc, index) => <li key={index}>{doc.available ? doc.title ?? copy.documentNotOnFile : copy.documentNotOnFile}{doc.available && doc.metadataOnly ? <p className="text-muted">{copy.fileNotOnFile}</p> : null}</li>)}</ul> : <p className="text-sm text-muted">{copy.documentNotOnFile}</p>}
+      {props.requiredDocumentRole ? <p className="text-sm text-muted">{copy.missingDocument(props.requiredDocumentRole)}</p> : null}
     </section> : null}
     {props.mode === "stored" ? <>
       {props.actions}
