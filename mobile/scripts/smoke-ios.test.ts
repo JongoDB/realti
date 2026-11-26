@@ -320,6 +320,15 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
     expect(flow('unreachable')).toContainEqual({ assertVisible: "Couldn't reach Realti" });
   });
 
+  it('opens Search settings from the visible web People header before the intake proof', () => {
+    const shell = flow('shell');
+    const people = shell.findIndex(step => step.takeScreenshot === 'people-header');
+    expect(people).toBeGreaterThan(0);
+    expect(shell[people + 1]).toEqual({ tapOn: 'Your account, Bea' });
+    expect(shell[people + 2]).toEqual({ tapOn: 'Search settings' });
+    expect(shell.slice(people + 3)).toContainEqual({ extendedWaitUntil: { visible: 'Saved home', timeout: 15000 } });
+  });
+
   it('opens Plan through its native tab and People through the header after the Brief back-gesture proof', () => {
     const shell = flow('shell');
     const plan = shell.findIndex(step => tapId(step) === 'native-tab-plan');

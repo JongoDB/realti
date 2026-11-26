@@ -55,13 +55,8 @@ appId: com.jongodb.realti
 - assertNotVisible:
     id: native-tab-people
 - takeScreenshot: people-header
-- tapOn:
-    id: native-tab-homes
-- scrollUntilVisible:
-    element:
-      text: Open home, Smoke fixture home
-    direction: DOWN
-- tapOn: Open home, Smoke fixture home
+# This web header has the account menu. Homes and its immersive detail were
+# already covered in the measured phases and don't provide this header.
 - tapOn: Your account, Bea
 - tapOn: Search settings
 - scrollUntilVisible:
