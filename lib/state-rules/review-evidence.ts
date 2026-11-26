@@ -5,6 +5,7 @@ import { checkSourceUrl, validateSource } from "./source-rights";
 import { pageNumbers } from "./source-text";
 import type { SnapshotSection } from "./ai-types";
 import type { RuleCandidateContext, RuleEvidenceView } from "./review-types";
+import { sourceCheckWindow } from "./freshness";
 
 export const evidenceDigest = (value: unknown) => createHash("sha256").update(canonicalJson(value)).digest("hex");
 
@@ -48,7 +49,7 @@ export async function snapshotEvidence(db: RulesConnection, sourceId: string, sn
   const latest = (await db.query<{ snapshot_hash: string | null }>(`SELECT snapshot_hash FROM rule_source_observations
     WHERE source_id=$1 AND status='success' ORDER BY retrieved_at DESC,id DESC LIMIT 1`, [sourceId])).rows[0];
   const current = row.health === "healthy" && !!row.last_success_at && latest?.snapshot_hash === snapshotHash &&
-    new Date(row.last_success_at).getTime() <= now.getTime() && new Date(row.next_due_at).getTime() >= now.getTime();
+    new Date(row.last_success_at).getTime() <= now.getTime() && !sourceCheckWindow({ intervalDays: row.interval_days, lastSuccessAt: row.last_success_at, nextDueAt: row.next_due_at }, now).overdue;
   return { ok: true as const, row, current };
 }
 

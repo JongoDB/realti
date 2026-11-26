@@ -8,6 +8,8 @@ import { hostDelay, liveFirecrawl, reserveIngestion, settleIngestion } from "./j
 import { ingestionTransaction } from "./persistence";
 import { publicAddress } from "./source-preflight";
 import { checkSourceUrl, validateSource } from "./source-rights";
+import { invalidateSourceChange, recordSourceOverdue } from "./source-invalidation";
+import { sourceCheckWindow } from "./freshness";
 import { IngestionError, type FetchEvidence, type IngestionOptions, type IngestionResult, type Source, type SourceDb, type SourceKind } from "./source-types";
 
 export async function registerSource(db: SourceDb, input: unknown): Promise<void> {
@@ -50,6 +52,12 @@ export async function ingestSource(db: SourceDb, sourceId: string, options: Inge
   // Before DNS, robots, preflight, or the provider. Fakes need no credentials.
   if(live && !gate.enabled) return {status:"disabled",code:"live_disabled"};
   const source=await sourceById(db,sourceId);
+  // Recovery must not make a pre-overdue independent check authoritative again.
+  // Commit the deadline fence before any preflight/provider work can succeed.
+  await ingestionTransaction(db,async()=>{
+    const current=(await db.query<{intervalDays:number;lastSuccessAt:Date|string|null;nextDueAt:Date|string}>(`SELECT interval_days AS "intervalDays",last_success_at AS "lastSuccessAt",next_due_at AS "nextDueAt" FROM rule_sources WHERE source_id=$1 FOR UPDATE`,[sourceId])).rows[0];
+    if(current){const window=sourceCheckWindow(current,now);if(window.overdue)await recordSourceOverdue(db,sourceId,window.deadline,now);}
+  },false);
   const maxPages=source.maxPdfPages ?? rulePdfMaxPages;
   const reservation=await reserveIngestion(db,source,options.idempotencyKey,maxPages+1,gate.cap,live,now,options.expectedLastAttemptAt);
   if(!reservation.ok) return {status:"postponed",code:reservation.code,jobId:reservation.jobId};
@@ -74,11 +82,16 @@ export async function ingestSource(db: SourceDb, sourceId: string, options: Inge
       // touches immutable source/hash rows, protected by unique keys and FKs.
       const claim=await db.query("UPDATE rule_jobs SET state='leased' WHERE id=$1 AND state='leased' AND attempts=$2 AND lease_until>$3 RETURNING id",[jobId,attempt,live?new Date():now]);
       if(!claim.rows.length)throw new IngestionError("lease_lost");
+      // Serialize successful transitions of this source before inspecting its
+      // previous observation. Separate jobs cannot both claim the same change.
+      await db.query("SELECT source_id FROM rule_sources WHERE source_id=$1 FOR UPDATE",[sourceId]);
+      const previous=(await db.query<{snapshot_hash:string|null}>("SELECT snapshot_hash FROM rule_source_observations WHERE source_id=$1 AND status IN ('success','imported') ORDER BY retrieved_at DESC,id DESC LIMIT 1",[sourceId])).rows[0];
       await db.query(`INSERT INTO rule_source_snapshots (source_id,hash,normalized_text,final_url,fetched_at,provider_version,parser_version,normalization_version,page_map)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$9,$8) ON CONFLICT (source_id,hash) DO NOTHING`,[sourceId,hash,text,evidence.finalUrl,evidence.retrievedAt,evidence.providerVersion,evidence.parserVersion,JSON.stringify(pages),normalizationVersion]);
       await db.query("INSERT INTO rule_source_observations (source_id,snapshot_hash,attempted_at,retrieved_at,status,robots_decision) VALUES ($1,$2,$3,$4,'success','allowed')",[sourceId,hash,now,evidence.retrievedAt]);
       const due=new Date(evidence.retrievedAt); due.setUTCDate(due.getUTCDate()+source.intervalDays); due.setUTCHours(23,59,59,0);
       await db.query("UPDATE rule_sources SET last_success_at=$2,next_due_at=$3,health='healthy' WHERE source_id=$1",[sourceId,evidence.retrievedAt,due]);
+      if(previous?.snapshot_hash && previous.snapshot_hash!==hash)await invalidateSourceChange(db,{sourceId,oldHash:previous.snapshot_hash,newHash:hash,jobId,now:live?new Date():now});
       await settleIngestion(db,jobId,credits,"succeeded",null,live?new Date():now);
     },false,"10s");
     logEvent({event:"rules.ingested",msg:"Rule source checked",sourceId,jobId,contentHash:hash});
@@ -86,7 +99,7 @@ export async function ingestSource(db: SourceDb, sourceId: string, options: Inge
   } catch(error) {
     const code=error instanceof IngestionError?error.code:"ingestion_failed";
     if(error instanceof IngestionError && error.robotsDecision!=="not_checked") robots=error.robotsDecision;
-    const postponed=["robots_unavailable","preflight_timeout","crawl_delay","ingestion_busy"].includes(code);
+    const postponed=["robots_unavailable","preflight_timeout","crawl_delay","ingestion_busy","rate_limited","concurrency_limited"].includes(code);
     await ingestionTransaction(db,async () => {
       if(!postponed) {
         await db.query("INSERT INTO rule_source_observations (source_id,attempted_at,status,robots_decision) VALUES ($1,$2,'failure',$3)",[sourceId,now,robots]);

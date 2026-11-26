@@ -9,6 +9,7 @@ import { isRulesOwner, reviewTransaction, seedImportedRuleStatuses } from "./rev
 import type { RulesConnection } from "./persistence";
 import type { ReviewActor, ReviewResult, RuleCandidateContext } from "./review-types";
 import { isOperationalReviewCause, operationalReviewCauses } from "./review-policy";
+import { sourceRecheckAllowed } from "./source-retarget";
 
 const allowance=z.enum(["initial","monthly"]);
 const revision=z.number().int().positive();
@@ -25,6 +26,7 @@ type Work={stage:"draft";input:DraftInput}|{stage:"check";input:CheckInput};
 type Cursor={work:Work;workHash:string};
 type Target={rule:Rule;context:RuleCandidateContext;itemId:string|null;revision:number;status?:string};
 type Environment=Readonly<Record<string,string|undefined>>;
+type Principal={kind:"owner";actor:ReviewActor}|{kind:"source-recheck"};
 const pendingCode="billing_unsettled";
 
 function candidateContext(raw:unknown):RuleCandidateContext|null {
@@ -110,8 +112,8 @@ async function initialDraftingOpen(db:RulesConnection,state:string,stableRuleId:
  if((await db.query("SELECT id FROM rule_review_items WHERE dedupe_key=$1 AND cause='initial_drafting_closed' LIMIT 1",[`initial-closed:${state}`])).rows.length)return false;
  return !(await db.query("SELECT rule_id FROM state_rule_versions WHERE rule_id=$1 LIMIT 1",[stableRuleId])).rows.length;
 }
-async function run(db:RulesConnection,actor:ReviewActor,work:Work,env:Environment,ai:RuleAI,now:Date,retry=false,expectedWorkHash?:string):Promise<ReviewResult<{jobId:string;itemId?:string;revision?:number;result?:string}>>{
- if(!isRulesOwner(actor,env))return {ok:false,code:"not_found"};
+async function run(db:RulesConnection,principal:Principal,work:Work,env:Environment,ai:RuleAI,now:Date,retry=false,expectedWorkHash?:string):Promise<ReviewResult<{jobId:string;itemId?:string;revision?:number;result?:string}>>{
+ if(principal.kind==="owner"?!isRulesOwner(principal.actor,env):work.stage!=="check"||!("itemId" in work.input)||work.input.budgetBucket!=="monthly")return {ok:false,code:"not_found"};
  const available=ruleAIAvailability(env,work.input.budgetBucket);
  if(!available.enabled)return {ok:false,code:"disabled"};
  // Same logical work cannot reset its attempt limit by choosing a new request UUID.
@@ -122,11 +124,15 @@ async function run(db:RulesConnection,actor:ReviewActor,work:Work,env:Environmen
  const prepared=await budgetTransaction(db,async()=>{
   const privacy=(await db.query("SELECT id FROM rule_review_items WHERE cause='privacy_evidence' AND state='pending' LIMIT 1")).rows;
   if(privacy.length)return {ok:false as const,code:"privacy_evidence"};
-  if(work.stage==="draft"&&(await db.query("SELECT rule_id FROM state_rule_versions WHERE rule_id=$1 AND version=$2 LIMIT 1",[work.input.brief.ruleId,work.input.brief.version])).rows.length)return {ok:false as const,code:"version_exists"};
+  if(work.stage==="draft"){
+   await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,38))",[work.input.brief.ruleId]);
+   if((await db.query("SELECT rule_id FROM state_rule_versions WHERE rule_id=$1 AND version=$2 LIMIT 1",[work.input.brief.ruleId,work.input.brief.version])).rows.length)return {ok:false as const,code:"version_exists"};
+  }
   await db.query("UPDATE rule_jobs SET state='uncertain',error_code='lease_expired',finished_at=lease_until,lease_until=NULL WHERE job_type LIKE 'rule_ai_%' AND state='leased' AND lease_until<=$1",[now]);
   let selected:Target|undefined,sections:SnapshotSection[]=[];
   if(work.stage==="check"){
    const found=await target(db,work.input);if("code" in found)return {ok:false as const,code:found.code};selected=found;
+   if(principal.kind==="source-recheck"&&(!("itemId" in work.input)||!await sourceRecheckAllowed(db,work.input.itemId,found,now)))return {ok:false as const,code:"stale_rule"};
    const evidence=await evidenceForRule(db,selected!.rule,selected!.context,now,{rejectAmbiguousQuote:true});
    if(!evidence.ok){
     if(evidence.code==="ambiguous_quote")await queueFailure(db,selected.rule,"ambiguous_quote",workHash,"check",now);
@@ -168,6 +174,9 @@ async function run(db:RulesConnection,actor:ReviewActor,work:Work,env:Environmen
     if(!origin.rows.length)return {ok:false as const,code:"allowance_scope"};
    }
   }
+  // Preserve existing retry/allowance errors before rejecting a distinct draft
+  // whose requested version was allocated to another review candidate.
+  if(work.stage==="draft"&&(await db.query("SELECT id FROM rule_review_items WHERE rule_id=$1 AND version=$2 AND cause='candidate' LIMIT 1",[work.input.brief.ruleId,work.input.brief.version])).rows.length)return {ok:false as const,code:"version_exists"};
   let wire;
   try{wire=work.stage==="draft"?prepareDraftRequest(work.input.brief,sections,1,available.path!):prepareCheckRequest(selected!.rule,sections,available.path!);}
   catch(error){const code=error instanceof AIError?error.code:"invalid_input";await queueFailure(db,work.stage==="draft"?work.input.brief:selected!.rule,code,workHash,work.stage,now);return {ok:false as const,code};}
@@ -203,11 +212,15 @@ async function run(db:RulesConnection,actor:ReviewActor,work:Work,env:Environmen
     
     // Complete quote/source validation uses persisted evidence, not model source objects.
     const evidence=await evidenceForRule(db,candidate,context,new Date());if(!evidence.ok)throw new AIError("invalid_output",metadata);
+    await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,38))",[candidate.ruleId]);
+    if((await db.query(`SELECT rule_id FROM state_rule_versions WHERE rule_id=$1 AND version=$2
+     UNION ALL SELECT rule_id FROM rule_review_items WHERE rule_id=$1 AND version=$2 AND cause='candidate' LIMIT 1`,[candidate.ruleId,candidate.version])).rows.length)throw new AIError("invalid_output",metadata);
 
     itemId=(await db.query<{id:string}>(`INSERT INTO rule_review_items(rule_id,version,cause,dedupe_key,candidate,context,content_hash,evidence_hash,created_at,updated_at)
      VALUES($1,$2,'candidate',$3,$4,$5,$6,$7,$8,$8) RETURNING id`,[candidate.ruleId,candidate.version,`candidate:${workHash}`,JSON.stringify(candidate),JSON.stringify(context),ruleContentHash(candidate),evidence.evidenceHash,now])).rows[0].id;
    }else{
     const current=await target(db,work.input);if("code" in current)throw new AIError("incomplete",metadata);
+    if(principal.kind==="source-recheck"&&(!("itemId" in work.input)||!await sourceRecheckAllowed(db,work.input.itemId,current,new Date())))throw new AIError("incomplete",metadata);
     candidate=current.rule;
     if(ruleContentHash(candidate)!==ruleContentHash(selected!.rule))throw new AIError("incomplete",metadata);
     if(!("result" in output))throw new AIError("invalid_output",metadata);
@@ -219,7 +232,7 @@ async function run(db:RulesConnection,actor:ReviewActor,work:Work,env:Environmen
    await recordCheck(db,{id,itemId,candidate,contentHash,evidenceHash,result,findings,metadata:output.metadata,now,stage:work.stage});
    if(work.stage==="check"&&result!=="pass")await db.query(`INSERT INTO rule_review_items(rule_id,version,cause,dedupe_key,content_hash,evidence_hash,findings,created_at,updated_at,candidate,context)
     VALUES($1,$2,'checker',$3,$4,$5,$6,$7,$7,$8,$9) ON CONFLICT(dedupe_key) DO NOTHING`,[candidate.ruleId,candidate.version,`checker:${workHash}`,contentHash,evidenceHash,JSON.stringify(findings),now,JSON.stringify(candidate),JSON.stringify(selected!.itemId?{candidateItemId:selected!.itemId,ids:{ruleId:candidate.ruleId,version:candidate.version}}:{loadedRuleId:candidate.ruleId,loadedVersion:candidate.version})]);
-   await resolveOperationalFailures(db,actor,candidate,workHash,work.stage,now);
+   if(principal.kind==="owner")await resolveOperationalFailures(db,principal.actor,candidate,workHash,work.stage,now);
    await finish(db,id,work.stage,metadata,"succeeded",null,now);
    logEvent({event:work.stage==="draft"?"rules.ai_drafted":"rules.ai_checked",msg:"",ruleId:candidate.ruleId,ruleVersion:candidate.version,jobId:id,contentHash,evidenceHash,promptHash:output.metadata.promptHash,inputHash:output.metadata.inputHash,schemaVersion:1,effort:output.metadata.effort,inputTokens:output.metadata.usage?.inputTokens,outputTokens:output.metadata.usage?.outputTokens,reservedCostMicros:wire.reservedCostMicros,actualCostMicros:cost(work.stage,output.metadata)??undefined,requestedModel:output.metadata.requestedModel,returnedModel:output.metadata.returnedModel,provider:"anthropic",requestId:output.metadata.requestId});
    return {ok:true as const,jobId:id,...(itemId?{itemId}:{}),revision:selected?.revision??1,result};
@@ -251,12 +264,63 @@ async function finish(db:RulesConnection,id:string,stage:"draft"|"check",metadat
 export async function draftRule(db:RulesConnection,actor:ReviewActor,input:unknown,env:Environment,ai:RuleAI,now=new Date()){
  if(!isRulesOwner(actor,env))return {ok:false as const,code:"not_found"};
  const parsed=draftInput.safeParse(input);if(!parsed.success)return {ok:false as const,code:"validation"};
- return run(db,actor,{stage:"draft",input:parsed.data},env,ai,now);
+ return run(db,{kind:"owner",actor},{stage:"draft",input:parsed.data},env,ai,now);
 }
 export async function checkRule(db:RulesConnection,actor:ReviewActor,input:unknown,env:Environment,ai:RuleAI,now=new Date()){
  if(!isRulesOwner(actor,env))return {ok:false as const,code:"not_found"};
  const parsed=checkInput.safeParse(input);if(!parsed.success)return {ok:false as const,code:"validation"};
- return run(db,actor,{stage:"check",input:parsed.data},env,ai,now);
+ return run(db,{kind:"owner",actor},{stage:"check",input:parsed.data},env,ai,now);
+}
+export async function checkSourceRecheck(db:RulesConnection,input:unknown,env:Environment,ai:RuleAI,now=new Date()){
+ const parsed=z.strictObject({itemId:z.uuid(),expectedRevision:revision}).safeParse(input);
+ if(!parsed.success)return {ok:false as const,code:"validation"};
+ return run(db,{kind:"source-recheck"},{stage:"check",input:{...parsed.data,requestId:crypto.randomUUID(),budgetBucket:"monthly"}},env,ai,now);
+}
+
+type QueuedSourceRecheck={id:string;revision:number;createdAt:string};
+const sourceScanPosition=z.strictObject({id:z.uuid(),createdAt:z.string().max(100).refine(value=>Number.isFinite(Date.parse(value)))});
+async function nextSourceRecheckPage(db:RulesConnection,limit:number){
+ return reviewTransaction(db,async()=>{
+  await db.query(`INSERT INTO rule_jobs(job_type,idempotency_key,state) VALUES('rule_source_recheck_scan','inventory','pending')
+   ON CONFLICT(job_type,idempotency_key) DO NOTHING`);
+  const scan=(await db.query<{cursor:string|null}>("SELECT cursor FROM rule_jobs WHERE job_type='rule_source_recheck_scan' AND idempotency_key='inventory' FOR UPDATE")).rows[0];
+  let position:z.infer<typeof sourceScanPosition>|null=null;
+  try{const parsed=sourceScanPosition.safeParse(JSON.parse(scan.cursor??"null"));if(parsed.success)position=parsed.data;}catch{/* A legacy/invalid cursor starts a fresh bounded pass. */}
+  const select=(after:typeof position)=>db.query<QueuedSourceRecheck>(`SELECT i.id,i.revision,i.created_at::text AS "createdAt" FROM rule_review_items i
+   JOIN rule_status_projection p ON p.rule_id=i.rule_id AND p.version::text=i.context#>>'{recheck,parentVersion}'
+   WHERE i.cause='candidate' AND i.state='pending' AND i.revision=1 AND i.context->>'origin'='recheck'
+   AND p.status='needs-re-check' AND p.revision::text=i.context#>>'{recheck,parentRevision}'
+   AND ($2::timestamptz IS NULL OR (i.created_at,i.id)>($2::timestamptz,$3::uuid))
+   AND NOT EXISTS(SELECT 1 FROM rule_checks c WHERE c.review_item_id=i.id AND c.stage='check' AND c.content_hash=i.content_hash)
+   AND NOT EXISTS(SELECT 1 FROM rule_jobs j WHERE j.job_type='rule_ai_check'
+    AND (CASE WHEN j.job_type='rule_ai_check' THEN j.cursor::jsonb ELSE NULL END)#>>'{work,input,itemId}'=i.id::text
+    AND (CASE WHEN j.job_type='rule_ai_check' THEN j.cursor::jsonb ELSE NULL END)#>>'{work,input,expectedRevision}'=i.revision::text)
+   ORDER BY i.created_at,i.id LIMIT $1`,[limit,after?.createdAt??null,after?.id??null]);
+  let items=(await select(position)).rows;
+  if(!items.length&&position)items=(await select(null)).rows;
+  const last=items.at(-1);
+  // This is a scan position, not a claim of completed work. Advance before I/O
+  // so denied entries cannot starve later work; pending items recur on wrap.
+  // Keep PostgreSQL's full timestamp precision, not a millisecond JS Date.
+  await db.query("UPDATE rule_jobs SET cursor=$1 WHERE job_type='rule_source_recheck_scan' AND idempotency_key='inventory'",[last?JSON.stringify({id:last.id,createdAt:last.createdAt}):null]);
+  return items;
+ });
+}
+
+// Runs only persisted retarget candidates. Existing attempt receipts, including
+// uncertain bills, prevent repeated dispatch and do not starve later candidates.
+// Call outside a caller transaction: scan admission commits before provider I/O.
+export async function runQueuedSourceRechecks(db:RulesConnection,options:{env:Environment;ai:RuleAI;now:Date;maxChecks?:number}){
+ const result={attempted:0,checked:0,skipped:0};
+ const requested=options.maxChecks??2;
+ if(!Number.isInteger(requested)||requested<1||!ruleAIAvailability(options.env,"monthly").enabled)return result;
+ const items=await nextSourceRecheckPage(db,Math.min(8,requested));
+ for(const item of items){
+  result.attempted++;
+  const checked=await checkSourceRecheck(db,{itemId:item.id,expectedRevision:Number(item.revision)},options.env,options.ai,options.now);
+  if(checked.ok)result.checked++;else result.skipped++;
+ }
+ return result;
 }
 export async function retryRuleAI(db:RulesConnection,actor:ReviewActor,input:unknown,env:Environment,ai:RuleAI,now=new Date()){
  if(!isRulesOwner(actor,env))return {ok:false as const,code:"not_found"};
@@ -266,7 +330,7 @@ export async function retryRuleAI(db:RulesConnection,actor:ReviewActor,input:unk
  if(!row.settled_at)return {ok:false as const,code:"billing_unsettled"};
  if(row.state!=="failed")return {ok:false as const,code:"invalid_transition"};
  const cursor=JSON.parse(row.cursor) as Cursor;
- return run(db,actor,cursor.work,env,ai,now,true,cursor.workHash);
+ return run(db,{kind:"owner",actor},cursor.work,env,ai,now,true,cursor.workHash);
 }
 export async function settleRuleAICost(db:RulesConnection,actor:ReviewActor,input:unknown,env:Environment,now=new Date()):Promise<ReviewResult>{
  if(!isRulesOwner(actor,env))return {ok:false,code:"not_found"};
