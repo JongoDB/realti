@@ -41,6 +41,10 @@ function isSameDocumentNavigation(previous: string, next: string) {
     return before.href === after.href;
   } catch { return false; }
 }
+function documentPath(value: string) {
+  const url = new URL(value);
+  return `${url.pathname}${url.search}`;
+}
 export function ShellWebView({ source, navigation, origin, version, build, login, incoming, unauthorized, recordPage, addPasskey, refreshRequest, retryHandoff, committed, renderNativePage }: Props) {
   const webView = useRef<WebView<unknown>>(null);
   const insets = useSafeAreaInsets();
@@ -215,7 +219,15 @@ export function ShellWebView({ source, navigation, origin, version, build, login
       pendingWebPath.current = null; pendingWebMode.current = 'push';
       updateBackTarget();
     }
+    loadingURL.current = url;
     return false;
+  }
+
+  function matchesPendingDestination(url: string) {
+    return isServerPage(url, origin) && (pendingWebPath.current === null || documentPath(url) === pendingWebPath.current);
+  }
+  function matchesActiveDestination(url: string) {
+    return isServerPage(url, origin) && documentPath(url) === (pendingWebPath.current ?? documentPath(loadingURL.current));
   }
 
   function navigate(request: NavigationRequest) {
@@ -237,7 +249,17 @@ export function ShellWebView({ source, navigation, origin, version, build, login
       }
       case 'web':
         if (request.newWindow) { openPage(request.url); return false; }
-        return nativePath.current === null;
+        if (nativePath.current !== null) return false;
+        if (request.isTopFrame !== false) {
+          const path = documentPath(request.url);
+          // A real admitted redirect can replace an in-flight destination;
+          // a completion/error/state callback alone cannot retarget it.
+          if (pendingWebPath.current !== null && pendingWebPath.current !== path && history.current.current()?.kind === 'web' && history.current.current()?.path === pendingWebPath.current) {
+            recordHistory({ kind: 'web', path }, 'replace');
+          }
+          pendingWebPath.current = path;
+        }
+        return true;
       case 'sign-in':
         if (intercepted.current !== request.url) { intercepted.current = request.url; login(decision.to); }
         return false;
@@ -282,9 +304,8 @@ export function ShellWebView({ source, navigation, origin, version, build, login
           if (!message) return;
           switch (message.type) {
             case 'chrome':
-              if (pendingWebPath.current !== null && new URL(nativeEvent.url).pathname + new URL(nativeEvent.url).search !== pendingWebPath.current) break;
-              if (new URL(nativeEvent.url).pathname !== new URL(loadingURL.current).pathname) break;
-              documentChrome.current = { nav: message.nav, url: loadingURL.current };
+              if (!matchesActiveDestination(nativeEvent.url)) break;
+              documentChrome.current = { nav: message.nav, url: nativeEvent.url };
               activateBridge(message.nav);
               break;
             case 'haptic': void playHaptic(message.kind); break;
@@ -293,19 +314,22 @@ export function ShellWebView({ source, navigation, origin, version, build, login
           }
         }}
         onLoadStart={({ nativeEvent }) => {
+          if (nativePath.current !== null || !matchesPendingDestination(nativeEvent.url)) return;
           if (nativeEvent.url === source.uri) handoffStarted.current = true;
           const fragment = isSameDocumentNavigation(loadingURL.current, nativeEvent.url);
-          if (nativePath.current !== null) return;
           loadingURL.current = nativeEvent.url;
           if (fragment && nativeEvent.navigationType !== 'reload' && nativeEvent.navigationType !== 'formsubmit') return;
           beginLoad();
         }}
         onLoadEnd={event => {
-          cancelTimer();
           if (nativePath.current !== null) return;
-          if (event && restoreWebBack(event.nativeEvent.url, 'navigationType' in event.nativeEvent ? event.nativeEvent.navigationType : undefined)) return;
+          const url = event?.nativeEvent.url;
+          if (!url) return;
+          if (restoreWebBack(url, 'navigationType' in event.nativeEvent ? event.nativeEvent.navigationType : undefined)) return;
+          if (!matchesActiveDestination(url)) return;
+          cancelTimer();
+          loadingURL.current = url;
           if (!failedLoad.current && download.current === null) {
-            const url = event?.nativeEvent.url ?? loadingURL.current;
             const kind = navigationPolicy({ url, isTopFrame: true }, origin).kind;
             if ((!('headers' in source) || handoffStarted.current) && isServerPage(url, origin) && !/^\/api(?:\/|$)/.test(new URL(url).pathname) && (kind === 'web' || !renderNativePage && kind === 'native')) {
               if (!hasCommittedPage.current) { hasCommittedPage.current = true; committed(source); }
@@ -318,7 +342,9 @@ export function ShellWebView({ source, navigation, origin, version, build, login
             setError(null);
           }
         }}
-        onError={() => { if (nativePath.current === null) fail('unreachable'); }}
+        onError={({ nativeEvent }) => {
+          if (nativePath.current === null && matchesActiveDestination(nativeEvent.url)) fail('unreachable');
+        }}
         onContentProcessDidTerminate={() => {
           if (nativePath.current !== null) {
             // Recover on the next visible web route, never by replaying a used handoff.
@@ -346,13 +372,13 @@ export function ShellWebView({ source, navigation, origin, version, build, login
               if (hasCommittedPage.current) showNative(decision.path, 'push');
               return;
             }
+            if (!matchesPendingDestination(state.url)) return;
             loadingURL.current = state.url;
             if (!/^\/api(?:\/|$)/.test(url.pathname)) {
               const path = `${url.pathname}${url.search}`;
               if (documentChrome.current && new URL(documentChrome.current.url).pathname === url.pathname) {
                 documentChrome.current = { ...documentChrome.current, url: state.url };
               }
-              if (pendingWebPath.current !== null && pendingWebPath.current !== path) return;
               const mode = pendingWebPath.current === path ? pendingWebMode.current : 'push';
               pendingWebPath.current = null; pendingWebMode.current = 'push';
               recordHistory({ kind: 'web', path }, mode);
@@ -361,7 +387,7 @@ export function ShellWebView({ source, navigation, origin, version, build, login
           } catch { /* A refused non-URL never becomes a page. */ }
         }}
         onHttpError={({ nativeEvent }) => {
-          if (nativePath.current !== null || nativeEvent.url !== loadingURL.current) return;
+          if (nativePath.current !== null || !matchesActiveDestination(nativeEvent.url)) return;
           if (nativeEvent.statusCode === 401) unauthorized();
           if (nativeEvent.statusCode >= 500 && nativeEvent.statusCode <= 599) fail('server');
         }} />
