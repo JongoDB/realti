@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNotNull, notInArray, sql } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, isNotNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { notificationDeliveries as deliveries, notificationOpportunities as opportunities, notificationPreferences as preferences, notificationRuntime as runtimeTable } from "../db/schema";
 import { mailOrigin } from "../email/config";
@@ -8,6 +8,7 @@ import { databaseNow, lockMailRuntime } from "../email/meter";
 import type { DomainTx } from "../plans/commands";
 import { claimNotificationRun, dispatchEnvelope, queueDailyEnvelope, type EnvelopeDependencies } from "./envelopes";
 import { evaluateReminder, readReminderGroup, ReminderScanInterrupted } from "./reminders";
+import { notificationScanRange, notificationScanStart, SCAN_COMPLETE, SCAN_WRAP } from "./scan-order";
 
 export type NotificationWorkerDependencies = {
   transport?: Mailer;
@@ -29,12 +30,11 @@ const budget = 240_000;
 const providerBound = 10_000;
 const dispatchMargin = providerBound + 5_000;
 const discoveryReserve = 60_000;
-// gen_random_uuid() preference IDs are v4. This reserved non-v4 UUID marks a
-// completed batch without a second cursor column or a schema change.
-const scanComplete = "ffffffff-ffff-ffff-ffff-ffffffffffff";
 const pageSize = 100;
 const firstAttemptLimit = 60;
 const enabled = () => process.env.VERCEL_ENV === "production" && process.env.NOTIFY_SEND_ENABLED === "true";
+const pendingStates = ["pending", "claimed"];
+const previousFrozen = (day: string) => and(lt(deliveries.batchOn, day), or(isNotNull(deliveries.firstAttemptAt), isNotNull(deliveries.signingIssuedAt)));
 
 /** Only a Cron/owner invocation calls this; never schedules its own continuation. */
 export async function runNotificationWorker(deps: NotificationWorkerDependencies = {}): Promise<NotificationWorkerResult> {
@@ -47,7 +47,14 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
   const started = elapsed();
   const remaining = () => budget - (elapsed() - started);
   const moment = (tx: DomainTx) => deps.now ? Promise.resolve(deps.now()) : databaseNow(tx);
-  if ((await getDb().transaction(moment)).getUTCHours() < 10) return { ...result, code: "too_early" };
+  const earlyWithoutWork = await getDb().transaction(async tx => {
+    const now = await moment(tx);
+    if (now.getUTCHours() >= 10) return false;
+    const [frozen] = await tx.select({ id: deliveries.id }).from(deliveries)
+      .where(and(inArray(deliveries.state, pendingStates), previousFrozen(now.toISOString().slice(0, 10)))).limit(1);
+    return !frozen;
+  });
+  if (earlyWithoutWork) return { ...result, code: "too_early" };
   let dispatching = false;
   const canDispatch = () => remaining() > dispatchMargin && enabled();
   const canDiscover = () => remaining() > discoveryReserve && enabled();
@@ -67,6 +74,7 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
   if (!run) return { ...result, code: "busy" };
   const ownedRun = run;
   let batchOn: string | undefined;
+  let frozenOnly = false;
   let completed = false;
   const owns = (runtime: typeof runtimeTable.$inferSelect, now: Date) =>
     runtime.generation === ownedRun.generation && runtime.leaseToken === ownedRun.token &&
@@ -90,27 +98,39 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
     const initial = await getDb().transaction(async tx => {
       const runtime = await lockMailRuntime(tx); const now = await moment(tx);
       if (!owns(runtime, now)) return null;
-      if (now.getUTCHours() < 10) return { early: true as const };
       batchOn = now.toISOString().slice(0, 10);
+      // The invocation date fences this lease even when persisted discovery
+      // still belongs to yesterday. Early retries must not claim today's slot.
+      frozenOnly = now.getUTCHours() < 10;
+      if (frozenOnly) return { cursor: runtime.cursor };
       const cursor = runtime.batchOn === batchOn ? runtime.cursor : null;
       await tx.update(runtimeTable).set({ batchOn, cursor }).where(eq(runtimeTable.id, 1));
       return { cursor };
     });
     if (!initial) { result.code = "stale"; return result; }
-    if ("early" in initial) { result.code = "too_early"; return result; }
     let cursor = initial.cursor;
-    let discoveryComplete = cursor === scanComplete;
+    let discoveryComplete = !frozenOnly && cursor === SCAN_COMPLETE;
+    const scanStart = frozenOnly ? null : notificationScanStart(batchOn!);
     // Discovery commits complete groups before moving its sole UUID cursor.
     // A crash can replay an enqueue, but cannot skip a group or split its mail.
-    discovery: while (!discoveryComplete) {
+    discovery: while (!frozenOnly && !discoveryComplete) {
       if (!canDiscover()) break;
-      const page = await getDb().select({ id: preferences.id }).from(preferences)
-        .where(and(eq(preferences.reminders, true), cursor ? gt(preferences.id, cursor) : undefined))
-        .orderBy(preferences.id).limit(pageSize);
-      if (!page.length) {
-        if (!await checkpoint(scanComplete)) { result.code = "stale"; return result; }
+      const range = notificationScanRange(scanStart!, cursor);
+      if (range.phase === "complete") {
+        if (!await checkpoint(SCAN_COMPLETE)) { result.code = "stale"; return result; }
         discoveryComplete = true;
         break;
+      }
+      const page = await getDb().select({ id: preferences.id }).from(preferences)
+        .where(and(eq(preferences.reminders, true), range.atLeast ? gte(preferences.id, range.atLeast) : undefined,
+          range.after ? gt(preferences.id, range.after) : undefined, range.before ? lt(preferences.id, range.before) : undefined))
+        .orderBy(preferences.id).limit(pageSize);
+      if (!page.length) {
+        const next = range.phase === "suffix" ? SCAN_WRAP : SCAN_COMPLETE;
+        if (!await checkpoint(next)) { result.code = "stale"; return result; }
+        cursor = next;
+        discoveryComplete = next === SCAN_COMPLETE;
+        continue;
       }
       for (const pref of page) {
         if (!canDiscover()) break discovery;
@@ -143,7 +163,7 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
         priority: sql<number>`coalesce(min(${opportunities.lead}), 4)`,
         oldest: sql<string>`coalesce(min(${opportunities.dueOn}), ${deliveries.batchOn})`,
       }).from(deliveries).leftJoin(opportunities, eq(opportunities.envelopeId, deliveries.id))
-        .where(and(inArray(deliveries.state, ["pending", "claimed"]),
+        .where(and(inArray(deliveries.state, pendingStates), frozenOnly ? previousFrozen(batchOn!) : undefined,
           deferred.size ? notInArray(deliveries.id, [...deferred]) : undefined,
           result.firstAttempts >= firstAttemptLimit ? isNotNull(deliveries.firstAttemptAt) : undefined))
         .groupBy(deliveries.id)
@@ -179,9 +199,10 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
       if (state === "pending" && after?.attemptCount === envelope.attemptCount) deferred.add(envelope.id);
     }
     const [pending] = await getDb().select({ id: deliveries.id }).from(deliveries)
-      .where(inArray(deliveries.state, ["pending", "claimed"])).limit(1);
-    completed = discoveryComplete && !pending && enabled() && remaining() > 0;
-    result.code = completed ? "ok" : "deferred";
+      .where(and(inArray(deliveries.state, pendingStates), frozenOnly ? previousFrozen(batchOn!) : undefined)).limit(1);
+    const drained = !pending && enabled() && remaining() > 0;
+    completed = !frozenOnly && discoveryComplete && drained;
+    result.code = completed || (frozenOnly && drained) ? "ok" : "deferred";
     return result;
   } catch (error) {
     if (!(error instanceof ReminderScanInterrupted)) throw error;

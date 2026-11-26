@@ -9,6 +9,14 @@ import * as schema from "../../lib/db/schema";
 import { MemoryMailer } from "../../lib/email/memory-mailer";
 import type { Mailer } from "../../lib/email/mailer";
 import * as reminderPolicy from "../../lib/notifications/reminders";
+import { claimNotificationRun, dispatchEnvelope, queueDailyEnvelope } from "../../lib/notifications/envelopes";
+import { notificationScanStart, SCAN_COMPLETE, SCAN_WRAP } from "../../lib/notifications/scan-order";
+import { renderEnvelope } from "../../lib/notifications/template";
+import { MailFailure } from "../../lib/email/failure";
+import { generationEvidence } from "../../lib/plans/evidence";
+import { emptyIntake } from "../../lib/plans/model";
+import { addressKey, newLookup } from "../../lib/jurisdictions/model";
+import { reviewPack } from "../plans/changes-fixtures";
 import { runNotificationWorker } from "../../lib/notifications/worker";
 import { datedReminderFixture } from "../notifications/reminder-fixtures";
 import { createHardeningPool, hardeningDatabaseUrl } from "./postgres";
@@ -29,12 +37,11 @@ describe("docs/specs/notifications.md · real PG17 worker lease and duplicate gr
   let memory: MemoryMailer;
   const clock = new Date(); clock.setUTCHours(12, 0, 0, 0);
   beforeAll(async () => {
-    const target = new URL(hardeningDatabaseUrl());
-    // This helper owns only the lead-allocated lane, never another fixture.
-    if (target.port !== "55036" || target.username !== "realti_test") throw new Error("worker race requires allocated PG17 lane 55036 / realti_test");
+    // The shared guard validates the explicitly supplied disposable target.
+    hardeningDatabaseUrl();
     pool = createHardeningPool();
-    const { rows } = await pool.query("select current_database() as db, current_user as role, current_setting('server_version_num')::int as version");
-    expect(rows[0]).toMatchObject({ db: "realti_ci_hardening", role: "realti_test" });
+    const { rows } = await pool.query("select current_database() as db, current_setting('server_version_num')::int as version");
+    expect(rows[0]).toMatchObject({ db: "realti_ci_hardening" });
     expect(rows[0].version).toBeGreaterThanOrEqual(170000); expect(rows[0].version).toBeLessThan(180000);
     await migrate(drizzle(pool, { schema }), { migrationsFolder: "./drizzle" });
     setTestDb(drizzle(pool, { schema }));
@@ -109,31 +116,35 @@ describe("docs/specs/notifications.md · real PG17 worker lease and duplicate gr
     } finally { oldGate.release.resolve(); nextGate.release.resolve(); await Promise.allSettled([old, ...(next ? [next] : [])]); }
   });
 
-  it("a cursor resume racing a stale worker never rediscovers completed preferences or double-sends", async () => {
-    const fs = [await datedReminderFixture(1, "resume-a@example.com"), await datedReminderFixture(1, "resume-b@example.com"), await datedReminderFixture(1, "resume-c@example.com")];
+  it("a stale worker cannot overwrite a successor after a checkpointed suffix-to-prefix wrap", async () => {
+    await datedReminderFixture(1, "wrap-a@example.com"); await datedReminderFixture(1, "wrap-b@example.com"); await datedReminderFixture(1, "wrap-c@example.com");
     const prefs = await getDb().select().from(schema.notificationPreferences).orderBy(schema.notificationPreferences.id);
-    expect(fs).toHaveLength(3);
-    let used = 0;
+    const boundary = notificationScanStart(clock.toISOString().slice(0, 10));
+    const number = BigInt(`0x${boundary.replaceAll("-", "")}`);
+    const uuid = (value: bigint) => { const hex = value.toString(16).padStart(32, "0"); return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`; };
+    const ids = [uuid(number - 1n), boundary, uuid(number + 1n)];
+    for (let n = 0; n < prefs.length; n++) await getDb().update(schema.notificationPreferences).set({ id: ids[n] }).where(eq(schema.notificationPreferences.id, prefs[n].id));
+    let used = 0; let at = new Date(clock);
     const read = reminderPolicy.readReminderGroup;
-    const scanning = vi.spyOn(reminderPolicy, "readReminderGroup").mockImplementation(async (...args) => { const result = await read(...args); used += 90_000; return result; });
-    const partial = await runNotificationWorker({ transport: memory, now: () => clock, elapsed: () => used });
-    expect(partial).toMatchObject({ code: "deferred", groups: 1, accepted: 1 });
-    expect((await getDb().select().from(schema.notificationRuntime))[0].cursor).toBe(prefs[0].id);
-    scanning.mockClear().mockImplementation(read); used = 0;
+    const scanning = vi.spyOn(reminderPolicy, "readReminderGroup").mockImplementation(async (...args) => { const result = await read(...args); used += 60_000; return result; });
+    const partial = await runNotificationWorker({ transport: memory, now: () => at, elapsed: () => used, wait: async ms => { at = new Date(at.getTime() + ms); used += ms; } });
+    expect(partial).toMatchObject({ code: "deferred", groups: 2, accepted: 2 });
+    expect(scanning.mock.calls.map(call => call[1])).toEqual([ids[1], ids[2], ids[0]]);
+    expect((await getDb().select().from(schema.notificationRuntime))[0].cursor).toBe(SCAN_WRAP);
+    scanning.mockClear().mockImplementation(read);
     const oldGate = gatedTransport(memory); const nextGate = gatedTransport(memory);
-    // The prior run persisted the shared one-second send pacing boundary.
-    const oldAt = new Date(clock.getTime() + 1000);
+    const oldAt = new Date(at.getTime() + 1000);
     const old = runNotificationWorker({ transport: oldGate.transport, now: () => oldAt });
     let next: ReturnType<typeof runNotificationWorker> | undefined;
     try {
       await oldGate.entered.promise;
-      expect(scanning.mock.calls.map(call => call[1])).toEqual(prefs.slice(1).map(pref => pref.id));
+      expect(scanning.mock.calls.map(call => call[1])).toEqual([ids[0]]);
       let later = new Date(oldAt.getTime() + 330_001);
       next = runNotificationWorker({ transport: nextGate.transport, now: () => later, wait: async ms => { later = new Date(later.getTime() + ms); } });
       await nextGate.entered.promise;
       const [successor] = await getDb().select().from(schema.notificationRuntime);
-      expect(successor.cursor).toBe("ffffffff-ffff-ffff-ffff-ffffffffffff");
-      expect(scanning.mock.calls.map(call => call[1])).toEqual(prefs.slice(1).map(pref => pref.id));
+      expect(successor.cursor).toBe(SCAN_COMPLETE);
+      expect(scanning.mock.calls.map(call => call[1])).toEqual([ids[0]]);
       oldGate.release.resolve(); expect((await old).code).toBe("stale");
       expect((await getDb().select().from(schema.notificationRuntime))[0]).toMatchObject({ cursor: successor.cursor, leaseToken: successor.leaseToken, lastSuccessAt: null });
       nextGate.release.resolve(); expect((await next).code).toBe("ok");
@@ -141,6 +152,61 @@ describe("docs/specs/notifications.md · real PG17 worker lease and duplicate gr
       expect(await getDb().select().from(schema.notificationDeliveries)).toHaveLength(3);
       expect(await getDb().select().from(schema.mailAttempts)).toHaveLength(4);
     } finally { oldGate.release.resolve(); nextGate.release.resolve(); await Promise.allSettled([old, ...(next ? [next] : [])]); }
+  });
+
+  it("racing new-day workers reset yesterday's partial cursor and scan the entire new daily rotation once", async () => {
+    await datedReminderFixture(1, "newday-a@example.com"); await datedReminderFixture(1, "newday-b@example.com"); await datedReminderFixture(1, "newday-c@example.com");
+    const prefs = await getDb().select().from(schema.notificationPreferences).orderBy(schema.notificationPreferences.id);
+    await getDb().update(schema.notificationRuntime).set({ batchOn: new Date(clock.getTime() - 86400000).toISOString().slice(0, 10), cursor: prefs[1].id });
+    const boundary = notificationScanStart(clock.toISOString().slice(0, 10));
+    const ordered = [...prefs.filter(pref => pref.id >= boundary), ...prefs.filter(pref => pref.id < boundary)].map(pref => pref.id);
+    const scanning = vi.spyOn(reminderPolicy, "readReminderGroup");
+    const gate = gatedTransport(memory); const holder = await holdRuntime(); let unlocked = false;
+    let at = new Date(clock);
+    const deps = { transport: gate.transport, now: () => at, wait: async (ms: number) => { at = new Date(at.getTime() + ms); } };
+    const a = runNotificationWorker(deps), b = runNotificationWorker(deps);
+    try {
+      await vi.waitFor(async () => {
+        const { rows } = await pool.query("select count(distinct pid)::int as n from pg_stat_activity where datname=current_database() and cardinality(pg_blocking_pids(pid))>0");
+        expect(rows[0].n).toBeGreaterThanOrEqual(2);
+      }, { timeout: 5000, interval: 10 });
+      await release(holder); unlocked = true; await gate.entered.promise;
+      expect((await Promise.race([a, b])).code).toBe("busy");
+      expect(scanning.mock.calls.map(call => call[1])).toEqual(ordered);
+      gate.release.resolve(); expect((await Promise.all([a, b])).map(result => result.code).sort()).toEqual(["busy", "ok"]);
+      expect(memory.sent).toHaveLength(3);
+      expect((await getDb().select().from(schema.notificationRuntime))[0]).toMatchObject({ batchOn: clock.toISOString().slice(0, 10), cursor: SCAN_COMPLETE });
+    } finally { gate.release.resolve(); if (!unlocked) await release(holder); await Promise.allSettled([a, b]); }
+  });
+
+  it.each(["attempted", "budget"] as const)("pre-10:00 retries actual known-zone previous-batch %s mail with the old payload and no new slot", async kind => {
+    let at = new Date(clock); at.setUTCHours(23, 55, 0, 0); vi.setSystemTime(at);
+    const f = await datedReminderFixture(1, `early-${kind}@example.com`);
+    const [initialHome] = await getDb().insert(schema.homes).values({ searchId: f.searchId, source: "other", sourceUrl: "https://example.com/pg-home", canonicalUrl: "https://example.com/pg-home", savedByUserId: f.owner.id, addressLine: "1 Private Fixture St", city: "Philadelphia", state: "PA", zip: "19107" }).returning();
+    const [home] = await getDb().update(schema.homes).set({ jurisdictionAddressKey: addressKey(initialHome), jurisdictionState: "PA", stateFips: "42", countyFips: "42101", countyName: "Philadelphia", jurisdictionLookup: { ...newLookup(at.getTime()), status: "partial", resolvedAt: at.toISOString() } }).where(eq(schema.homes.id, initialHome.id)).returning();
+    const intake = emptyIntake(); intake.contextHomeId = home.id;
+    await getDb().update(schema.plans).set({ facts: { intake } }).where(eq(schema.plans.id, f.plan.id));
+    vi.spyOn(generationEvidence, "load").mockResolvedValue({ packs: [reviewPack()], checks: [] });
+    const [pref] = await getDb().select().from(schema.notificationPreferences).where(eq(schema.notificationPreferences.userId, f.owner.id));
+    const group = await getDb().transaction(tx => reminderPolicy.readReminderGroup(tx, pref.id, at));
+    expect(group?.opportunities).toMatchObject([{ zone: "America/New_York", lead: 0 }]);
+    const deps = { evaluate: (tx: Parameters<typeof reminderPolicy.evaluateReminder>[0], row: Parameters<typeof reminderPolicy.evaluateReminder>[1]) => reminderPolicy.evaluateReminder(tx, row, at), now: () => at, random: () => 0 };
+    const envelope = await queueDailyEnvelope(group!, deps); const run = await claimNotificationRun(deps);
+    expect(run).not.toBeNull();
+    if (kind === "attempted") memory.outcomes.push(new MailFailure("server", 65 * 60_000));
+    expect(await dispatchEnvelope(envelope!.id, run!, { ...deps, transport: memory, canDispatch: () => kind !== "budget" })).toBe("pending");
+    const [frozen] = await getDb().select().from(schema.notificationDeliveries);
+    expect(frozen.firstAttemptAt === null).toBe(kind === "budget");
+    const body = renderEnvelope({ id: frozen.id, searchId: group!.searchId, preferenceId: pref.id, batchOn: frozen.batchOn, evaluatedAt: frozen.evaluatedAt!, issuedAt: frozen.signingIssuedAt!, keyVersion: frozen.signingKeyVersion!, counts: frozen.counts!, reminders: true, digest: false, origin: "https://realti.example" });
+    const priorSuccess = new Date(at.getTime() - 86400000);
+    await getDb().update(schema.notificationRuntime).set({ batchOn: frozen.batchOn, cursor: SCAN_WRAP, lastSuccessAt: priorSuccess });
+    at = new Date(at.getTime() + 65 * 60_000); vi.setSystemTime(at);
+    const scanning = vi.spyOn(reminderPolicy, "readReminderGroup");
+    expect(await runNotificationWorker({ transport: memory, now: () => at })).toMatchObject({ code: "ok", groups: 0, firstAttempts: kind === "budget" ? 1 : 0, attempts: 1, accepted: 1 });
+    expect(scanning).not.toHaveBeenCalled(); expect(memory.sent).toHaveLength(1); expect(memory.sent[0]).toMatchObject(body);
+    expect((await getDb().select().from(schema.notificationRuntime))[0]).toMatchObject({ batchOn: frozen.batchOn, cursor: SCAN_WRAP, lastSuccessAt: priorSuccess, leaseToken: null });
+    expect(await getDb().select().from(schema.notificationDeliveries)).toHaveLength(1);
+    expect(await getDb().select().from(schema.mailAttempts)).toHaveLength(kind === "budget" ? 1 : 2);
   });
 
   it("production run state uses database time rather than a skewed process Date", async () => {

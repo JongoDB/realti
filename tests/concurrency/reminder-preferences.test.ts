@@ -13,13 +13,10 @@ describe("docs/specs/notifications.md: real PG17 reminder-only consent races", (
   let pool: Pool;
   const ownedSearches: string[] = [], ownedUsers: string[] = [];
   beforeAll(async () => {
-    const target = new URL(hardeningDatabaseUrl());
-    if (!["127.0.0.1", "localhost", "[::1]"].includes(target.hostname) || target.port !== "55036" || target.username !== "realti_test") {
-      throw new Error("reminder preference races require allocated loopback PG17 lane 55036 / realti_test");
-    }
+    hardeningDatabaseUrl();
     pool = createHardeningPool();
-    const { rows } = await pool.query("select current_database() as db,current_user as role,current_setting('server_version_num')::int as version,to_regclass('public.notification_preferences') as preferences");
-    expect(rows[0]).toMatchObject({ db: "realti_ci_hardening", role: "realti_test", preferences: "notification_preferences" });
+    const { rows } = await pool.query("select current_database() as db,current_setting('server_version_num')::int as version,to_regclass('public.notification_preferences') as preferences");
+    expect(rows[0]).toMatchObject({ db: "realti_ci_hardening", preferences: "notification_preferences" });
     expect(rows[0].version).toBeGreaterThanOrEqual(170000); expect(rows[0].version).toBeLessThan(180000);
     setTestDb(drizzle(pool, { schema }));
   });
