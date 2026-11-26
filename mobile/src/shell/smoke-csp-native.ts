@@ -85,14 +85,13 @@ export function createSmokeCspRecorder(config: Config, send: typeof fetch = (...
 export const smokeCspRecorder = createSmokeCspRecorder(buildConfig);
 export function handleSmokeCspFlushLink(path: string, initial: boolean): boolean {
   if (!enabled(buildConfig) || initial) return false;
-  try {
-    const url = new URL(path);
-    const checkpoint = url.searchParams.get('checkpoint');
-    if (url.protocol !== 'realti:' || url.hostname !== 'smoke-csp' || url.pathname !== '/flush' ||
-      url.username || url.password || url.port || url.hash || url.searchParams.size !== 1 ||
-      !checkpoint || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(checkpoint)) return false;
-    // Failure yields no checkpoint at the proxy, so the runner fails its bounded wait.
-    void smokeCspRecorder.flush(checkpoint).catch(() => {});
-    return true;
-  } catch { return false; }
+  // React Native's URL only parses HTTP(S) hosts/paths. This private control
+  // accepts one canonical literal shape, with no URI decoding or extra fields.
+  const prefix = 'realti://smoke-csp/flush?checkpoint=';
+  if (!path.startsWith(prefix)) return false;
+  const checkpoint = path.slice(prefix.length);
+  if (checkpoint.length !== 36 || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(checkpoint)) return false;
+  // Failure yields no checkpoint at the collector, so the runner fails its bounded wait.
+  void smokeCspRecorder.flush(checkpoint).catch(() => {});
+  return true;
 }
