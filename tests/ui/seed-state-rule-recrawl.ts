@@ -1,9 +1,8 @@
 import { Client } from "pg";
-import { hashText, statePackSchema } from "../../lib/state-rules/model";
-import { importStatePack } from "../../lib/state-rules/packs";
+import { hashText } from "../../lib/state-rules/model";
 import { ingestSource } from "../../lib/state-rules/sources";
 import { ruleReviewOverview } from "../../lib/state-rules/review-queue";
-import { publicPack } from "../state-rules/storage-fixtures";
+import { importRecrawlFixture } from "./recrawl-fixture-pack";
 import { databaseUrl, dbPort } from "./env.mjs";
 
 const quote = "Public evidence requires written notice.";
@@ -45,16 +44,7 @@ async function seed() {
         : `${quote}\n\n${quote}\n\nNew unquoted agency paragraph.\n\n${canary}`;
       const newText = large ? newBase.padEnd(sourceBytes + 1, ".") : newBase;
       if (register) {
-      const raw = publicPack();
-      raw.state = state;
-      raw.rules[0].scope = { state };
-      raw.rules[0].appliesWhen = { eq: ["home.state", state] };
-      raw.rules[0].ruleId = ruleId;
-      raw.sources[0].sourceId = sourceId;
-      raw.sources[0].snapshots[0] = { ...raw.sources[0].snapshots[0], text: oldText, hash: hashText(oldText), pages: [] };
-      raw.rules[0].citations = [{ ...raw.rules[0].citations[0], sourceId, quote, snapshotHash: hashText(oldText), locator: { section: "paragraphs 1-1", page: null } }];
-      const pack = statePackSchema.parse({ ...raw, release: Math.floor(Math.random() * 2_000_000_000) + 1 });
-      await importStatePack(pack, { apply: true, databaseUrl, importedBy: owner.id, connect: async () => db });
+      await importRecrawlFixture(db, owner.id, { state, ruleId, sourceId, oldText, quote, databaseUrl });
       await db.query("UPDATE rule_sources SET health='healthy',last_success_at=$2,next_due_at=$3 WHERE source_id=$1", [sourceId, new Date(now.getTime() - 60_000), new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)]);
       await db.query("INSERT INTO rule_source_observations(source_id,snapshot_hash,status,attempted_at,retrieved_at,robots_decision) VALUES($1,$2,'success',$3,$3,'allowed')", [sourceId, hashText(oldText), new Date(now.getTime() - 60_000)]);
       }
