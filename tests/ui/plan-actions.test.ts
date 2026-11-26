@@ -37,4 +37,18 @@ describe("docs/specs/plan.md · Plan action boundary", () => {
     expect(await a.confirmStepDateAction("search", "step", {})).toEqual({ ok: false, code: "unauthenticated" });
     expect(f.confirm).not.toHaveBeenCalled();
   });
+  it("projects the fresh proposal using exact calendar metadata without returning raw inputs or unused detail", async () => {
+    const a = await import("../../app/s/[searchId]/plan/review-actions");
+    const calendar = { calendarId: "published-calendar", version: 7, coverageStart: "2026-01-01", coverageEnd: "2027-12-31" };
+    const proposal = { inputHash: "guard", privateInputs: "PRIVATE-INPUT" };
+    const date = { kind: "proposed", on: "2026-11-07", derivation: [] };
+    f.detail.mockResolvedValue({ ok: true, completion: { version: "current" }, row: { title: "Step", source: { kind: "state_rule" }, assignedUserId: "PRIVATE-ACCOUNT" }, dateCalendar: calendar });
+    f.read.mockResolvedValue({ ok: true, expectedVersion: "current", eligible: true, expectedProposalHash: "guard", proposal, questions: [] });
+    f.present.mockReturnValue(date);
+    const result = await a.readDateConfirmationAction("search", "step");
+    expect(f.present).toHaveBeenCalledExactlyOnceWith(proposal, [], calendar);
+    expect(result).toMatchObject({ ok: true, title: "Step", date, expectedProposalHash: "guard" });
+    expect(JSON.stringify(result)).not.toContain("PRIVATE-");
+    expect(f.revalidate).not.toHaveBeenCalled();
+  });
 });

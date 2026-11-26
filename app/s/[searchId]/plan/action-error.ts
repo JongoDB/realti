@@ -11,6 +11,7 @@ export function planActionError(code: string) {
   if (code === "stale_plan" || code === "stale_revision") return copy.stale;
   if (code === "stale_context") return copy.contextStale;
   if (code === "validation") return copy.invalid;
+  if (code === "intake_unreadable") return copy.unreadable;
   if (["not_found", "forbidden", "unauthenticated"].includes(code)) return completionCopy.denied;
   return copy.actionFailed;
 }

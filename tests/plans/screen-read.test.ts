@@ -10,18 +10,19 @@ import { homes, memberships, participants, plans, planEvents, planStepOrigins, s
 import { setTestDb, type AppDatabase } from "@/lib/db/client";
 import { createStep, transitionStep, updateStep } from "@/lib/steps/commands";
 import { createDeal, closeDeal, terminateDeal } from "@/lib/deals/commands";
-import { createDocument, deleteDocument } from "@/lib/documents/commands";
+import { attachDocument, createDocument, deleteDocument } from "@/lib/documents/commands";
 import { createSearch } from "@/lib/searches/create-search";
+import { updateHome } from "@/lib/homes/commands";
 import { confirmStepDate, readStepDateProposal } from "@/lib/plans/dates";
 import { generationEvidence } from "@/lib/plans/evidence";
 import { ruleContentHash } from "@/lib/state-rules/model";
 import { hash } from "@/lib/plans/proposals";
 import { planCopy } from "@/lib/copy/plan";
 import { usePlanHome } from "@/lib/plans/intake";
-import { addressKey } from "@/lib/jurisdictions/model";
+import { addressKey, newLookup } from "@/lib/jurisdictions/model";
 import { commandFixture } from "../deals/command-fixtures";
 import { resetApp } from "../helpers/db";
-import { changesFixture, mutation } from "./changes-fixtures";
+import { changesFixture, mutation, reviewPack } from "./changes-fixtures";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/app/s/[searchId]/plan/review-actions", () => ({ confirmStepDateAction: vi.fn(), readDateConfirmationAction: vi.fn(), removePlanStepAction: vi.fn() }));
@@ -88,6 +89,37 @@ describe("docs/specs/plan.md — household screen and identity-free previews", (
     expect(JSON.stringify(result)).not.toMatch(/PRIVATE-|stepId|semanticKey|inputHash|completion|history|recordedByUserId|inputReferences/);
     expect(JSON.stringify(result)).not.toContain(privateId);
     expect(await read.readPlanStepDetail(f.people.agent, f.search.id, privateId)).toEqual({ ok: false, code: "not_found" });
+    expect(await snapshot(f)).toEqual(before);
+  });
+
+  it.each(["before build", "other home"])("retains declared document guidance as a public role in buyer and agent previews: %s", async mode => {
+    const f = await commandFixture(), read = await api(), pack = reviewPack();
+    vi.stubEnv("RULES_PRIVATE_USE_ENABLED", "true"); vi.stubEnv("RULES_PRIVATE_USE_SEARCH_ID", f.search.id); vi.stubEnv("RULES_ADMIN_EMAIL", "buyer@example.com");
+    const code = "public.required.form.v9", task = { ...pack.rules[0], ruleId: "document.preview.guide", askRole: "title" as const, effect: { kind: "task" as const, label: "Review the declared public form", requiredDocumentCode: code } };
+    const next = { ...pack, rules: [...pack.rules, task, { ...task, ruleId: "document.preview.later", phase: "post_close" as const }] };
+    vi.spyOn(generationEvidence, "load").mockImplementation(async () => ({ packs: [next], checks: next.rules.map(rule => ({ ruleId: rule.ruleId, version: rule.version, contentHash: ruleContentHash(rule), result: "pass" as const })) }));
+    const lookup = { ...newLookup(Date.now()), status: "partial" as const, resolvedAt: new Date().toISOString() };
+    await f.db.update(homes).set({ jurisdictionAddressKey: addressKey(f.home), jurisdictionState: "PA", stateFips: "42", countyFips: "42101", countyName: "Philadelphia", jurisdictionLookup: lookup }).where(eq(homes.id, f.home.id));
+    let previewHome = f.home;
+    if (mode === "other home") {
+      expect(await usePlanHome(f.people.buyer, f.search.id, { ...mutation(), homeId: f.home.id, addressKey: addressKey(f.home) })).toMatchObject({ ok: true });
+      previewHome = await otherHome(f);
+      await f.db.update(homes).set({ jurisdictionAddressKey: addressKey(previewHome), jurisdictionState: "PA", stateFips: "42", countyFips: "42101", countyName: "Philadelphia", jurisdictionLookup: lookup }).where(eq(homes.id, previewHome.id));
+    }
+    const before = await snapshot(f);
+    for (const actor of [f.people.buyer, f.people.agent]) {
+      const result = await read.readPlanScreen(actor, f.search.id, previewHome.id);
+      expect(result).toMatchObject({ ok: true, mode: "preview", built: mode === "other home" });
+      if (!result.ok || result.mode !== "preview") throw new Error("Expected preview");
+      expect(result.preview.steps.find(row => row.source.pin?.ruleId === task.ruleId)).toMatchObject({ requiredDocumentRole: "title company" });
+      expect(result.preview.later.find(row => row.source.pin?.ruleId === "document.preview.later")).toMatchObject({ requiredDocumentRole: "title company" });
+      expect(result.preview.later.find(row => row.title === "Check homestead filing after closing")).toMatchObject({ requiredDocumentRole: null });
+      for (const row of [...result.preview.steps, ...result.preview.later]) {
+        expect(row).not.toHaveProperty("id");
+        expect(JSON.stringify(row)).not.toMatch(/stepId|semanticKey|inputHash|completion|history|recordedByUserId|inputReferences|requiredDocumentCode|"inputs"|"convention"/);
+        expect(JSON.stringify(row)).not.toContain(code);
+      }
+    }
     expect(await snapshot(f)).toEqual(before);
   });
 
@@ -231,6 +263,43 @@ describe("docs/specs/plan.md — household screen and identity-free previews", (
       if (!preview.ok || preview.mode !== "preview") throw new Error("Expected preview");
       expect(preview.preview.steps.every(row => row.source.pin === null)).toBe(true);
     }
+    expect(await snapshot(f)).toEqual(before);
+  });
+
+  it("retains registered pinned source metadata after updateHome clears all geography without restoring current facts", async () => {
+    const f = await changesFixture(), read = await api(), pack = f.pack();
+    const historicalRule = { ...pack.rules[0], ruleId: "registered.historical.guide" };
+    const registered = { ...pack, release: 501, rules: [...pack.rules, historicalRule] };
+    f.setPack(registered);
+    const [release] = await f.db.insert(statePackReleases).values({ state: registered.state, release: registered.release, schemaVersion: 1, fixtureOnly: false, pack: registered, contentHash: hash(registered) }).returning();
+    await f.db.transaction(async tx => {
+      await tx.insert(stateRules).values({ ruleId: historicalRule.ruleId, effectiveAt: historicalRule.effectiveAt });
+      await tx.insert(stateRuleVersions).values({ ruleId: historicalRule.ruleId, version: historicalRule.version, envelope: historicalRule, contentHash: ruleContentHash(historicalRule), packId: release.id, origin: "import" });
+    });
+    const { generatePlan } = await import("@/lib/plans/generation");
+    expect(await generatePlan(f.people.buyer, f.search.id, mutation(), "refresh")).toMatchObject({ ok: true });
+    const historical = (await f.db.select().from(steps).where(eq(steps.planId, f.plan.id))).find(row => row.sourceRuleKey === historicalRule.ruleId);
+    expect(historical).toBeDefined();
+    expect(await updateHome(f.people.buyer, f.search.id, f.home.id, { addressLine: "Changed address without a geography lookup" })).toMatchObject({ ok: true });
+    const [changed] = await f.db.select().from(homes).where(eq(homes.id, f.home.id));
+    expect(changed).toMatchObject({ jurisdictionState: null, jurisdictionAddressKey: null, countyFips: null, jurisdictionLookup: null });
+    const loader = vi.mocked(generationEvidence.load).mockImplementation(async (_tx, state) => ({ packs: state === "PA" ? [registered] : [], checks: state === "PA" ? registered.rules.map(rule => ({ ruleId: rule.ruleId, version: rule.version, contentHash: ruleContentHash(rule), result: "pass" as const })) : [] }));
+    loader.mockClear();
+    const before = await snapshot(f), result = await read.readPlanScreen(f.people.buyer, f.search.id);
+    if (!result.ok || result.mode !== "stored") throw new Error("Expected stored Plan");
+    expect(result.groups.earlier.find(row => row.id === historical!.id)).toMatchObject({ canConfirmDate: false, readOnlyReason: "inactive_context", source: { pin: { ruleId: historicalRule.ruleId, ruleVersion: "1" }, originalStatus: "AI-drafted", status: "AI-drafted", checkStatus: "pass" } });
+    expect(loader.mock.calls.map(call => call[1])).toEqual(["PA"]);
+    expect(await read.readPlanStepDetail(f.people.buyer, f.search.id, historical!.id)).toMatchObject({ ok: true, row: { source: { originalStatus: "AI-drafted", status: "AI-drafted" } } });
+    const queries: string[] = [], logged = drizzle((f.db as unknown as { $client: PGlite }).$client, { schema, logger: { logQuery(query) { queries.push(query); } } });
+    loader.mockClear(); setTestDb(logged as unknown as AppDatabase);
+    try {
+      const preview = await read.readPlanScreen(f.people.agent, f.search.id);
+      if (!preview.ok || preview.mode !== "preview") throw new Error("Expected preview");
+      expect(preview.preview.steps.every(row => row.source.pin === null)).toBe(true);
+      expect(preview.preview.guidance).toBe(planCopy.noLocation);
+      expect(loader.mock.calls.map(call => call[1])).toEqual([null]);
+      expect(queries.filter(query => /from "steps"/.test(query))).toHaveLength(0);
+    } finally { setTestDb(f.db); }
     expect(await snapshot(f)).toEqual(before);
   });
 
@@ -404,6 +473,40 @@ describe("docs/specs/plan.md — household screen and identity-free previews", (
     expect(read.presentPlanDateProposal(null, ["Confirm the anchor"])).toMatchObject({ kind: "unresolved", on: null, missing: ["Confirm the anchor"] });
   });
 
+  it("projects known exact-calendar coverage for fresh consent, accepted dates and previews while rejecting another version", async () => {
+    const f = await changesFixture(), read = await api(), pack = f.pack(), source = pack.rules[0];
+    if (source.effect.kind !== "period") throw new Error("Expected period fixture");
+    const calendar = { calendarId: "public.exact.calendar", version: 7, coverageStart: "2026-01-01", coverageEnd: "2027-12-31" };
+    const guide = { ...source, ruleId: "period.calendar.coverage", effect: { ...source.effect, calendarId: calendar.calendarId, calendarVersion: calendar.version } };
+    const next = { ...pack, release: 602, rules: [...pack.rules, guide], calendars: [{ ...calendar, weekendDays: [0, 6], holidays: [], citations: source.citations }] };
+    f.setPack(next);
+    await f.db.insert(statePackReleases).values({ state: next.state, release: next.release, schemaVersion: 1, fixtureOnly: false, pack: next, contentHash: hash(next) });
+    const { saveIntake } = await import("@/lib/plans/intake");
+    expect(await saveIntake(f.people.buyer, f.search.id, { ...mutation(), homeId: f.home.id, addressKey: addressKey(f.home), answers: { "events.contractEffective": { on: "2026-11-02", at: null, zone: null } } })).toMatchObject({ ok: true });
+    const step = (await f.db.select().from(steps).where(eq(steps.planId, f.plan.id))).find(row => row.sourceRuleKey === guide.ruleId);
+    if (!step) throw new Error("Expected calendar Step");
+    const fresh = await readStepDateProposal(f.people.buyer, f.search.id, step.id);
+    if (!fresh.ok || !fresh.eligible || !fresh.proposal?.on || !fresh.expectedProposalHash) throw new Error("Expected resolved proposal");
+    expect(read.presentPlanDateProposal(fresh.proposal, [], { ...calendar, version: 8 }).derivation).toContainEqual({ label: "Calendar coverage", value: null });
+    expect(read.presentPlanDateProposal(fresh.proposal).derivation).toContainEqual({ label: "Calendar coverage", value: null });
+    const expected = { label: "Calendar coverage", value: "2026-01-01 – 2027-12-31" };
+    const detail = await read.readPlanStepDetail(f.people.buyer, f.search.id, step.id);
+    if (!detail.ok) throw new Error("Expected detail");
+    expect(detail.row.date.derivation).toContainEqual(expected);
+    expect(detail.dateCalendar).toEqual(calendar);
+    expect(read.presentPlanDateProposal(fresh.proposal, [], detail.dateCalendar).derivation).toContainEqual(expected);
+    expect(await confirmStepDate(f.people.buyer, f.search.id, step.id, { ...mutation(), expectedVersion: fresh.expectedVersion, expectedProposalHash: fresh.expectedProposalHash })).toMatchObject({ ok: true });
+    const accepted = await read.readPlanStepDetail(f.people.buyer, f.search.id, step.id);
+    expect(accepted).toMatchObject({ ok: true, row: { date: { kind: "confirmed", derivation: expect.arrayContaining([expected]) } } });
+    const [stored] = await f.db.select().from(steps).where(eq(steps.id, step.id));
+    expect(stored.countingConvention).not.toHaveProperty("calendarCoverage");
+    const preview = await read.readPlanScreen(f.people.agent, f.search.id);
+    if (!preview.ok || preview.mode !== "preview") throw new Error("Expected preview");
+    const row = preview.preview.steps.find(row => row.source.pin?.ruleId === guide.ruleId);
+    expect(row?.date.derivation).toContainEqual(expected);
+    expect(JSON.stringify(row)).not.toMatch(/recordedByUserId|"inputs"|"convention"|inputHash/);
+  });
+
   it("uses the document guard to suppress a removed source quote and metadata", async () => {
     const f = await changesFixture(), read = await api();
     const doc = await createDocument(f.people.buyer, f.search.id, { type: "buyer_agreement", title: "PRIVATE-SOURCE-TITLE" });
@@ -414,6 +517,47 @@ describe("docs/specs/plan.md — household screen and identity-free previews", (
     const result = await read.readPlanStepDetail(f.people.buyer, f.search.id, made.stepId);
     expect(result).toMatchObject({ ok: true, row: { source: { kind: "document", available: false, quote: null, locator: null } } });
     expect(JSON.stringify(result)).not.toMatch(/PRIVATE-SOURCE-TITLE|PRIVATE-DOCUMENT-QUOTE|PRIVATE-LOCATOR/);
+  });
+
+  it("labels attached metadata without exposing private file locators or claiming provider availability", async () => {
+    const f = await changesFixture(), read = await api(), id = await manual(f, "Review household metadata");
+    const doc = await createDocument(f.people.buyer, f.search.id, { type: "buyer_agreement", title: "Metadata only" });
+    if (!doc.ok) throw new Error(doc.code);
+    expect(await attachDocument(f.people.buyer, f.search.id, id, doc.documentId)).toMatchObject({ ok: true });
+    const before = await snapshot(f), detail = await read.readPlanStepDetail(f.people.buyer, f.search.id, id);
+    expect(detail).toMatchObject({ ok: true, documents: [{ title: "Metadata only", available: true, metadataOnly: true }], requiredDocumentRole: null });
+    expect(JSON.stringify(detail)).not.toMatch(/storageRef|byteSize|contentSha256/);
+    expect(await snapshot(f)).toEqual(before);
+  });
+
+  it.each(["buyer_agreement", "public.required.form.v9"])("keeps declared document-code guidance without inferring availability from CORE type or storage pointers: %s", async code => {
+    const f = await changesFixture(), read = await api(), pack = f.pack();
+    const task = { ...pack.rules[0], ruleId: "document.required.guide", askRole: "title" as const, effect: { kind: "task" as const, label: "Review the buyer agreement", requiredDocumentCode: code } };
+    f.setPack({ ...pack, release: 703, rules: [...pack.rules, task] });
+    const { generatePlan } = await import("@/lib/plans/generation");
+    expect(await generatePlan(f.people.buyer, f.search.id, mutation(), "refresh")).toMatchObject({ ok: true });
+    const step = (await f.db.select().from(steps).where(eq(steps.planId, f.plan.id))).find(row => row.sourceRuleKey === task.ruleId);
+    if (!step) throw new Error("Expected generated task");
+    expect(await read.readPlanStepDetail(f.people.buyer, f.search.id, step.id)).toMatchObject({ ok: true, row: { origin: { requiredDocumentCode: code } }, requiredDocumentRole: "title company" });
+    const metadata = await createDocument(f.people.buyer, f.search.id, { type: "buyer_agreement", title: "Agreement metadata" });
+    const wrongType = await createDocument(f.people.buyer, f.search.id, { type: "purchase_contract", title: "Other document", storageRef: "PRIVATE-OTHER-FILE-LOCATOR" });
+    const file = await createDocument(f.people.buyer, f.search.id, { type: "buyer_agreement", title: "Referenced agreement", storageRef: "PRIVATE-AGREEMENT-FILE-LOCATOR" });
+    if (!metadata.ok || !wrongType.ok || !file.ok) throw new Error("Expected document metadata");
+    expect(await attachDocument(f.people.buyer, f.search.id, step.id, metadata.documentId)).toMatchObject({ ok: true });
+    expect(await attachDocument(f.people.buyer, f.search.id, step.id, wrongType.documentId)).toMatchObject({ ok: true });
+    let detail = await read.readPlanStepDetail(f.people.buyer, f.search.id, step.id);
+    expect(detail).toMatchObject({ ok: true, requiredDocumentRole: "title company", documents: expect.arrayContaining([{ title: "Agreement metadata", available: true, metadataOnly: true }]) });
+    expect(await attachDocument(f.people.buyer, f.search.id, step.id, file.documentId)).toMatchObject({ ok: true });
+    detail = await read.readPlanStepDetail(f.people.buyer, f.search.id, step.id);
+    expect(detail).toMatchObject({ ok: true, requiredDocumentRole: "title company", documents: expect.arrayContaining([{ title: "Referenced agreement", available: true, metadataOnly: false }]) });
+    expect(JSON.stringify(detail)).not.toMatch(/PRIVATE-.*FILE-LOCATOR|storageRef|byteSize|contentSha256/);
+    expect(await attachDocument(f.people.family, f.search.id, step.id, file.documentId)).toMatchObject({ ok: false, code: "not_found" });
+    expect(await read.readPlanStepDetail(f.people.agent, f.search.id, step.id)).toEqual({ ok: false, code: "not_found" });
+    expect(await deleteDocument(f.people.buyer, f.search.id, file.documentId)).toMatchObject({ ok: true });
+    const before = await snapshot(f);
+    detail = await read.readPlanStepDetail(f.people.buyer, f.search.id, step.id);
+    expect(detail).toMatchObject({ ok: true, requiredDocumentRole: "title company", documents: expect.arrayContaining([{ title: null, available: false, metadataOnly: true }]) });
+    expect(await snapshot(f)).toEqual(before);
   });
 
   it("retains canonical ambiguous-replacement notices in preview and stored screens", async () => {
