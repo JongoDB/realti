@@ -130,6 +130,7 @@ const coverageSchema = z.strictObject({ topics: z.array(z.strictObject({ topic: 
 const readinessSchema = z.strictObject({ key: z.enum(readinessKeys), status: z.enum(["pending", "ready", "not-applicable"]), reason: plain(2000), source: z.url({ protocol: /^https$/ }).nullable(), reviewer: plain(200).nullable(), reviewedAt: instantSchema.nullable() });
 const packShape = z.strictObject({ schemaVersion: z.literal(1), state, release: version, fixtureOnly: z.boolean(), facts: z.array(factDeclarationSchema), rules: z.array(ruleSchema), sources: z.array(sourceSchema), calendars: z.array(calendarSchema), countyTimeZones: z.array(z.strictObject({ countyFips: z.string().regex(/^\d{5}$/), zones: z.array(zoneSchema).min(1), citations })), coverage: coverageSchema, readiness: z.array(readinessSchema) });
 export type StatePack = z.infer<typeof packShape>;
+export const coverageCausesEnabled = (pack: Pick<StatePack, "coverage">): boolean => pack.coverage.localTopics?.some(entry => entry.label !== undefined) === true;
 export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   if (value !== null && typeof value === "object") return `{${Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([key, item]) => `${JSON.stringify(key)}:${canonicalJson(item)}`).join(",")}}`;

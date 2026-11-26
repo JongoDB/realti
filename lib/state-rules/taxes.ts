@@ -1,5 +1,5 @@
 import { evaluateCondition, evaluateScope, factValue, knownNoPlace, missingQuestion } from "./conditions";
-import { canonicalJson, factValueSchema, taxSchema, validateFacts, type Facts, type Scope, type StatePack, type Tax } from "./model";
+import { canonicalJson, coverageCausesEnabled, factValueSchema, taxSchema, validateFacts, type Facts, type Scope, type StatePack, type Tax } from "./model";
 
 type Fraction = { n: bigint; d: bigint };
 const add = (a: Fraction, b: Fraction): Fraction => ({ n: a.n * b.d + b.n * a.d, d: a.d * b.d });
@@ -168,7 +168,7 @@ export function taxCoverageGaps(pack: StatePack, facts: Facts, lines: TaxLine[])
 export function taxCoverageGapKinds(pack: StatePack, facts: Facts, lines: TaxLine[]): Tax["taxKind"][] {
   return [...new Set([...taxCoverageFailures(pack, facts, lines), ...lines.filter(line => evaluateScope(line.scope, facts).value === "unknown").map(line => line.taxKind)])];
 }
-export function combineTaxes(pack: StatePack, suppliedLines: TaxLine[], facts: Facts): TaxTotals {
+export function combineTaxesWithCoverage(pack: StatePack, suppliedLines: TaxLine[], facts: Facts): { totals: TaxTotals; coverageGapKinds: Tax["taxKind"][] } {
   const gaps: string[] = [], excluded = new Set<string>(), conflicts = new Set<string>();
   const lines = suppliedLines.filter(line => evaluateScope(line.scope, facts).value === true).map(line => structuredClone(line));
   const replacers = new Map<string, TaxLine[]>();
@@ -189,12 +189,21 @@ export function combineTaxes(pack: StatePack, suppliedLines: TaxLine[], facts: F
   for (const line of lines) if (conflicts.has(line.componentId)) { line.amountCents = null; line.buyerCents = null; line.sellerCents = null; }
   const included = lines.filter(line => !excluded.has(line.componentId) || conflicts.has(line.componentId));
   gaps.push(...included.flatMap(line => line.gaps), ...taxCoverageGaps(pack, facts, lines));
-  if (suppliedLines.some(line => evaluateScope(line.scope, facts).value === "unknown")) gaps.push("Local rule not on file: ask your title company.");
+  const unknownScopeLines = suppliedLines.filter(line => evaluateScope(line.scope, facts).value === "unknown");
+  if (unknownScopeLines.length) gaps.push("Local rule not on file: ask your title company.");
+  // Capture the decision before filtering replaced components out of the public
+  // lines, using the same conflict-adjusted prices as the coverage check above.
+  const coverageGapKinds = coverageCausesEnabled(pack) ? [...new Set([
+    ...taxCoverageGapKinds(pack, facts, lines), ...unknownScopeLines.map(line => line.taxKind),
+  ])] : [];
   let totalCents: number | null = 0, buyerCents: number | null = 0, sellerCents: number | null = 0;
   try {
     totalCents = safeCents(included.reduce((sum, line) => sum + BigInt(line.amountCents ?? 0), 0n));
     if (included.some(line => line.buyerCents === null || line.sellerCents === null)) { buyerCents = null; sellerCents = null; }
     else { buyerCents = safeCents(included.reduce((sum, line) => sum + BigInt(line.buyerCents!), 0n)); sellerCents = safeCents(included.reduce((sum, line) => sum + BigInt(line.sellerCents!), 0n)); }
   } catch { gaps.push("Not on file: cost subtotal exceeds safe integer cents."); totalCents = null; buyerCents = null; sellerCents = null; }
-  return { lines: included, totalCents, buyerCents, sellerCents, gaps: [...new Set(gaps)], conflicts: [...new Set([...(conflicts.size ? ["Not on file: ask your title company to resolve ambiguous components or replacement conflicts."] : []), ...included.flatMap(line => line.conflicts)])], label: gaps.length ? "Known costs subtotal" : "Estimate" };
+  return { coverageGapKinds, totals: { lines: included, totalCents, buyerCents, sellerCents, gaps: [...new Set(gaps)], conflicts: [...new Set([...(conflicts.size ? ["Not on file: ask your title company to resolve ambiguous components or replacement conflicts."] : []), ...included.flatMap(line => line.conflicts)])], label: gaps.length ? "Known costs subtotal" : "Estimate" } };
+}
+export function combineTaxes(pack: StatePack, suppliedLines: TaxLine[], facts: Facts): TaxTotals {
+  return combineTaxesWithCoverage(pack, suppliedLines, facts).totals;
 }

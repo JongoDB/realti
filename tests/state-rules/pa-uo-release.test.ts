@@ -123,6 +123,37 @@ describe("docs/specs/state-pa.md — RLT-43 conditional municipal-certificate la
     expect(readme).toContain("dates_missing");
   });
 
+  it("quotes the real issuance preface with the no-violation condition without inventing a missing statutory clause", () => {
+    const pack = load(3);
+    const preface = "A municipality requiring a use and occupancy certificate shall issue the certificate in the following manner:";
+    const condition = "If the municipal inspection reveals no violations.";
+    const ids = ["PA.uo.context", ...locals.map(geoid => `PA.municipality.${geoid}.resale-check`)];
+    for (const id of ids) {
+      const rule = pack.rules.find(rule => rule.ruleId === id)!;
+      for (const quote of [preface, condition]) {
+        const citation = rule.citations.find(citation => citation.sourceId === "PA.public.resale-certificates" && citation.quote === quote)!;
+        expect(citation, `${id}: issuance meaning requires both actual statutory parts`).toBeDefined();
+        expect(citation.snapshotHash).toBe("6e2064147ea329a7d172576cee87b736d3e94d56d4f8a31f60488e62e3bddb94");
+        const snapshot = pack.sources.find(source => source.sourceId === citation.sourceId)!.snapshots.find(snapshot => snapshot.hash === citation.snapshotHash)!;
+        expect(snapshot.text).toContain(quote);
+        expect(snapshot.hash).toBe(hashText(snapshot.text));
+        expect(snapshot.text).toContain("(1) If the municipal inspection reveals no violations.\n\n(2) If the municipal inspection reveals at least one violation");
+      }
+    }
+  });
+
+  it("requires label-aware readers on every shared-database deployment before release 3 import", () => {
+    const readme = readFileSync(new URL("README.md", directory), "utf8");
+    expect(readme).toContain("every deployment that reads the shared database");
+    expect(readme).toContain("both beta and production");
+    expect(readme).toMatch(/before[^.]*import[^.]*release 3/i);
+    expect(readme).toContain("readImportedRuleState");
+    expect(readme).toContain("all stored releases");
+    expect(readme).toContain("every state");
+    expect(readme).toMatch(/older[^.]*strict[^.]*reject/i);
+    expect(readme).toMatch(/no SQL step/);
+  });
+
   it("keeps every actual quote short and pinned and all authorship, currentness and readiness claims pending", () => {
     const pack = load(3), sidecar = evidence();
     for (const rule of pack.rules) {
