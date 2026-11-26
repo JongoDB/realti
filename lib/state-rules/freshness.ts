@@ -2,6 +2,7 @@ export type SourceFreshnessInput = {
   intervalDays: number;
   lastSuccessAt: Date | string | null;
   nextDueAt: Date | string | null;
+  rights?: string;
 };
 
 function instant(value: Date | string | null | undefined): Date | null {
@@ -37,15 +38,17 @@ export function sourceCheckWindow(source: SourceFreshnessInput, now: Date) {
   latestJuly.setUTCMonth(6, 1);
   if (latestJuly > now) latestJuly.setUTCFullYear(latestJuly.getUTCFullYear() - 1);
   const scheduledDay = latestJuly >= july ? latestJuly : opensAt;
+  const pendingRights = source.rights === "unknown";
   return {
     scheduledDate: scheduledDay.toISOString().slice(0, 10), opensAt, deadline,
-    due: now >= opensAt, overdue: now > deadline, annual,
+    due: !pendingRights && now >= opensAt, overdue: !pendingRights && now > deadline, annual: !pendingRights && annual,
   };
 }
 
 // Retain separate audit obligations even when an earlier interval deadline is
 // still overdue. A successful later recovery must not erase a missed July 1.
 export function sourceOverdueDeadlines(source: SourceFreshnessInput, now: Date): Date[] {
+  if (source.rights === "unknown") return [];
   const success = instant(source.lastSuccessAt);
   // A never-fetched source retains its real insertion/import timestamp in
   // next_due_at. After a success, retrieval plus interval is authoritative.

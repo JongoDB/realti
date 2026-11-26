@@ -74,8 +74,8 @@ export async function runSourceRecrawlBatch(db: RulesConnection, options: Source
       });
       cursor = next;
     };
-    const select = async (after: string | null) => (await db.query<SourceRow>(`SELECT source_id AS "sourceId",allowed_host AS "allowedHost",interval_days AS "intervalDays",last_success_at AS "lastSuccessAt",next_due_at AS "nextDueAt",last_attempt_at AS "lastAttemptAt"
-      FROM rule_sources s WHERE ($1::text IS NULL OR source_id>$1)
+    const select = async (after: string | null) => (await db.query<SourceRow>(`SELECT source_id AS "sourceId",allowed_host AS "allowedHost",interval_days AS "intervalDays",last_success_at AS "lastSuccessAt",next_due_at AS "nextDueAt",last_attempt_at AS "lastAttemptAt",rights
+      FROM rule_sources s WHERE rights IN ('public_government','permitted_public') AND ($1::text IS NULL OR source_id>$1)
         AND NOT EXISTS(SELECT 1 FROM rule_jobs j WHERE j.job_type='rule_source_priority' AND j.state='pending' AND j.source_id=s.source_id)
       ORDER BY source_id LIMIT $2`, [after, inventoryLimit])).rows;
     const delayedHosts = new Map<string, number>();
@@ -123,8 +123,8 @@ export async function runSourceRecrawlBatch(db: RulesConnection, options: Source
       }
       return { code: null, pending: false };
     };
-    const priorities = (await db.query<SourceRow>(`SELECT s.source_id AS "sourceId",s.allowed_host AS "allowedHost",s.interval_days AS "intervalDays",s.last_success_at AS "lastSuccessAt",s.next_due_at AS "nextDueAt",s.last_attempt_at AS "lastAttemptAt"
-      FROM rule_jobs j JOIN rule_sources s USING(source_id) WHERE j.job_type='rule_source_priority' AND j.state='pending'
+    const priorities = (await db.query<SourceRow>(`SELECT s.source_id AS "sourceId",s.allowed_host AS "allowedHost",s.interval_days AS "intervalDays",s.last_success_at AS "lastSuccessAt",s.next_due_at AS "nextDueAt",s.last_attempt_at AS "lastAttemptAt",s.rights
+      FROM rule_jobs j JOIN rule_sources s USING(source_id) WHERE j.job_type='rule_source_priority' AND j.state='pending' AND s.rights IN ('public_government','permitted_public')
       ORDER BY coalesce(j.finished_at,j.created_at),j.id LIMIT $1`, [priorityLimit])).rows;
     const visited = new Set<string>();
     let admissionStopped = false;
