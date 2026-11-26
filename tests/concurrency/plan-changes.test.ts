@@ -12,6 +12,7 @@ import { confirmStepDate, readStepDateProposal } from "../../lib/plans/dates";
 import { saveIntake } from "../../lib/plans/intake";
 import { transitionStep } from "../../lib/steps/commands";
 import { changesFixture, mutation } from "../plans/changes-fixtures";
+import { commandFixture } from "../deals/command-fixtures";
 import { createHardeningPool } from "./postgres";
 
 const { connectionScope } = await vi.hoisted(async () => {
@@ -150,6 +151,23 @@ describe("docs/specs/plan.md — replacement, archive and date Plan-lock races",
   afterAll(async () => {
     for (const client of [firstConnection, secondConnection, fixtureConnection, observer]) client?.release();
     await pool?.end();
+  });
+
+  it("seeds the shared command fixture without overlapping queries on one PostgreSQL client", async () => {
+    let active = 0, peak = 0;
+    const original = fixtureConnection.query;
+    const query = vi.spyOn(fixtureConnection, "query").mockImplementation((async (...args: unknown[]) => {
+      active++;
+      peak = Math.max(peak, active);
+      try { return await Reflect.apply(original, fixtureConnection, args); }
+      finally { active--; }
+    }) as PoolClient["query"]);
+    try {
+      const f = await seed(commandFixture);
+      expect(peak).toBe(1);
+      expect(Object.keys(f.people)).toHaveLength(10);
+      expect((await observer.query('select count(*)::int as n from "user"')).rows).toEqual([{ n: 10 }]);
+    } finally { query.mockRestore(); }
   });
 
   it("two same-UUID replacement commands wait and commit one successor and review event", async () => {
