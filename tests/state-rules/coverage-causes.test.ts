@@ -92,7 +92,13 @@ describe("docs/specs/state-rules.md: bounded local coverage display causes", () 
     const causes = locallyCovered ? ["Transfer tax"] : ["Resale inspection/certificate", "Transfer tax"];
     expect(shared(result)).toHaveLength(1);
     expect(shared(result)[0].coverageCauses).toEqual(causes);
-    expect(result.readiness!.gaps.find(gap => gap.text === text)?.coverageCauses).toEqual(causes);
+    const legacy = structuredClone(p);
+    legacy.coverage.localTopics = legacy.coverage.localTopics?.map(({ topic, scopeField }) => ({ topic, scopeField }));
+    const legacyResult = evaluate(legacy, { ...facts, "money.consideration": confirmed(10000000), "events.closing": confirmed({ on: "2026-11-26", at: null, zone: null }) });
+    // Labels change presentation only, including around an existing conflict.
+    expect(JSON.parse(JSON.stringify(result, (key, value) => key === "coverageCauses" ? undefined : value))).toEqual(legacyResult);
+    if (!locallyCovered) expect(result.readiness!.gaps.find(gap => gap.text === text)?.coverageCauses).toEqual(causes);
+    else expect(result.readiness!.gaps.find(gap => gap.text === text)).toBeUndefined();
     expect(result.readiness!.ready).toBe(false);
   });
   it("unlabelled legacy packs preserve their four-field gap envelopes", () => {
