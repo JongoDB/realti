@@ -51,11 +51,19 @@ test.describe("docs/specs/state-rules.md: source administration",() => {
     await expect(page.getByLabel("Public source URL",{exact:true})).toBeFocused();
   });
   test("owner can settle uncertain dashboard credits while live ingestion is off",async({page,context})=>{
-    const seed=await seedHousehold();const sourceId=`settle-${crypto.randomUUID()}`;const jobId=crypto.randomUUID();
+    const seed=await seedHousehold();const sourceId=`000-settle-${crypto.randomUUID()}`;const jobId=crypto.randomUUID();
     await getDb().insert(ruleSources).values({sourceId,canonicalUrl:"https://agency.example.gov/law.pdf",publisher:"Synthetic public agency",rights:"public_government",permissionNotes:"Local synthetic settlement fixture.",allowedHost:"agency.example.gov",allowedPath:"/law.pdf",maxPdfPages:50});
     await getDb().insert(ruleJobs).values({id:jobId,jobType:"ingest",idempotencyKey:crypto.randomUUID(),sourceId,state:"uncertain",attempts:1,errorCode:"provider_unavailable",finishedAt:new Date()});
     await getDb().insert(ruleUsage).values({jobId,provider:"firecrawl",budgetBucket:"monthly",period:new Date().toISOString().slice(0,7),reservedCredits:51});
-    await context.addCookies([{...seed.cookies.buyer,url:appOrigin,httpOnly:true,sameSite:"Lax"}]);await page.goto(`/admin/state-rules?sourceId=${encodeURIComponent(sourceId)}`);
+    await context.addCookies([{...seed.cookies.buyer,url:appOrigin,httpOnly:true,sameSite:"Lax"}]);await page.goto("/admin/state-rules");
+    const reservation=page.getByRole("region",{name:"Unsettled ingestion reservations",exact:true}).getByRole("listitem").filter({has:page.getByRole("heading",{name:sourceId,exact:true})});
+    await expect(reservation).toBeVisible();
+    await expect(reservation.getByText(jobId,{exact:true})).toBeVisible();
+    await expect(reservation.getByText("Reserved credits: 51",{exact:true})).toBeVisible();
+    const source=page.getByRole("region",{name:"Registered sources",exact:true}).getByRole("listitem").filter({has:page.getByRole("heading",{name:sourceId,exact:true})});
+    await expect(source.getByText("Unsettled credit reservation",{exact:true})).toBeVisible();
+    await reservation.getByRole("link",{name:"View source",exact:true}).click();
+    expect(new URL(page.url()).searchParams.get("sourceId")).toBe(sourceId);
     const job=page.getByRole("region",{name:"Recent ingestion jobs"}).getByRole("listitem").filter({hasText:sourceId});
     await expect(job.getByRole("button",{name:"Settle",exact:true})).toBeVisible();
     await job.getByLabel("Actual dashboard credits",{exact:true}).fill("0");await job.getByRole("button",{name:"Settle",exact:true}).click();
