@@ -11,7 +11,7 @@ const voteSchema = z.enum(["yes", "maybe", "no"]);
 const voteResponseValueSchema = voteSchema.or(z.string());
 const countSchema = z.number().int().nonnegative();
 const personSchema = z.object({ userId: z.string(), name: z.string(), role: roleSchema });
-const homeActionKeySchema = z.enum(["open", "open-new-tab", "listing", "copy-address", "edit", "select", "remove"]);
+const homeActionKeySchema = z.enum(["open", "open-new-tab", "plan", "listing", "copy-address", "edit", "select", "remove"]);
 const homeActionSchema = z.object({
   key: homeActionKeySchema,
   href: z.string().optional(),

@@ -1,7 +1,9 @@
+import { z } from "zod";
+import { apiResponseSchema } from "../../lib/api/v1/common";
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { GET } from "../../app/api/v1/searches/[searchId]/homes/route";
-import { homesListResponseSchema, type HomesListResponse } from "../../lib/api/v1/homes";
+import { homeCardSchema, homesListDataSchema, homesListResponseSchema, type HomesListResponse } from "../../lib/api/v1/homes";
 import { saveBrief } from "../../lib/brief/commands";
 import { blankBrief } from "../../lib/brief/model";
 import { getDb } from "../../lib/db/client";
@@ -63,7 +65,7 @@ function assertRawResponse(raw: HomesListResponse) {
     for (const voter of home.voters) exactKeys(voter, ["userId", "name", "role", "vote"]);
     for (const photo of home.uploadedPhotos) exactKeys(photo, ["id", "url", "addedBy", "mine"]);
     for (const action of home.actions) {
-      exactKeys(action, ["open", "open-new-tab", "listing", "edit"].includes(action.key) ? ["key", "href"] : ["key"]);
+      exactKeys(action, ["open", "open-new-tab", "plan", "listing", "edit"].includes(action.key) ? ["key", "href"] : ["key"]);
     }
   }
 }
@@ -142,13 +144,38 @@ describe("docs/specs/native-apps.md", () => {
       expect(card).toEqual(command.homes[0]);
       expect(formattedAddress).toBe("12 Fixture Street, Boston, MA 02108");
       expect(home.id).toBe(saved.homeId);
+      expect(home.actions.find((action) => action.key === "plan")?.href).toBe(
+        role === "family" ? undefined : `/s/${searchId}/plan?homeId=${saved.homeId}`,
+      );
       expect(actions.map((action) => action.key)).toEqual(
         role === "buyer" || role === "partner"
-          ? ["open", "open-new-tab", "listing", "copy-address", "edit", "select", "remove"]
-          : ["open", "open-new-tab", "listing", "copy-address"],
+          ? ["open", "open-new-tab", "plan", "listing", "copy-address", "edit", "select", "remove"]
+          : role === "realtor"
+            ? ["open", "open-new-tab", "plan", "listing", "copy-address"]
+            : ["open", "open-new-tab", "listing", "copy-address"],
       );
       expect(home.actions.find((action) => action.key === "open")?.href).toBe(`/s/${searchId}/homes/${saved.homeId}`);
     }
+  });
+
+  it("lets a client with the pre-Plan action enum parse the response and drop plan", async () => {
+    const f = await fixture();
+    await f.add("old-client", { addressLine: "12 Fixture Street" });
+    const { raw, body } = await read(f.searchId);
+    if (!body.ok) throw new Error(body.code);
+    expect(body.data.homes[0].actions.map(action => action.key)).toContain("plan");
+
+    // Freeze the v1 client's original action enum and its tolerant preprocessing.
+    const oldKey = z.enum(["open", "open-new-tab", "listing", "copy-address", "edit", "select", "remove"]);
+    const oldActions = z.preprocess(value => Array.isArray(value)
+      ? value.filter(action => typeof action !== "object" || action === null || !("key" in action)
+        || typeof action.key !== "string" || oldKey.safeParse(action.key).success)
+      : value, z.array(z.object({ key: oldKey, href: z.string().optional() })));
+    const oldResponse = apiResponseSchema(homesListDataSchema.extend({
+      homes: z.array(homeCardSchema.extend({ actions: oldActions })),
+    })).parse(raw);
+    if (!oldResponse.ok) throw new Error(oldResponse.code);
+    expect(oldResponse.data.homes[0].actions).toEqual(body.data.homes[0].actions.filter(action => action.key !== "plan"));
   });
 
   it("projects filtered and sorted cards while rail counts use every home and pile counts precede the selected pile", async () => {
@@ -215,6 +242,7 @@ describe("docs/specs/native-apps.md", () => {
     expect(home.actions).toEqual([
       { key: "open", href: `/s/${f.searchId}/homes/${id}` },
       { key: "open-new-tab", href: `/s/${f.searchId}/homes/${id}` },
+      { key: "plan", href: `/s/${f.searchId}/plan?homeId=${id}` },
       { key: "listing", href: "https://example.com/home" },
       { key: "copy-address" },
       { key: "edit", href: `/s/${f.searchId}/homes/${id}/edit` },
@@ -230,7 +258,7 @@ describe("docs/specs/native-apps.md", () => {
     await getDb().insert(offerIntents).values({ searchId: f.searchId, homeId: id, createdByUserId: f.buyer.userId, offerPriceCents: 20_000_000, status: "sent" });
     const buyer = await read(f.searchId);
     if (!buyer.body.ok) throw new Error(buyer.body.code);
-    expect(buyer.body.data.homes[0].actions.map((action: { key: string }) => action.key)).toEqual(["open", "open-new-tab", "listing", "edit", "select"]);
+    expect(buyer.body.data.homes[0].actions.map((action: { key: string }) => action.key)).toEqual(["open", "open-new-tab", "plan", "listing", "edit", "select"]);
     expect(buyer.body.data.homes[0].waitingOnRealtor).toBe(true);
     const family = await signIn("family@example.com", f.mailer);
     await getDb().insert(memberships).values({ searchId: f.searchId, userId: family.userId, role: "family" });
