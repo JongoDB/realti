@@ -1,0 +1,13 @@
+appId: com.jongodb.realti
+---
+# iOS may require this once per simulator after the runner's private control.
+# https://docs.maestro.dev/reference/commands-available/openlink#ios-security-confirmation
+- runFlow:
+    when:
+      visible:
+        text: 'Open in “Realti”\?'
+    commands:
+      - tapOn:
+          text: '^Open$'
+      - assertNotVisible:
+          text: 'Open in “Realti”\?'

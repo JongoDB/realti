@@ -171,6 +171,7 @@ export async function runSmoke({ root = repository, env: source = process.env, i
   let cspDocuments = 0;
   const cspDocumentCounts = new Map();
   let cspInvalidReports = 0;
+  let cspConfirmationHandled = false;
   const onCspReport = value => {
     const parsed = smokeCspUploadSchema.safeParse(value);
     if (!parsed.success) cspInvalidReports++;
@@ -294,7 +295,16 @@ export async function runSmoke({ root = repository, env: source = process.env, i
       let report;
       try {
         await command('xcrun', ['simctl', 'openurl', simulator, flushURL.href]);
+        if (!cspConfirmationHandled) {
+          // iOS can hold the first private link behind its system confirmation.
+          // The choice persists for this simulator, including app relaunches.
+          const confirmation = join(evidence, 'csp-confirmation');
+          await mkdir(confirmation, { recursive: true });
+          await command('maestro', ['--device', simulator, 'test', '--format', 'junit', '--output', join(confirmation, 'report.xml'),
+            '--test-output-dir', confirmation, '--debug-output', confirmation, join(mobile, 'smoke', 'csp-confirmation.yaml')]);
+        }
         report = await acknowledged;
+        cspConfirmationHandled = true;
       } catch (error) {
         if (!flowFailure) throw error;
         (receipt.cspFlushErrors ??= []).push(error.message);
