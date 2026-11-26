@@ -132,3 +132,21 @@ describe("docs/specs/state-pa.md — report version and check provenance", () =>
     expect((await read()).complete).toBe(true);
   });
 });
+
+describe("docs/specs/state-pa.md — exact-locality evidence freshness", () => {
+  it("a current statewide row cannot mask stale citations on the exact-locality topic row", async () => {
+    const { createCoverageReport } = await import("../../scripts/state-rules/coverage-report");
+    const snapshot = completeSnapshot(), p = snapshot.packs[0];
+    const staleCitation = { ...citation, sourceId: "synthetic-stale" };
+    p.sources.push({ ...structuredClone(p.sources[0]), sourceId: staleCitation.sourceId });
+    const local = p.coverage.topics[0]; local.citations = [staleCitation];
+    p.coverage.topics.push({ ...structuredClone(local), scope: { state: "PA" }, citations: [citation] });
+    snapshot.packs = [statePackSchema.parse(p)];
+    snapshot.sourceEvidence.push({ sourceId: staleCitation.sourceId, snapshotHash: staleCitation.snapshotHash, current: false });
+    const read = () => createCoverageReport({ readSnapshot: async () => snapshot }, { clock: () => now });
+    const stale = await read(); expect(stale.complete).toBe(false);
+    expect(stale.tuples[0].gaps).toContainEqual(expect.objectContaining({ kind: "topic", topic: "taxes" }));
+    snapshot.sourceEvidence[1].current = true;
+    expect((await read()).complete).toBe(true);
+  });
+});
