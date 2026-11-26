@@ -1,12 +1,11 @@
 import { createHash } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
-import { homes, notificationOpportunities, notificationPreferences, notificationUsers, plans, ruleSources, ruleVersionSources, statePackReleases, stateRuleVersions, steps } from "../db/schema";
-import { stepAccess } from "../deals/access";
+import { and, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
+import { homes, notificationOpportunities, notificationPreferences, notificationUsers, planStepOrigins, plans, ruleSources, ruleVersionSources, statePackReleases, stateRuleVersions, steps } from "../db/schema";
 import { effectiveAssignment, planContext, stepVisible, type Context, type Step } from "../deals/context";
 import { isHousehold, toWorkspaceRole } from "../roles";
 import type { DomainTx } from "../plans/commands";
 import { readPlanHome } from "../plans/context-home";
-import { readStepDateState } from "../plans/date-state";
+import { readStepDateStates, type StepDateState } from "../plans/date-state";
 import { generationEvidence } from "../plans/evidence";
 import { stepReadOnlyReason } from "../plans/lifecycle";
 import { toRulesFacts } from "../state-rules/intake-adapter";
@@ -15,7 +14,7 @@ import { selectRuleVersion } from "../state-rules/selection";
 import { canonicalJson } from "../state-rules/model";
 import type { queueDailyEnvelope } from "./envelopes";
 import { accessEpochKey, notificationAccess } from "./preferences";
-import { readReminderDateContext, reminderTimingFromContext } from "./reminder-dates";
+import { REMINDER_LEADS, readReminderDateContexts, reminderTimingFromContext, type ReminderDateContext } from "./reminder-dates";
 
 type Opportunity = typeof notificationOpportunities.$inferSelect;
 type Preference = typeof notificationPreferences.$inferSelect;
@@ -26,47 +25,83 @@ export class ReminderScanInterrupted extends Error {
 }
 const renderMode = () => Object.assign(new Set<string>(), { render: true });
 
-// Ownership is independent of consent: an opted-out assignee is never silently
-// replaced by another professional or a household recipient.
-async function ownership(tx: DomainTx, ctx: Context, step: Step) {
-  const assigned = await effectiveAssignment(tx, ctx, step);
-  async function visible(actor: string) {
-    const candidate = await planContext(tx, actor, ctx.searchId, step.dealId, renderMode());
-    return candidate.ok && await stepVisible(tx, candidate, step);
-  }
-  if (assigned && await visible(assigned)) return { primary: [assigned], coordinator: false };
-  const roles = ctx.memberRows.filter(({ member }) => !member.removedAt).map(({ member }) => ({ id: member.userId, role: toWorkspaceRole(member.role) }));
-  if (step.ownerRole === "partner") {
-    const partners: string[] = [];
-    for (const person of roles.filter(person => person.role === "partner")) if (await visible(person.id)) partners.push(person.id);
-    if (partners.length) return { primary: [...new Set(partners)], coordinator: false };
-  }
-  const buyer = roles.find(person => person.role === "buyer");
-  return { primary: buyer && await visible(buyer.id) ? [buyer.id] : [], coordinator: step.ownerRole !== "buyer" };
+// Inputs are current CORE-effective assignment and active same-scope members.
+// Consent is deliberately absent: opting out never elects a replacement.
+export function reminderOwners(ownerRole: Step["ownerRole"], effectiveAssignee: string | null, members: { userId: string; role: string }[]) {
+  if (effectiveAssignee) return { primary: [effectiveAssignee], coordinator: false };
+  const partners = members.filter(member => toWorkspaceRole(member.role) === "partner").map(member => member.userId);
+  if (ownerRole === "partner" && partners.length) return { primary: [...new Set(partners)], coordinator: false };
+  const buyer = members.find(member => toWorkspaceRole(member.role) === "buyer");
+  return { primary: buyer ? [buyer.userId] : [], coordinator: ownerRole !== "buyer" };
 }
 
-async function dateEvidence(tx: DomainTx, ctx: Context, step: Step, now: Date) {
-  const state = await readStepDateState(tx, ctx, step);
-  if (state.kind === "manual" && state.setByUserId && new Date(state.setAt) <= now) return state;
-  if (state.kind === "confirmed" && new Date(state.confirmedAt) <= now) return state;
-  return null;
+export function reminderDateEvidenceEligible(state: StepDateState, now: Date) {
+  return (state.kind === "manual" && !!state.setByUserId && new Date(state.setAt) <= now)
+    || (state.kind === "confirmed" && new Date(state.confirmedAt) <= now);
 }
 
-// Server-private read model. The UI projects only the caller's recipient status;
-// no context, actor IDs, another person's preferences or mailbox state is a DTO.
-export async function readReminderStep(tx: DomainTx, actorId: string, searchId: string, stepId: string, now: Date) {
-  const access = await stepAccess(tx, actorId, searchId, stepId, "read", renderMode());
-  if (!access.ok) return null;
-  const { ctx, step } = access;
-  const owners = await ownership(tx, ctx, step);
+export function reminderDateWindow(now: Date) {
+  const midnight = Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
+  const on = (days: number) => new Date(midnight + days * 86_400_000).toISOString().slice(0, 10);
+  return { from: on(Math.min(...REMINDER_LEADS) - 1), to: on(Math.max(...REMINDER_LEADS) + 1) };
+}
+
+type ReminderStepRead = { step: Step; ctx: Context; actionable: boolean; hasDateEvidence: boolean; needsOwner: boolean;
+  recipient: boolean; date: ReminderDateContext; evidence: StepDateState | null; coordinator: boolean };
+
+/** One read batch per authorized context; never persists repairs or shares a cache across transactions. */
+async function readSteps(tx: DomainTx, actorId: string, searchId: string, now: Date,
+  options: { dueWindow?: boolean; continueScan?: () => boolean; stepId?: string } = {}): Promise<ReminderStepRead[]> {
+  const proceed = () => { if (options.continueScan && !options.continueScan()) throw new ReminderScanInterrupted(); };
+  proceed();
+  const window = reminderDateWindow(now);
+  const candidates = await tx.select({ step: steps }).from(steps).innerJoin(plans, eq(plans.id, steps.planId))
+    .where(and(eq(plans.searchId, searchId), inArray(steps.status, ["todo", "in_progress"]), isNotNull(steps.dueOn),
+      options.stepId ? eq(steps.id, options.stepId) : undefined,
+      options.dueWindow === false ? undefined : and(gte(steps.dueOn, window.from), lte(steps.dueOn, window.to))));
+  if (!candidates.length) return [];
   const [pref] = await tx.select({ copies: notificationPreferences.copies }).from(notificationPreferences)
     .where(and(eq(notificationPreferences.searchId, searchId), eq(notificationPreferences.userId, actorId)));
-  const recipient = owners.primary.includes(actorId) || (isHousehold(ctx.role) && pref?.copies === true);
-  const actionable = ["todo", "in_progress"].includes(step.status) && ctx.deal?.status !== "terminated" && !await stepReadOnlyReason(tx, ctx, step);
-  const evidence = await dateEvidence(tx, ctx, step, now);
-  const date = await readReminderDateContext(tx, ctx, step);
-  return { step, ctx, actionable, hasDateEvidence: evidence !== null, needsOwner: owners.coordinator, recipient, date,
-    evidence, coordinator: owners.coordinator && owners.primary.includes(actorId) };
+  const result: ReminderStepRead[] = [];
+  const contexts = [...new Set(candidates.map(({ step }) => step.dealId))];
+  for (const dealId of contexts) {
+    proceed();
+    const ctx = await planContext(tx, actorId, searchId, dealId, renderMode());
+    if (!ctx.ok) continue;
+    const visible: Step[] = [];
+    for (const { step } of candidates) if (step.dealId === dealId && await stepVisible(tx, ctx, step)) visible.push(step);
+    if (!visible.length) continue;
+    const origins = await tx.select().from(planStepOrigins).where(and(eq(planStepOrigins.planId, ctx.plan.id), inArray(planStepOrigins.stepId, visible.map(step => step.id))));
+    const originByStep = new Map(origins.map(origin => [origin.stepId, origin]));
+    const home = origins.some(origin => origin.contextKey !== "household") ? await readPlanHome(tx, ctx) : null;
+    const states = await readStepDateStates(tx, ctx, visible);
+    const evidenced = visible.filter(step => reminderDateEvidenceEligible(states.get(step.id)!, now));
+    const dates = await readReminderDateContexts(tx, ctx, evidenced);
+    const members = ctx.memberRows.filter(({ member }) => !member.removedAt).map(({ member }) => ({ userId: member.userId, role: member.role }));
+    for (const step of visible) {
+      proceed();
+      const owners = reminderOwners(step.ownerRole, await effectiveAssignment(tx, ctx, step), members);
+      const evidence = states.get(step.id)!;
+      const hasDateEvidence = reminderDateEvidenceEligible(evidence, now);
+      const actionable = ctx.deal?.status !== "terminated" && !await stepReadOnlyReason(tx, ctx, step,
+        { planId: ctx.plan.id, stepId: step.id, origin: originByStep.get(step.id) ?? null, home });
+      result.push({ step, ctx, actionable, hasDateEvidence, needsOwner: owners.coordinator,
+        recipient: owners.primary.includes(actorId) || (isHousehold(ctx.role) && pref?.copies === true),
+        date: dates.get(step.id) ?? { zone: null, cutoff: null, timed: false, missing: true },
+        evidence: hasDateEvidence ? evidence : null, coordinator: owners.coordinator && owners.primary.includes(actorId) });
+    }
+  }
+  return result;
+}
+
+export async function readReminderSteps(tx: DomainTx, actorId: string, searchId: string, now: Date,
+  options: { dueWindow?: boolean; continueScan?: () => boolean } = {}) {
+  return readSteps(tx, actorId, searchId, now, options);
+}
+
+// Direct admission rechecks the requested Step even outside discovery's window.
+export async function readReminderStep(tx: DomainTx, actorId: string, searchId: string, stepId: string, now: Date) {
+  return (await readSteps(tx, actorId, searchId, now, { stepId, dueWindow: false }))[0] ?? null;
 }
 
 async function currentPreference(tx: DomainTx, pref: Preference, now: Date) {
@@ -103,8 +138,8 @@ async function ruleWarning(tx: DomainTx, ctx: Context, step: Step, now: Date, zo
   return !!selected && selected.version > version && evaluateScope(selected.scope, facts).value === true && evaluateCondition({ facts: declarations }, selected.appliesWhen, facts).value === true;
 }
 
-async function opportunityForStep(tx: DomainTx, pref: Preference, stepId: string, now: Date): Promise<Draft | null> {
-  const view = await readReminderStep(tx, pref.userId, pref.searchId, stepId, now);
+async function opportunityForStep(tx: DomainTx, pref: Preference, stepId: string, now: Date, prepared?: ReminderStepRead): Promise<Draft | null> {
+  const view = prepared ?? await readReminderStep(tx, pref.userId, pref.searchId, stepId, now);
   if (!view || !view.actionable || !view.hasDateEvidence || !view.recipient) return null;
   const timing = reminderTimingFromContext(view.step.dueOn, view.date, now);
   if (!timing) return null;
@@ -122,12 +157,11 @@ export async function readReminderGroup(tx: DomainTx, preferenceId: string, now:
   if (!continueScan()) throw new ReminderScanInterrupted();
   const [pref] = await tx.select().from(notificationPreferences).where(eq(notificationPreferences.id, preferenceId));
   if (!pref || !await currentPreference(tx, pref, now)) return null;
-  const candidates = await tx.select({ id: steps.id }).from(steps).innerJoin(plans, eq(plans.id, steps.planId))
-    .where(and(eq(plans.searchId, pref.searchId), inArray(steps.status, ["todo", "in_progress"])));
+  const candidates = await readReminderSteps(tx, pref.userId, pref.searchId, now, { continueScan });
   const opportunities: Draft[] = [];
-  for (const step of candidates) {
+  for (const view of candidates) {
     if (!continueScan()) throw new ReminderScanInterrupted();
-    const opportunity = await opportunityForStep(tx, pref, step.id, now);
+    const opportunity = await opportunityForStep(tx, pref, view.step.id, now, view);
     if (opportunity) opportunities.push(opportunity);
   }
   if (!opportunities.length) return null;

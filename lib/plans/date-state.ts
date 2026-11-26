@@ -41,6 +41,14 @@ export async function readStepDateStates(tx: DomainTx, ctx: Pick<Context, "plan"
   for (const event of events) if (event.stepId && !latest.has(event.stepId)) latest.set(event.stepId, event);
   const refs = [...new Set([...latest.values()].map(event => event.payload.manualDateSourceEventId).filter(isPgUuid))];
   const sources = refs.length ? await tx.select().from(planEvents).where(and(eq(planEvents.planId, ctx.plan.id), inArray(planEvents.id, refs))) : [];
+  return stepDateStatesFromEvents(steps, events, sources);
+}
+
+/** Pure projection of the same authoritative date-event rows used by batch reads. */
+export function stepDateStatesFromEvents(steps: Step[], events: DateEvent[], sources: DateEvent[]): Map<string, StepDateState> {
+  const result = new Map<string, StepDateState>();
+  const latest = new Map<string, DateEvent>();
+  for (const event of events) if (event.stepId && !latest.has(event.stepId)) latest.set(event.stepId, event);
   const originals = new Map(sources.map(event => [event.id, event]));
   for (const step of steps) {
     if (step.dueOn === null) { result.set(step.id, { kind: "none" }); continue; }

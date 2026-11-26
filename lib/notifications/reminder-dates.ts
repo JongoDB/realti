@@ -1,14 +1,16 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { homes } from "../db/schema";
 import type { Context, Step } from "../deals/context";
 import { currentJurisdictions } from "../jurisdictions/model";
 import type { DomainTx } from "../plans/commands";
-import { readPlanHome } from "../plans/context-home";
+import { currentPlanHomeId } from "../plans/context-home";
 import { generationEvidence } from "../plans/evidence";
 import { toRulesFacts } from "../state-rules/intake-adapter";
 import { dateSchema } from "../state-rules/model";
 import { countingConventionSchema, propertyZone } from "../state-rules/periods";
+
+export const REMINDER_LEADS = [0, 1, 3] as const;
 
 export type ReminderDateContext = { zone: string | null; cutoff: Date | null; timed: boolean; missing: boolean };
 export type ReminderTiming = { lead: 0 | 1 | 3; dueOn: string; zone: string | null; cutoff: Date | null; expiresAt: Date };
@@ -38,21 +40,37 @@ function nextDate(on: string) {
   return new Date(Date.parse(`${on}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 }
 
+/** Read current homes and RULES evidence once per scope, then validate each saved cutoff. */
+export async function readReminderDateContexts(tx: DomainTx, ctx: Context, steps: Step[]): Promise<Map<string, ReminderDateContext>> {
+  if (!steps.length) return new Map();
+  const currentHomeId = currentPlanHomeId(ctx);
+  const homeIdFor = (step: Step) => ctx.deal && step.dealId === ctx.deal.id ? ctx.deal.homeId : currentHomeId;
+  const homeIds = [...new Set(steps.map(homeIdFor).filter((id): id is string => id !== null))];
+  const homeRows = homeIds.length
+    ? await tx.select().from(homes).where(and(inArray(homes.id, homeIds), eq(homes.searchId, ctx.searchId)))
+    : [];
+  const states = [...new Set(homeRows.map(home => currentJurisdictions(home).jurisdictionState).filter((state): state is string => state !== null))];
+  const evidenceByState = new Map<string, Awaited<ReturnType<typeof generationEvidence.load>>>();
+  for (const state of states) evidenceByState.set(state, await generationEvidence.load(tx, state));
+  const zones = new Map<string, string | null>();
+  for (const home of homeRows) {
+    const state = currentJurisdictions(home).jurisdictionState;
+    const packs = (state ? evidenceByState.get(state)?.packs ?? [] : []).filter(pack => pack.state === state).sort((a, b) => a.release - b.release);
+    const facts = [...new Map(packs.flatMap(pack => pack.facts).map(fact => [fact.key, fact])).values()];
+    zones.set(home.id, propertyZone(packs.at(-1) ?? { countyTimeZones: [] }, toRulesFacts(ctx.plan.facts, home, { facts })));
+  }
+  return new Map(steps.map(step => {
+    const homeId = homeIdFor(step);
+    return [step.id, dateContext(step, homeId ? zones.get(homeId) ?? null : null)];
+  }));
+}
+
 /** Read-only current property authority; independent of reminder lead or clock. */
 export async function readReminderDateContext(tx: DomainTx, ctx: Context, step: Step): Promise<ReminderDateContext> {
-  let home: typeof homes.$inferSelect | null;
-  if (ctx.deal && step.dealId === ctx.deal.id) {
-    home = ctx.deal.homeId
-      ? (await tx.select().from(homes).where(and(eq(homes.id, ctx.deal.homeId), eq(homes.searchId, ctx.searchId))))[0] ?? null
-      : null;
-  } else {
-    home = await readPlanHome(tx, ctx);
-  }
-  const state = home ? currentJurisdictions(home).jurisdictionState : null;
-  const evidence = state ? await generationEvidence.load(tx, state) : { packs: [] };
-  const packs = evidence.packs.filter(pack => pack.state === state).sort((a, b) => a.release - b.release);
-  const facts = [...new Map(packs.flatMap(pack => pack.facts).map(fact => [fact.key, fact])).values()];
-  const zone = propertyZone(packs.at(-1) ?? { countyTimeZones: [] }, toRulesFacts(ctx.plan.facts, home, { facts }));
+  return (await readReminderDateContexts(tx, ctx, [step])).get(step.id)!;
+}
+
+function dateContext(step: Step, zone: string | null): ReminderDateContext {
   if (step.countingConvention === null) return { zone, cutoff: null, timed: false, missing: zone === null };
   const parsed = countingConventionSchema.safeParse(step.countingConvention);
   // Unreadable saved derivation cannot silently become a date-only deadline.
@@ -80,11 +98,12 @@ export function reminderTimingFromContext(dueOn: string | null, context: Reminde
   if (!context.zone && now.getUTCHours() < 10) return null;
   const today = context.zone ? civilAt(civilFormatter(context.zone), now.getTime()).slice(0, 10) : now.toISOString().slice(0, 10);
   const days = (Date.parse(`${dueOn}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000;
-  if (days !== 0 && days !== 1 && days !== 3) return null;
+  const lead = REMINDER_LEADS.find(lead => lead === days);
+  if (lead === undefined) return null;
   const tomorrow = nextDate(today);
   const midnight = context.zone ? civilInstant(tomorrow, "00:00:00", context.zone) : new Date(`${tomorrow}T00:00:00Z`);
   if (!midnight) return null;
   const expiresAt = context.cutoff && context.cutoff < midnight ? context.cutoff : midnight;
   if (now >= expiresAt) return null;
-  return { lead: days, dueOn, zone: context.zone, cutoff: context.cutoff, expiresAt };
+  return { lead, dueOn, zone: context.zone, cutoff: context.cutoff, expiresAt };
 }
