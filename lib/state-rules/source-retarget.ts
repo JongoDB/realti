@@ -62,7 +62,9 @@ export function retargetRuleEvidence(input: { rule: Rule; context: RuleCandidate
     if (calendar?.citations.some(citation => citation.sourceId === sourceId)) return { ok: false as const, code: "calendar_changed" };
   }
   const candidate = structuredClone(rule);
-  const citations = [...candidate.citations, ...(candidate.effect.kind === "tax" ? candidate.effect.exemptions.flatMap(row => row.citations) : [])];
+  const commencement = candidate.computedCommencement;
+  const citations = [...candidate.citations, ...(candidate.effect.kind === "tax" ? candidate.effect.exemptions.flatMap(row => row.citations) : []),
+    ...(commencement ? [commencement.approval, commencement.delay, commencement.countingRule.authority] : [])];
   let changed = 0;
   for (const citation of citations.filter(row => row.sourceId === sourceId)) {
     const start = text.indexOf(citation.quote), end = start + citation.quote.length;
