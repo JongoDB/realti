@@ -235,11 +235,14 @@ describe("docs/specs/notifications.md — real reminder lifecycle acceptance", (
     const initial = await group(f);
     expect(initial?.opportunities).toMatchObject([{ dueOn: "2026-11-25", lead: 0, zone: "America/New_York", warning: false, expiresAt: new Date("2026-11-26T05:00:00Z") }]);
     const selected = await queue(f);
+    const send = vi.spyOn(app.mailer, "send");
     app.mailer.outcomes.push(new MailFailure("server", 65 * 60_000));
     expect(await worker()).toMatchObject({ code: "deferred", attempts: 1, accepted: 0 });
     const [frozen] = await f.db.select().from(notificationDeliveries);
     expect(frozen).toMatchObject({ state: "pending", firstAttemptAt: expect.any(Date), retryAt: new Date("2026-11-26T01:00:00Z"), counts: { today: 1, warnings: 0 } });
     expect(app.mailer.sent).toHaveLength(0);
+    expect(send).toHaveBeenCalledTimes(1);
+    const frozenMail = structuredClone(send.mock.calls[0][0]);
 
     at("2026-11-26T01:00:00Z");
     const view = await f.db.transaction(tx => readReminderStep(tx, f.owner.id, f.searchId, f.steps[0].id, clock));
@@ -251,22 +254,27 @@ describe("docs/specs/notifications.md — real reminder lifecycle acceptance", (
     expect.soft(current?.opportunities).toMatchObject([{ warning: false, dueOn: "2026-11-25", lead: 0, expiresAt: new Date("2026-11-26T05:00:00Z") }]);
     expect.soft(current?.opportunities[0].fingerprint).toBe(selected.opportunity.fingerprint);
     expect.soft(await f.db.transaction(tx => evaluateReminder(tx, selected.opportunity, clock))).toEqual({ fingerprint: selected.opportunity.fingerprint });
-    expect(await worker()).toEqual({ code: "too_early", groups: 0, firstAttempts: 0, attempts: 0, accepted: 0 });
-    expect(app.mailer.sent).toHaveLength(0);
-    expect(await f.db.select().from(notificationDeliveries)).toEqual([frozen]);
-    expect(await f.db.select().from(mailAttempts)).toHaveLength(1);
+    expect(await worker()).toEqual({ code: "ok", groups: 0, firstAttempts: 0, attempts: 1, accepted: 1 });
+    expect(app.mailer.sent).toHaveLength(1);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0]).toEqual(frozenMail);
+    expect(frozenMail.idempotencyKey).toBe(frozen.id);
+    expect((await f.db.select().from(notificationDeliveries))[0]).toMatchObject({ id: frozen.id, state: "accepted", attemptCount: 2,
+      batchOn: frozen.batchOn, firstAttemptAt: frozen.firstAttemptAt, signingIssuedAt: frozen.signingIssuedAt,
+      signingKeyVersion: frozen.signingKeyVersion, counts: frozen.counts, fingerprint: frozen.fingerprint });
+    expect(await f.db.select().from(mailAttempts)).toHaveLength(2);
 
-    // The worker cannot retry before 10:00 UTC. This New York day-of
-    // opportunity has expired by then, so keep the original uncertain charge
-    // and record no new handoff rather than catch up or alter the frozen key.
+    // RLT-166 permits the still-valid frozen retry before 10:00 UTC without
+    // discovery. Later expiry cannot resend it or downgrade its acceptance.
     at("2026-11-26T10:00:00Z");
     expect(await group(f)).toBeNull();
     expect(await f.db.transaction(tx => evaluateReminder(tx, selected.opportunity, clock))).toBeNull();
     expect(await worker()).toMatchObject({ code: "ok", attempts: 0, accepted: 0 });
-    expect(app.mailer.sent).toHaveLength(0);
-    expect((await f.db.select().from(notificationDeliveries))[0]).toMatchObject({ id: frozen.id, state: "unknown", attemptCount: 1 });
-    expect((await f.db.select().from(notificationOpportunities))[0]).toMatchObject({ id: selected.opportunity.id, state: "unknown" });
-    expect(await f.db.select().from(mailAttempts)).toHaveLength(1);
+    expect(app.mailer.sent).toHaveLength(1);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect((await f.db.select().from(notificationDeliveries))[0]).toMatchObject({ id: frozen.id, state: "accepted", attemptCount: 2 });
+    expect((await f.db.select().from(notificationOpportunities))[0]).toMatchObject({ id: selected.opportunity.id, state: "accepted" });
+    expect(await f.db.select().from(mailAttempts)).toHaveLength(2);
   });
 
   it.each((["missing", "changed", "retired", "overdue"] as const).flatMap(kind => (["manual", "confirmed"] as const).map(evidence => [kind, evidence] as const)))("qualifies %s RULES warning on a %s saved date without cancelling it", async (kind, evidence) => {

@@ -1,6 +1,7 @@
 vi.mock("../../lib/env-runtime", () => import("../helpers/local-env"));
-const policy = vi.hoisted(() => ({ readReminderGroup: vi.fn(), evaluateReminder: vi.fn(), ReminderScanInterrupted: class ReminderScanInterrupted extends Error {} }));
+const policy = vi.hoisted(() => ({ readReminderGroup: vi.fn(), evaluateReminder: vi.fn(), scanStart: vi.fn(), ReminderScanInterrupted: class ReminderScanInterrupted extends Error {} }));
 vi.mock("../../lib/notifications/reminders", () => policy);
+vi.mock("../../lib/notifications/scan-order", async importOriginal => ({ ...await importOriginal<typeof import("../../lib/notifications/scan-order")>(), notificationScanStart: policy.scanStart }));
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
@@ -37,7 +38,7 @@ async function route() { return import("../../app/api/cron/notifications/route")
 
 describe("docs/specs/notifications.md · bounded reminder worker and Cron", () => {
   beforeEach(async () => {
-    clock = new Date(start); elapsed = 0; groups.clear();
+    clock = new Date(start); elapsed = 0; groups.clear(); policy.scanStart.mockReset().mockReturnValue("00000000-0000-0000-0000-000000000000");
     vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(start);
     await resetApp();
     vi.stubEnv("VERCEL_ENV", "production"); vi.stubEnv("BETTER_AUTH_URL", "https://realti.example"); vi.stubEnv("VERCEL_PROJECT_ID", "prj_test");
@@ -154,6 +155,135 @@ describe("docs/specs/notifications.md · bounded reminder worker and Cron", () =
     clock = new Date("2026-11-25T10:00:00Z"); vi.setSystemTime(clock);
     expect(await (await worker()).runNotificationWorker({ ...options(), transport: { send } })).toMatchObject({ code: "ok", firstAttempts: 1 });
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("scans the date-derived suffix inclusively, wraps once, and checkpoints completion after the prefix", async () => {
+    const gs = [await group(1), await group(1), await group(1)];
+    const boundary = "2e3a6b47-afe7-658e-5c86-9a3a1a67863f";
+    const ids = ["10000000-0000-4000-8000-000000000000", boundary, "90000000-0000-4000-8000-000000000000"];
+    for (let n = 0; n < gs.length; n++) {
+      const previous = gs[n].preferenceId;
+      await getDb().update(notificationPreferences).set({ id: ids[n] }).where(eq(notificationPreferences.id, previous));
+      groups.delete(previous); gs[n].preferenceId = ids[n]; groups.set(ids[n], gs[n]);
+    }
+    policy.scanStart.mockReturnValue(boundary);
+    const send = vi.fn<Mailer["send"]>();
+    expect(await (await worker()).runNotificationWorker({ ...options(), transport: { send } })).toMatchObject({ code: "ok", groups: 3, accepted: 3 });
+    expect(policy.scanStart).toHaveBeenCalledWith("2026-11-25");
+    expect(policy.readReminderGroup.mock.calls.map(call => call[1])).toEqual([ids[1], ids[2], ids[0]]);
+    expect((await getDb().select().from(notificationRuntime))[0].cursor).toBe(scanComplete);
+    policy.readReminderGroup.mockClear();
+    await (await worker()).runNotificationWorker({ ...options(), transport: { send } });
+    expect(policy.readReminderGroup).not.toHaveBeenCalled(); expect(send).toHaveBeenCalledTimes(3);
+  });
+
+  it("resumes a checkpoint at the wrap marker and a partial prefix without rescanning the suffix", async () => {
+    const gs = [await group(1), await group(1), await group(1), await group(1)];
+    const boundary = "80000000-0000-4000-8000-000000000000";
+    const ids = ["10000000-0000-4000-8000-000000000000", "30000000-0000-4000-8000-000000000000", boundary, "90000000-0000-4000-8000-000000000000"];
+    for (let n = 0; n < gs.length; n++) {
+      const previous = gs[n].preferenceId;
+      await getDb().update(notificationPreferences).set({ id: ids[n] }).where(eq(notificationPreferences.id, previous));
+      groups.delete(previous); gs[n].preferenceId = ids[n]; groups.set(ids[n], gs[n]);
+    }
+    policy.scanStart.mockReturnValue(boundary);
+    // A prior invocation finished the suffix and committed the wrap transition.
+    await getDb().update(notificationRuntime).set({ batchOn: "2026-11-25", cursor: "00000000-0000-0000-0000-000000000000" });
+    policy.readReminderGroup.mockImplementation(async (_tx, id) => { elapsed += 90_000; return groups.get(id); });
+    const send = vi.fn<Mailer["send"]>();
+    expect(await (await worker()).runNotificationWorker({ ...options(), transport: { send } })).toMatchObject({ code: "deferred", groups: 1, accepted: 1 });
+    expect((await getDb().select().from(notificationRuntime))[0].cursor).toBe(ids[0]);
+    policy.readReminderGroup.mockReset().mockImplementation(async (_tx, id) => groups.get(id)); elapsed = 0;
+    expect(await (await worker()).runNotificationWorker({ ...options(), transport: { send } })).toMatchObject({ code: "ok", groups: 1, accepted: 1 });
+    expect(policy.readReminderGroup.mock.calls.map(call => call[1])).toEqual([ids[1]]);
+    expect((await getDb().select().from(notificationRuntime))[0].cursor).toBe(scanComplete);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("a new date resets partial rotation and computes the new deterministic boundary", async () => {
+    const gs = [await group(1), await group(1), await group(1)];
+    const ids = ["10000000-0000-4000-8000-000000000000", "40000000-0000-4000-8000-000000000000", "90000000-0000-4000-8000-000000000000"];
+    for (let n = 0; n < gs.length; n++) {
+      const previous = gs[n].preferenceId;
+      await getDb().update(notificationPreferences).set({ id: ids[n] }).where(eq(notificationPreferences.id, previous));
+      groups.delete(previous); gs[n].preferenceId = ids[n]; groups.set(ids[n], gs[n]);
+    }
+    await getDb().update(notificationRuntime).set({ batchOn: "2026-11-24", cursor: ids[1] });
+    policy.scanStart.mockImplementation(day => day === "2026-11-25" ? "2e3a6b47-afe7-658e-5c86-9a3a1a67863f" : "59a3d019-9910-9969-9e99-bdc625106446");
+    policy.readReminderGroup.mockResolvedValue(null);
+    await (await worker()).runNotificationWorker(options());
+    expect(policy.readReminderGroup.mock.calls.map(call => call[1])).toEqual([ids[1], ids[2], ids[0]]);
+    clock = new Date("2026-11-26T12:00:00Z"); vi.setSystemTime(clock); policy.readReminderGroup.mockClear();
+    await (await worker()).runNotificationWorker(options());
+    expect(policy.readReminderGroup.mock.calls.map(call => call[1])).toEqual([ids[2], ids[0], ids[1]]);
+  });
+
+  it.each(["attempted", "budget"] as const)("pre-10:00 drains a previous-batch %s frozen envelope without discovering or taking a new daily slot", async kind => {
+    clock = new Date("2026-11-25T23:55:00Z"); vi.setSystemTime(clock);
+    const g = await group(1), unused = await group(1);
+    for (const value of [g, unused]) for (const opportunity of value.opportunities) {
+      opportunity.zone = "America/New_York"; opportunity.expiresAt = new Date("2026-11-26T05:00:00Z");
+    }
+    const deps = { evaluate: policy.evaluateReminder, now: () => clock, random: () => 0 };
+    const envelope = await queueDailyEnvelope(g, deps);
+    await queueDailyEnvelope(unused, deps);
+    const run = await selectedRuntime(clock);
+    const handoff = vi.fn<Mailer["send"]>(async () => { throw new MailFailure("server", 65 * 60_000); });
+    expect(await foundation.dispatchEnvelope(envelope!.id, run, { ...deps, transport: { send: handoff }, canDispatch: () => kind !== "budget" })).toBe("pending");
+    expect(handoff).toHaveBeenCalledTimes(kind === "attempted" ? 1 : 0);
+    const [frozen] = await getDb().select().from(notificationDeliveries).where(eq(notificationDeliveries.id, envelope!.id));
+    expect(frozen.signingIssuedAt).not.toBeNull();
+    expect(frozen.firstAttemptAt === null).toBe(kind === "budget");
+    const body = renderEnvelope({ id: frozen.id, searchId: g.searchId, preferenceId: g.preferenceId, batchOn: g.batchOn,
+      evaluatedAt: frozen.evaluatedAt!, issuedAt: frozen.signingIssuedAt!, keyVersion: frozen.signingKeyVersion!,
+      counts: frozen.counts!, reminders: frozen.reminders, digest: frozen.digest, origin: "https://realti.example" });
+    // Even a frozen current-date row must never be admitted by retry-only mode.
+    await getDb().insert(notificationDeliveries).values({ searchId: g.searchId, userId: g.userId, batchOn: "2026-11-26", state: "pending", expiresAt: new Date("2026-11-27T05:00:00Z"), signingIssuedAt: clock });
+    const priorSuccess = new Date("2026-11-24T12:00:00Z");
+    await getDb().update(notificationRuntime).set({ batchOn: g.batchOn, cursor: unused.preferenceId, lastSuccessAt: priorSuccess, runStartedAt: clock });
+    const controls = (await getDb().select().from(notificationDeliveries)).filter(row => row.id !== frozen.id).sort((a, b) => a.id.localeCompare(b.id));
+    clock = new Date("2026-11-26T01:00:00Z"); vi.setSystemTime(clock); elapsed = 0;
+    const send = vi.fn<Mailer["send"]>(async () => ({ providerId: "early-frozen-provider" }));
+    expect(await (await worker()).runNotificationWorker({ ...options(), transport: { send } })).toMatchObject({ code: "ok", groups: 0, firstAttempts: kind === "budget" ? 1 : 0, attempts: 1, accepted: 1 });
+    expect(policy.readReminderGroup).not.toHaveBeenCalled(); expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][0]).toMatchObject(body);
+    expect((await getDb().select().from(notificationRuntime))[0]).toMatchObject({ batchOn: g.batchOn, cursor: unused.preferenceId, lastSuccessAt: priorSuccess, leaseToken: null });
+    expect((await getDb().select().from(notificationDeliveries)).filter(row => row.id !== frozen.id).sort((a, b) => a.id.localeCompare(b.id))).toEqual(controls);
+    expect(await getDb().select().from(notificationDeliveries)).toHaveLength(3);
+    expect(await getDb().select().from(mailAttempts)).toHaveLength(kind === "budget" ? 1 : 2);
+  });
+
+  it("pre-10:00 keeps a frozen prior-batch retry deferred without looping or advancing scan progress", async () => {
+    clock = new Date("2026-11-25T23:55:00Z"); vi.setSystemTime(clock);
+    const g = await group(1);
+    g.opportunities[0].zone = "America/New_York"; g.opportunities[0].expiresAt = new Date("2026-11-26T05:00:00Z");
+    const deps = { evaluate: policy.evaluateReminder, now: () => clock, random: () => 0 };
+    const envelope = await queueDailyEnvelope(g, deps); const run = await selectedRuntime(clock);
+    await foundation.dispatchEnvelope(envelope!.id, run, { ...deps, transport: { send: async () => { throw new MailFailure("server", 65 * 60_000); } } });
+    await getDb().update(notificationRuntime).set({ batchOn: g.batchOn, cursor: scanComplete });
+    clock = new Date("2026-11-26T01:00:00Z"); vi.setSystemTime(clock); elapsed = 0;
+    const send = vi.fn<Mailer["send"]>(async () => { throw new MailFailure("rate_limit", 300_000); });
+    expect(await (await worker()).runNotificationWorker({ ...options(), transport: { send } })).toMatchObject({ code: "deferred", groups: 0, firstAttempts: 0, attempts: 1, accepted: 0 });
+    expect(send).toHaveBeenCalledTimes(1); expect(policy.readReminderGroup).not.toHaveBeenCalled();
+    expect((await getDb().select().from(notificationRuntime))[0]).toMatchObject({ batchOn: g.batchOn, cursor: scanComplete, lastSuccessAt: null });
+    expect((await getDb().select().from(notificationDeliveries))[0]).toMatchObject({ id: envelope!.id, batchOn: g.batchOn, state: "pending", attemptCount: 2 });
+  });
+
+  it.each(["expired", "retry_window"] as const)("pre-10:00 preserves the existing %s guard and never hands off an invalid frozen envelope", async invalid => {
+    clock = new Date("2026-11-25T23:55:00Z"); vi.setSystemTime(clock);
+    const g = await group(1);
+    g.opportunities[0].zone = "America/New_York"; g.opportunities[0].expiresAt = new Date("2026-11-26T05:00:00Z");
+    const deps = { evaluate: policy.evaluateReminder, now: () => clock, random: () => 0 };
+    const envelope = await queueDailyEnvelope(g, deps); const run = await selectedRuntime(clock);
+    await foundation.dispatchEnvelope(envelope!.id, run, { ...deps, transport: { send: async () => { throw new MailFailure("server", 65 * 60_000); } } });
+    await getDb().update(notificationRuntime).set({ batchOn: g.batchOn, cursor: scanComplete });
+    clock = new Date("2026-11-26T01:00:00Z"); vi.setSystemTime(clock);
+    await getDb().update(notificationDeliveries).set(invalid === "expired" ? { expiresAt: clock } : { firstAttemptAt: new Date(clock.getTime() - 23 * 3_600_000) }).where(eq(notificationDeliveries.id, envelope!.id));
+    const send = vi.fn<Mailer["send"]>();
+    await (await worker()).runNotificationWorker({ ...options(), transport: { send } });
+    expect(send).not.toHaveBeenCalled(); expect(policy.readReminderGroup).not.toHaveBeenCalled();
+    expect(await getDb().select().from(mailAttempts)).toHaveLength(1);
+    expect((await getDb().select().from(notificationRuntime))[0]).toMatchObject({ batchOn: g.batchOn, cursor: scanComplete });
   });
 
   it("does not checkpoint or finish after losing generation ownership", async () => {
