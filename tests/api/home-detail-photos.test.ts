@@ -352,6 +352,63 @@ describe("docs/specs/native-apps.md 99c: native photo commands", () => {
     expect(invalidate).not.toHaveBeenCalled();
   });
 
+  describe.each(["complete", "delete"] as const)("99c-2: %s photo home admission", command => {
+    it.each([
+      { role: "family" as const, existingFirst: false },
+      { role: "family" as const, existingFirst: true },
+      { role: "realtor" as const, existingFirst: false },
+      { role: "realtor" as const, existingFirst: true },
+    ])("checks missing/cross-search scope before visible $role refusal, existingFirst=$existingFirst", async ({ role, existingFirst }) => {
+      const f = await fixture();
+      const post = await completeRoute();
+      const remove = await deleteRoute();
+      const photo = await published(f);
+      const upload = await pending(f);
+      const other = await createSearch(f.actors.buyer.userId, "Other search");
+      if (!other.ok) throw new Error(other.code);
+      const foreign = await saveHome(f.actors.buyer.userId, other.searchId, { url: "https://example.com/cross-search-photo" });
+      if (!foreign.ok) throw new Error(foreign.code);
+      const targets = [
+        { homeId: crypto.randomUUID(), status: 404, code: "not_found" },
+        { homeId: foreign.homeId, status: 404, code: "not_found" },
+        { homeId: f.homeId, status: 403, code: "forbidden" },
+      ];
+      if (existingFirst) targets.reverse();
+      const before = { photos: await f.db.select().from(photos), uploads: await f.db.select().from(photoUploads), objects: [...f.store.objects.entries()] };
+      const readBlob = vi.spyOn(f.store, "read");
+      const writeBlob = vi.spyOn(f.store, "put");
+      const deleteBlob = vi.spyOn(f.store, "delete");
+      for (const target of targets) {
+        for (const text of [JSON.stringify(command === "complete" ? { storageKey: upload.storageKey } : {}), "{"]) {
+          const path = `/api/v1/searches/${f.searchId}/homes/${target.homeId}/photos/${command === "complete" ? "complete" : photo.photoId}`;
+          const input = nextNodeRequest(new Request(`http://localhost:3000${path}`, {
+            method: command === "complete" ? "POST" : "DELETE",
+            headers: { "X-Realti-App": "0.2.0/1", cookie: f.actors[role].cookie },
+          }), [new TextEncoder().encode(text)]);
+          const body = vi.spyOn(input, "body", "get");
+          const params = { searchId: f.searchId, homeId: target.homeId };
+          const response = command === "complete"
+            ? await post(input, { params: Promise.resolve(params) })
+            : await remove(input, { params: Promise.resolve({ ...params, photoId: photo.photoId }) });
+          expect(response.status).toBe(target.status);
+          const result = command === "complete"
+            ? await readServerResponse(response, completePhotoResponseSchema, ["photoId", "position"])
+            : await readServerResponse(response, deletePhotoResponseSchema, ["photoId"]);
+          expect(result).toEqual({ ok: false, code: target.code });
+          expect(input.bodyUsed).toBe(false);
+          expect(body).not.toHaveBeenCalled();
+          body.mockRestore();
+        }
+      }
+      expect({ photos: await f.db.select().from(photos), uploads: await f.db.select().from(photoUploads), objects: [...f.store.objects.entries()] }).toEqual(before);
+      expect(readBlob).not.toHaveBeenCalled();
+      expect(writeBlob).not.toHaveBeenCalled();
+      expect(deleteBlob).not.toHaveBeenCalled();
+      expect(mint).not.toHaveBeenCalled();
+      expect(invalidate).not.toHaveBeenCalled();
+    });
+  });
+
   it("returns real byte/type refusals without publication or cache invalidation", async () => {
     const f = await fixture();
     const post = await completeRoute();

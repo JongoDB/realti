@@ -7,6 +7,8 @@ import { apiRoute } from "@/lib/api/v1/transport";
 
 type Context = { params: Promise<{ searchId: string; homeId: string }> };
 
+export const maxDuration = 90;
+
 export async function POST(request: Request, context: Context) {
   return apiRoute(request, async actor => {
     const params = homeDetailParamsSchema.safeParse(await context.params);

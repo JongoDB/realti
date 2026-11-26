@@ -40,6 +40,7 @@ import {
 } from "@/lib/homes/detail-view";
 import { formatMoney } from "@/lib/money";
 import { personName, realtorName } from "@/lib/names";
+import { shouldScheduleHomeFacts } from "@/lib/property-facts/scheduling";
 import { confirmedByName, draftReaderNames, offerPill, offerSteps } from "@/lib/offers/status-view";
 import { cn } from "@/lib/utils";
 import { Conversation, type ThreadItem } from "./conversation";
@@ -115,7 +116,7 @@ export default async function HomeDetailPage({
   let scheduleFacts = false;
   try {
     const resolution = await resolveHome(session.user.id, searchId, homeId, { fetchImpl: await censusFetch(), mode: "render" });
-    scheduleFacts = !["denied", "raced", "interrupted", "pending"].includes(resolution.status);
+    scheduleFacts = shouldScheduleHomeFacts(resolution.status);
   }
   catch {
     console.info(JSON.stringify({ homeId, status: "unavailable", elapsedMs: Math.max(0, new Date().getTime() - repairStarted), errorCode: "internal" }));

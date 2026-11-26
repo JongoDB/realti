@@ -139,13 +139,14 @@ describe("docs/specs/property-facts.md — RLT-54 shared scheduling proof", () =
 });
 
 describe("docs/specs/property-facts.md — route lifetime", () => {
-  it("gives every detail/add/edit/import action host 90 seconds", async () => {
+  it("gives every detail/add/edit/import and native facts-check host 90 seconds", async () => {
     const pages = await Promise.all([
       import("../../app/s/[searchId]/homes/[homeId]/page"),
       import("../../app/s/[searchId]/homes/new/page"),
       import("../../app/s/[searchId]/homes/[homeId]/edit/page"),
       import("../../app/s/[searchId]/page"),
+      import("../../app/api/v1/searches/[searchId]/homes/[homeId]/facts/check/route"),
     ]);
-    expect(pages.map(page => page.maxDuration)).toEqual([90, 90, 90, 90]);
+    expect(pages.map(page => page.maxDuration)).toEqual([90, 90, 90, 90, 90]);
   });
 });
