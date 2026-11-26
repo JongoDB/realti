@@ -52,6 +52,10 @@ describe('docs/specs/native-apps.md', () => {
   });
 
   it('uses every shared schema including strict keys and payload limits', () => {
+    const history = { version: 1, type: 'history', action: 'replace', href: '/account?tab=profile', documentId: '11111111-1111-4111-8111-111111111111', position: 0 };
+    expect(readPageMessage({ data: JSON.stringify(history), url: `${origin}/account?tab=profile` }, origin)).toEqual(history);
+    expect(readPageMessage({ data: JSON.stringify(history), url: 'https://foreign.test/account' }, origin)).toBeNull();
+    expect(readPageMessage({ data: JSON.stringify({ ...history, position: -1 }), url: origin }, origin)).toBeNull();
     for (const message of [
       { version: 1, type: 'haptic', kind: 'heavy' },
       { version: 1, type: 'add-passkey', extra: true },

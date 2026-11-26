@@ -6,8 +6,17 @@ import { seedHousehold } from './session';
 
 type RoutingWindow = Window & {
   nativeRscAttempts: number;
+  nativeHistoryHints: number;
   next: { router: { push(href: string): void; prefetch(href: string, options: { kind: 'full' }): void } };
 };
+
+function installNativeChannel() {
+  const scope = window as unknown as RoutingWindow;
+  scope.nativeHistoryHints = 0;
+  window.ReactNativeWebView = { postMessage(value: string) {
+    if (JSON.parse(value).type === 'history') scope.nativeHistoryHints++;
+  } };
+}
 
 // Observe calls above the actual shim; every unhandled fetch still uses real network I/O.
 function observeNativeFetches(path: string) {
@@ -31,14 +40,16 @@ test.describe('docs/specs/native-apps.md · native homes routing and request-bud
       const context = await browser.newContext({ userAgent: 'Mozilla/5.0 (iPhone) RealtiApp/0.2.0 (4)', serviceWorkers: 'block' });
       try {
         await context.addCookies([{ ...seeded.cookies.buyer, domain: new URL(appOrigin).hostname, path: '/', httpOnly: true, sameSite: 'Lax', secure: process.env.NODE_ENV === 'production' }]);
-        await context.addInitScript({ content: `${nativeNavigationScript(appOrigin)}; (${observeNativeFetches.toString()})(${JSON.stringify(homes)});` });
+        // Install the channel before the wrapper in one script; preload-script
+        // ordering must not decide whether the history wrapper is exercised.
+        await context.addInitScript({ content: `(${installNativeChannel.toString()})(); ${nativeNavigationScript(appOrigin)}; (${observeNativeFetches.toString()})(${JSON.stringify(homes)});` });
         const page = await context.newPage();
         const homesRequests: string[] = [];
         const nativeDestinations: string[] = [];
         const errors: string[] = [];
         page.on('pageerror', error => errors.push(error.message));
-        // Only the native top-frame boundary is mocked. Homes RSC requests are
-        // deliberately continued, so a broken shim reaches the local server.
+        // The native channel and top-frame boundary are mocked. Homes RSC requests
+        // continue, so a broken shim reaches the real local server.
         await page.route('**/*', async route => {
           const request = route.request();
           const url = new URL(request.url());
@@ -54,6 +65,7 @@ test.describe('docs/specs/native-apps.md · native homes routing and request-bud
         });
         await page.goto(detail);
         await expect.poll(() => page.evaluate(() => typeof window.__realti?.navigate)).toBe('function');
+        await expect.poll(() => page.evaluate(() => (window as unknown as RoutingWindow).nativeHistoryHints)).toBeGreaterThan(0);
         await expect(page.getByRole('button', { name: 'Share', exact: true })).toBeVisible();
         await expect(page.getByRole('link', { name: detailCopy.backToHomes, exact: true })).toBeVisible();
         const originalDocument = await page.evaluate(() => { document.documentElement.dataset.nativeRoutingProof = 'original'; return location.href; });
