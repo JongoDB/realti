@@ -9,6 +9,7 @@ import type { DomainTx } from "../plans/commands";
 import { claimNotificationRun, dispatchEnvelope, queueDailyEnvelope, type EnvelopeDependencies } from "./envelopes";
 import { evaluateReminder, readReminderGroup, ReminderScanInterrupted } from "./reminders";
 import { evaluateDigest, DigestScanInterrupted } from "./digest";
+import { DigestAccessInterrupted } from "./digest-access";
 import { notificationScanRange, notificationScanStart, SCAN_COMPLETE, SCAN_WRAP } from "./scan-order";
 
 export type NotificationWorkerDependencies = {
@@ -36,6 +37,7 @@ const firstAttemptLimit = 60;
 const enabled = () => process.env.VERCEL_ENV === "production" && process.env.NOTIFY_SEND_ENABLED === "true";
 const pendingStates = ["pending", "claimed"];
 const previousFrozen = (day: string) => and(lt(deliveries.batchOn, day), or(isNotNull(deliveries.firstAttemptAt), isNotNull(deliveries.signingIssuedAt)));
+const scanInterrupted = (error: unknown) => error instanceof ReminderScanInterrupted || error instanceof DigestScanInterrupted || error instanceof DigestAccessInterrupted;
 
 /** Only a Cron/owner invocation calls this; never schedules its own continuation. */
 export async function runNotificationWorker(deps: NotificationWorkerDependencies = {}): Promise<NotificationWorkerResult> {
@@ -156,7 +158,7 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
           if (!await checkpoint(pref.id)) { result.code = "stale"; return result; }
           cursor = pref.id; result.groups++;
         } catch (error) {
-          if (error instanceof ReminderScanInterrupted || error instanceof DigestScanInterrupted) break discovery;
+          if (scanInterrupted(error)) break discovery;
           throw error;
         }
       }
@@ -214,7 +216,7 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
     result.code = completed || (frozenOnly && drained) ? "ok" : "deferred";
     return result;
   } catch (error) {
-    if (!(error instanceof ReminderScanInterrupted) && !(error instanceof DigestScanInterrupted)) throw error;
+    if (!scanInterrupted(error)) throw error;
     result.code = "deferred";
     return result;
   } finally {
