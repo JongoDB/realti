@@ -7,3 +7,6 @@ export function nativeShellInfo(userAgent: string | null | undefined): { version
 export function isNativeShell(userAgent: string | null | undefined): boolean {
   return nativeShellInfo(userAgent) !== null;
 }
+
+// The native homes list uses the same phone navigation when an older v1 omits nav.
+export { searchNavItems } from '../search-nav';

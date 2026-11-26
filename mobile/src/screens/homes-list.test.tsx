@@ -1,0 +1,273 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import * as Haptics from 'expo-haptics';
+import * as Clipboard from 'expo-clipboard';
+import * as Browser from 'expo-web-browser';
+import { AccessibilityInfo, AppState, type AppStateStatus } from 'react-native';
+import { HomesList } from './homes-list';
+import { homesFixture, root } from './homes-list.fixture';
+
+beforeEach(() => jest.clearAllMocks());
+const origin = 'https://realti-beta.jondevs.com';
+const props = { path: root, origin, headers: { 'X-Realti-App': '0.2.0/4', 'User-Agent': 'RealtiApp/0.2.0 (4; iPhone; iOS 27)' }, getCookie: async () => 'better-auth.session_token=stored', navigate: jest.fn(), unauthorized: jest.fn() };
+
+describe('docs/specs/native-apps.md', () => {
+  afterEach(() => { jest.restoreAllMocks(); });
+  it("opening a home's actions shows the role's actions with a medium haptic", async () => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ ok: true, data: homesFixture() }), { headers: { 'content-type': 'application/json' } }));
+    const impact = jest.spyOn(Haptics, 'impactAsync');
+    await render(<HomesList {...props} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'More actions for 123 Pine St' }));
+    expect(screen.getAllByRole('menuitem').map(item => item.props.accessibilityLabel)).toEqual(['Open home', 'View Plan for this home', 'Open on Zillow', 'Copy address', 'Edit facts', 'Select', 'Remove home']);
+    expect(impact).toHaveBeenCalledTimes(1);
+    expect(impact).toHaveBeenCalledWith(Haptics.ImpactFeedbackStyle.Medium);
+  });
+});
+
+describe('docs/specs/native-apps.md · native list interactions', () => {
+  afterEach(() => { jest.restoreAllMocks(); });
+  it.each(['buyer', 'partner', 'realtor', 'family'] as const)('offers only the server actions for %s through hold and accessibility', async role => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ ok: true, data: homesFixture(role) }), { headers: { 'content-type': 'application/json' } }));
+    const impact = jest.spyOn(Haptics, 'impactAsync');
+    await render(<HomesList {...props} />);
+    const card = await screen.findByTestId(`native-home-${homesFixture().homes[0].id}`);
+    await fireEvent(card, 'longPress');
+    const labels = screen.getAllByRole('menuitem').map(item => item.props.accessibilityLabel);
+    expect(labels).toEqual(role === 'buyer' || role === 'partner' ? ['Open home', 'View Plan for this home', 'Open on Zillow', 'Copy address', 'Edit facts', 'Select', 'Remove home'] : role === 'realtor' ? ['Open home', 'View Plan for this home', 'Open on Zillow', 'Copy address'] : ['Open home', 'Open on Zillow', 'Copy address']);
+    expect(impact).toHaveBeenCalledWith(Haptics.ImpactFeedbackStyle.Medium);
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryAllByRole('menuitem')).toHaveLength(0);
+    const open = screen.getByRole('button', { name: 'Open home, 123 Pine St' });
+    expect(open.props.accessibilityActions.map((action: { label: string }) => action.label)).toEqual([...labels, 'More actions for 123 Pine St']);
+    await fireEvent(open, 'accessibilityAction', { nativeEvent: { actionName: 'more' } });
+    expect(screen.getAllByRole('menuitem')).toHaveLength(labels.length);
+    expect(impact).toHaveBeenCalledTimes(2);
+  });
+  it('updates a quick vote optimistically and rolls it back with an announcement on failure', async () => {
+    let fail!: (response: Response) => void;
+    const fetcher = jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, data: homesFixture() }))).mockImplementationOnce(() => new Promise(resolve => { fail = resolve; }));
+    const impact = jest.spyOn(Haptics, 'impactAsync');
+    await render(<HomesList {...props} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Yes, 123 Pine St' }));
+    expect(screen.getByRole('button', { name: 'Yes, 123 Pine St', selected: true })).toBeTruthy();
+    expect(impact).toHaveBeenCalledWith(Haptics.ImpactFeedbackStyle.Light);
+    expect(fetcher.mock.calls[1][1]).toMatchObject({ method: 'PUT', body: JSON.stringify({ vote: 'yes' }) });
+    await act(async () => fail(new Response(JSON.stringify({ ok: false, code: 'vote_failed' }), { status: 500 })));
+    expect(screen.getByRole('button', { name: 'Yes, 123 Pine St', selected: false })).toBeTruthy();
+    expect(await screen.findByText("Couldn't save your vote. Your previous vote is still in place.")).toBeTruthy();
+    expect(impact).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('docs/specs/native-apps.md · responses and removal', () => {
+  function json(data: unknown, status = 200, headers: Record<string, string> = {}) { return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', ...headers } }); }
+  afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
+  it.each([[404, 'not_found', 'Page not found'], [500, 'server_error', "Realti isn't responding"], [429, 'vote_rate', 'Too many requests. Try again in a moment.'], [503, 'limit_unavailable', 'We couldn’t check the limit. Try again in a few minutes.']] as const)('shows fixed copy for %s without rendering a raw error code', async (status, code, title) => {
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ ok: false, code, message: 'private exception' }, status));
+    await render(<HomesList {...props} />);
+    expect(await screen.findByText(title)).toBeTruthy();
+    expect(screen.queryByText(code)).toBeNull(); expect(screen.queryByText('private exception')).toBeNull();
+  });
+  it('rechecks the native session after a 401', async () => {
+    const unauthorized = jest.fn();
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(json({ ok: false, code: 'unauthenticated' }, 401));
+    await render(<HomesList {...props} unauthorized={unauthorized} />);
+    await waitFor(() => expect(unauthorized).toHaveBeenCalledTimes(1));
+  });
+  it('waits for Retry-After before enabling Try again', async () => {
+    jest.useFakeTimers();
+    const fetcher = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ ok: false, code: 'limit_unavailable' }, 503, { 'Retry-After': '10' }));
+    await render(<HomesList {...props} />);
+    await act(async () => {});
+    const retry = screen.getByRole('button', { name: 'Try again', disabled: true });
+    await fireEvent.press(retry); expect(fetcher).toHaveBeenCalledTimes(1);
+    await act(async () => jest.advanceTimersByTime(9_999));
+    expect(screen.getByRole('button', { name: 'Try again', disabled: true })).toBeTruthy();
+    await act(async () => jest.advanceTimersByTime(1));
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again', disabled: false }));
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+  it('confirms a single removal, keeps the page on cancel, and counts a retried 404 as removed', async () => {
+    const data = homesFixture(); const impact = jest.spyOn(Haptics, 'impactAsync');
+    let deletes = 0;
+    const fetcher = jest.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      if (init?.method === 'DELETE') return ++deletes === 1 ? json({ ok: false, code: 'remove_failed' }, 500) : json({ ok: false, code: 'not_found' }, 404);
+      return json({ ok: true, data: deletes > 1 ? { ...data, homes: [], counts: { ...data.counts, all: 0 } } : data });
+    });
+    await render(<HomesList {...props} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'More actions for 123 Pine St' }));
+    await fireEvent.press(screen.getByRole('menuitem', { name: 'Remove home' }));
+    expect(screen.getByText('Remove 123 Pine St?')).toBeTruthy(); expect(deletes).toBe(0);
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' })); expect(deletes).toBe(0);
+    await fireEvent.press(screen.getByRole('button', { name: 'More actions for 123 Pine St' }));
+    await fireEvent.press(screen.getByRole('menuitem', { name: 'Remove home' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Remove home' }));
+    expect(await screen.findByText("Couldn't remove this home. Nothing was removed.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Remove home' }));
+    expect(await screen.findByText('Removed 1 home.')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId(`native-home-${data.homes[0].id}`)).toBeNull());
+    expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toHaveLength(2);
+    expect(impact).toHaveBeenCalledTimes(2); // Menu opens only; removal has no haptic.
+  });
+  it('selects multiple homes, confirms, and reports removed, kept and missing without silently dropping them', async () => {
+    const data = homesFixture();
+    data.homes.push({ ...data.homes[0], id: '32345678-1234-4234-8234-123456789abc', addressLine: '456 Oak St', canRemove: false, actions: data.homes[0].actions.filter(item => item.key !== 'remove') });
+    data.homes.push({ ...data.homes[0], id: '42345678-1234-4234-8234-123456789abc', addressLine: '789 Elm St' });
+    let removed = false;
+    const fetcher = jest.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      if (init?.method === 'DELETE') { removed = true; return json({ ok: true, data: { removed: [data.homes[0].id], kept: [data.homes[1].id], missing: [data.homes[2].id] } }); }
+      return json({ ok: true, data: removed ? { ...data, homes: [data.homes[1]] } : data });
+    });
+    const selected = jest.fn(); await render(<HomesList {...props} onSelectionChange={selected} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Select' }));
+    expect(screen.queryByRole('button', { name: 'Yes, 123 Pine St' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Select all' }));
+    expect(screen.getByRole('checkbox', { name: 'Select 456 Oak St', checked: true })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Remove' }));
+    expect(screen.getByText('Remove 2 homes?')).toBeTruthy();
+    expect(screen.getByText('1 selected home has an offer request and will stay.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Remove 2 homes' }));
+    expect(await screen.findByText('Removed 1 home. 1 home stays. A request was already sent. 1 home was already removed.')).toBeTruthy();
+    expect(JSON.parse(fetcher.mock.calls.find(([, init]) => init?.method === 'DELETE')?.[1]?.body as string)).toEqual({ homeIds: data.homes.map(home => home.id) });
+    await waitFor(() => expect(screen.queryAllByRole('checkbox')).toHaveLength(0));
+    expect(selected).toHaveBeenLastCalledWith(false);
+  });
+  it('renders server-normalized query state, brief chips and household counts', async () => {
+    const data = homesFixture(); data.state.sort = 'new'; data.state.view = 'turn';
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ ok: true, data }));
+    await render(<HomesList {...props} path={`${root}?view=turn&sort=new`} />);
+    expect(await screen.findByText('3+ beds')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Your turn (1)', selected: true })).toBeTruthy();
+    expect(screen.getByText('Alex · buyer · 1 to vote')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sort, Newest' })).toBeTruthy();
+  });
+});
+
+describe('docs/specs/native-apps.md · uncertain commands and stale lists', () => {
+  const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
+  afterEach(() => jest.restoreAllMocks());
+  it('offers Reload after an uncertain removal without treating a first 404 as success', async () => {
+    const data = homesFixture(); let attempts = 0;
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      if (init?.method === 'DELETE') { attempts++; throw new Error('connection ended after send'); }
+      return json({ ok: true, data: attempts ? { ...data, homes: [] } : data });
+    });
+    await render(<HomesList {...props} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'More actions for 123 Pine St' }));
+    await fireEvent.press(screen.getByRole('menuitem', { name: 'Remove home' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Remove home' }));
+    expect(await screen.findByText("Couldn't confirm the result. Reload to see the list.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Reload' }));
+    await waitFor(() => expect(screen.queryByText('Remove 123 Pine St?')).toBeNull());
+    expect(screen.queryByTestId(`native-home-${data.homes[0].id}`)).toBeNull();
+  });
+  it('keeps selection on filter changes and drops only homes no longer shown', async () => {
+    const data = homesFixture(); data.homes.push({ ...data.homes[0], id: '32345678-1234-4234-8234-123456789abc', addressLine: '456 Oak St' });
+    let filtered = false;
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ ok: true, data: filtered ? { ...data, homes: [data.homes[1]] } : data }));
+    const view = await render(<HomesList {...props} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Select' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Select all' }));
+    filtered = true; await view.rerender(<HomesList {...props} path={`${root}?q=Oak`} />);
+    expect(await screen.findByRole('checkbox', { name: 'Select 456 Oak St', checked: true })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: 'Select 123 Pine St' })).toBeNull();
+    expect(screen.getByText('1 selected')).toBeTruthy();
+  });
+  it('ignores a late list response after switching searches', async () => {
+    let old!: (value: Response) => void;
+    const next = { ...homesFixture(), searchId: '52345678-1234-4234-8234-123456789abc', searchName: 'New household' };
+    jest.spyOn(globalThis, 'fetch').mockImplementationOnce(() => new Promise(resolve => { old = resolve; })).mockImplementationOnce(async () => json({ ok: true, data: next }));
+    const view = await render(<HomesList {...props} />);
+    await view.rerender(<HomesList {...props} path={`/s/${next.searchId}`} />);
+    expect(await screen.findByText('New household')).toBeTruthy();
+    await act(async () => old(json({ ok: true, data: homesFixture() })));
+    expect(screen.getByText('New household')).toBeTruthy(); expect(screen.queryByText('Our next home')).toBeNull();
+  });
+});
+
+describe('docs/specs/native-apps.md · action destinations and refresh', () => {
+  const json = (value: unknown) => new Response(JSON.stringify(value));
+  afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
+  it.each([['Open home', '/homes/'], ['Edit facts', '/homes/'], ['View Plan for this home', '/plan?homeId=']] as const)('opens %s in the existing web history', async (label, path) => {
+    const navigate = jest.fn();
+    const data = homesFixture();
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ ok: true, data }));
+    await render(<HomesList {...props} navigate={navigate} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'More actions for 123 Pine St' }));
+    await fireEvent.press(screen.getByRole('menuitem', { name: label }));
+    expect(navigate).toHaveBeenCalledWith(expect.stringContaining(`${root}${path}`), 'push');
+    expect(navigate).toHaveBeenCalledWith(data.homes[0].actions.find(action => action.key === (label === 'Edit facts' ? 'edit' : label === 'Open home' ? 'open' : 'plan'))?.href, 'push');
+  });
+  it('copies the exact formatted address and opens Listing in the in-app browser', async () => {
+    const data = homesFixture();
+    const copy = jest.spyOn(Clipboard, 'setStringAsync').mockResolvedValue(true);
+    const browser = jest.spyOn(Browser, 'openBrowserAsync');
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ ok: true, data }));
+    await render(<HomesList {...props} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'More actions for 123 Pine St' }));
+    await fireEvent.press(screen.getByRole('menuitem', { name: 'Copy address' }));
+    expect(copy).toHaveBeenCalledWith(data.homes[0].formattedAddress);
+    expect(await screen.findByText('Copied')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'More actions for 123 Pine St' }));
+    await fireEvent.press(screen.getByRole('menuitem', { name: 'Open on Zillow' }));
+    expect(browser).toHaveBeenCalledWith(data.homes[0].canonicalUrl);
+  });
+  it('clears an existing vote with DELETE and announces the result', async () => {
+    const data = homesFixture(); data.homes[0].myVote = 'yes'; let cleared = false;
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    const fetcher = jest.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      if (init?.method === 'DELETE') { cleared = true; return json({ ok: true, data: {} }); }
+      return json({ ok: true, data: cleared ? { ...data, homes: [{ ...data.homes[0], myVote: null }] } : data });
+    });
+    await render(<HomesList {...props} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Yes, 123 Pine St', selected: true }));
+    await waitFor(() => expect(announce).toHaveBeenCalledWith('Vote cleared'));
+    expect(fetcher.mock.calls[1][1]).toMatchObject({ method: 'DELETE', body: undefined });
+    expect(screen.getByRole('button', { name: 'Yes, 123 Pine St', selected: false })).toBeTruthy();
+  });
+  it('uses authenticated sources for private photos and no cookies for listing images', async () => {
+    const data = homesFixture(); data.homes[0].coverPhotoUrl = `/api/photos/${data.homes[0].id}`;
+    data.homes[0].listingPhotoUrls = ['https://photos.zillowstatic.com/listing.jpg'];
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ ok: true, data }));
+    await render(<HomesList {...props} />);
+    await waitFor(() => {
+      const images = screen.getAllByLabelText('Photo of 123 Pine St');
+      expect(images).toHaveLength(2);
+      expect(images[0].props.source).toMatchObject({ uri: `${origin}${data.homes[0].coverPhotoUrl}`, headers: { Cookie: 'better-auth.session_token=stored' }, cache: 'reload' });
+      expect(images[1].props.source.headers).toBeUndefined();
+    });
+  });
+  it('refreshes only after ten or more minutes in the background', async () => {
+    let change!: (state: AppStateStatus) => void;
+    jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => { change = listener; return { remove: jest.fn() }; });
+    const fetcher = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ ok: true, data: homesFixture() }));
+    await render(<HomesList {...props} />);
+    await screen.findByTestId('native-homes-list'); jest.useFakeTimers();
+    await act(async () => change('background'));
+    await act(async () => jest.advanceTimersByTime(599_999)); await act(async () => change('active'));
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await act(async () => change('background')); await act(async () => jest.advanceTimersByTime(600_000));
+    await act(async () => change('active'));
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('docs/specs/native-apps.md · native chrome from v1', () => {
+  afterEach(() => jest.restoreAllMocks());
+  it('uses exact response chrome and falls back without a badge for an older server', async () => {
+    const nav = [{ key: 'homes', label: 'Homes', href: root, current: true }, { key: 'offers', label: 'Offers', href: `${root}/offers`, current: false, badge: 3 }];
+    const data = homesFixture('realtor');
+    let modern = true;
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ ok: true, data: modern ? { ...data, nav } : data })));
+    const onNav = jest.fn();
+    const view = await render(<HomesList {...props} onNav={onNav} />);
+    await waitFor(() => expect(onNav).toHaveBeenCalledWith(nav));
+    modern = false; await view.rerender(<HomesList {...props} onNav={onNav} path={`${root}?sort=new`} />);
+    await waitFor(() => expect(onNav).toHaveBeenLastCalledWith([
+      { key: 'homes', label: 'Homes', href: root, current: true },
+      { key: 'offers', label: 'Offers', href: `${root}/offers`, current: false },
+      { key: 'add', label: 'Add home', href: `${root}/homes/new`, current: false },
+      { key: 'plan', label: 'Plan', href: `${root}/plan`, current: false },
+      { key: 'brief', label: 'Brief', href: `${root}/criteria`, current: false },
+    ]));
+  });
+});

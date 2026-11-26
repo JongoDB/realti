@@ -1,0 +1,233 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { AccessibilityInfo, ActivityIndicator, AppState, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
+import { openBrowserAsync } from 'expo-web-browser';
+import * as Clipboard from 'expo-clipboard';
+import type { HomesListData } from '../../../lib/api/v1/homes';
+import { frameCopy, homeCopy } from '../../../lib/copy';
+import { listCopy } from '../../../lib/copy/list';
+import { nativeHomesCopy } from '../../../lib/copy/native';
+import { selectHomesCopy } from '../../../lib/copy/select-homes';
+import { errorMessage } from '../../../lib/errors';
+import { searchNavItems } from '../../../lib/native/shell';
+import type { NavItem } from '../../../lib/native/bridge';
+import { createHomesClient, HomesFailure, type HomesClientOptions } from '../api/homes';
+import { ErrorView } from '../shell/errors';
+import { theme } from '../theme';
+import { HomesControls } from './homes-controls';
+import { playHaptic } from '../shell/haptics';
+import { ActionButton, actionLabel, focusNative, HomeCard, Sheet, street, ui, visibleActions, type Home, type HomeAction } from './homes-ui';
+
+export type HomesListProps = HomesClientOptions & {
+  path: string; navigate(href: string, mode: 'push' | 'replace'): void; unauthorized(): void;
+  refreshRequest?: number; scrollRequest?: number;
+  onSelectionChange?(active: boolean): void; onNav?(nav: NavItem[]): void; onData?(data: HomesListData): void;
+};
+function failureKind(error: HomesFailure) { return error.status >= 500 ? 'server' as const : 'unreachable' as const; }
+function rateMessage(error: HomesFailure) { return error.status === 503 ? nativeHomesCopy.limitUnavailable : nativeHomesCopy.limited; }
+export function HomesList({ path, origin, headers, getCookie, navigate, unauthorized, refreshRequest, scrollRequest, onSelectionChange, onData, onNav }: HomesListProps) {
+  const client = useMemo(() => createHomesClient({ origin, headers, getCookie }), [origin, headers, getCookie]);
+  const [data, setData] = useState<HomesListData | null>(null);
+  const [error, setError] = useState<HomesFailure | null>(null);
+  const [menu, setMenu] = useState<Home | null>(null);
+  const [confirmation, setConfirmation] = useState<Home | 'bulk' | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selectMode, setSelectMode] = useState(false);
+  const [pending, setPending] = useState<Set<string>>(new Set());
+  const [removing, setRemoving] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [retryAt, setRetryAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const heading = useRef<ComponentRef<typeof Text>>(null);
+  const moreNodes = useRef(new Map<string, ComponentRef<typeof View>>());
+  const cardNodes = useRef(new Map<string, ComponentRef<typeof View>>());
+  const selectButton = useRef<ComponentRef<typeof View>>(null);
+  const removeButton = useRef<ComponentRef<typeof View>>(null);
+  const pendingIds = useRef(new Set<string>());
+  const attemptedDeletes = useRef(new Set<string>());
+  const mutation = useRef(new AbortController());
+  const loadAbort = useRef<AbortController | null>(null);
+  const revision = useRef(0);
+  const callbacks = useRef({ unauthorized, onData, onSelectionChange, onNav });
+  useEffect(() => { callbacks.current = { unauthorized, onData, onSelectionChange, onNav }; }, [unauthorized, onData, onSelectionChange, onNav]);
+  const [shownPath, setShownPath] = useState(path);
+  const [seenRefresh, setSeenRefresh] = useState(refreshRequest);
+  const pathname = new URL(path, origin).pathname;
+  const firstRefresh = useRef(refreshRequest);
+  const firstScroll = useRef(scrollRequest);
+  const disabled = retryAt > now;
+  function announce(text: string) { setNotice(text); AccessibilityInfo.announceForAccessibility(text); }
+  const load = useCallback(() => {
+    const current = ++revision.current;
+    loadAbort.current?.abort();
+    const abort = new AbortController(); loadAbort.current = abort;
+    return client.load(path, abort.signal).then(loaded => {
+      if (abort.signal.aborted || current !== revision.current) return;
+      setError(null); setData(loaded);
+      setSelected(previous => new Set([...previous].filter(id => loaded.homes.some(home => home.id === id))));
+      callbacks.current.onData?.(loaded);
+      callbacks.current.onNav?.(loaded.nav ?? searchNavItems(loaded.searchId, `/s/${loaded.searchId}`, {
+        offers: ['buyer', 'partner', 'realtor'].includes(loaded.viewer.role), surface: 'phone',
+      }));
+    }).catch(caught => {
+      if (abort.signal.aborted || current !== revision.current) return;
+      const failure = caught instanceof HomesFailure ? caught : new HomesFailure(0, 'unexpected');
+      if (failure.status === 401) callbacks.current.unauthorized();
+      else { setRetryAt(failure.retryAt); setNow(Date.now()); setError(failure); }
+    });
+  }, [client, path]);
+  const reload = useCallback(async (clear = false) => {
+    if (clear) { setError(null); setData(null); }
+    await load();
+  }, [load]);
+  // A route's new request starts with no previously rendered page or open sheet.
+  // Preserve selection across query changes; a different search starts a new selection.
+  if (shownPath !== path || seenRefresh !== refreshRequest) {
+    setShownPath(path); setSeenRefresh(refreshRequest); setData(null); setError(null); setMenu(null); setConfirmation(null); setNotice('');
+    setPending(new Set()); setRemoving(false);
+    if (new URL(shownPath, origin).pathname !== pathname) { setSelectMode(false); setSelected(new Set()); }
+  }
+  useEffect(() => { attemptedDeletes.current.clear(); }, [pathname]);
+  useEffect(() => {
+    mutation.current.abort(); mutation.current = new AbortController(); pendingIds.current.clear();
+    void load();
+    return () => { loadAbort.current?.abort(); mutation.current.abort(); };
+  }, [load]);
+  useEffect(() => { callbacks.current.onSelectionChange?.(selectMode); return () => callbacks.current.onSelectionChange?.(false); }, [selectMode]);
+  useEffect(() => {
+    if (retryAt <= Date.now()) return;
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [retryAt]);
+  useEffect(() => {
+    if (firstRefresh.current === refreshRequest) return;
+    firstRefresh.current = refreshRequest; void load();
+  }, [refreshRequest, load]);
+  useEffect(() => {
+    if (firstScroll.current === scrollRequest) return;
+    firstScroll.current = scrollRequest; scroll.current?.scrollTo({ y: 0, animated: false }); focusNative(heading.current);
+  }, [scrollRequest]);
+  useEffect(() => {
+    let background: number | null = null;
+    const listener = AppState.addEventListener('change', state => {
+      if (state === 'background') background ??= Date.now();
+      if (state === 'active' && background !== null) { if (Date.now() - background >= 10 * 60_000) void reload(true); background = null; }
+    });
+    return () => listener.remove();
+  }, [reload]);
+  function closeMenu() { const id = menu?.id; setMenu(null); if (id) requestAnimationFrame(() => focusNative(moreNodes.current.get(id) ?? null)); }
+  function openMenu(home: Home) { if (menu || selectMode || removing) return; void playHaptic('medium'); setMenu(home); }
+  function enterSelection(id?: string) {
+    setMenu(null); setSelectMode(true); setSelected(new Set(id ? [id] : []));
+    requestAnimationFrame(() => focusNative(cardNodes.current.get(id ?? data?.homes[0]?.id ?? '') ?? null));
+  }
+  function leaveSelection() { setSelectMode(false); setSelected(new Set()); requestAnimationFrame(() => focusNative(selectButton.current)); }
+  async function action(home: Home, item: HomeAction) {
+    setMenu(null);
+    switch (item.key) {
+      case 'open': case 'edit': case 'plan': if (item.href) navigate(item.href, 'push'); break;
+      case 'listing':
+        if (item.href) { try { const url = new URL(item.href); if (url.protocol === 'https:' || url.protocol === 'http:') await openBrowserAsync(url.href); } catch { /* Refuse an unusable listing. */ } }
+        break;
+      case 'copy-address':
+        try { await Clipboard.setStringAsync(home.formattedAddress); announce(listCopy.card.copied); } catch { announce(listCopy.card.copyFailed); }
+        requestAnimationFrame(() => focusNative(moreNodes.current.get(home.id) ?? null)); break;
+      case 'select': enterSelection(home.id); break;
+      case 'remove': setConfirmation(home); break;
+    }
+  }
+  async function vote(home: Home, value: 'yes' | 'maybe' | 'no') {
+    if (!data || pendingIds.current.has(home.id) || disabled) return;
+    const previous = home.myVote;
+    const next = previous === value ? null : value;
+    const generation = revision.current; const signal = mutation.current.signal;
+    pendingIds.current.add(home.id); setPending(new Set(pendingIds.current));
+    void playHaptic('light');
+    setData(current => current && ({ ...current, homes: current.homes.map(row => row.id === home.id ? { ...row, myVote: next } : row) }));
+    try {
+      await client.vote(data.searchId, home.id, next, signal);
+      if (signal.aborted || generation !== revision.current) return;
+      announce(next ? listCopy.card.voted(next) : listCopy.card.cleared);
+      // Re-read derived piles, tallies and household counts after the command succeeds.
+      await reload();
+    } catch (caught) {
+      if (signal.aborted || generation !== revision.current) return;
+      setData(current => current && ({ ...current, homes: current.homes.map(row => row.id === home.id ? { ...row, myVote: previous } : row) }));
+      const failure = caught instanceof HomesFailure ? caught : new HomesFailure(0, 'unexpected');
+      if (failure.status === 401) callbacks.current.unauthorized();
+      setRetryAt(failure.retryAt); setNow(Date.now());
+      announce(failure.status === 429 || failure.status === 503 ? rateMessage(failure) : nativeHomesCopy.voteFailed);
+    } finally { pendingIds.current.delete(home.id); if (!signal.aborted) setPending(new Set(pendingIds.current)); }
+  }
+  async function remove() {
+    if (!data || !confirmation || removing || disabled) return;
+    setRemoving(true); const signal = mutation.current.signal; const generation = revision.current;
+    try {
+      let result;
+      if (confirmation === 'bulk') result = await client.removeHomes(data.searchId, [...selected], signal);
+      else {
+        const retried = attemptedDeletes.current.has(confirmation.id);
+        attemptedDeletes.current.add(confirmation.id);
+        try { await client.removeHome(data.searchId, confirmation.id, signal); }
+        catch (caught) { if (!(retried && caught instanceof HomesFailure && caught.status === 404 && caught.code === 'not_found')) throw caught; }
+        result = { removed: [confirmation.id], kept: [], missing: [] };
+      }
+      if (signal.aborted || generation !== revision.current) return;
+      announce(selectHomesCopy.result({ removed: result.removed.length, kept: result.kept.length, missing: result.missing.length }));
+      setData(current => current && ({ ...current, homes: current.homes.filter(home => !result.removed.includes(home.id) && !result.missing.includes(home.id)) }));
+      setConfirmation(null); setSelectMode(false); setSelected(new Set());
+      await reload(); requestAnimationFrame(() => focusNative(heading.current));
+    } catch (caught) {
+      if (signal.aborted || generation !== revision.current) return;
+      const failure = caught instanceof HomesFailure ? caught : new HomesFailure(0, 'unexpected');
+      if (failure.status === 401) callbacks.current.unauthorized();
+      setRetryAt(failure.retryAt); setNow(Date.now());
+      announce(failure.status === 429 || failure.status === 503 ? rateMessage(failure) : failure.uncertain ? selectHomesCopy.uncertain : failure.code === 'remove_failed' ? selectHomesCopy.failed(confirmation === 'bulk' ? selected.size : 1) : errorMessage(failure.code));
+    } finally { if (!signal.aborted) setRemoving(false); }
+  }
+  if (error) {
+    if (error.status === 404) return <View style={ui.content}><Text accessibilityRole="header" style={ui.heading}>{frameCopy.notFound.title}</Text><Text style={ui.text}>{frameCopy.notFound.body}</Text><ActionButton label={frameCopy.notFound.toSearches} onPress={() => navigate('/', 'replace')} /></View>;
+    if (error.status === 429 || error.status === 503) return <View style={ui.content}><Text accessibilityRole="header" style={ui.heading}>{rateMessage(error)}</Text><ActionButton label={nativeHomesCopy.retry} disabled={disabled} onPress={() => void reload(true)} /></View>;
+    return <ErrorView kind={failureKind(error)} action={() => void reload(true)} />;
+  }
+  if (!data) return <ActivityIndicator accessibilityLabel={nativeHomesCopy.loading} />;
+  const selectedHomes = data.homes.filter(home => selected.has(home.id));
+  const kept = selectedHomes.filter(home => !home.canRemove).length;
+  const removable = selectedHomes.length - kept;
+  const managing = data.homes.some(home => home.actions.some(item => item.key === 'select'));
+  return <View style={ui.page} testID="native-homes-list">
+    <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload(true)} />} contentContainerStyle={ui.content} accessibilityElementsHidden={menu !== null || confirmation !== null} importantForAccessibility={menu || confirmation ? 'no-hide-descendants' : 'auto'}>
+      <Text ref={heading} accessibilityRole="header" style={ui.heading}>{data.searchName}</Text>
+      <View style={ui.row}><ActionButton label={frameCopy.allSearches} onPress={() => navigate('/', 'push')} /><ActionButton label={frameCopy.account} onPress={() => navigate('/account', 'push')} /></View>
+      <Text style={ui.muted}>{listCopy.summary(data.counts.all, data.counts.turn)}</Text>
+      <TextInput accessibilityLabel={listCopy.search.label} placeholder={listCopy.search.placeholder} defaultValue={data.state.q} style={ui.input} returnKeyType="search" onSubmitEditing={event => { const url = new URL(path, origin); url.searchParams.set('q', event.nativeEvent.text); navigate(`${url.pathname}${url.search}`, 'replace'); }} />
+      {notice ? <Text accessibilityLiveRegion="polite" style={ui.text}>{notice}</Text> : null}
+      <View style={ui.row}>{(Object.keys(listCopy.piles) as (keyof typeof listCopy.piles)[]).map(view => <ActionButton key={view} label={`${listCopy.piles[view]} (${data.counts[view]})`} selected={data.state.view === view} onPress={() => { const url = new URL(path, origin); url.searchParams.set('view', view); navigate(`${url.pathname}${url.search}`, 'replace'); }} />)}</View>
+      <HomesControls data={data} change={values => { const url = new URL(path, origin); for (const [key, value] of Object.entries(values)) { url.searchParams.delete(key); if (value && value !== 'any') url.searchParams.set(key, value); } navigate(`${url.pathname}${url.search}`, 'replace'); }} />
+      {!selectMode && managing && <ActionButton label={selectHomesCopy.select} onPress={() => enterSelection()} buttonRef={selectButton} />}
+      {data.groups.length ? data.groups.map(group => <View key={group.key} style={{ gap: 16 }}><Text accessibilityRole="header" style={ui.heading}>{group.title}</Text>{group.homeIds.map(id => data.homes.find(home => home.id === id)).filter((home): home is Home => Boolean(home)).map(renderHome)}</View>) : data.homes.map(renderHome)}
+      {!data.homes.length && <View><Text accessibilityRole="header" style={ui.heading}>{data.counts.all ? listCopy.empty.filteredTitle : listCopy.empty.title}</Text><Text style={ui.text}>{data.counts.all ? listCopy.empty.filteredBody : listCopy.empty.body}</Text><ActionButton label={data.counts.all ? listCopy.empty.clear : listCopy.empty.add} onPress={() => navigate(data.counts.all ? `/s/${data.searchId}` : `/s/${data.searchId}/homes/new`, data.counts.all ? 'replace' : 'push')} /></View>}
+      <View style={ui.cardBody}><Text accessibilityRole="header" style={ui.heading}>{data.viewer.role === 'buyer' ? listCopy.rail.brief : listCopy.rail.briefOther}</Text>
+        {data.briefChips.map(chip => <Text key={chip} style={ui.text}>{chip}</Text>)}
+        {!data.briefChips.length && <Text style={ui.muted}>{listCopy.rail.noBrief}</Text>}
+        {!data.briefSaved && data.briefChips.length > 0 && <Text style={ui.muted}>{data.viewer.role === 'buyer' ? listCopy.rail.starter : listCopy.rail.starterOther(data.buyerName ?? listCopy.rail.theBuyer)}</Text>}
+        <ActionButton label={data.viewer.role === 'buyer' ? data.briefSaved ? listCopy.rail.editBrief : listCopy.rail.reviewBrief : listCopy.rail.seeBrief} onPress={() => navigate(`/s/${data.searchId}/criteria`, 'push')} />
+        <Text accessibilityRole="header" style={ui.heading}>{listCopy.rail.label}</Text>
+        {data.householdRail.members.map(member => <Text key={member.userId} style={ui.text}>{member.name} · {(['buyer', 'partner', 'family', 'realtor'] as const).find(role => role === member.role) ? listCopy.rail.role(member.role as 'buyer' | 'partner' | 'family' | 'realtor') : member.role} · {listCopy.rail.toVote(member.toVote)}</Text>)}
+        <ActionButton label={listCopy.rail.people} onPress={() => navigate(`/s/${data.searchId}/members`, 'push')} />
+      </View>
+    </ScrollView>
+    {selectMode && <View style={[ui.content, ui.card]}><Text accessibilityLiveRegion="polite" style={ui.text}>{selectHomesCopy.selected(selected.size)}</Text><View style={ui.row}><ActionButton label={data.homes.length === selected.size ? selectHomesCopy.clear : selectHomesCopy.selectAll} onPress={() => setSelected(data.homes.length === selected.size ? new Set() : new Set(data.homes.map(home => home.id)))} disabled={removing} /><ActionButton label={selectHomesCopy.remove} destructive disabled={!selected.size || removing || disabled} buttonRef={removeButton} onPress={() => setConfirmation('bulk')} /><ActionButton label={selectHomesCopy.cancel} onPress={leaveSelection} disabled={removing} /></View></View>}
+    {menu && <Sheet title={street(menu)} close={closeMenu}>{visibleActions(menu).map(item => <Pressable key={item.key} accessibilityRole="menuitem" accessibilityLabel={actionLabel(item, menu)} disabled={removing || pending.has(menu.id)} style={ui.button} onPress={() => void action(menu, item)}><Text style={[ui.buttonText, item.key === 'remove' && { color: theme.colors['no-text'] }]}>{actionLabel(item, menu)}</Text></Pressable>)}</Sheet>}
+    {confirmation && <Sheet title={confirmation === 'bulk' ? selectHomesCopy.title(removable) : homeCopy.removeTitle(street(confirmation))} close={() => { if (removing) return; const id = confirmation !== 'bulk' ? confirmation.id : null; setConfirmation(null); requestAnimationFrame(() => focusNative(id ? moreNodes.current.get(id) ?? null : removeButton.current)); }}>
+      <Text style={ui.text}>{confirmation === 'bulk' ? selectHomesCopy.body(removable) : homeCopy.removeBody}</Text>
+      {confirmation === 'bulk' && kept > 0 && <Text style={ui.text}>{selectHomesCopy.kept(kept, removable)}</Text>}
+      {notice && <Text accessibilityLiveRegion="polite" style={ui.text}>{notice}</Text>}
+      {notice === selectHomesCopy.uncertain && <ActionButton label={nativeHomesCopy.reload} disabled={removing || disabled} onPress={() => { setConfirmation(null); setNotice(''); void reload(true); }} />}
+      <ActionButton label={confirmation === 'bulk' ? selectHomesCopy.confirm(removable) : homeCopy.removeConfirm} destructive disabled={removing || disabled || (confirmation === 'bulk' && !removable)} onPress={() => void remove()} />
+    </Sheet>}
+  </View>;
+  function renderHome(home: Home) {
+    return <HomeCard key={home.id} home={home} client={client} selectMode={selectMode} selected={selected.has(home.id)} pending={pending.has(home.id) || removing || disabled} open={() => { const item = home.actions.find(action => action.key === 'open'); if (item?.href) navigate(item.href, 'push'); }} menu={() => openMenu(home)} action={item => void action(home, item)} vote={value => void vote(home, value)} toggle={() => setSelected(previous => { const next = new Set(previous); if (!next.delete(home.id)) next.add(home.id); return next; })} cardRef={node => { if (node) cardNodes.current.set(home.id, node); else cardNodes.current.delete(home.id); }} moreRef={node => { if (node) moreNodes.current.set(home.id, node); else moreNodes.current.delete(home.id); }} />;
+  }
+}
