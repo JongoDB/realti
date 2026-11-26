@@ -167,7 +167,11 @@ describe("docs/specs/native-apps.md · RLT-172 Home detail API contract", () => 
     expect(completePhotoResponseSchema.safeParse({ ok: true, data: { photoId: "photo", position: -1 } }).success).toBe(false);
     expect(deletePhotoResponseSchema.parse({ ok: true, data: { photoId: "photo", storageKey: "PRIVATE" } }))
       .toEqual({ ok: true, data: { photoId: "photo" } });
-    expect(factsCheckResponseSchema.parse({ ok: true, data: { providerStatus: "PRIVATE" } })).toEqual({ ok: true, data: {} });
+    expect(factsCheckResponseSchema.parse({ ok: true, data: { scheduled: true, providerStatus: "PRIVATE" } })).toEqual({ ok: true, data: { scheduled: true } });
+    expect(factsCheckResponseSchema.parse({ ok: true, data: { scheduled: false } })).toEqual({ ok: true, data: { scheduled: false } });
+    for (const scheduled of [undefined, null, "true", 1]) {
+      expect(factsCheckResponseSchema.safeParse({ ok: true, data: { scheduled } }).success).toBe(false);
+    }
   });
 
   it("guards every exported detail handler before authentication, body access or actor-header trust", async () => {
@@ -274,7 +278,7 @@ describe("docs/specs/native-apps.md · RLT-172 Home detail API contract", () => 
       const raw = await response.json();
       expect(Object.keys(raw).sort()).toEqual(["data", "ok"]);
       expect(raw.ok).toBe(true);
-      if (endpoint.name === "checkFacts") expect(raw.data).toEqual({});
+      if (endpoint.name === "checkFacts") expect(raw.data).toEqual({ scheduled: true });
     }
     expect(await f.db.select().from(votes)).toEqual([]);
     expect((await f.db.select().from(comments))[0].deletedAt).not.toBeNull();

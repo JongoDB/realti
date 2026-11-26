@@ -9,9 +9,11 @@ import { scheduleSearchDeletion } from "../../lib/data-rights/deletion";
 import { addressKey, newLookup } from "../../lib/jurisdictions/model";
 import * as census from "../../lib/jurisdictions/resolve-home";
 import { nationalSources } from "../../lib/property-facts/sources";
+import { homeFactsSkipStatuses } from "../../lib/property-facts/scheduling";
 import type { PropertyFactSource } from "../../lib/property-facts/model";
 import { fixtureFetch, publicAddress } from "../jurisdictions/fixtures";
 import { nextNodeRequest } from "../helpers/next-node-request";
+import { testRequestHeaders } from "../helpers/request-headers";
 import { apiFixture, apiRoles, type ApiRole } from "./fixtures";
 
 vi.mock("../../app/s/[searchId]/homes/census-transport", () => ({ censusFetch: vi.fn() }));
@@ -25,7 +27,7 @@ async function factsApi() {
   expect(route.POST, "99c provides the explicit facts-check POST").toBeTypeOf("function");
   const schemaPath = "../../lib/api/v1/home-detail";
   const schemas = await import(schemaPath) as { factsCheckResponseSchema: z.ZodType };
-  return { POST: route.POST as Handler, schema: schemas.factsCheckResponseSchema };
+  return { POST: route.POST as Handler, schema: schemas.factsCheckResponseSchema, maxDuration: route.maxDuration };
 }
 const context = (f: Fixture) => ({ params: Promise.resolve({ searchId: f.searchId, homeId: f.homeId }) });
 function request(f: Fixture, role: ApiRole = "buyer", body?: string) {
@@ -64,6 +66,41 @@ describe("docs/specs/native-apps.md — 99c explicit facts check", () => {
   });
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
+  it("gives the facts-check after host the same 90-second lifetime as the detail page", async () => {
+    const api = await factsApi();
+    const page = await import("../../app/s/[searchId]/homes/[homeId]/page");
+    expect(page.maxDuration).toBe(90);
+    expect(api.maxDuration).toBe(page.maxDuration);
+  });
+
+  it("reports whether the check was scheduled, exactly as the page decides", async () => {
+    const f = await apiFixture(), api = await factsApi();
+    const { default: Page } = await import("../../app/s/[searchId]/homes/[homeId]/page");
+    testRequestHeaders.current = new Headers({ cookie: f.actors.buyer.cookie });
+    for (const [status, scheduled] of [
+      ["skipped", true], ...homeFactsSkipStatuses.map(status => [status, false] as const), ["resolved", true],
+      ["partial", true], ["no_match", true], ["ambiguous", true],
+      ["unavailable", true], ["insufficient_address", true],
+    ] as const) {
+      vi.mocked(after).mockClear();
+      vi.mocked(propertyFactsDeps).mockClear();
+      const resolve = vi.spyOn(census, "resolveHome").mockResolvedValue({ status });
+      await Page({ params: context(f).params, searchParams: Promise.resolve({}) });
+      const pageScheduled = vi.mocked(after).mock.calls.length === 1;
+      expect(pageScheduled, status).toBe(scheduled);
+      expect(resolve).toHaveBeenLastCalledWith(f.actors.buyer.userId, f.searchId, f.homeId, { fetchImpl: censusIO, mode: "render" });
+      vi.mocked(after).mockClear();
+      vi.mocked(propertyFactsDeps).mockClear();
+      const response = await api.POST(request(f), context(f));
+      expect(response.status, status).toBe(200);
+      expect(await response.json(), status).toEqual({ ok: true, data: { scheduled: pageScheduled } });
+      expect(resolve).toHaveBeenLastCalledWith(f.actors.buyer.userId, f.searchId, f.homeId, { fetchImpl: censusIO, mode: "render" });
+      expect(after).toHaveBeenCalledTimes(scheduled ? 1 : 0);
+      expect(propertyFactsDeps).toHaveBeenCalledTimes(scheduled ? 1 : 0);
+      expect(propertyIO).not.toHaveBeenCalled();
+    }
+  });
+
   it("admits all four roles through the real Next adapter and returns no provider data", async () => {
     const f = await apiFixture(), api = await factsApi();
     for (const role of apiRoles) {
@@ -72,7 +109,7 @@ describe("docs/specs/native-apps.md — 99c explicit facts check", () => {
       api.schema.parse(raw);
       const denied = role === "anonymous" ? "unauthenticated" : ["removed", "nonmember"].includes(role) ? "not_found" : null;
       expect(response.status, role).toBe(denied === "unauthenticated" ? 401 : denied ? 404 : 200);
-      expect(raw).toEqual(denied ? { ok: false, code: denied } : { ok: true, data: {} });
+      expect(raw).toEqual(denied ? { ok: false, code: denied } : { ok: true, data: { scheduled: true } });
       expect(response.headers.get("cache-control")).toBe("no-store");
     }
     expect(censusIO).not.toHaveBeenCalled(); // No usable address in this fixture.
@@ -84,7 +121,7 @@ describe("docs/specs/native-apps.md — 99c explicit facts check", () => {
     await addressed(f);
     const response = await api.POST(request(f), context(f));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true, data: {} });
+    expect(await response.json()).toEqual({ ok: true, data: { scheduled: true } });
     expect(censusIO).toHaveBeenCalledTimes(1);
     expect(propertyIO).not.toHaveBeenCalled();
     expect((await f.db.select().from(homes).where(eq(homes.id, f.homeId)))[0].jurisdictionState).toBe("PA");
@@ -97,12 +134,35 @@ describe("docs/specs/native-apps.md — 99c explicit facts check", () => {
     expect(propertyIO).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["denied", "raced", "interrupted", "pending"] as const)("matches the page's skip rule for %s without constructing property dependencies", async status => {
+  it("keeps the scheduled handoff when the first passive read precedes the after claim", async () => {
+    const f = await apiFixture(), api = await factsApi();
+    await addressed(f);
+    const response = await api.POST(request(f), context(f));
+    expect(await response.json()).toEqual({ ok: true, data: { scheduled: true } });
+    expect(after).toHaveBeenCalledTimes(1);
+    expect(propertyIO).not.toHaveBeenCalled();
+    expect(await f.db.select().from(propertyFactSources)).toEqual([]);
+
+    const { GET } = await import("../../app/api/v1/searches/[searchId]/homes/[homeId]/route");
+    const firstRead = await GET(nextNodeRequest(new Request(`http://localhost:3000/api/v1/searches/${f.searchId}/homes/${f.homeId}`, {
+      headers: { "X-Realti-App": "0.2.0/1", cookie: f.actors.buyer.cookie },
+    })), context(f));
+    expect(firstRead.status).toBe(200);
+    expect((await firstRead.json()).data.propertyFacts.checking).toBe(false);
+    expect(await f.db.select().from(propertyFactSources)).toEqual([]);
+    expect(propertyIO).not.toHaveBeenCalled();
+
+    await callbacks();
+    expect(propertyIO).toHaveBeenCalledTimes(1);
+    expect((await f.db.select().from(propertyFactSources))[0]).toMatchObject({ sourceId: "fema.nri", status: "ready" });
+  });
+
+  it.each(homeFactsSkipStatuses)("matches the page's skip rule for %s without constructing property dependencies", async status => {
     const f = await apiFixture(), api = await factsApi();
     vi.spyOn(census, "resolveHome").mockResolvedValueOnce({ status });
     const response = await api.POST(request(f), context(f));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true, data: {} });
+    expect(await response.json()).toEqual({ ok: true, data: { scheduled: false } });
     expect(propertyFactsDeps).not.toHaveBeenCalled();
     expect(after).not.toHaveBeenCalled();
     expect(propertyIO).not.toHaveBeenCalled();
@@ -123,7 +183,7 @@ describe("docs/specs/native-apps.md — 99c explicit facts check", () => {
     vi.spyOn(census, "resolveHome").mockRejectedValueOnce(new Error("PRIVATE_CENSUS_EXCEPTION"));
     const response = await api.POST(request(f), context(f));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true, data: {} });
+    expect(await response.json()).toEqual({ ok: true, data: { scheduled: false } });
     expect(propertyFactsDeps).not.toHaveBeenCalled();
     expect(after).not.toHaveBeenCalled();
   });

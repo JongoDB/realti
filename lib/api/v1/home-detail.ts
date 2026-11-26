@@ -18,7 +18,7 @@ export const commentResponseSchema = apiResponseSchema(z.object({ commentId: z.s
 export const householdNoteResponseSchema = apiResponseSchema(z.object({ noteId: z.string() }));
 export const completePhotoResponseSchema = apiResponseSchema(z.object({ photoId: z.string(), position: z.number().int().nonnegative() }));
 export const deletePhotoResponseSchema = apiResponseSchema(z.object({ photoId: z.string() }));
-export const factsCheckResponseSchema = apiResponseSchema(z.object({}));
+export const factsCheckResponseSchema = apiResponseSchema(z.object({ scheduled: z.boolean() }));
 // Existing /api/photos/token is a flat SDK control protocol outside v1.
 export const photoTokenResponseSchema = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(true), uploadId: z.string(), storageKey: z.string(), clientToken: z.string().optional() }),

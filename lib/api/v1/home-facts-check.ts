@@ -3,6 +3,7 @@ import { censusFetch } from "../../../app/s/[searchId]/homes/census-transport";
 import { propertyFactsDeps } from "../../../app/s/[searchId]/homes/property-facts-transport";
 import { resolveHome } from "../../jurisdictions/resolve-home";
 import { ensureHomeFacts } from "../../property-facts/resolve-home";
+import { shouldScheduleHomeFacts } from "../../property-facts/scheduling";
 import { admitHomeDetail } from "./home-detail-admission";
 
 // An explicit native check runs the page's existing repair pair. The passive
@@ -19,7 +20,7 @@ export async function checkHomeFacts(
   let scheduleFacts = false;
   try {
     const resolution = await resolveHome(access.userId, searchId, homeId, { fetchImpl: await censusFetch(), mode: "render" });
-    scheduleFacts = !["denied", "raced", "interrupted", "pending"].includes(resolution.status);
+    scheduleFacts = shouldScheduleHomeFacts(resolution.status);
   } catch {
     // Match the page's fixed best-effort diagnostic, never an exception payload.
     console.info(JSON.stringify({ homeId, status: "unavailable", elapsedMs: Math.max(0, Date.now() - started), errorCode: "internal" }));
@@ -32,5 +33,5 @@ export async function checkHomeFacts(
     const deps = await propertyFactsDeps();
     scheduleAfter(() => ensureHomeFacts(current.userId, searchId, homeId, deps));
   }
-  return { ok: true as const };
+  return { ok: true as const, scheduled: scheduleFacts };
 }
