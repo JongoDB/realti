@@ -8,6 +8,7 @@ import { refreshListingPhotos } from "../../lib/homes/listing-photos";
 import { issueListingReceipt } from "../../lib/homes/listing-receipt";
 import { parseListingUrl } from "../../lib/listings/parse-url";
 import { previewListingAction, saveHomeAction } from "../../app/s/[searchId]/homes/actions";
+import { e2eListingFetch, e2eListings } from "../../app/s/[searchId]/homes/e2e-listing-fetch";
 import { requestLimitEvents } from "../../lib/db/schema";
 import { commandFixture } from "../deals/command-fixtures";
 import { resetApp } from "../helpers/db";
@@ -69,13 +70,25 @@ describe("docs/specs/ci-hardening.md · RLT-32 trusted home origins", () => {
 
   it("photo-only backfill leaves every fact and provenance entry untouched", async () => {
     const f = await commandFixture();
-    await getDb().update(homes).set({ source: "zillow", sourceUrl: url(1), canonicalUrl: url(1), beds: 4, fieldProvenance: { beds: "user", address_line: "listing" } }).where(eq(homes.id, f.home.id));
+    // The matched page has 3 beds, a different price and address. Household corrections
+    // must survive even though the successful read supplies those facts alongside photos.
+    await getDb().update(homes).set({
+      source: "zillow", sourceUrl: e2eListings.read, canonicalUrl: canonical(e2eListings.read),
+      beds: 4, priceCents: 25_000_000, traitFacts: { fenced: true },
+      fieldProvenance: { beds: "user", price_cents: "listing", address_line: "listing", "traits.fenced": "user" },
+      listingPhotoUrls: null, imageUrl: "https://photos.zillowstatic.com/fp/old-cover.jpg",
+      updatedAt: new Date("2020-01-01T00:00:00Z"),
+    }).where(eq(homes.id, f.home.id));
     const before = await stored(f.home.id);
-    const transport = vi.fn<typeof fetch>(async () => new Response("refused", { status: 403 }));
-    expect(await refreshListingPhotos(f.people.buyer, f.search.id, f.home.id, transport)).toMatchObject({ ok: true });
+    const transport = vi.fn<typeof fetch>(e2eListingFetch);
+    expect(await refreshListingPhotos(f.people.buyer, f.search.id, f.home.id, transport)).toEqual({ ok: true, found: true, attempted: true });
     const after = await stored(f.home.id);
-    expect(after.beds).toBe(before.beds); expect(after.addressLine).toBe(before.addressLine);
-    expect(after.fieldProvenance).toEqual(before.fieldProvenance);
+    expect(after).toEqual({
+      ...before,
+      imageUrl: e2eListings.readImage,
+      listingPhotoUrls: [...e2eListings.readPhotos],
+    });
+    expect(transport).toHaveBeenCalledTimes(1);
   });
 
   it("a mismatched-page preview signs only the server-parsed URL address and saving spends no second read", async () => {

@@ -1,5 +1,5 @@
 import { getEnv } from "../env-runtime";
-import { issueListingReceipt } from "./listing-receipt";
+import { issueListingReceipt } from "./listing-receipt-core";
 import { requireMember } from "../authz";
 import { and, eq } from "drizzle-orm";
 import type { TraitFacts } from "../brief/model";
