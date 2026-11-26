@@ -79,7 +79,7 @@ describe("docs/specs/state-rules.md: scheduled public-source checks", () => {
       await tick(2);
       await tick(3);
       expect(calls).toEqual(["2027-07-01T00:07:00.000Z", "2027-07-01T01:07:00.000Z", "2027-07-01T02:07:00.000Z"]);
-    }, { ok: false, code: "provider_http_429", credits: 0 });
+    }, { ok: false, code: "source_http_429", credits: 0 });
   });
 
   it("uncertain billing holds its reservation and waits 24 hours before a separately reserved retry", async () => {
@@ -113,7 +113,7 @@ describe("docs/specs/state-rules.md: scheduled public-source checks", () => {
       expect((await local.query("SELECT idempotency_key FROM rule_jobs WHERE job_type='rule_source_recrawl' ORDER BY idempotency_key")).rows).toEqual([
         { idempotency_key: "synthetic-retry:2027-06-30" }, { idempotency_key: "synthetic-retry:2027-07-01" },
       ]);
-    }, { ok: false, code: "provider_http_429", credits: 0 }, "2027-06-30T00:07:00Z");
+    }, { ok: false, code: "source_http_429", credits: 0 }, "2027-06-30T00:07:00Z");
   });
 
   it.each([0, null])("July 1 does not bypass a permanent June 30 failure with credits %s", async credits => {

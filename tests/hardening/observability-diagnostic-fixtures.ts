@@ -127,6 +127,7 @@ export const legacyMessages = [
 ] as const;
 export const ingestionCodes = [
   "provider_account_unavailable",
+  "provider_service_unavailable",
   "source_needs_attention",
   "version_taken",
   "source_http_5xx",

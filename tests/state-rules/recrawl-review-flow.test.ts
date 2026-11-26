@@ -25,7 +25,7 @@ describe("docs/specs/state-rules.md: reviewed retry days and source-local batch 
   }
   async function daily() {
     const source = await add("daily"), calls: string[] = [];
-    let response: FetchResult | null = { ok: false, code: "provider_http_429", credits: 0 };
+    let response: FetchResult | null = { ok: false, code: "source_http_429", credits: 0 };
     const tick = (at: string) => {
       const now = new Date(at);
       return runSourceRecrawlBatch(db, { now, env, preflight,
@@ -114,7 +114,7 @@ describe("docs/specs/state-rules.md: reviewed retry days and source-local batch 
     if (mode === "unknown_billing") {
       f.setResponse({ ok: false, code: "provider_unavailable", credits: null });
       await f.tick("2027-08-14T23:07:00Z");
-      f.setResponse({ ok: false, code: "provider_http_429", credits: 0 });
+      f.setResponse({ ok: false, code: "source_http_429", credits: 0 });
       await f.tick("2027-08-15T23:07:00Z");
     } else if (mode === "midnight_backoff") {
       await f.tick("2027-08-14T23:59:30Z");

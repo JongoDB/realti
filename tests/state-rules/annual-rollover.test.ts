@@ -24,7 +24,7 @@ describe("docs/specs/state-rules.md: independent annual source checks across yea
       preflight: async () => ({ finalUrl: fixture.source.canonicalUrl, kind: "html", crawlDelayMs: 0, robotsDecision: "allowed" }),
       ingestor: { kind: "memory", async fetch(): Promise<FetchResult> {
         calls.push(now.toISOString());
-        if (calls.length <= 3) return { ok: false, code: "provider_http_429", credits: 0 };
+        if (calls.length <= 3) return { ok: false, code: "source_http_429", credits: 0 };
         beforeRecovery = (await db.query("SELECT context->>'deadline' AS deadline FROM rule_review_items WHERE cause='source_overdue' ORDER BY context->>'deadline'")).rows;
         return { ok: true, evidence: {
           text: oldSourceText, finalUrl: fixture.source.canonicalUrl, retrievedAt: now.toISOString(),

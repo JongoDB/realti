@@ -44,7 +44,7 @@ export default async function RulesAdminPage({searchParams}: {searchParams?:Prom
           <section aria-labelledby="budget-heading" className={card}>
             <h2 id="budget-heading" className="font-display text-xl font-bold">{c.budget}</h2>
             <p className="mt-2 text-sm">{view.enabled?c.enabled:c.disabled}</p>
-            {view.providerUnavailable?<p role="status" className="mt-2 text-sm text-no-text">{rulesError("provider_account_unavailable")}</p>:null}
+            {view.providerUnavailable?<p role="status" className="mt-2 text-sm text-no-text">{c.providerUnavailable}{view.providerUnavailableAt?<> {c.asOf} <time dateTime={view.providerUnavailableAt.toISOString()}>{date(view.providerUnavailableAt)}</time></>:null}</p>:null}
             <dl className="mt-4 grid grid-cols-2 gap-3 text-sm"><dt>{c.period}</dt><dd>{view.period}</dd><dt>{c.usage}</dt><dd>{view.usage}</dd><dt>{c.cap}</dt><dd>{view.cap}</dd><dt>{c.demand}</dt><dd>{view.sourceDemand}</dd></dl>
           </section>
           <section aria-labelledby="register-heading" className={card}>

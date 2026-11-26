@@ -21,11 +21,12 @@ export type SourceRecrawlResult = {
   code: "ok" | "disabled" | "busy" | "retry" | "provider_unavailable";
   attempted: number; succeeded: number; postponed: number; failed: number;
 };
-type Cursor = { schemaVersion: 1; after: string | null; leaseToken: string | null };
+type Cursor = { schemaVersion: 1; after: string | null; leaseToken: string | null; heldSourceId: string | null; holdRuns: number };
 type SourceRow = SourceFreshnessInput & { sourceId: string; allowedHost: string; lastAttemptAt: Date | null };
 const sourceLimit = 8;
 // Scan bounded metadata past a delayed host without starting extra work.
 const inventoryLimit = 64;
+const priorityLimit = 2;
 const leaseMs = 180_000;
 const executionMs = 165_000;
 // Existing ingestion bounds: preflight30s + provider30s + commit10s. Leave
@@ -33,10 +34,12 @@ const executionMs = 165_000;
 const attemptMs = 70_000;
 
 function cursorOf(raw: string | null): Cursor {
-  if (!raw) return { schemaVersion: 1, after: null, leaseToken: null };
+  if (!raw) return { schemaVersion: 1, after: null, leaseToken: null, heldSourceId: null, holdRuns: 0 };
   const value = JSON.parse(raw);
   if (value?.schemaVersion !== 1 || !(value.after === null || typeof value.after === "string")) throw new Error("invalid_recrawl_cursor");
-  return { schemaVersion: 1, after: value.after, leaseToken: typeof value.leaseToken === "string" ? value.leaseToken : null };
+  return { schemaVersion: 1, after: value.after, leaseToken: typeof value.leaseToken === "string" ? value.leaseToken : null,
+    heldSourceId: typeof value.heldSourceId === "string" ? value.heldSourceId : null,
+    holdRuns: Number.isInteger(value.holdRuns) && value.holdRuns > 0 ? Math.min(value.holdRuns, 2) : 0 };
 }
 
 export async function runSourceRecrawlBatch(db: RulesConnection, options: SourceRecrawlOptions): Promise<SourceRecrawlResult> {
@@ -57,17 +60,29 @@ export async function runSourceRecrawlBatch(db: RulesConnection, options: Source
     return { id: row.id, receiptId: receipt.id, cursor };
   });
   if (!claim) return { ...result, code: "busy" };
-  let cursor = claim.cursor;
+  let cursor: Cursor = claim.cursor;
   try {
+    // Marker changes and cursor progress have the same scan lease owner.
+    // Each source has one durable marker, keeping the inventory cursor small.
+    const save = async (next: Cursor, priority?: { sourceId: string; pending: boolean }) => {
+      await ingestionTransaction(db, async () => {
+        const saved = await db.query("UPDATE rule_jobs SET cursor=$2 WHERE id=$1 AND state='leased' AND cursor=$3 RETURNING id", [claim.id, JSON.stringify(next), JSON.stringify(cursor)]);
+        if (!saved.rows.length) throw new Error("recrawl_lease_lost");
+        if (priority) await db.query(`INSERT INTO rule_jobs(job_type,idempotency_key,source_id,state,created_at,finished_at)
+          VALUES('rule_source_priority',$1,$1,$2,$3,$3) ON CONFLICT(job_type,idempotency_key)
+          DO UPDATE SET state=excluded.state,finished_at=excluded.finished_at`, [priority.sourceId, priority.pending ? "pending" : "succeeded", currentTime()]);
+      });
+      cursor = next;
+    };
     const select = async (after: string | null) => (await db.query<SourceRow>(`SELECT source_id AS "sourceId",allowed_host AS "allowedHost",interval_days AS "intervalDays",last_success_at AS "lastSuccessAt",next_due_at AS "nextDueAt",last_attempt_at AS "lastAttemptAt"
-      FROM rule_sources WHERE ($1::text IS NULL OR source_id>$1) ORDER BY source_id LIMIT $2`, [after, inventoryLimit])).rows;
-    let sources = await select(cursor.after);
-    if (!sources.length && cursor.after !== null) sources = await select(null);
+      FROM rule_sources s WHERE ($1::text IS NULL OR source_id>$1)
+        AND NOT EXISTS(SELECT 1 FROM rule_jobs j WHERE j.job_type='rule_source_priority' AND j.state='pending' AND j.source_id=s.source_id)
+      ORDER BY source_id LIMIT $2`, [after, inventoryLimit])).rows;
     const delayedHosts = new Map<string, number>();
-    let deferredHead = false;
-    for (const source of sources) {
-      if (result.attempted >= sourceLimit || performance.now() - started + attemptMs >= executionMs) break;
-      if ((delayedHosts.get(source.allowedHost) ?? 0) > performance.now()) continue;
+    const fits = () => result.attempted < sourceLimit && performance.now() - started + attemptMs < executionMs;
+    const blockedHost = (source: SourceRow) => (delayedHosts.get(source.allowedHost) ?? 0) > performance.now();
+    // Both paths use the same logical-attempt, billing and provider admission.
+    const check = async (source: SourceRow): Promise<{ code: string | null; pending: boolean }> => {
       const now = currentTime();
       const window = sourceCheckWindow(source, now);
       if (window.due) {
@@ -76,7 +91,6 @@ export async function runSourceRecrawlBatch(db: RulesConnection, options: Source
         if (attempt) {
           result.attempted++;
           let code: string | null = "ingestion_failed";
-          let retryFirst = false;
           let crawlDelayMs = 0;
           try {
             const checked = await ingestSource(db, source.sourceId, {
@@ -89,7 +103,6 @@ export async function runSourceRecrawlBatch(db: RulesConnection, options: Source
               },
             });
             code = checked.code ?? null;
-            retryFirst = checked.status === "postponed" && ["crawl_delay", "rate_limited", "concurrency_limited", "ingestion_busy"].includes(code ?? "");
             if (checked.status === "success") result.succeeded++;
             else if (checked.status === "failure") result.failed++;
             else result.postponed++;
@@ -97,28 +110,54 @@ export async function runSourceRecrawlBatch(db: RulesConnection, options: Source
             code = error instanceof IngestionError ? error.code : "ingestion_failed";
             if (["stale_source", "ingestion_busy"].includes(code)) result.postponed++;
             else result.failed++;
-            if (code === "ingestion_busy") retryFirst = true;
           } finally {
             if (!await finishRecrawlAttempt(db, attempt, code, currentTime())) throw new Error("recrawl_attempt_lease_lost");
           }
-          if (code === "provider_account_unavailable") {
+          if (["provider_account_unavailable", "provider_service_unavailable", "provider_http_429"].includes(code ?? "")) {
             result.code = "provider_unavailable";
-            break;
           }
-          // Keep the earliest deferred head, but let other hosts use this
-          // batch's remaining slots. Shared admission limits still stop work.
-          if (retryFirst) {
-            deferredHead = true;
-            if (code === "crawl_delay") delayedHosts.set(source.allowedHost, performance.now() + crawlDelayMs);
-            if (code === "rate_limited" || code === "concurrency_limited") break;
-          }
+          if (code === "crawl_delay") delayedHosts.set(source.allowedHost, performance.now() + crawlDelayMs);
+          return { code, pending: ["crawl_delay", "rate_limited", "concurrency_limited", "ingestion_busy"].includes(code ?? "") || result.code === "provider_unavailable" };
         }
+        return { code: null, pending: true };
       }
-      if (deferredHead) continue;
-      const next = { ...cursor, after: source.sourceId };
-      const saved = await db.query("UPDATE rule_jobs SET cursor=$2 WHERE id=$1 AND state='leased' AND cursor=$3 RETURNING id", [claim.id, JSON.stringify(next), JSON.stringify(cursor)]);
-      if (!saved.rows.length) throw new Error("recrawl_lease_lost");
-      cursor = next;
+      return { code: null, pending: false };
+    };
+    const priorities = (await db.query<SourceRow>(`SELECT s.source_id AS "sourceId",s.allowed_host AS "allowedHost",s.interval_days AS "intervalDays",s.last_success_at AS "lastSuccessAt",s.next_due_at AS "nextDueAt",s.last_attempt_at AS "lastAttemptAt"
+      FROM rule_jobs j JOIN rule_sources s USING(source_id) WHERE j.job_type='rule_source_priority' AND j.state='pending'
+      ORDER BY coalesce(j.finished_at,j.created_at),j.id LIMIT $1`, [priorityLimit])).rows;
+    const visited = new Set<string>();
+    let admissionStopped = false;
+    for (const source of priorities) {
+      if (!fits()) break;
+      visited.add(source.sourceId);
+      const outcome = blockedHost(source) ? { code: "crawl_delay", pending: true } : await check(source);
+      await save(cursor, { sourceId: source.sourceId, pending: outcome.pending });
+      if (result.code === "provider_unavailable" || ["rate_limited", "concurrency_limited"].includes(outcome.code ?? "")) { admissionStopped = true; break; }
+    }
+    let sources = admissionStopped ? [] : await select(cursor.after);
+    if (!admissionStopped && !sources.length && cursor.after !== null) sources = await select(null);
+    let deferredHead = false;
+    for (const source of sources) {
+      if (!fits()) break;
+      const blocked = sourceCheckWindow(source, currentTime()).due && blockedHost(source);
+      const outcome = visited.has(source.sourceId) || blocked ? null : await check(source);
+      if (result.code === "provider_unavailable" || ["rate_limited", "concurrency_limited"].includes(outcome?.code ?? "")) break;
+      if (blocked) {
+        // Skipped siblings must survive advancing past a delayed host too.
+        if (!deferredHead) await save(cursor, { sourceId: source.sourceId, pending: true });
+      } else if (outcome?.code === "crawl_delay") {
+        if (!deferredHead) {
+          const holdRuns = cursor.heldSourceId === source.sourceId ? cursor.holdRuns + 1 : 1;
+          if (holdRuns < 2) {
+            await save({ ...cursor, heldSourceId: source.sourceId, holdRuns });
+            deferredHead = true;
+          } else {
+            await save({ ...cursor, heldSourceId: null, holdRuns: 0 }, { sourceId: source.sourceId, pending: true });
+          }
+        } else await save(cursor, { sourceId: source.sourceId, pending: true });
+      } else if (outcome?.code === "ingestion_busy") deferredHead = true;
+      if (!deferredHead) await save({ ...cursor, after: source.sourceId, heldSourceId: null, holdRuns: 0 });
     }
   } catch {
     result.code = "retry";

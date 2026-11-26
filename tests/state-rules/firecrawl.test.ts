@@ -44,8 +44,8 @@ describe("docs/specs/state-rules.md: basic Firecrawl REST boundary", () => {
     const result=await new FirecrawlSourceIngestor(env,async()=>new Response("x".repeat(limits.maxTextBytes*4+100001))).fetch(publicPdf,{...limits,kind:"pdf"});
     expect(result).toEqual({ok:false,code:"text_too_large",credits:51});
   });
-  it("a server error remains uncertain even when a body is present",async()=>{
-    expect(await new FirecrawlSourceIngestor(env,async()=>new Response("upstream error",{status:503})).fetch(publicPdf,limits)).toEqual({ok:false,code:"provider_unavailable",credits:null});
+  it("an explicit provider server error returns no document and settles at zero",async()=>{
+    expect(await new FirecrawlSourceIngestor(env,async()=>new Response("upstream error",{status:503})).fetch(publicPdf,limits)).toEqual({ok:false,code:"provider_service_unavailable",credits:0});
   });
 
   it("computes one credit for HTML when no credits are reported",async()=>{
