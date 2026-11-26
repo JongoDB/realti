@@ -27,6 +27,8 @@ import type * as createSearch from "./searches/create-search";
 import type * as planDates from "./plans/dates";
 import type * as planReview from "./plans/review";
 import { completionCopy, planCopy } from "./copy/plan";
+import { dataRightsCopy } from "./copy/data-rights";
+import type * as searchDeletion from "./data-rights/deletion";
 
 export const errorCodes = [
   "server_error",
@@ -60,6 +62,11 @@ export const errorCodes = [
   "already_member",
   "role_cap",
   "search_cap",
+  "reauth_required",
+  "confirmation_mismatch",
+  "deletion_disabled",
+  "undone",
+  "deletion_too_late",
   "offer_open_exists",
   "deal_open_exists",
   "offer_history_exists",
@@ -126,6 +133,11 @@ const messages: Record<ErrorCode, string> = {
   invite_email_mismatch:
     "This invite went to a different email. Sign out, then sign in with the email the invite was sent to.",
   search_cap: "You own 5 searches, the most one person can own. Rename one you no longer use.",
+  reauth_required: dataRightsCopy.errors.reauth_required,
+  confirmation_mismatch: dataRightsCopy.errors.confirmation_mismatch,
+  deletion_disabled: dataRightsCopy.errors.deletion_disabled,
+  undone: "This deletion was cancelled. Start again if you still want to delete this search.",
+  deletion_too_late: dataRightsCopy.errors.deletion_too_late,
   code_invalid: "That code isn't right. Check the email and try again.",
   code_expired: "That code expired. Send a new email.",
   passkey_unknown: "That passkey isn't set up for Realti here. Email yourself a sign-in link instead.",
@@ -180,7 +192,8 @@ export type CommandCode =
   | ModuleCodes<typeof stepCommands>
   | ModuleCodes<typeof documentCommands>
   | ModuleCodes<typeof planDates>
-  | ModuleCodes<typeof planReview>;
+  | ModuleCodes<typeof planReview>
+  | ModuleCodes<typeof searchDeletion>;
 
 // true when every code in C has a message or is a success code; otherwise names the rest.
 export type CodesCovered<C> = [Exclude<C, ErrorCode | SuccessCode>] extends [never]

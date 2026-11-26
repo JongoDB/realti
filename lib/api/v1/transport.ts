@@ -9,6 +9,7 @@ import { nativeNoStore, nativeRequestGuard } from "../../native/request-guard";
 
 type ApiCommandFailure = { ok: false; code: ErrorCode; field?: string; retryAfter?: number };
 type ApiCommandResult = { ok: true } | ApiCommandFailure;
+export type ApiSessionContext = { sessionCreatedAt: Date };
 
 const statusByCode: Record<ErrorCode, number> = {
   server_error: 500,
@@ -42,6 +43,11 @@ const statusByCode: Record<ErrorCode, number> = {
   already_member: 409,
   role_cap: 409,
   search_cap: 409,
+  reauth_required: 401,
+  confirmation_mismatch: 400,
+  deletion_disabled: 409,
+  undone: 409,
+  deletion_too_late: 409,
   offer_open_exists: 409,
   deal_open_exists: 409,
   offer_history_exists: 409,
@@ -71,14 +77,14 @@ function failureResponse(failure: ApiCommandFailure): Response {
 
 export async function apiRoute<T extends ApiCommandResult>(
   request: Request,
-  work: (actorUserId: string | null) => T | Promise<T>,
+  work: (actorUserId: string | null, context: ApiSessionContext) => T | Promise<T>,
 ): Promise<Response> {
   const refused = nativeRequestGuard(request);
   if (refused) return refused;
   try {
     const session = await getAuth().api.getSession({ headers: request.headers });
     if (!session) return failureResponse({ ok: false, code: "unauthenticated" });
-    const result = await work(session.user.id);
+    const result = await work(session.user.id, { sessionCreatedAt: session.session.createdAt });
     if (!result.ok) return failureResponse(result);
     const { ok, ...data } = result;
     void ok;
