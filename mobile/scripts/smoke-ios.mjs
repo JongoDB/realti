@@ -159,6 +159,12 @@ export async function runSmoke({ root = repository, env: source = process.env, i
   let sequence = 0;
   let requestPhase = 'setup';
   const requestCounts = {};
+  let scrollTopComparison;
+  const totalRequests = () => {
+    const totals = {};
+    for (const phase of Object.values(requestCounts)) for (const [key, count] of Object.entries(phase)) totals[key] = (totals[key] ?? 0) + count;
+    return Object.fromEntries(Object.entries(totals).sort(([a], [b]) => a.localeCompare(b)));
+  };
   const recordRequest = ({ method, kind }) => {
     const phase = requestCounts[requestPhase] ??= {};
     const key = `${method} ${kind}`; phase[key] = (phase[key] ?? 0) + 1;
@@ -260,6 +266,18 @@ export async function runSmoke({ root = repository, env: source = process.env, i
     if (opened['GET homes-api'] !== 1 || opened['GET photo'] !== 1 || ['homes-document', 'homes-rsc', 'document'].some(kind => opened[`GET ${kind}`])) {
       throw new Error('Native list exceeded its one API / one photo / zero document request budget');
     }
+    const beforeScroll = totalRequests();
+    await flow('scroll-top');
+    const afterScroll = totalRequests();
+    const newRequests = { api: 0, photo: 0, document: 0, rsc: 0, other: 0 };
+    for (const [key, count] of Object.entries(afterScroll)) {
+      const kind = key.slice(key.indexOf(' ') + 1);
+      const group = ['homes-api', 'handoff'].includes(kind) ? 'api' : kind === 'photo' ? 'photo'
+        : ['document', 'homes-document'].includes(kind) ? 'document' : kind === 'homes-rsc' ? 'rsc' : 'other';
+      newRequests[group] += count - (beforeScroll[key] ?? 0);
+    }
+    scrollTopComparison = { before: beforeScroll, after: afterScroll, newRequests, unchanged: JSON.stringify(beforeScroll) === JSON.stringify(afterScroll) };
+    if (!scrollTopComparison.unchanged) throw new Error('Current-tab scroll-to-top made another request');
     await flow('shell');
     await stopProxy();
     await stopHarness();
@@ -285,6 +303,7 @@ export async function runSmoke({ root = repository, env: source = process.env, i
     // Keep the lease when cleanup failed so the next run can recover owned resources.
     if (!cleanupErrors.length) await clean(() => resources?.remove());
     if (cleanupErrors.length) { receipt.status = 'failed'; receipt.cleanupErrors = cleanupErrors.map(error => error.message); }
+    if (scrollTopComparison) await writeFile(join(evidence, 'scroll-top-request-counts.json'), `${JSON.stringify(scrollTopComparison, null, 2)}\n`, { mode: 0o600 });
     await writeFile(join(evidence, 'request-counts.json'), `${JSON.stringify(requestCounts, null, 2)}\n`, { mode: 0o600 });
     await writeFile(join(evidence, 'receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`, { mode: 0o600 });
   }

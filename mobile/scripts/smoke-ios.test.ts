@@ -72,6 +72,10 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
             if (fail === 'extra-document') observeRequest({method:'GET',kind:'homes-document'});
             if (fail === 'extra-api') observeRequest({method:'GET',kind:'homes-api'});
           }
+          if (command === 'maestro' && args.some(arg => arg.endsWith('scroll-top.yaml')) && fail.startsWith('scroll-extra-')) {
+            const kind = { 'scroll-extra-api': 'homes-api', 'scroll-extra-photo': 'photo', 'scroll-extra-document': 'document', 'scroll-extra-rsc': 'homes-rsc' }[fail];
+            observeRequest({method:'GET',kind});
+          }
           if (command === 'xcodebuild' && args.includes('-showBuildSettings')) return JSON.stringify([{target:'Realti',buildSettings:{
             PLATFORM_NAME: 'iphonesimulator',
             SDKROOT: fail === 'bad-sdk' ? '/SDKs/iPhoneOS27.0.sdk' : '/SDKs/iPhoneSimulator27.0.sdk',
@@ -112,8 +116,10 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
     const evidenceRoot = join(root, '.smoke-evidence');
     const directory = existsSync(evidenceRoot) ? readdirSync(evidenceRoot)[0] : undefined;
     const counts = directory && join(evidenceRoot, directory, 'request-counts.json');
+    const scrollTop = directory && join(evidenceRoot, directory, 'scroll-top-request-counts.json');
     return { ...JSON.parse(result.stdout.trim()), root,
       requestCounts: counts && existsSync(counts) ? JSON.parse(readFileSync(counts, 'utf8')) : {},
+      scrollTopComparison: scrollTop && existsSync(scrollTop) ? JSON.parse(readFileSync(scrollTop, 'utf8')) : undefined,
       receipt: result.stdout.includes('"outcome"')
         ? JSON.parse(readFileSync(join(JSON.parse(result.stdout).outcome.evidence, 'receipt.json'), 'utf8')) : undefined };
   } finally { rmSync(root, { recursive: true, force: true }); }
@@ -166,7 +172,7 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
     expect(harness.env.E2E_NEXT).toBe('start');
     expect(harness.env.E2E).toBe('1');
     const flows = calls.filter(call => call.command === 'maestro');
-    expect(flows.map(call => call.args!.at(-1)?.split('/').at(-1))).toEqual(['sign-in.yaml', 'complete-sign-in.yaml', 'native-list-open.yaml', 'shell.yaml', 'unreachable.yaml']);
+    expect(flows.map(call => call.args!.at(-1)?.split('/').at(-1))).toEqual(['sign-in.yaml', 'complete-sign-in.yaml', 'native-list-open.yaml', 'scroll-top.yaml', 'shell.yaml', 'unreachable.yaml']);
     expect(flows.every(call => call.args!.includes(ownUDID))).toBe(true);
     expect(flows[1].args).toEqual(expect.arrayContaining(['-e', expect.stringMatching(/^CODE=\d{6}$/)]));
     const request = calls.indexOf(flows[0]);
@@ -179,8 +185,9 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
       expect(seeded.args).toEqual(expect.arrayContaining(['--conditions=react-server', '--apply']));
       expect(seeded.env?.DATABASE_URL).toBe('postgresql://postgres:postgres@127.0.0.1:54360/postgres');
     }
+    const unreachable = flows.find(call => call.args!.at(-1)?.endsWith('unreachable.yaml'))!;
     expect(result.events.findIndex((event: Event) => event.kind === 'harness-stop'))
-      .toBeLessThan(result.events.indexOf(flows[4]));
+      .toBeLessThan(result.events.indexOf(unreachable));
     expect(calls.filter(call => call.args?.includes('delete')).map(call => call.args))
       .toEqual([['simctl', 'delete', ownUDID]]);
     expect(calls.filter(call => call.args?.includes('create'))).toHaveLength(1);
@@ -227,6 +234,33 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
       expect(result.events.filter((event: Event) => event.kind === 'harness-stop')).toHaveLength(1);
     }
     if (failure === 'shell.yaml') expect(calls.some(call => call.args?.some(arg => arg.endsWith('unreachable.yaml')))).toBe(false);
+  });
+
+  it('keeps all request counters unchanged while tapping the selected Homes tab', () => {
+    const result = smoke();
+    expect(result.error).toBeUndefined();
+    expect(result.scrollTopComparison).toEqual({
+      before: { 'GET homes-api': 1, 'GET photo': 1 },
+      after: { 'GET homes-api': 1, 'GET photo': 1 },
+      newRequests: { api: 0, photo: 0, document: 0, rsc: 0, other: 0 },
+      unchanged: true,
+    });
+    const scroll = flow('scroll-top');
+    expect(scroll).toContainEqual({ assertVisible: { id: 'native-tab-homes', selected: true } });
+    expect(scroll).toContainEqual({ tapOn: { id: 'native-tab-homes' } });
+    expect(scroll).toContainEqual({ assertVisible: 'People' });
+    expect(scroll.filter(step => step.tapOn)).toHaveLength(1);
+  });
+
+  it.each(['api', 'photo', 'document', 'rsc'])('rejects a scroll-to-top tap that adds %s requests and still cleans owned resources', kind => {
+    const result = smoke({}, `scroll-extra-${kind}`);
+    expect(result.error).toContain('Current-tab scroll-to-top made another request');
+    expect(result.scrollTopComparison.unchanged).toBe(false);
+    expect(result.scrollTopComparison.newRequests[kind]).toBe(1);
+    expect(result.caRemoved).toBe(true);
+    const calls = commands(result);
+    expect(calls.filter(call => call.args?.includes('delete')).map(call => call.args)).toEqual([['simctl', 'delete', ownUDID]]);
+    expect(calls.some(call => call.command === 'maestro' && call.args?.some(arg => arg.endsWith('shell.yaml')))).toBe(false);
   });
 
   it.each(['extra-document', 'extra-api', 'missing-photo'])('fails the native first-open request budget and still cleans owned resources for %s', reason => {
@@ -329,7 +363,7 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
     expect(result.stdout + result.stderr).toContain(message);
   });
   it('keeps requested screenshots inside each Maestro run output directory', () => {
-    for (const name of ['sign-in', 'complete-sign-in', 'native-list-open', 'shell', 'homes-list', 'unreachable']) {
+    for (const name of ['sign-in', 'complete-sign-in', 'native-list-open', 'scroll-top', 'shell', 'homes-list', 'unreachable']) {
       let screenshots = 0;
       const visit = (value: unknown) => {
         if (!value || typeof value !== 'object') return;
