@@ -52,7 +52,7 @@ export async function snapshotEvidence(db: RulesConnection, sourceId: string, sn
   return { ok: true as const, row, current };
 }
 
-export async function evidenceForRule(db: RulesConnection, rule: Rule, context?: RuleCandidateContext, now = new Date()) {
+export async function evidenceForRule(db: RulesConnection, rule: Rule, context?: RuleCandidateContext, now = new Date(), options: { rejectAmbiguousQuote?: boolean } = {}) {
   const citations: RuleEvidenceView[] = [];
   const sections: SnapshotSection[] = [];
   let lastVerifiedAt: string | null = null;
@@ -61,7 +61,9 @@ export async function evidenceForRule(db: RulesConnection, rule: Rule, context?:
     if (!evidence.ok) return evidence;
     const { row } = evidence;
     const paragraphs = sourceParagraphs(row.normalized_text);
-    const claimed = /^paragraphs?\s*(\d+)(?:\s*[-–—]\s*(\d+))?$/iu.exec(citation.locator.section.trim());
+    // Only the exact format emitted by draftEvidence selects paragraph offsets.
+    // Legal section names such as "Paragraph 2" are not synthetic locators.
+    const claimed = /^paragraphs ([1-9]\d*)-([1-9]\d*)$/.exec(citation.locator.section);
     const range = claimed ? {first:Number(claimed[1]),last:Number(claimed[2]??claimed[1])} : null;
     if(range && (range.first<1 || range.last<range.first || !paragraphs[range.first-1] || !paragraphs[range.last-1])) return {ok:false as const,code:"quote_invalid"};
     let lower=range?paragraphs[range.first-1].start:0;
@@ -76,6 +78,10 @@ export async function evidenceForRule(db: RulesConnection, rule: Rule, context?:
     }
     const start=row.normalized_text.indexOf(citation.quote,lower);
     if(!citation.quote || start<lower || start+citation.quote.length>upper)return {ok:false as const,code:"quote_invalid"};
+    if (options.rejectAmbiguousQuote && !range) {
+      const first = row.normalized_text.indexOf(citation.quote);
+      if (row.normalized_text.indexOf(citation.quote, first + 1) !== -1) return { ok: false as const, code: "ambiguous_quote" };
+    }
     const covering=range?paragraphs.slice(range.first-1,range.last):paragraphs.filter(p=>p.start<start+citation.quote.length&&p.end>start);
     if(!covering.length)return {ok:false as const,code:"quote_invalid"};
     // The locator selects the public section, not the first same-text occurrence.

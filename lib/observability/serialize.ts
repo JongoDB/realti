@@ -3,6 +3,7 @@ import { errorCodes } from "../errors";
 const classes = new Set(["Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "URIError", "EvalError", "AggregateError", "APIError", "AIError", "MailFailure", "LimitStorageError", "AbortError", "TimeoutError"]);
 const codes = new Set<string>([
   // Fixed AI/review outcomes only; prompts, findings and provider bodies are never codes.
+  "ambiguous_quote", "version_exists",
   "disabled", "input_too_large", "invalid_input", "invalid_output", "refusal", "max_tokens", "incomplete", "privacy_evidence", "provider_denied",
   "allowance_scope", "attempt_limit", "billing_unsettled", "check_not_passed", "content_mismatch", "dates_missing", "evidence_missing", "evidence_stale", "invalid_transition", "item_resolved", "quote_invalid", "retired_rule", "stale_check", "stale_rule", "unresolved_finding",
   // Public source-ingestion outcomes; provider response strings remain private.

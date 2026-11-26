@@ -16,7 +16,8 @@ const functions = ["rule_review_immutable", "rule_review_event_erasure", "rule_r
 export const schemaStatements = () => readFileSync(new URL(`../drizzle/${migration}`, import.meta.url), "utf8")
   .split("--> statement-breakpoint").map(statement => statement.trim()).filter(Boolean);
 
-// Generate the expected catalog on this server version in a rolled-back schema.
+// Generate the expected catalog from 0023 on this server in a rolled-back schema.
+// This includes the correction role/field requirement for non-erased rows.
 // This includes every column/default, constraint, index, trigger, policy and the
 // guard function bodies/settings. Ignoring only redundant PG18 NOT NULL rows
 // preserves identical validation on PG17 and PGlite.

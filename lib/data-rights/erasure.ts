@@ -56,6 +56,7 @@ export function stageKey(stage: ErasureStage) { return sql.raw(`(${stage.key})::
 
 // Registered for RLT-71's future account phase only. Search erasure deliberately
 // does not iterate these steps: shared corrections have no household scope.
+// Each account stage joins the caller's open transaction and never commits it.
 export const accountErasureSteps = [
   { table: "rule_corrections", phase: "account_cleanup", apply: eraseAccountCorrections },
 ] as const;

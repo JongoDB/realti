@@ -23,13 +23,44 @@ describe("docs/specs/state-rules.md and data-rights.md: private correction clean
       resolved_by: null, resolved_attribution: "erased", revision: Number(before.revision) + 1 });
     expect(JSON.stringify(value)).not.toContain("private-");
   }
-  it("scrubs before auth deletion, preserving only the deidentified tombstone and invalidating stale forms once", async () => {
+  it("joins an outer transaction without committing unrelated work and remains idempotent until caller rollback", async () => {
     const { eraseAccountCorrections } = await import("../../lib/data-rights/account-corrections");
     const before = await row();
-    expect(await eraseAccountCorrections(actorId, { db })).toEqual({ scrubbed: 1 });
+    await db.query("BEGIN");
+    try {
+      await db.query(`UPDATE "user" SET name='outer transaction canary' WHERE id=$1`, [actorId]);
+      expect(await eraseAccountCorrections(actorId, { db })).toEqual({ scrubbed: 1 });
+      expectTombstone(await row(), before);
+      expect(await eraseAccountCorrections(actorId, { db })).toEqual({ scrubbed: 0 });
+    } finally { await db.query("ROLLBACK"); }
+    expect(await row()).toEqual(before);
+    expect((await db.query('SELECT name FROM "user" WHERE id=$1', [actorId])).rows).toEqual([{ name: null }]);
+  });
+  it("leaves failure recovery to the caller without rolling back its outer transaction", async () => {
+    const { eraseAccountCorrections } = await import("../../lib/data-rights/account-corrections");
+    const before = await row();
+    const boundaries: string[] = [];
+    const connection = { query: async <T>(sql: string, params?: unknown[]) => {
+      if (/^(BEGIN|COMMIT|ROLLBACK)$/.test(sql)) boundaries.push(sql);
+      if (sql.startsWith("WITH scrubbed")) throw new Error("fixture cleanup failure");
+      return { rows: (await db.query(sql, params)).rows as T[] };
+    } };
+    await db.query("BEGIN");
+    try {
+      await db.query(`UPDATE "user" SET name='outer transaction canary' WHERE id=$1`, [actorId]);
+      await expect(eraseAccountCorrections(actorId, { db: connection })).rejects.toThrow("fixture cleanup failure");
+      expect(boundaries).toEqual([]);
+      expect((await db.query('SELECT name FROM "user" WHERE id=$1', [actorId])).rows).toEqual([{ name: "outer transaction canary" }]);
+      expect(await row()).toEqual(before);
+    } finally { await db.query("ROLLBACK"); }
+  });
+  it("scrubs before auth deletion, preserving only the deidentified tombstone and invalidating stale forms once", async () => {
+    const { eraseAccountCorrectionsStandalone } = await import("../../lib/data-rights/account-corrections");
+    const before = await row();
+    expect(await eraseAccountCorrectionsStandalone(actorId, { db })).toEqual({ scrubbed: 1 });
     expectTombstone(await row(), before);
     expect((await db.query('SELECT id FROM "user" WHERE id=$1', [actorId])).rows).toHaveLength(1);
-    expect(await eraseAccountCorrections(actorId, { db })).toEqual({ scrubbed: 0 });
+    expect(await eraseAccountCorrectionsStandalone(actorId, { db })).toEqual({ scrubbed: 0 });
     const scrubbed = await row();
     await db.query('DELETE FROM "user" WHERE id=$1', [actorId]);
     expect(await row()).toEqual(scrubbed);
@@ -38,30 +69,30 @@ describe("docs/specs/state-rules.md and data-rights.md: private correction clean
     const before = await row();
     await db.query('DELETE FROM "user" WHERE id=$1', [actorId]);
     expectTombstone(await row(), before);
-    const { eraseAccountCorrections } = await import("../../lib/data-rights/account-corrections");
-    expect(await eraseAccountCorrections(actorId, { db })).toEqual({ scrubbed: 0 });
+    const { eraseAccountCorrectionsStandalone } = await import("../../lib/data-rights/account-corrections");
+    expect(await eraseAccountCorrectionsStandalone(actorId, { db })).toEqual({ scrubbed: 0 });
   });
   it("removes only the erased resolver's private disposition while retaining another submitter's correction", async () => {
-    const { eraseAccountCorrections } = await import("../../lib/data-rights/account-corrections");
+    const { eraseAccountCorrectionsStandalone } = await import("../../lib/data-rights/account-corrections");
     const before = await row();
-    expect(await eraseAccountCorrections("other-owner", { db })).toEqual({ scrubbed: 1 });
+    expect(await eraseAccountCorrectionsStandalone("other-owner", { db })).toEqual({ scrubbed: 1 });
     expect(await row()).toEqual({ ...before, resolved_by: null, resolved_attribution: "erased", disposition_reason: null, revision: 2 });
-    expect(await eraseAccountCorrections("other-owner", { db })).toEqual({ scrubbed: 0 });
+    expect(await eraseAccountCorrectionsStandalone("other-owner", { db })).toEqual({ scrubbed: 0 });
   });
   it("rolls back a cleanup failure without partially scrubbing a correction", async () => {
-    const { eraseAccountCorrections } = await import("../../lib/data-rights/account-corrections");
+    const { eraseAccountCorrectionsStandalone } = await import("../../lib/data-rights/account-corrections");
     const before = await row();
     const connection = { query: async <T>(sql: string, params?: unknown[]) => {
       if (sql === "COMMIT") throw new Error("fixture commit failure");
       return { rows: (await db.query(sql, params)).rows as T[] };
     } };
-    await expect(eraseAccountCorrections(actorId, { db: connection })).rejects.toThrow("fixture commit failure");
+    await expect(eraseAccountCorrectionsStandalone(actorId, { db: connection })).rejects.toThrow("fixture commit failure");
     expect(await row()).toEqual(before);
   });
   it("a later disposition cannot put resolver identity or free text back into an erased tombstone", async () => {
-    const { eraseAccountCorrections } = await import("../../lib/data-rights/account-corrections");
+    const { eraseAccountCorrectionsStandalone } = await import("../../lib/data-rights/account-corrections");
     await db.query("UPDATE rule_corrections SET state='pending' WHERE id=$1", [correctionId]);
-    await eraseAccountCorrections(actorId, { db });
+    await eraseAccountCorrectionsStandalone(actorId, { db });
     const { resolveRuleReviewItem } = await import("../../lib/state-rules/review-queue");
     expect(await resolveRuleReviewItem(db, { userId: "other-owner", email: "other@example.invalid" },
       { itemId: correctionId, expectedRevision: 2, disposition: "dismissed", reason: "private-new-resolution" },

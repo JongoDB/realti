@@ -30,7 +30,7 @@ describe("docs/specs/state-rules.md: physical quote locators",()=>{
 describe("docs/specs/state-rules.md: paragraph selection binds checker context",()=>{
  it("uses the repeated quote inside paragraphs 6–8 and their adjacent context",async()=>{
   const text=["Wrong preceding rule.","Exact quote.","Wrong following exception.","Divider.","Required adjacent before.","Correct section introduction.","Exact quote.","Correct exception.","Required adjacent after."].join("\n\n");
-  const {db,rule}=fixture(text,[]);rule.citations[0].locator={section:"paragraphs 6–8",page:null};
+  const {db,rule}=fixture(text,[]);rule.citations[0].locator={section:"paragraphs 6-8",page:null};
   const result=await evidenceForRule(db,rule);expect(result.ok).toBe(true);if(!result.ok)throw new Error(result.code);
   expect(result.sections[0].text).toBe(["Required adjacent before.","Correct section introduction.","Exact quote.","Correct exception.","Required adjacent after."].join("\n\n"));
   expect(result.sections[0].text).not.toContain("Wrong");

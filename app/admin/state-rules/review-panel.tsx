@@ -35,6 +35,7 @@ function Item({item,enabled}:{item:RuleReviewItemView;enabled:boolean}) {
   const target={itemId:item.id,expectedRevision:item.revision};
   return <li id={`review-${item.id}`} className={card}>
     <h3 className="font-display text-xl font-bold break-words">{item.ruleId} · {c.version} {item.version}</h3><p className="mt-1 text-sm text-muted">{c[item.state]} · {item.cause} · {date(item.createdAt)} · {c.revision} {item.revision}</p>
+    {item.cause === "ambiguous_quote" ? <p className="mt-3 text-sm">{ruleReviewError(item.cause)}</p> : null}
     <div className="mt-4 grid gap-4 xl:grid-cols-2"><RuleContent rule={item.currentRule} label={c.current}/><RuleContent rule={item.candidate} label={c.proposed}/></div>
     <Evidence item={item}/>
     {item.sourceDiffs.map((diff,index)=><details className="mt-3" key={`${diff.sourceId}:${index}`}><summary className="min-h-11 cursor-pointer py-3 font-semibold text-brand">{c.sourceDiff}: {diff.sourceId}</summary><div className="grid gap-4 xl:grid-cols-2">{[{label:c.oldSource,hash:diff.oldHash,text:diff.oldText},{label:c.newSource,hash:diff.newHash,text:diff.newText}].map(source=><section className="min-w-0" key={source.label}><h4 className="font-semibold">{source.label}</h4><p className="break-all font-mono text-xs">{source.hash}</p><pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words font-mono text-xs">{source.text}</pre></section>)}</div></details>)}

@@ -31,4 +31,11 @@ describe("docs/specs/state-rules.md · RLT-38 owner review UI",()=>{
   expect(html).toContain("Resolve item");expect(html).toContain("Dismiss item");expect(html).toContain('name="expectedRevision" value="2"');
   expect(html).toContain("Only permitted public source evidence");
  });
+ it("explains an ambiguous source quote in its operational card without publication or billing claims",async()=>{
+  const {RuleReviewPanel}=await import("../../app/admin/state-rules/review-panel");const view=overview();
+  view.queue=[{...baseItem("ambiguous","2026-11-21T12:00:00Z"),kind:"operational",cause:"ambiguous_quote",findings:[{field:"ai",finding:"ambiguous_quote",spans:[]}]}];
+  const html=renderToStaticMarkup(createElement(RuleReviewPanel,{view,filters:{}}));
+  expect(html).toContain("This quote appears more than once in the source. Lengthen the quote or cite paragraphs.");
+ });
+
 });

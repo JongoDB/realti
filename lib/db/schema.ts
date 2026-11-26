@@ -1736,5 +1736,5 @@ export const ruleCorrections = pgTable("rule_corrections", {
   foreignKey({ columns: [t.ruleId, t.version], foreignColumns: [stateRuleVersions.ruleId, stateRuleVersions.version] }),
   index("rule_corrections_queue_idx").on(t.state, t.createdAt),
   index("rule_corrections_submitter_idx").on(t.submitterId, t.createdAt),
-  check("rule_corrections_valid", sql`${t.revision}>0 AND ${t.submitterRole} IN ('realtor','agent','attorney','owner') AND ${t.category} IN ('wording','applicability','deadline','tax_or_fee','source_or_status') AND ${t.state} IN ('pending','resolved','dismissed') AND ${t.submitterAttribution} IN ('recorded','erased','not_recorded') AND ${t.resolvedAttribution} IN ('recorded','erased','not_recorded')`),
+  check("rule_corrections_valid", sql`${t.revision}>0 AND (${t.submitterAttribution}='erased' OR (${t.submitterRole} IS NOT NULL AND ${t.field} IS NOT NULL)) AND ${t.submitterRole} IN ('realtor','agent','attorney','owner') AND ${t.category} IN ('wording','applicability','deadline','tax_or_fee','source_or_status') AND ${t.state} IN ('pending','resolved','dismissed') AND ${t.submitterAttribution} IN ('recorded','erased','not_recorded') AND ${t.resolvedAttribution} IN ('recorded','erased','not_recorded')`),
 ]);

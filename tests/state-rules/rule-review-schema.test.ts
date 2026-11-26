@@ -20,6 +20,27 @@ describe("docs/specs/state-rules.md: RLT-38 additive review schema", () => {
     } finally { await db.close(); }
   });
 
+  it("requires role and field on every non-erased correction while allowing erased tombstones", async () => {
+    const db = await historicalDatabase();
+    try {
+      await db.query(`INSERT INTO "user"(id,email,email_verified,created_at,updated_at) VALUES ($1,'required@example.invalid',true,now(),now())`, [actorId]);
+      await importStatePack(publicPack(), { apply: true, databaseUrl: "postgresql://fixture@localhost/fixture", importedBy: actorId, connect: async () => db });
+      for (const attribution of ["recorded", "not_recorded"]) {
+        for (const [role, field] of [[null, "statement"], ["agent", null], [null, null]]) {
+          await expect(db.query(`INSERT INTO rule_corrections(rule_id,version,submitter_attribution,submitter_role,category,field)
+            VALUES ('TX.forms.review',1,$1,$2,'wording',$3)`, [attribution, role, field])).rejects.toThrow(/rule_corrections_valid/);
+        }
+      }
+      await db.query(`INSERT INTO rule_corrections(rule_id,version,submitter_attribution,submitter_role,category,field)
+        VALUES ('TX.forms.review',1,'erased',NULL,'wording',NULL),('TX.forms.review',1,'not_recorded','agent','wording','statement')`);
+      expect((await db.query("SELECT submitter_attribution,submitter_role,field FROM rule_corrections ORDER BY submitter_attribution")).rows).toEqual([
+        { submitter_attribution: "erased", submitter_role: null, field: null },
+        { submitter_attribution: "not_recorded", submitter_role: "agent", field: "statement" },
+      ]);
+      await expect(db.query(`UPDATE rule_corrections SET field=NULL WHERE submitter_attribution='not_recorded'`)).rejects.toThrow(/rule_corrections_valid/);
+    } finally { await db.close(); }
+  });
+
   it("rejects partial installation, missing prerequisites and definition drift without writes", async () => {
     const { migration, applyRuleReviewSchema } = await api();
     const db = await historicalDatabase(migration);
