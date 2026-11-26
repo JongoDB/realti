@@ -141,9 +141,11 @@ describe("docs/specs/native-apps.md · additive v1 responses", () => {
 });
 
 describe("docs/specs/native-apps.md · strict mutation requests", () => {
-  it("accepts only the exact quick-vote enum with no notes or extra fields", () => {
+  it("accepts the exact vote enum and optional 99c note, rejecting extra fields", () => {
     expect(voteRequestSchema.parse({ vote: "yes" })).toEqual({ vote: "yes" });
-    for (const request of [{ vote: "future-vote" }, { vote: "yes", note: "no" }, { vote: "yes", extra: true }]) {
+    expect(voteRequestSchema.parse({ vote: "yes", note: "no" })).toEqual({ vote: "yes", note: "no" });
+    expect(voteRequestSchema.parse({ vote: "yes", note: null })).toEqual({ vote: "yes", note: null });
+    for (const request of [{ vote: "future-vote" }, { vote: "yes", note: 1 }, { vote: "yes", extra: true }]) {
       expect(voteRequestSchema.safeParse(request).success).toBe(false);
     }
   });
