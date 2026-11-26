@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { DrizzleQueryError, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { updateHomeAction } from "../../app/s/[searchId]/homes/actions";
 import { getDb } from "../../lib/db/client";
@@ -97,6 +97,21 @@ describe("docs/specs/ci-hardening.md · RLT-162 unchanged home values", () => {
       expect((await getDb().select().from(homes).where(eq(homes.id, f.home.id)))[0]).toEqual(before);
     } finally {
       await getDb().execute(sql`alter table homes drop constraint rlt162_beds_check`);
+    }
+  });
+
+  it.each([undefined, "ECONNRESET"])("rethrows a wrapped non-SQLSTATE failure even when parameters contain check-violation text (%s)", async code => {
+    const f = await commandFixture();
+    const before = (await getDb().select().from(homes).where(eq(homes.id, f.home.id)))[0];
+    const summary = "A fixture summary that says violates check";
+    const cause = Object.assign(new Error("fixture connection failure"), code ? { code } : {});
+    const failure = new DrizzleQueryError("update homes set summary = $1", [summary], cause);
+    const transaction = vi.spyOn(getDb(), "transaction").mockRejectedValueOnce(failure);
+    try {
+      await expect(updateHome(f.people.buyer, f.search.id, f.home.id, { summary })).rejects.toBe(failure);
+      expect((await getDb().select().from(homes).where(eq(homes.id, f.home.id)))[0]).toEqual(before);
+    } finally {
+      transaction.mockRestore();
     }
   });
 });
