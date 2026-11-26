@@ -290,7 +290,7 @@ export const homes = pgTable(
     // of the listing page stored them, and {} when that page had none.
     listingPhotoUrls: text("listing_photo_urls").array(),
     traitFacts: jsonb("trait_facts").$type<TraitFacts>().notNull().default({}),
-    fieldProvenance: jsonb("field_provenance").$type<Record<string, "user">>().notNull().default({}),
+    fieldProvenance: jsonb("field_provenance").$type<Record<string, "user" | "listing">>().notNull().default({}),
     savedByUserId: text("saved_by_user_id")
       .notNull()
       .references(() => user.id),
