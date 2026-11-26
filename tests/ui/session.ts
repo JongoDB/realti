@@ -35,7 +35,7 @@ async function insertSession(userId: string) {
 }
 
 // Better Auth reads the session cookie as "<token>.<HMAC of the token>".
-async function sessionCookie(userId: string): Promise<SessionCookie> {
+export async function sessionCookie(userId: string): Promise<SessionCookie> {
   const token = await insertSession(userId);
   return { name: sessionCookieName, value: `${token}.${await makeSignature(token, authSecret)}` };
 }

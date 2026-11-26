@@ -91,6 +91,7 @@ describe('docs/specs/native-apps.md — row 100b3 loopback HTTPS smoke proxy', (
       ${credentials}
       let proxy;
       let seen;
+      const observed = [];
       const upstream = http.createServer(async (request, response) => {
         const chunks = [];
         for await (const chunk of request) chunks.push(chunk);
@@ -105,7 +106,7 @@ describe('docs/specs/native-apps.md — row 100b3 loopback HTTPS smoke proxy', (
       try {
         const port = await listen(upstream, ${JSON.stringify(host)});
         const authority = ${JSON.stringify(host)} === '::1' ? '[::1]' : '127.0.0.1';
-        proxy = await startTlsProxy({ key, cert, port: await findFreePort(), upstream: 'http://' + authority + ':' + port + '/' });
+        proxy = await startTlsProxy({ key, cert, port: await findFreePort(), upstream: 'http://' + authority + ':' + port + '/', onRequest: event => observed.push(event) });
         const result = await new Promise((resolve, reject) => {
           const request = https.request({ hostname: '127.0.0.1', port: proxy.port, servername: 'localhost', ca,
             path: '/api/native/handoff?to=%2Faccount&a=1&a=2', method: 'POST',
@@ -117,6 +118,7 @@ describe('docs/specs/native-apps.md — row 100b3 loopback HTTPS smoke proxy', (
           request.once('error', reject);
           request.end('request fixture');
         });
+        assert.deepEqual(observed, [{method:'POST', kind:'handoff'}]);
         assert.deepEqual(seen, { method: 'POST', url: '/api/native/handoff?to=%2Faccount&a=1&a=2',
           host: 'localhost:' + proxy.port, cookie: 'smoke=synthetic', body: 'request fixture', forwarded: undefined });
         assert.deepEqual(result, { status: 303, cookies: [

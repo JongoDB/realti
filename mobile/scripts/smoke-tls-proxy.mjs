@@ -11,12 +11,22 @@ function localUpstream(value) {
 }
 
 /** HTTPS on loopback, forwarding directly to one literal HTTP loopback endpoint. */
-export async function startTlsProxy({ key, cert, port, upstream }) {
+export async function startTlsProxy({ key, cert, port, upstream, onRequest }) {
   const target = localUpstream(upstream);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Smoke TLS port must be an integer from 0 to 65535');
   const sockets = new Set();
   const requests = new Set();
   const server = createServer({ key, cert }, (incoming, outgoing) => {
+    // Evidence contains categories only, never URLs, queries, cookies, headers or bodies.
+    const path = new URL(incoming.url, 'https://localhost').pathname;
+    const homes = /^\/s\/[0-9a-f-]{36}\/?$/i.test(path);
+    const document = incoming.headers['sec-fetch-dest'] === 'document' || incoming.headers.accept?.includes('text/html');
+    const kind = /^\/api\/v1\/searches\/[0-9a-f-]{36}\/homes$/i.test(path) ? 'homes-api'
+      : /^\/api\/photos\/[0-9a-f-]{36}$/i.test(path) ? 'photo'
+      : path === '/api/native/handoff' ? 'handoff'
+      : homes ? document ? 'homes-document' : 'homes-rsc'
+      : document ? 'document' : 'other';
+    onRequest?.({ method: incoming.method, kind });
     // A fixed hostname/port prevents request URLs and Host from selecting another upstream.
     // Retain Host itself: Next uses the public HTTPS authority without forwarded headers.
     const forwarded = request({ ...target, method: incoming.method, path: incoming.url,

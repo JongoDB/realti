@@ -157,6 +157,12 @@ export async function runSmoke({ root = repository, env: source = process.env, i
   let failure;
   const cleanupErrors = [];
   let sequence = 0;
+  let requestPhase = 'setup';
+  const requestCounts = {};
+  const recordRequest = ({ method, kind }) => {
+    const phase = requestCounts[requestPhase] ??= {};
+    const key = `${method} ${kind}`; phase[key] = (phase[key] ?? 0) + 1;
+  };
   const command = (executable, args, cwd = mobile, extra = {}) => {
     signal?.throwIfAborted();
     return io.run(executable, args, { cwd, env, signal,
@@ -228,7 +234,7 @@ export async function runSmoke({ root = repository, env: source = process.env, i
       cwd: root, env, signal, log: join(evidence, 'harness.log'),
       registerProcess: resources.registerProcess, forgetProcess: resources.forgetProcess,
     });
-    proxy = await io.startTlsProxy({ key: await readFile(ca.keyPath), cert: await readFile(ca.certPath), port: Number(env.E2E_APP_PORT), upstream });
+    proxy = await io.startTlsProxy({ key: await readFile(ca.keyPath), cert: await readFile(ca.certPath), port: Number(env.E2E_APP_PORT), upstream, onRequest: recordRequest });
     await io.waitReady(`${upstream}/api/version`, harness, signal);
     const seed = args => command(process.execPath, ['--conditions=react-server', '--import', 'tsx',
       join(root, 'tests/ui/seed-native-smoke.ts'), '--apply', ...args], root, {
@@ -238,6 +244,7 @@ export async function runSmoke({ root = repository, env: source = process.env, i
     const email = 'buyer@example.com';
     const code = String(randomInt(100000, 1000000));
     const flow = async name => {
+      requestPhase = name; requestCounts[name] = {};
       const output = join(evidence, name);
       await mkdir(output, { recursive: true });
       await command('maestro', ['--device', simulator, 'test', '--format', 'junit', '--output', join(output, 'report.xml'),
@@ -247,6 +254,12 @@ export async function runSmoke({ root = repository, env: source = process.env, i
     await flow('sign-in');
     // A real email request creates its own OTP; overwrite it only after the request completes.
     await seed(['code', email, code]);
+    await flow('complete-sign-in');
+    await flow('native-list-open');
+    const opened = requestCounts['native-list-open'];
+    if (opened['GET homes-api'] !== 1 || opened['GET photo'] !== 1 || ['homes-document', 'homes-rsc', 'document'].some(kind => opened[`GET ${kind}`])) {
+      throw new Error('Native list exceeded its one API / one photo / zero document request budget');
+    }
     await flow('shell');
     await stopProxy();
     await stopHarness();
@@ -272,6 +285,7 @@ export async function runSmoke({ root = repository, env: source = process.env, i
     // Keep the lease when cleanup failed so the next run can recover owned resources.
     if (!cleanupErrors.length) await clean(() => resources?.remove());
     if (cleanupErrors.length) { receipt.status = 'failed'; receipt.cleanupErrors = cleanupErrors.map(error => error.message); }
+    await writeFile(join(evidence, 'request-counts.json'), `${JSON.stringify(requestCounts, null, 2)}\n`, { mode: 0o600 });
     await writeFile(join(evidence, 'receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`, { mode: 0o600 });
   }
   if (failure || cleanupErrors.length) throw new Error(`smoke:ios failed: ${failure?.message ?? cleanupErrors[0].message}. Evidence: ${evidence}`, { cause: failure });

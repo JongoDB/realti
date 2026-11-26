@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
@@ -24,6 +24,7 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
     const fail = ${JSON.stringify(fail)};
     let outcome;
     let caDirectory;
+    let observeRequest;
     const caRemoved = () => caDirectory !== undefined && !existsSync(caDirectory);
     const controller = new AbortController();
     const record = (kind, command, args, options) => {
@@ -46,7 +47,8 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
           return {directory:caDirectory, caPath:caDirectory+'/ca.pem', certPath:caDirectory+'/localhost.pem', keyPath:caDirectory+'/localhost.key',
             remove: async()=>{rmSync(caDirectory,{recursive:true,force:true});events.push({kind:'ca-removed'});}};
         },
-        startTlsProxy: async ({port,upstream}) => {
+        startTlsProxy: async ({port,upstream,onRequest}) => {
+          observeRequest = onRequest;
           events.push({kind:'tls-start',port,upstream});
           if (fail === 'tls-start') throw new Error('TLS proxy failure');
           return {stop:async()=>events.push({kind:'tls-stop'})};
@@ -64,6 +66,12 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
         },
         run: async (command,args,options) => {
           record('run',command,args,options);
+          if (command === 'maestro' && args.some(arg => arg.endsWith('native-list-open.yaml'))) {
+            observeRequest({method:'GET',kind:'homes-api'});
+            if (fail !== 'missing-photo') observeRequest({method:'GET',kind:'photo'});
+            if (fail === 'extra-document') observeRequest({method:'GET',kind:'homes-document'});
+            if (fail === 'extra-api') observeRequest({method:'GET',kind:'homes-api'});
+          }
           if (command === 'xcodebuild' && args.includes('-showBuildSettings')) return JSON.stringify([{target:'Realti',buildSettings:{
             PLATFORM_NAME: 'iphonesimulator',
             SDKROOT: fail === 'bad-sdk' ? '/SDKs/iPhoneOS27.0.sdk' : '/SDKs/iPhoneSimulator27.0.sdk',
@@ -101,7 +109,11 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
   });
   try {
     expect(result.status).toBe(0);
+    const evidenceRoot = join(root, '.smoke-evidence');
+    const directory = existsSync(evidenceRoot) ? readdirSync(evidenceRoot)[0] : undefined;
+    const counts = directory && join(evidenceRoot, directory, 'request-counts.json');
     return { ...JSON.parse(result.stdout.trim()), root,
+      requestCounts: counts && existsSync(counts) ? JSON.parse(readFileSync(counts, 'utf8')) : {},
       receipt: result.stdout.includes('"outcome"')
         ? JSON.parse(readFileSync(join(JSON.parse(result.stdout).outcome.evidence, 'receipt.json'), 'utf8')) : undefined };
   } finally { rmSync(root, { recursive: true, force: true }); }
@@ -154,7 +166,7 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
     expect(harness.env.E2E_NEXT).toBe('start');
     expect(harness.env.E2E).toBe('1');
     const flows = calls.filter(call => call.command === 'maestro');
-    expect(flows.map(call => call.args!.at(-1)?.split('/').at(-1))).toEqual(['sign-in.yaml', 'shell.yaml', 'unreachable.yaml']);
+    expect(flows.map(call => call.args!.at(-1)?.split('/').at(-1))).toEqual(['sign-in.yaml', 'complete-sign-in.yaml', 'native-list-open.yaml', 'shell.yaml', 'unreachable.yaml']);
     expect(flows.every(call => call.args!.includes(ownUDID))).toBe(true);
     expect(flows[1].args).toEqual(expect.arrayContaining(['-e', expect.stringMatching(/^CODE=\d{6}$/)]));
     const request = calls.indexOf(flows[0]);
@@ -168,7 +180,7 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
       expect(seeded.env?.DATABASE_URL).toBe('postgresql://postgres:postgres@127.0.0.1:54360/postgres');
     }
     expect(result.events.findIndex((event: Event) => event.kind === 'harness-stop'))
-      .toBeLessThan(result.events.indexOf(flows[2]));
+      .toBeLessThan(result.events.indexOf(flows[4]));
     expect(calls.filter(call => call.args?.includes('delete')).map(call => call.args))
       .toEqual([['simctl', 'delete', ownUDID]]);
     expect(calls.filter(call => call.args?.includes('create'))).toHaveLength(1);
@@ -217,6 +229,14 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
     if (failure === 'shell.yaml') expect(calls.some(call => call.args?.some(arg => arg.endsWith('unreachable.yaml')))).toBe(false);
   });
 
+  it.each(['extra-document', 'extra-api', 'missing-photo'])('fails the native first-open request budget and still cleans owned resources for %s', reason => {
+    const result = smoke({}, reason);
+    expect(result.error).toContain('Native list exceeded its one API / one photo / zero document request budget');
+    expect(result.caRemoved).toBe(true);
+    expect(commands(result).filter(call => call.args?.includes('delete')).map(call => call.args)).toEqual([['simctl', 'delete', ownUDID]]);
+    expect(JSON.stringify(result.requestCounts)).not.toMatch(/Cookie|Authorization|token|localhost|https?:/i);
+  });
+
   it('runs a passkey/email prelude, two same-fragment link taps with native chrome assertions, and an unreachable check', () => {
     const prelude = flow('sign-in');
     expect(prelude).toContainEqual({ assertVisible: 'Sign in with a passkey' });
@@ -226,10 +246,12 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
     expect(prelude).not.toContainEqual('hideKeyboard');
     expect(prelude).not.toContainEqual({ tapOn: 'Email me a sign-in link' });
     const shell = flow('shell');
-    expect(shell).toContainEqual({ tapOn: { id: 'sign-in-code' } });
-    expect(shell).toContainEqual({ inputText: '${CODE}' });
+    const completion = flow('complete-sign-in');
+    expect(completion).toContainEqual({ tapOn: { id: 'sign-in-code' } });
+    expect(completion).toContainEqual({ inputText: '${CODE}' });
+    expect(completion).toContainEqual({ assertVisible: { id: 'native-homes-list' } });
     const relaunch = shell.findIndex(step => step.launchApp);
-    expect(relaunch).toBeGreaterThan(shell.findIndex(step => step.inputText));
+    expect(relaunch).toBeGreaterThan(0);
     expect(shell[relaunch]).toEqual({ launchApp: { clearState: false } });
     expect(shell.slice(relaunch + 1)).toContainEqual({ extendedWaitUntil: { visible: { id: 'native-tab-bar' }, timeout: 30000 } });
     const repeated = shell.find(step => typeof step === 'object' && step.repeat)!.repeat as { times: number; commands: Step[] };
@@ -307,7 +329,7 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
     expect(result.stdout + result.stderr).toContain(message);
   });
   it('keeps requested screenshots inside each Maestro run output directory', () => {
-    for (const name of ['sign-in', 'shell', 'unreachable']) {
+    for (const name of ['sign-in', 'complete-sign-in', 'native-list-open', 'shell', 'homes-list', 'unreachable']) {
       let screenshots = 0;
       const visit = (value: unknown) => {
         if (!value || typeof value !== 'object') return;

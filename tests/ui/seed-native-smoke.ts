@@ -26,6 +26,7 @@ async function main() {
   const [action, first, second] = args.slice(1);
   if (action !== 'household' && action !== 'code') throw new Error('Expected household <loopback-source-url> or code <email> <six-digits>');
   let source: URL | undefined;
+  let upstreamPort: number | undefined;
   if (action === 'household') {
     source = new URL(first);
     if (source.protocol !== 'http:' || source.hostname !== '127.0.0.1' || !source.port || source.pathname !== '/source'
@@ -33,6 +34,15 @@ async function main() {
       || Number(source.port) === appPort || Number(source.port) === dbPort) {
       throw new Error('Native smoke source must be the runner-owned loopback fixture');
     }
+    if (process.env.E2E !== '1' || process.env.VERCEL !== undefined || process.env.VERCEL_ENV !== undefined) {
+      throw new Error('Native smoke photo fixtures require local E2E');
+    }
+    const upstream = process.env.E2E_NATIVE_UPSTREAM_PORT;
+    if (!upstream || !/^\d+$/.test(upstream) || Number(upstream) < 55000 || Number(upstream) > 55999
+      || [appPort, dbPort, Number(source.port)].includes(Number(upstream))) {
+      throw new Error('Native smoke photo upstream must be a distinct port in 55000–55999');
+    }
+    upstreamPort = Number(upstream);
   } else if (first !== 'buyer@example.com' || !/^\d{6}$/.test(second ?? '')) throw new Error('Expected the smoke buyer and a six-digit code');
 
   // session.ts also pins these values; supply them before importing getEnv consumers.
@@ -41,7 +51,10 @@ async function main() {
   process.env.BETTER_AUTH_URL = settings.appOrigin;
   process.env.MAIL_HASH_KEY = settings.mailHashKey;
   process.env.MAIL_UNSUBSCRIBE_KEY = settings.mailUnsubscribeKey;
-  const { seedSignInCode, resetTables } = await import('./session');
+  // This CLI is a child of the guarded next-start smoke. Match that server's
+  // production cookie name before loading session-cookie.ts, without changing auth policy.
+  Object.assign(process.env, { NODE_ENV: 'production' });
+  const { seedSignInCode, resetTables, sessionCookie } = await import('./session');
   if (action === 'code') {
     await seedSignInCode(first, second);
     return;
@@ -49,7 +62,7 @@ async function main() {
   const { randomUUID } = await import('node:crypto');
   const { eq } = await import('drizzle-orm');
   const { getDb } = await import('../../lib/db/client');
-  const { homes, plans, user } = await import('../../lib/db/schema');
+  const { homes, photos, plans, user } = await import('../../lib/db/schema');
   const { createSearch } = await import('../../lib/searches/create-search');
   const { addressKey, newLookup } = await import('../../lib/jurisdictions/model');
   const { emptyIntake } = await import('../../lib/plans/model');
@@ -62,13 +75,19 @@ async function main() {
   if (!search.ok) throw new Error(search.code);
   const address = { addressLine: 'Smoke fixture home', city: null, state: null, zip: null };
   const key = addressKey(address);
-  // Direct fixture rows keep every URL local and every photo empty. No listing fetch, Census
-  // lookup, provider email or blob call is part of the smoke. The source link is fake content.
+  // Direct fixture rows keep every URL local. Listing/Census/provider services
+  // are never contacted; the source link and photo bytes are local fixtures.
   const [home] = await db.insert(homes).values({
     ...address, searchId: search.searchId, savedByUserId: buyerId, source: 'other',
     sourceUrl: source!.href, canonicalUrl: source!.href, jurisdictionAddressKey: key,
     jurisdictionLookup: { ...newLookup(now.getTime()), status: 'resolved', resolvedAt: now.toISOString(), sourceUrl: source!.href },
   }).returning();
+  // A separate removable fixture lets the native list prove deletion without losing the
+  // home the shell's Plan and source-browser checks still need.
+  const removalUrl = new URL(source!.href);
+  removalUrl.searchParams.set('native-removal', '1');
+  await db.insert(homes).values({ addressLine: 'Native removal home', searchId: search.searchId,
+    savedByUserId: buyerId, source: 'other', sourceUrl: source!.href, canonicalUrl: removalUrl.href });
   const intake = emptyIntake();
   intake.contextHomeId = home.id;
   // Saving the unknown national field makes its professional-confirmation anchor visible,
@@ -77,6 +96,38 @@ async function main() {
     value: null, provenance: 'household_confirmed', asOf: now.toISOString(), recordedByUserId: buyerId,
   } } };
   await db.update(plans).set({ facts: { intake } }).where(eq(plans.searchId, search.searchId));
+
+  const { seedPhotos } = await import('./seed-detail');
+  const { housePicture } = await import('./pictures');
+  const { default: sharp } = await import('sharp');
+  const [photoId] = await seedPhotos(home.id, buyerId, 1);
+  const photoPath = `/api/photos/${photoId}`;
+  const drawing = housePicture(photoPath);
+  if (!drawing) throw new Error('Missing local native smoke photo');
+  const bytes = await sharp(await drawing).webp().toBuffer();
+  await db.update(photos).set({ byteSize: bytes.byteLength }).where(eq(photos.id, photoId));
+  const cookie = await sessionCookie(buyerId);
+  const headers = { Cookie: `${cookie.name}=${cookie.value}` };
+  const photoUrl = `http://127.0.0.1:${upstreamPort}${photoPath}`;
+  const warm = await fetch(photoUrl, { headers, credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(20_000) });
+  if (warm.status !== 404) throw new Error(`Native smoke photo warm-up returned ${warm.status}`);
+  await warm.arrayBuffer();
+  const { readFile } = await import('node:fs/promises');
+  const counter: unknown = JSON.parse(await readFile(settings.queryCounterFile, 'utf8'));
+  const counterPort = typeof counter === 'object' && counter !== null && 'port' in counter ? counter.port : undefined;
+  if (typeof counterPort !== 'number' || !Number.isInteger(counterPort) || counterPort < 55000 || counterPort > 55999
+    || [appPort, dbPort, upstreamPort, Number(source!.port)].includes(counterPort)) {
+    throw new Error('Native smoke photo store requires its own checked loopback port');
+  }
+  const stored = await fetch(`http://127.0.0.1:${counterPort}/seed-blob`, {
+    method: 'POST', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(20_000),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key: `homes/${home.id}/${photoId}`, contentType: 'image/webp', body: bytes.toString('base64') }),
+  });
+  if (stored.status !== 204) throw new Error(`Native smoke photo store returned ${stored.status}`);
+  const checked = await fetch(photoUrl, { headers, credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(20_000) });
+  if (checked.status !== 200 || checked.headers.get('content-type') !== 'image/webp'
+    || !Buffer.from(await checked.arrayBuffer()).equals(bytes)) throw new Error('Native smoke private photo could not be read');
 }
 
 void main().then(() => process.exit(0), error => { console.error(error.message); process.exit(1); });

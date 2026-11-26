@@ -1,0 +1,24 @@
+appId: com.jongodb.realti
+---
+# This separate phase captures the native list's first-open network budget.
+- assertVisible: Check your email
+- tapOn:
+    id: sign-in-code
+- inputText: ${CODE}
+- extendedWaitUntil:
+    visible:
+      id: native-tab-bar
+    timeout: 30000
+- assertVisible:
+    id: native-homes-list
+- scrollUntilVisible:
+    element:
+      text: Photo of Smoke fixture home
+    direction: DOWN
+- takeScreenshot: native-first-open
+# Leave a web document in place so the next phase can measure a warm native open alone.
+- tapOn:
+    id: native-tab-brief
+- extendedWaitUntil:
+    visible: What the household needs. Every home is scored against these rules.
+    timeout: 15000
