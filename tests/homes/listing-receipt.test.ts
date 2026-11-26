@@ -129,4 +129,82 @@ describe("docs/specs/ci-hardening.md · RLT-32 signed listing receipts", () => {
       for (const spy of spies) expect(spy).not.toHaveBeenCalled();
     } finally { for (const spy of spies) spy.mockRestore(); }
   });
+
+  it("retains proof from two disjoint reads for both scalar and trait fields", async () => {
+    const { issueListingReceipt, listingReceiptFields } = await api();
+    const firstFacts: HomeFactsInput = { priceCents: 30_000_000, garage: false, traits: { stories: 1 } };
+    const secondFacts: HomeFactsInput = { city: "Fixture", hoaMonthlyCents: 0, traits: { fenced: false } };
+    const first = issueListingReceipt({ ...binding, facts: firstFacts }, secret, now);
+    const second = issueListingReceipt({ ...binding, facts: secondFacts }, secret, now + 1);
+    const current = { ...firstFacts, ...secondFacts, traits: { ...firstFacts.traits, ...secondFacts.traits } };
+    expect(listingReceiptFields([first, second], binding, current, [], secret, now + 1)).toEqual(
+      new Set(["priceCents", "garage", "traits.stories", "city", "hoaMonthlyCents", "traits.fenced"]),
+    );
+    expect(listingReceiptFields([second, first], binding, current, [], secret, now + 1)).toEqual(
+      listingReceiptFields([first, second], binding, current, [], secret, now + 1),
+    );
+  });
+
+  it("unions only values equal to the current facts across older and newer reads", async () => {
+    const { issueListingReceipt, listingReceiptFields } = await api();
+    const first = issueListingReceipt({ ...binding, facts: { priceCents: 100, beds: 3, traits: { stories: 1, fenced: false } } }, secret, now);
+    const second = issueListingReceipt({ ...binding, facts: { priceCents: 200, beds: 4, traits: { stories: 2, fenced: true } } }, secret, now + 1);
+    const current = { priceCents: 200, beds: 5, traits: { stories: 2, fenced: false } };
+    expect(listingReceiptFields([first, second], binding, current, [], secret, now + 1)).toEqual(
+      new Set(["priceCents", "traits.stories", "traits.fenced"]),
+    );
+    expect(listingReceiptFields([first, second], binding, current, ["priceCents", "traits.fenced"], secret, now + 1)).toEqual(
+      new Set(["traits.stories"]),
+    );
+  });
+
+  it("foreign, expired, future, malformed and bad-signature siblings grant no fields", async () => {
+    const { issueListingReceipt, listingReceiptFields } = await api();
+    const valid = issueListingReceipt({ ...binding, facts: { city: "Fixture" } }, secret, now);
+    const invalidFacts = { beds: 3, traits: { fenced: false } };
+    const tokens = [
+      valid,
+      ...(["actorId", "searchId", "canonicalUrl"] as const).map(key => issueListingReceipt({
+        ...binding, [key]: `${binding[key]}-foreign`, facts: invalidFacts,
+      }, secret, now)),
+      issueListingReceipt({ ...binding, facts: invalidFacts }, secret, now - day),
+      issueListingReceipt({ ...binding, facts: invalidFacts }, secret, now + 1),
+      issueListingReceipt({ ...binding, facts: invalidFacts }, "foreign-secret", now),
+      "malformed-token", `${valid}tampered`,
+    ];
+    expect(listingReceiptFields(tokens, binding, { city: "Fixture", ...invalidFacts }, [], secret, now)).toEqual(new Set(["city"]));
+    expect(listingReceiptFields(tokens.slice(1), binding, { city: "Fixture", ...invalidFacts }, [], secret, now)).toEqual(new Set());
+  });
+
+  it("accepts up to 32 distinct receipts and rejects 33 without partial grants", async () => {
+    const { issueListingReceipt, listingReceiptFields } = await api();
+    const tokens = Array.from({ length: 33 }, (_, index) => issueListingReceipt({ ...binding, facts: { city: "Fixture" } }, secret, now - index));
+    expect(new Set(tokens).size).toBe(33);
+    expect(listingReceiptFields(tokens.slice(0, 32), binding, { city: "Fixture" }, [], secret, now)).toEqual(new Set(["city"]));
+    expect(listingReceiptFields(tokens, binding, { city: "Fixture" }, [], secret, now)).toEqual(new Set());
+  });
+
+  it("deduplicates proof while bounding raw arrays to 32 entries including duplicates", async () => {
+    const { issueListingReceipt, listingReceiptFields } = await api();
+    const token = issueListingReceipt({ ...binding, facts: { city: "Fixture" } }, secret, now);
+    expect(listingReceiptFields(Array(32).fill(token), binding, { city: "Fixture" }, [], secret, now)).toEqual(new Set(["city"]));
+    expect(listingReceiptFields(Array(33).fill(token), binding, { city: "Fixture" }, [], secret, now)).toEqual(new Set());
+    expect(listingReceiptFields([token], binding, { city: "Fixture" }, [], secret, now)).toEqual(
+      listingReceiptFields(token, binding, { city: "Fixture" }, [], secret, now),
+    );
+  });
+
+  it.each([null, undefined, 1, {}, [], ["nested"], true])("malformed array entries invalidate all sibling proof (%#)", async malformed => {
+    const { issueListingReceipt, listingReceiptFields } = await api();
+    const token = issueListingReceipt({ ...binding, facts: { city: "Fixture" } }, secret, now);
+    expect(listingReceiptFields([token, malformed], binding, { city: "Fixture" }, [], secret, now)).toEqual(new Set());
+  });
+
+  it("sparse receipt arrays fail closed", async () => {
+    const { issueListingReceipt, listingReceiptFields } = await api();
+    const token = issueListingReceipt({ ...binding, facts: { city: "Fixture" } }, secret, now);
+    const tokens = [token, token];
+    delete tokens[1];
+    expect(listingReceiptFields(tokens, binding, { city: "Fixture" }, [], secret, now)).toEqual(new Set());
+  });
 });

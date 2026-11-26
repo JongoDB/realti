@@ -7,8 +7,11 @@ import { importHomes } from "../../lib/homes/import-list";
 import { refreshListingPhotos } from "../../lib/homes/listing-photos";
 import { issueListingReceipt } from "../../lib/homes/listing-receipt";
 import { parseListingUrl } from "../../lib/listings/parse-url";
+import { previewListingAction, saveHomeAction } from "../../app/s/[searchId]/homes/actions";
+import { requestLimitEvents } from "../../lib/db/schema";
 import { commandFixture } from "../deals/command-fixtures";
 import { resetApp } from "../helpers/db";
+import { signIn } from "../helpers/session";
 
 const canonical = (value: string) => { const p = parseListingUrl(value); if (!p.ok) throw new Error(p.code); return p.canonicalUrl; };
 const url = (n: number) => `https://www.zillow.com/homedetails/${n}-Main-St-Austin-TX-78701/${n}_zpid/`;
@@ -73,5 +76,27 @@ describe("docs/specs/ci-hardening.md · RLT-32 trusted home origins", () => {
     const after = await stored(f.home.id);
     expect(after.beds).toBe(before.beds); expect(after.addressLine).toBe(before.addressLine);
     expect(after.fieldProvenance).toEqual(before.fieldProvenance);
+  });
+
+  it("a mismatched-page preview signs only the server-parsed URL address and saving spends no second read", async () => {
+    const { mailer } = await resetApp();
+    const f = await commandFixture();
+    await signIn("buyer@example.com", mailer);
+    const transport = vi.fn<typeof fetch>(async () => new Response(`<script type="application/ld+json">${JSON.stringify({
+      "@type": "SingleFamilyResidence", address: { streetAddress: "999 Foreign St", addressLocality: "Boston", addressRegion: "MA", postalCode: "02108" }, numberOfBedrooms: 9,
+    })}</script>`, { headers: { "content-type": "text/html" } }));
+    vi.stubGlobal("fetch", transport);
+    const preview = await previewListingAction(f.search.id, url(2));
+    expect(preview).toMatchObject({ ok: true, fetched: false, readReceipt: expect.any(String) });
+    const form = new FormData();
+    for (const [key, value] of Object.entries({ searchId: f.search.id, url: url(2), addressLine: "2 Main St", city: "Austin", state: "TX", zip: "78701" })) form.set(key, value);
+    form.set("readReceipt", "readReceipt" in preview ? String(preview.readReceipt) : "");
+    const saved = await saveHomeAction(null, form);
+    if (!saved?.ok) throw new Error(saved?.code);
+    const row = await stored(saved.homeId);
+    expect(row.addressLine).toBe("2 Main St"); expect(row.beds).toBeNull();
+    expect(row.fieldProvenance).toEqual({ address_line: "listing", city: "listing", state: "listing", zip: "listing" });
+    expect(await getDb().select().from(requestLimitEvents).where(eq(requestLimitEvents.scope, "listing_read"))).toHaveLength(1);
+    expect(transport).toHaveBeenCalledTimes(1);
   });
 });

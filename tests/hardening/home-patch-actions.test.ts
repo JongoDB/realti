@@ -48,6 +48,34 @@ describe("docs/specs/ci-hardening.md · RLT-32 action patch intent", () => {
     expect(vi.mocked(updateHome).mock.calls[0]?.[4]).toEqual({ readReceipt: "signed-receipt", revisedFields: ["priceCents", "traits.fenced"] });
     expect(readForMember).not.toHaveBeenCalled();
   });
+  it("forwards a JSON receipt array to both writers without another listing attempt", async () => {
+    const receipts = ["beds-proof", "baths-proof"];
+    const fields = { readReceipt: JSON.stringify(receipts), revisedFields: "[]", beds: "3", baths: "2" };
+    await saveHomeAction(null, form({ url, ...fields }));
+    await updateHomeAction(null, form(fields));
+    expect(vi.mocked(saveHome).mock.calls[0]?.[2].readReceipt).toEqual(receipts);
+    expect(vi.mocked(updateHome).mock.calls[0]?.[4]?.readReceipt).toEqual(receipts);
+    expect(readForMember).not.toHaveBeenCalled();
+  });
+  it("issues only server-parsed postal proof for a supported URL when the page mismatches", async () => {
+    vi.mocked(readForMember).mockResolvedValue({ ok: true, fetched: false, message: "The listing site did not return the page." } as never);
+    const result = await previewListingAction(searchId, url);
+    expect(result).toMatchObject({ ok: true, fetched: false, readReceipt: expect.any(String) });
+    if (!result.ok || !("readReceipt" in result)) throw new Error("missing postal receipt");
+    const parsed = parseListingUrl(url); if (!parsed.ok) throw new Error("fixture URL");
+    const submitted = { addressLine: "1 Main St", city: "Austin", state: "TX", zip: "78701", beds: 99, priceCents: 123 };
+    expect(listingReceiptFields(result.readReceipt, { actorId: "actor", searchId, canonicalUrl: parsed.canonicalUrl }, submitted, [], process.env.AUTH_SECRET!))
+      .toEqual(new Set(["addressLine", "city", "state", "zip"]));
+    expect(result).not.toHaveProperty("facts");
+    expect(readForMember).toHaveBeenCalledTimes(1);
+    await saveHomeAction(null, form({ url, readReceipt: String(result.readReceipt), addressLine: "1 Main St", city: "Austin", state: "TX", zip: "78701" }));
+    expect(vi.mocked(saveHome).mock.calls[0]?.[2].readReceipt).toBe(result.readReceipt);
+    expect(readForMember).toHaveBeenCalledTimes(1);
+  });
+  it("never issues postal fallback proof for an unknown-host link", async () => {
+    vi.mocked(readForMember).mockResolvedValue({ ok: true, fetched: false, message: "This link stays a link." } as never);
+    expect(await previewListingAction(searchId, "https://example.com/1-Main-St-Austin-TX-78701")).not.toHaveProperty("readReceipt");
+  });
   it("malformed revised fields cannot crash a manual save", async () => {
     await updateHomeAction(null, form({ city: "Austin", revisedFields: "[broken" }));
     expect(vi.mocked(updateHome).mock.calls[0]?.[3]).toEqual({ city: "Austin" });

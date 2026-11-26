@@ -80,7 +80,10 @@ export function EditFactsForm({
   const initialValues = useRef({ ...initial });
   const rereadFields = useRef<ReadonlySet<FactName>>(noFields);
   const [patchFields, setPatchFields] = useState<ReadonlySet<FactName>>(new Set());
-  const [readReceipt, setReadReceipt] = useState<string | null>(null);
+  const [receiptProofs, setReceiptProofs] = useState<ReadonlyMap<FactName, string>>(new Map());
+  // At most one proof per form field: successive reads cannot grow an unbounded history.
+  const receiptTokens = [...new Set(receiptProofs.values())];
+  const readReceipt = receiptTokens.length === 1 ? receiptTokens[0] : receiptTokens.length ? JSON.stringify(receiptTokens) : null;
   const [revisedFields, setRevisedFields] = useState<ReadonlySet<string>>(new Set());
   const [read, setRead] = useState<Read>({ kind: "idle" });
   // null until the listing is read again. Only a re-read posts the image and gallery
@@ -125,13 +128,21 @@ export function EditFactsForm({
       setRead({ kind: "refused", message: result.message });
       return;
     }
-    setReadReceipt("readReceipt" in result ? result.readReceipt : null);
     setRereadImage(result.imageUrl ?? "");
     setRereadPhotos(result.notice ? null : result.photoUrls);
     const incoming = factsFromRead(result.facts, result.traits);
     const uncertain = uncertainFields(result.uncertain);
     setFacts((current) => replaceWithRead(current, incoming, uncertain));
     const supplied = Object.keys(incoming) as FactName[];
+    const receipt = "readReceipt" in result ? result.readReceipt : undefined;
+    setReceiptProofs(proofs => {
+      const next = new Map(proofs);
+      for (const name of supplied) {
+        if (typeof receipt === "string") next.set(name, receipt);
+        else next.delete(name);
+      }
+      return next;
+    });
     rereadFields.current = new Set([...rereadFields.current, ...supplied]);
     setPatchFields(current => new Set([...current, ...supplied]));
     setRevisedFields(current => {
