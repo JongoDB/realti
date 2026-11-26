@@ -37,7 +37,7 @@ export class FirecrawlSourceIngestor implements SourceIngestor {
         headers:{"Content-Type":"application/json",Authorization:`Bearer ${this.env.FIRECRAWL_API_KEY!.trim()}`},
         body:JSON.stringify({url:source.canonicalUrl,formats:["markdown"],proxy:"basic",maxAge:0,storeInCache:false,onlyMainContent:false,parsers:[{type:"pdf",maxPages:limits.maxPages,pages:true}],timeout:limits.timeoutMs}),
       });
-      if([400,401,402,429].includes(response.status)) {await response.body?.cancel();return {ok:false,code:"provider_http_error",credits:0};}
+      if([400,401,402,429].includes(response.status)) {await response.body?.cancel();return {ok:false,code:response.status===429?"provider_http_429":"provider_http_error",credits:0};}
       if(response.status>=500) {await response.body?.cancel();return {ok:false,code:"provider_unavailable",credits:null};}
       const payload:unknown=JSON.parse(await boundedText(response,limits.maxTextBytes*4+100000));
       credits=reportedCredits(payload,limits);

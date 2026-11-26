@@ -9,8 +9,14 @@ import { fixturePreflight, publicPdf, pdfResult } from "./source-fixtures";
 
 let db: PGlite;
 describe("docs/specs/state-rules.md: public source ingestion", () => {
-  beforeAll(async () => { db = await historicalDatabase(); });
-  afterAll(async () => { await db?.close(); });
+  beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-12T12:00:00Z"));
+    db = await historicalDatabase();
+  });
+  afterAll(async () => {
+    try { await db?.close(); } finally { vi.useRealTimers(); }
+  });
   it("state-rules.md: a public PDF becomes dated hashed evidence without live keys", async () => {
     await registerSource(db, publicPdf);
     const result = await ingestSource(db, publicPdf.sourceId, {
@@ -31,13 +37,16 @@ describe("docs/specs/state-rules.md: public source ingestion", () => {
     await registerSource(db,source);
     return source;
   }
-  function options(ingestor: SourceIngestor) {
-    return {ingestor,preflight:fixturePreflight,now:ingestor.kind==="firecrawl"?new Date():new Date("2026-11-12T12:00:00Z"),env:{},idempotencyKey:crypto.randomUUID()};
+  function options(ingestor: SourceIngestor, at = new Date(Date.now()+60000)) {
+    // Independent attempts advance the shared rate window. The injected clock
+    // and live admission/CAS clock must agree, including after explicit dates.
+    vi.setSystemTime(at);
+    return {ingestor,preflight:fixturePreflight,now:new Date(),env:{},idempotencyKey:crypto.randomUUID()};
   }
   it("an unchanged hash creates an observation and retains the dated snapshot",async () => {
     const source=await fresh(); const ingestor=new MemorySourceIngestor(pdfResult);
     const first=await ingestSource(db,source.sourceId,options(ingestor));
-    const second=await ingestSource(db,source.sourceId,{...options(ingestor),now:new Date("2026-11-13T12:00:00Z")});
+    const second=await ingestSource(db,source.sourceId,options(ingestor,new Date("2026-11-13T12:00:00Z")));
     expect(second.hash).toBe(first.hash);
     expect((await db.query("SELECT * FROM rule_source_snapshots WHERE source_id=$1",[source.sourceId])).rows).toHaveLength(1);
     expect((await db.query("SELECT * FROM rule_source_observations WHERE source_id=$1",[source.sourceId])).rows).toHaveLength(2);
@@ -112,9 +121,10 @@ describe("docs/specs/state-rules.md: public source ingestion", () => {
   });
   it("honors the shared host crawl delay before a provider call",async () => {
     const first=await fresh();const second=await fresh();
-    await ingestSource(db,first.sourceId,options(new MemorySourceIngestor(pdfResult)));
+    const firstOptions=options(new MemorySourceIngestor(pdfResult));
+    await ingestSource(db,first.sourceId,firstOptions);
     const ingestor=new MemorySourceIngestor(pdfResult);
-    expect(await ingestSource(db,second.sourceId,{...options(ingestor),preflight:async (source) => ({...await fixturePreflight(source),crawlDelayMs:5000})})).toMatchObject({status:"postponed",code:"crawl_delay"});
+    expect(await ingestSource(db,second.sourceId,{...options(ingestor,firstOptions.now),preflight:async (source) => ({...await fixturePreflight(source),crawlDelayMs:5000})})).toMatchObject({status:"postponed",code:"crawl_delay"});
     expect(ingestor.calls).toHaveLength(0);
   });
   it("rejects stale admin revisions before making requests",async () => {

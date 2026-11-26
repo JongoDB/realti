@@ -126,6 +126,9 @@ export const legacyMessages = [
   ]
 ] as const;
 export const ingestionCodes = [
+  "provider_http_429",
+  "rate_limited",
+  "concurrency_limited",
   "already_attempted",
   "billing_cooldown",
   "billing_or_job_pending",
