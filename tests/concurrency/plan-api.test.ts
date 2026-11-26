@@ -179,7 +179,7 @@ describe("docs/specs/native-apps.md — 99d Plan HTTP lock races on PostgreSQL 1
     setTestDb(drizzle(pool, { schema }));
     await observer.query(`create function rlt175_pause_write() returns trigger language plpgsql as $$ begin
       if to_jsonb(new)->>tg_argv[0]=tg_argv[1] then perform pg_advisory_xact_lock(175,39); end if; return new; end $$`);
-  }, 60000);
+  });
   beforeEach(async () => {
     resetAuthForTests();
     mailer = new MemoryMailer(); setMailerForTests(mailer);

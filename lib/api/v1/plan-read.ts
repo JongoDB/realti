@@ -55,11 +55,12 @@ function projectReference(value: AssistanceReferenceView): AssistanceReferenceVi
       fallbackUrl: row.fallbackUrl, summary: row.summary, publicCriteria: [...row.publicCriteria], stale: row.stale, sources: sources(row.sources) })) };
 }
 const homeView = (value: PlanScreenHome | null) => value ? { id: value.id, address: value.address } : null;
-const pathFor = (searchId: string, home: PlanScreenHome | null) => `/s/${searchId}/plan${home ? `?homeId=${home.id}` : ""}`;
-function previewRow(row: PlanPreviewRow, searchId: string, home: PlanScreenHome | null, reference: AssistanceReferenceView): PlanPreviewRowData {
+const selectionQuery = (home: PlanScreenHome | null, requestedHomeId?: string | null) => home ? `?homeId=${home.id}` : requestedHomeId === null ? "?homeId=" : "";
+const pathFor = (searchId: string, home: PlanScreenHome | null, requestedHomeId?: string | null) => `/s/${searchId}/plan${selectionQuery(home, requestedHomeId)}`;
+function previewRow(row: PlanPreviewRow, searchId: string, home: PlanScreenHome | null, reference: AssistanceReferenceView, requestedHomeId?: string | null): PlanPreviewRowData {
   return { title: row.title, fullText: row.fullText ?? null, reason: row.reason, phase: row.phase,
     ownerRole: row.ownerRole, ownerLabel: row.ownerLabel, date: projectPlanDate(row.date), source: projectPlanSource(row.source), requiredDocumentRole: row.requiredDocumentRole,
-    ...(row.guide ? { guide: { kind: "buyer-agreement" as const, href: pathFor(searchId, home) } } : {}),
+    ...(row.guide ? { guide: { kind: "buyer-agreement" as const, href: pathFor(searchId, home, requestedHomeId) } } : {}),
     ...(row.reference ? { reference: projectReference(reference) } : {}) };
 }
 function stepActions(row: PlanScreenRow): PlanStoredRow["actions"] {
@@ -134,9 +135,9 @@ async function reviewView(actor: string, searchId: string): Promise<PlanReviewDa
   return { state: "available", changes: result.changes.map(row => ({ stepId: row.stepId, ...item(row) })),
     proposals: result.proposals.map(item), gaps: result.gaps.map(gap => gap.text), warnings: [...result.warnings], href };
 }
-function webActions(view: Exclude<PlanScreen, { ok: false }>, searchId: string): PlanData["actions"] {
+function webActions(view: Exclude<PlanScreen, { ok: false }>, searchId: string, requestedHomeId?: string | null): PlanData["actions"] {
   if (!view.household) return [];
-  const href = pathFor(searchId, view.context), actions: PlanData["actions"] = [{ key: "intake", href: `/s/${searchId}/plan/intake${view.context ? `?homeId=${view.context.id}` : ""}` }];
+  const href = pathFor(searchId, view.context, requestedHomeId), actions: PlanData["actions"] = [{ key: "intake", href: `/s/${searchId}/plan/intake${selectionQuery(view.context, requestedHomeId)}` }];
   if (view.canBuild) actions.push({ key: "build", href });
   if (view.canRefresh) actions.push({ key: "refresh", href });
   if (view.canUseHome) actions.push({ key: "use-home", href });
@@ -166,13 +167,13 @@ export async function readPlanApi(actor: string | null, searchId: string, homeId
   const display = view.mode === "preview" ? view.preview : view;
   const base = { searchId, searchName: view.searchName, viewer: { userId: access.userId, name: names.get(access.userId) ?? "Member", role: access.role },
     nav: searchNavItems(searchId, `/s/${searchId}/plan`, { ...navigation.options, surface: "phone" }), allSearches: !redirectsHome(switcher.rows), phase: view.phase, context: homeView(view.context),
-    notice: display.notice, guidance: display.guidance, reviewGaps: [...display.reviewGaps], actions: webActions(view, searchId) };
+    notice: display.notice, guidance: display.guidance, reviewGaps: [...display.reviewGaps], actions: webActions(view, searchId, homeId) };
   if (view.mode === "preview") return { ok: true as const, ...base, mode: "preview" as const,
-    preview: { steps: view.preview.steps.map(row => previewRow(row, searchId, view.context, view.assistanceReference)),
-      later: view.preview.later.map(row => previewRow(row, searchId, view.context, view.assistanceReference)) } } satisfies { ok: true } & PlanData;
+    preview: { steps: view.preview.steps.map(row => previewRow(row, searchId, view.context, view.assistanceReference, homeId)),
+      later: view.preview.later.map(row => previewRow(row, searchId, view.context, view.assistanceReference, homeId)) } } satisfies { ok: true } & PlanData;
   return { ok: true as const, ...base, mode: "stored" as const,
     groups: { open: view.groups.open.map(row => storedRow(row, names)), afterClosing: view.groups.afterClosing.map(row => storedRow(row, names)),
-      later: view.groups.later.map(row => previewRow(row, searchId, view.context, view.assistanceReference)),
+      later: view.groups.later.map(row => previewRow(row, searchId, view.context, view.assistanceReference, homeId)),
       completed: view.groups.completed.map(row => storedRow(row, names)), earlier: view.groups.earlier.map(row => storedRow(row, names)) },
     counts: { open: view.counts.open, afterClosing: view.counts.afterClosing, later: view.counts.later, completed: view.counts.completed, earlier: view.counts.earlier },
     nextUp: view.nextUp ? { id: view.nextUp.id, title: view.nextUp.title } : null, review: review! } satisfies { ok: true } & PlanData;

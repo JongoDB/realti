@@ -165,4 +165,27 @@ describe("docs/specs/native-apps.md — passive Plan wire projection", () => {
     const read = await api();
     expect(await read.readPlanApi(f.actors.buyer.userId, f.searchId)).toEqual({ ok: false, code: "not_found" });
   });
+
+  it("preserves an explicit no-home selection in web guide and intake handoffs despite an active home", async () => {
+    const f = await apiFixture();
+    const read = await api();
+    expect(await read.readPlanApi(f.actors.buyer.userId, f.searchId)).toMatchObject({ ok: true, actions: [
+      { key: "intake", href: `/s/${f.searchId}/plan/intake` }, { key: "build", href: `/s/${f.searchId}/plan` },
+    ] });
+    expect(await read.readPlanApi(f.actors.buyer.userId, f.searchId, null)).toMatchObject({ ok: true, actions: [
+      { key: "intake", href: `/s/${f.searchId}/plan/intake?homeId=` }, { key: "build", href: `/s/${f.searchId}/plan?homeId=` },
+    ] });
+    const [home] = await f.db.select().from(homes).where(eq(homes.id, f.homeId));
+    expect(await usePlanHome(f.actors.buyer.userId, f.searchId, { mutationId: crypto.randomUUID(), homeId: home.id, addressKey: addressKey(home) })).toMatchObject({ ok: true });
+    const selected = await read.readPlanApi(f.actors.buyer.userId, f.searchId);
+    expect(selected).toMatchObject({ ok: true, mode: "stored", context: { id: home.id } });
+    const empty = await read.readPlanApi(f.actors.buyer.userId, f.searchId, null);
+    expect(empty).toMatchObject({ ok: true, mode: "preview", context: null });
+    if (!empty.ok || empty.mode !== "preview") throw new Error("Expected explicit no-home preview");
+    const guide = empty.preview.steps.find(row => row.guide)?.guide;
+    expect(guide?.href).toBe(`/s/${f.searchId}/plan?homeId=`);
+    expect(empty.actions).toEqual([{ key: "intake", href: `/s/${f.searchId}/plan/intake?homeId=` }]);
+    const agentEmpty = await read.readPlanApi(f.actors.realtor.userId, f.searchId, null);
+    expect(agentEmpty.ok && agentEmpty.mode === "preview" && agentEmpty.preview.steps.find(row => row.guide)?.guide?.href).toBe(`/s/${f.searchId}/plan?homeId=`);
+  });
 });
