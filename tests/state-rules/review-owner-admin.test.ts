@@ -14,7 +14,7 @@ describe("docs/specs/state-rules.md · RLT-38 owner server boundary",()=>{
  });
  it("keeps overview reads away from the AI factory",async()=>{
   const {rulesReviewOverview}=await import("../../lib/state-rules/review-admin");
-  expect(await rulesReviewOverview()).toEqual({queue:[]});expect(mocks.overview).toHaveBeenCalledWith(mocks.db,{userId:"owner",email:"OWNER@example.com"},process.env);expect(mocks.factory).not.toHaveBeenCalled();
+  expect(await rulesReviewOverview()).toEqual({queue:[]});expect(mocks.overview).toHaveBeenCalledWith(mocks.db,{userId:"owner",email:"OWNER@example.com"},process.env,expect.any(Date),undefined);expect(mocks.factory).not.toHaveBeenCalled();
  });
  it("passes the authenticated actor to core and repeats the origin guard",async()=>{
   const {reviewRuleCommand}=await import("../../lib/state-rules/review-admin");const input={ruleId:"PA.public.review",version:1,expectedRevision:1,basis:"Public review",userId:"attacker"};

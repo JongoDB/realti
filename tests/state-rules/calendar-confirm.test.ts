@@ -5,7 +5,7 @@ import { hashText, ruleContentHash, statePackSchema, type StatePack } from "../.
 import { importStatePack, importedRuleWarnings } from "../../lib/state-rules/packs";
 import { evidenceForRule } from "../../lib/state-rules/review-evidence";
 import { confirmRule, passingRuleCheck, setRuleStatus } from "../../lib/state-rules/review";
-import { exportRuleCandidate, ruleReviewOverview } from "../../lib/state-rules/review-queue";
+import { exportRuleCandidate, ruleReviewRule } from "../../lib/state-rules/review-queue";
 
 const actor = { userId: actorId, email: "owner@example.invalid" };
 const env = { RULES_ADMIN_EMAIL: actor.email };
@@ -53,8 +53,8 @@ describe("docs/specs/state-rules.md: calendar import warnings gate owner review"
     const before = (await db.query("SELECT * FROM rule_status_events")).rows;
     await importChangedCalendar();
     expect(await confirmRule(db, actor, { ruleId: pack.rules[0].ruleId, version: 1, expectedRevision: 1, basis: "A source-only pass cannot clear a changed calendar" }, env)).toEqual({ ok: false, code: "unresolved_finding" });
-    const view = await ruleReviewOverview(db, actor, env);
-    expect(view.rules[0]).toMatchObject({ eligibleToConfirm: false, blockedReasons: ["unresolved_finding"] });
+    const view = await ruleReviewRule(db, actor, {ruleId:pack.rules[0].ruleId,version:1}, env);
+    expect(view).toMatchObject({ eligibleToConfirm: false, blockedReasons: ["unresolved_finding"] });
     expect((await db.query("SELECT status,revision FROM rule_status_projection")).rows).toEqual([{ status: "AI-drafted", revision: 1 }]);
     expect((await db.query("SELECT * FROM rule_status_events")).rows).toEqual(before);
   });

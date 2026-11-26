@@ -3,7 +3,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { actorId, publicPack, resetStorage } from "./storage-fixtures";
 import { importStatePack } from "../../lib/state-rules/packs";
 import { hashText, ruleContentHash, type Rule } from "../../lib/state-rules/model";
-import { exportRuleCandidate, ruleReviewOverview } from "../../lib/state-rules/review-queue";
+import { exportRuleCandidate, ruleReviewOverview, ruleReviewItem } from "../../lib/state-rules/review-queue";
 import { evidenceForRule } from "../../lib/state-rules/review-evidence";
 
 const actor = { userId: actorId, email: "owner@example.invalid" };
@@ -27,8 +27,7 @@ describe("docs/specs/state-rules.md — RLT-39 owner snapshot diff projection", 
       JSON.stringify(context), candidate ? ruleContentHash(candidate) : null, JSON.stringify([{ sourceId: source.sourceId, oldHash, newHash }])])).rows[0].id;
   }
   async function diff(id: string) {
-    const view = await ruleReviewOverview(db, actor, env, now);
-    return view.queue.find(row => row.id === id)!.sourceDiffs;
+    return (await ruleReviewItem(db, actor, id, env, now))!.sourceDiffs;
   }
 
   it("projects exact old and proposed citation spans bound to their own snapshot and locator", async () => {
@@ -74,8 +73,7 @@ describe("docs/specs/state-rules.md — RLT-39 owner snapshot diff projection", 
     const id = await item(oldHash, candidate);
     const provenance = { origin: "recheck", recheck: { parentRuleId: original.ruleId, parentVersion: 1, parentRevision: 2, transitionKey: "source-transition", sourceId: source.sourceId, oldHash, newHash: oldHash, parentContentHash: ruleContentHash(original), sourceReviewItemId: crypto.randomUUID() } };
     await db.query("UPDATE rule_review_items SET cause='candidate',context=context || $2::jsonb WHERE id=$1", [id, JSON.stringify(provenance)]);
-    const view = await ruleReviewOverview(db, actor, env, now);
-    const context = view.queue.find(row => row.id === id)!.context;
+    const context = (await ruleReviewItem(db, actor, id, env, now))!.context;
     expect(context).toMatchObject(provenance);
     const evidence = await evidenceForRule(db, candidate, context!, now);
     expect(evidence.ok).toBe(true); if (!evidence.ok) throw new Error(evidence.code);

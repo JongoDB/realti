@@ -126,12 +126,13 @@ describe("docs/specs/state-rules.md: owner candidate queue and export", () => {
     expect(await exportRuleCandidate(db, actor, { itemId: value.id, expectedRevision: 1, release: 2 }, env, now)).toMatchObject({ ok: false, code: "evidence_stale" });
   });
 
-  it("builds the owner overview with queue, audit, public paragraphs, costs and aggregate step counts only", async () => {
-    const { ruleReviewOverview } = await api(); const value = await item(); await pass(value);
+  it("builds bounded owner summaries and reads audit, public paragraphs and affected counts only on selection", async () => {
+    const { ruleReviewOverview, ruleReviewItem, ruleReviewRule, ruleReviewSource } = await api(); const value = await item(); await pass(value);
     const view = await ruleReviewOverview(db, actor, env, now);
-    expect(view.queue).toEqual(expect.arrayContaining([expect.objectContaining({ id: value.id, kind: "candidate", candidate: value.rule, context: value.context })]));
-    expect(view.rules[0]).toMatchObject({ ruleId: "TX.forms.review", status: "AI-drafted", eligibleToConfirm: false });
-    expect(view.sources[0].paragraphs[0].index).toBe(1);
+    expect(view.queue).toEqual(expect.arrayContaining([expect.objectContaining({ id: value.id, kind: "candidate" })]));
+    expect(await ruleReviewItem(db,actor,value.id,env,now)).toMatchObject({candidate:value.rule,context:value.context,affectedSteps:0});
+    expect(await ruleReviewRule(db,actor,{ruleId:"TX.forms.review",version:1},env,now)).toMatchObject({ ruleId: "TX.forms.review", status: "AI-drafted", eligibleToConfirm: false });
+    expect((await ruleReviewSource(db,actor,view.sources[0],env,now))?.paragraphs[0].index).toBe(1);
     expect(view.budgets).toMatchObject({ initial: { capMicros: 0, usedMicros: 0 }, monthly: { capMicros: 0, usedMicros: 0, period: "2026-11" } });
     expect(view.live.enabled).toBe(false); expect(view.jobs).toEqual([]);
     expect(JSON.stringify(view)).not.toContain(actorId); expect(JSON.stringify(view)).not.toContain(actor.email);
@@ -178,7 +179,7 @@ describe("docs/specs/state-rules.md: owner candidate queue and export", () => {
   });
 
   it("resolves an unpublished checker finding only after its linked current candidate passes, retaining original audit content", async () => {
-    const { editRuleCandidate, resolveRuleReviewItem, ruleReviewOverview } = await api();
+    const { editRuleCandidate, resolveRuleReviewItem, ruleReviewOverview, ruleReviewItem } = await api();
     const value = await item();
     const originalHash = ruleContentHash(value.rule);
     const findingId = (await db.query<{ id: string }>("INSERT INTO rule_review_items(rule_id,version,cause,dedupe_key,candidate,context,content_hash,findings) VALUES ($1,2,'checker','linked-unpublished',$2,$3,$4,$5) RETURNING id", [value.rule.ruleId, JSON.stringify(value.rule), JSON.stringify({ candidateItemId: value.id }), originalHash, JSON.stringify([{ field: "statement", finding: "Original claim exceeds the evidence", spans: [] }])])).rows[0].id;
@@ -187,9 +188,11 @@ describe("docs/specs/state-rules.md: owner candidate queue and export", () => {
     const revised = { ...value.rule, statement: "Ask your agent to verify which public forms apply." };
     expect(await editRuleCandidate(db, actor, { itemId: value.id, expectedRevision: 1, candidate: revised }, env, now)).toMatchObject({ ok: true });
     await pass({ ...value, rule: revised });
+    expect(await ruleReviewItem(db,actor,findingId,env,now)).toMatchObject({ currentRule: value.rule, candidate: revised, contentHash: originalHash });
     expect(await resolveRuleReviewItem(db, actor, reason, env, now)).toMatchObject({ ok: true, revision: 2 });
     const view = await ruleReviewOverview(db, actor, env, now);
-    expect(view.queue.find(row => row.id === findingId)).toMatchObject({ currentRule: value.rule, candidate: revised, contentHash: originalHash });
+    expect(view.history?.find(row => row.id === findingId)).toMatchObject({state:"resolved"});
+    expect(await ruleReviewItem(db,actor,findingId,env,now)).toBeNull();
     expect((await db.query("SELECT content_hash,candidate,findings FROM rule_review_items WHERE id=$1", [findingId])).rows).toEqual([{ content_hash: originalHash, candidate: value.rule, findings: [{ field: "statement", finding: "Original claim exceeds the evidence", spans: [] }] }]);
     expect((await db.query("SELECT id FROM rule_status_events WHERE next_status='Confirmed'")).rows).toEqual([]);
   });

@@ -1,10 +1,11 @@
 import { topics, roles } from "@/lib/state-rules/model";
 import type { Rule } from "@/lib/state-rules/model";
-import type { RuleReviewOverview, RuleReviewItemView, RuleReviewView } from "@/lib/state-rules/review-types";
+import type { RuleReviewOverview, RuleReviewItemView, RuleReviewView, RuleReviewSummary, RuleReviewSourceDetail } from "@/lib/state-rules/review-types";
 import { reviewCopy as c, ruleReviewError } from "@/lib/copy/state-rules";
 import { ReviewActionForm } from "./review-forms";
 import { SourceDiff } from "./source-diff";
 import { RuleDiff } from "./rule-diff";
+import { reviewHref } from "@/lib/state-rules/review-links";
 
 export type ReviewFilters={state?:string;cause?:string;status?:string};
 const card="min-w-0 rounded-card border border-line bg-surface p-[18px]";
@@ -43,7 +44,7 @@ function Item({item,enabled}:{item:RuleReviewItemView;enabled:boolean}) {
     <h3 className="font-display text-xl font-bold break-words">{item.ruleId} · {c.version} {item.version}</h3><p className="mt-1 text-sm text-muted">{c[item.state]} · {item.cause} · {date(item.createdAt)} · {c.revision} {item.revision}</p>
     {item.cause === "ambiguous_quote" ? <p className="mt-3 text-sm">{ruleReviewError(item.cause)}</p> : null}
     {item.redraftRequired ? <p className="mt-3 text-sm">{c.source_retarget_unavailable}</p> : null}
-    <div className="mt-4 grid gap-4 xl:grid-cols-2"><RuleContent rule={currentRule} label={c.current}/><RuleContent rule={proposedRule} label={c.proposed}/></div>
+    <div className="mt-4 grid gap-4 xl:grid-cols-2"><RuleContent rule={currentRule} label={c.current}/>{item.proposalItemId?<section><h4 className="font-semibold">{c.proposed}</h4><a className="inline-flex min-h-11 items-center text-sm text-brand underline" href={reviewHref({item:item.proposalItemId})}>{c.viewProposed}</a></section>:<RuleContent rule={proposedRule} label={c.proposed}/>}</div>
     <RuleDiff currentRule={currentRule} candidate={proposedRule}/>
     <Evidence item={item}/>
     {item.sourceDiffs.map((diff,index)=><SourceDiff key={`${diff.sourceId}:${index}`} diff={diff}/>)}
@@ -66,10 +67,25 @@ function LoadedRule({rule,enabled}:{rule:RuleReviewView;enabled:boolean}) {
     </div>
   </li>;
 }
-export function RuleReviewPanel({view,filters}:{view:RuleReviewOverview;filters:ReviewFilters}) {
-  const stateOf=(item:RuleReviewItemView)=>item.context?.state ?? item.candidate?.scope.state ?? item.currentRule?.scope.state ?? item.ruleId.split(".")[0];
-  const items=view.queue.filter(item=>(!filters.state||stateOf(item)===filters.state)&&(!filters.cause||item.cause===filters.cause)&&(!filters.status||item.state===filters.status)).sort((a,b)=>Number(a.state!=="pending")-Number(b.state!=="pending")||a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id));
-  const states=[...new Set(view.queue.map(stateOf))].sort();const causes=[...new Set(view.queue.map(item=>item.cause))].sort();
+function Summary({item}:{item:RuleReviewSummary}) {
+  return <li id={`review-${item.id}`} className={card}><h3 className="font-display text-xl font-bold break-words">{item.ruleId} · {c.version} {item.version}</h3><p className="mt-1 text-sm text-muted">{c[item.state]} · {item.cause} · {date(item.createdAt)} · {c.revision} {item.revision}</p>
+    {item.cause==="ambiguous_quote"?<p className="mt-3 text-sm">{ruleReviewError(item.cause)}</p>:null}
+    {item.redraftRequired?<p className="mt-3 text-sm">{c.source_retarget_unavailable}</p>:null}
+    {item.state==="pending"?<a className="inline-flex min-h-11 items-center text-sm text-brand underline" href={reviewHref({item:item.id})}>{c.viewReview}</a>:null}
+    {item.proposalItemId?<a className="ml-4 inline-flex min-h-11 items-center text-sm text-brand underline" href={reviewHref({item:item.proposalItemId})}>{c.viewProposed}</a>:null}
+    {item.dispositionReason?<p className="mt-3 break-words text-sm">{item.dispositionReason}</p>:null}</li>;
+}
+function PageLinks({filters,page,hasMore,history=false,param}:{filters:ReviewFilters;page:number;hasMore:boolean;history?:boolean;param?:"rulePage"}) {
+  const key=param??(history?"historyPage":"page");
+  return <div className="mt-3 flex gap-4 text-sm">{page>1?<a className="inline-flex min-h-11 items-center text-brand underline" href={reviewHref({...filters,[key]:page-1})}>{c.previousPage}</a>:null}{hasMore?<a className="inline-flex min-h-11 items-center text-brand underline" href={reviewHref({...filters,[key]:page+1})}>{c.nextPage}</a>:null}</div>;
+}
+export function RuleReviewPanel({view,filters,detail,selectedRule,selectedSource}:{view:RuleReviewOverview;filters:ReviewFilters;detail?:RuleReviewItemView|null;selectedRule?:RuleReviewView|null;selectedSource?:RuleReviewSourceDetail|null}) {
+  const stateOf=(item:RuleReviewSummary)=>item.regionState ?? item.ruleId.split(".")[0];
+  const matches=(item:RuleReviewSummary)=>(!filters.state||stateOf(item)===filters.state)&&(!filters.cause||item.cause===filters.cause)&&(!filters.status||item.state===filters.status);
+  const items=view.queue.filter(item=>item.state==="pending"&&matches(item));
+  const history=(view.history??view.queue.filter(item=>item.state!=="pending")).filter(matches);
+  const selected=detail?.state==="pending"?detail:null;
+  const states=[...new Set([...view.queue,...history].map(stateOf))].sort();const causes=[...new Set([...view.queue,...history].map(item=>item.cause))].sort();
   return <section aria-labelledby="review-heading" className="mt-8 min-w-0"><h2 id="review-heading" className="font-display text-2xl font-bold">{c.title}</h2><p className="mt-2 text-sm text-muted">{c.intro}</p>
     <section aria-labelledby="ai-budget-heading" className={`${card} mt-4`}><h3 id="ai-budget-heading" className="font-display text-xl font-bold">{c.aiBudget}</h3><p className="mt-2 text-sm">{view.live.enabled?c.aiOn:c.aiOff}</p>
       {view.live.path==="gateway_zdr"||view.live.disabledReasons.some(reason=>reason.includes("gateway"))?<p className="mt-2 text-sm">{c.gatewayClosed}</p>:null}
@@ -77,13 +93,16 @@ export function RuleReviewPanel({view,filters}:{view:RuleReviewOverview;filters:
       <dl className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] gap-2 text-sm"><dt>{c.initial} · {c.used}</dt><dd>{money(view.budgets.initial.usedMicros)} / {money(view.budgets.initial.capMicros)}</dd><dt>{c.monthly} · {view.budgets.monthly.period}</dt><dd>{money(view.budgets.monthly.usedMicros)} / {money(view.budgets.monthly.capMicros)}</dd></dl>
     </section>
     <section aria-labelledby="initial-drafting-heading" className={`${card} mt-4`}><h3 id="initial-drafting-heading" className="font-display text-xl font-bold">{c.closeInitial}</h3><p className="mt-2 text-sm text-muted">{c.closeInitialHelp}</p><div className="mt-4 grid gap-5 md:grid-cols-3">{["PA","MD","NC"].map(state=>(view.budgets.initial.closedStates ?? []).includes(state)?<p key={state} className="text-sm">{c.initialClosed(state)}</p>:<ReviewActionForm key={state} operation="close-initial" target={{state}} label={c.closeInitialFor(state)} fields={[{name:"reason",label:c.closeInitialReason,type:"textarea",required:true,maxLength:2000}]}/>)}</div></section>
-    <DraftRuleForm view={view}/>
+    <DraftRuleForm view={view} selectedSource={selectedSource}/>
     <form action="/admin/state-rules" aria-label={c.filters} className={`${card} mt-4 grid gap-4 md:grid-cols-4`}>
       {[{name:"state",label:c.state,values:states},{name:"cause",label:c.cause,values:causes},{name:"status",label:c.status,values:["pending","resolved","dismissed"]}].map(field=><div key={field.name}><label htmlFor={`filter-${field.name}`} className="text-sm font-semibold">{field.label}</label><select id={`filter-${field.name}`} name={field.name} defaultValue={filters[field.name as keyof ReviewFilters] ?? ""} className="mt-1.5 min-h-11 w-full rounded-control border border-line bg-surface px-3 text-sm focus-visible:outline-2 focus-visible:outline-brand"><option value="">{c.all}</option>{field.values.map(value=><option key={value} value={value}>{field.name==="status"?c[value as "pending"|"resolved"|"dismissed"]:value}</option>)}</select></div>)}
       <div className="flex items-end gap-3"><button type="submit" className="min-h-11 rounded-control bg-brand px-4 text-sm font-semibold text-white">{c.apply}</button><a href="/admin/state-rules" className="inline-flex min-h-11 items-center text-sm text-brand underline">{c.clear}</a></div>
     </form>
-    {!items.length?<p className={`${card} mt-4 text-sm`}>{c.empty}</p>:<ul className="mt-4 flex flex-col gap-5">{items.map(item=><Item key={`${item.id}:${item.revision}`} item={item} enabled={view.live.enabled}/>)}</ul>}
-    <section aria-labelledby="loaded-rules-heading" className="mt-6"><h3 id="loaded-rules-heading" className="font-display text-xl font-bold">{c.manual}</h3><ul className="mt-3 flex flex-col gap-5">{view.rules.map(rule=><LoadedRule key={`${rule.ruleId}:${rule.version}:${rule.revision}`} rule={rule} enabled={view.live.enabled}/>)}</ul></section>
+    {selected?<><a className="mt-4 inline-flex min-h-11 items-center text-sm text-brand underline" href="/admin/state-rules">{c.backToReview}</a><ul className="mt-3"><Item key={`${selected.id}:${selected.revision}`} item={selected} enabled={view.live.enabled}/></ul></>:null}
+    {!items.length&&!selected?<p className={`${card} mt-4 text-sm`}>{c.empty}</p>:<ul className="mt-4 flex flex-col gap-5">{items.filter(item=>item.id!==selected?.id).map(item=><Summary key={`${item.id}:${item.revision}`} item={item}/>)}</ul>}
+    <PageLinks filters={filters} page={view.pagination?.page??1} hasMore={view.pagination?.hasMore??false}/>
+    <details className="mt-5" open={filters.status==="resolved"||filters.status==="dismissed"||(view.pagination?.historyPage??1)>1}><summary className="min-h-11 cursor-pointer py-3 font-semibold text-brand">{c.reviewHistory}</summary><ul className="mt-3 flex flex-col gap-5">{history.map(item=><Summary key={item.id} item={item}/>)}</ul><PageLinks filters={filters} page={view.pagination?.historyPage??1} hasMore={view.pagination?.historyHasMore??false} history/></details>
+    <section aria-labelledby="loaded-rules-heading" className="mt-6"><h3 id="loaded-rules-heading" className="font-display text-xl font-bold">{c.manual}</h3><ul className="mt-3 flex flex-col gap-5">{selectedRule?<LoadedRule key={`${selectedRule.ruleId}:${selectedRule.version}:${selectedRule.revision}`} rule={selectedRule} enabled={view.live.enabled}/>:null}{view.rules.filter(rule=>rule.ruleId!==selectedRule?.ruleId||rule.version!==selectedRule?.version).map(rule=><li key={`${rule.ruleId}:${rule.version}`} className={card}><h3 className="font-display text-xl font-bold break-words">{rule.ruleId} · {c.version} {rule.version}</h3><p className="mt-1 text-sm">{c.statuses[rule.status]} · {rule.verificationBadge}</p><a className="inline-flex min-h-11 items-center text-sm text-brand underline" href={reviewHref({ruleId:rule.ruleId,version:rule.version})}>{c.viewRule}</a></li>)}</ul><PageLinks filters={filters} page={view.pagination?.rulePage??1} hasMore={view.pagination?.rulesHasMore??false} param="rulePage"/></section>
     <Corrections view={view}/><section aria-labelledby="ai-jobs-heading" className={`${card} mt-6`}><h3 id="ai-jobs-heading" className="font-display text-xl font-bold">{c.jobs}</h3>{!view.jobs.length?<p className="mt-2 text-sm text-muted">{c.noJobs}</p>:<><p className="mt-2 text-sm text-muted">{c.retryHelp}</p><ul className="mt-3 space-y-3">{view.jobs.map(job=><li key={job.id} className="border-t border-line pt-3 text-sm"><p className="break-all">{job.id}</p><p>{job.stage} · {job.state} · {date(job.createdAt)}</p><p>{c.attempts}: {job.attempts}</p><p>{c.reserved}: {money(job.reservedCostMicros)} · {c.actual}: {job.actualCostMicros===null?c.notOnFile:money(job.actualCostMicros)}</p>{job.code?<p>{ruleReviewError(job.code)}</p>:null}
       {job.state==="failed"||job.state==="uncertain"?<div className="mt-3 flex flex-col gap-4">{!job.settled?<><p className="text-muted">{c.settleAIHelp}</p><ReviewActionForm operation="settle" target={{jobId:job.id}} label={c.settleAI} fields={[{name:"actualCostUsd",label:c.actualCostUsd,required:true}]}/></>:null}<ReviewActionForm operation="retry" target={{jobId:job.id}} label={c.retryJob} disabled={!view.live.enabled||!job.settled||job.attempts>=3}/></div>:null}
       </li>)}</ul></>}</section>
@@ -94,15 +113,18 @@ function Corrections({view}:{view:RuleReviewOverview}) {
       {item.state==="pending"?<div className="mt-4 grid gap-4 xl:grid-cols-2"><ReviewActionForm operation="resolve" target={{itemId:item.id,expectedRevision:item.revision,disposition:"resolved"}} label={c.resolve} fields={[{name:"reason",label:c.dispositionReason,type:"textarea",required:true}]}/><ReviewActionForm operation="resolve" target={{itemId:item.id,expectedRevision:item.revision,disposition:"dismissed"}} label={c.dismiss} fields={[{name:"reason",label:c.dispositionReason,type:"textarea",required:true}]}/></div>:null}
       </li>)}</ul>}</section>;
 }
-function DraftRuleForm({view}:{view:RuleReviewOverview}) {
+function DraftRuleForm({view,selectedSource}:{view:RuleReviewOverview;selectedSource?:RuleReviewSourceDetail|null}) {
+  const current=view.sources.slice(0,30);
+  const selected=selectedSource?.current&&selectedSource.paragraphCount>0?{sourceId:selectedSource.sourceId,snapshotHash:selectedSource.snapshotHash,paragraphCount:selectedSource.paragraphCount}:null;
+  const pickerView={...view,sources:selected?[selected,...current.filter(source=>source.sourceId!==selected.sourceId).slice(0,29)]:current};
   return <section aria-labelledby="draft-rule-heading" className={`${card} mt-4`}><h3 id="draft-rule-heading" className="font-display text-xl font-bold">{c.draft}</h3><p className="mt-2 text-sm text-muted">{c.draftHelp}</p><p className="mt-2 text-sm text-muted">{c.candidateHelp}</p>
-    <DraftFields view={view}/>
-    <details className="mt-3"><summary className="min-h-11 cursor-pointer py-3 font-semibold text-brand">{c.paragraphs}</summary><ul className="space-y-4">{view.sources.map(source=><li key={`${source.sourceId}:${source.snapshotHash}`}><p className="font-semibold break-words">{source.sourceId}</p><p className="break-all font-mono text-xs">{source.snapshotHash}</p><ol className="mt-2 space-y-2 text-sm">{source.paragraphs.map(paragraph=><li key={paragraph.index} value={paragraph.index} className="whitespace-pre-wrap break-words">{paragraph.index}. {paragraph.text}</li>)}</ol></li>)}</ul></details>
+    <DraftFields view={pickerView}/>
+    <details className="mt-3" open={!!selectedSource}><summary className="min-h-11 cursor-pointer py-3 font-semibold text-brand">{c.paragraphs}</summary><ul className="space-y-4">{view.sources.map(source=><li key={`${source.sourceId}:${source.snapshotHash}`}><p className="font-semibold break-words">{source.sourceId}</p><p className="break-all font-mono text-xs">{source.snapshotHash}</p><a className="inline-flex min-h-11 items-center text-sm text-brand underline" href={reviewHref({sourceId:source.sourceId,hash:source.snapshotHash})}>{c.viewSource}</a></li>)}</ul>{selectedSource?<div className="mt-4"><h4 className="font-semibold break-words">{selectedSource.sourceId}</h4><p className="break-all font-mono text-xs">{selectedSource.snapshotHash}</p><pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words font-mono text-xs [overflow-wrap:anywhere]"><span>{selectedSource.text}</span></pre><ol className="mt-2 space-y-2 text-sm">{selectedSource.paragraphs.map(paragraph=><li key={paragraph.index} value={paragraph.index} className="whitespace-pre-wrap break-words">{paragraph.index}. {paragraph.text}</li>)}</ol></div>:null}</details>
   </section>;
 }
 function DraftFields({view}:{view:RuleReviewOverview}) {
   // The action accepts public schema fields only and reselects paragraph text in DB.
-  return <ReviewActionForm operation="draft" target={{}} label={c.draft} sourceOptions={view.sources.map(source=>({sourceId:source.sourceId,snapshotHash:source.snapshotHash,paragraphCount:source.paragraphs.length}))} fields={[
+  return <ReviewActionForm operation="draft" target={{}} label={c.draft} sourceOptions={view.sources.map(source=>({sourceId:source.sourceId,snapshotHash:source.snapshotHash,paragraphCount:source.paragraphCount}))} fields={[
     {name:"ruleId",label:c.ruleId,required:true,maxLength:200},{name:"version",label:c.version,type:"number",value:"1",required:true},{name:"state",label:c.state,required:true,maxLength:2},
     {name:"topic",label:c.topic,type:"select",value:topics[0],options:topics.map(value=>({value,label:value.replaceAll("_"," ")}))},
     {name:"phase",label:c.phase,type:"select",value:"pre_offer",options:["pre_offer","under_contract","closing","post_close"].map(value=>({value,label:value.replaceAll("_"," ")}))},

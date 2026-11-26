@@ -2,13 +2,14 @@ import { isOperationalReviewCause } from "./review-policy";
 import { z } from "zod";
 import { canonicalJson, readinessKeys, ruleContentHash, ruleSchema, statePackSchema, type Rule, type StatePack } from "./model";
 import { importedEnvelope } from "./packs";
-import { isRulesOwner, passingRuleCheck, reviewTransaction, createRuleCheckReadContext } from "./review";
+import { isRulesOwner, passingRuleCheck, reviewTransaction } from "./review";
 import { ruleCitations, snapshotEvidence, sourceParagraphs } from "./review-evidence";
 import { ruleAIAvailability } from "./ai-config";
 import { pageNumbers } from "./source-text";
 import { citationRange, type SourceQuoteSpan } from "./source-diff";
+import { sourceCheckWindow } from "./freshness";
 import type { RulesConnection } from "./persistence";
-import type { ReviewActor, ReviewFinding, ReviewResult, RuleCandidateContext, RuleCheckView, RuleCorrectionView, RuleEvidenceView, RuleReviewItemView, RuleReviewOverview, RuleReviewView, RuleStatusEventView } from "./review-types";
+import type { ReviewActor, ReviewFinding, ReviewResult, RuleCandidateContext, RuleCheckView, RuleCorrectionView, RuleEvidenceView, RuleReviewItemView, RuleReviewOverview, RuleReviewView, RuleStatusEventView, RuleReviewQuery, RuleReviewSummary, RuleReviewSourceDetail } from "./review-types";
 
 const target = { itemId: z.uuid(), expectedRevision: z.number().int().positive() };
 const disposition = z.strictObject({ ...target, disposition: z.enum(["resolved", "dismissed"]), reason: z.string().trim().min(1).max(2000) });
@@ -244,49 +245,113 @@ async function sourceDiffs(db: RulesConnection, row: Item, now: Date, currentRul
   return diffs;
 }
 
-export async function ruleReviewOverview(db: RulesConnection, actor: ReviewActor, env: Readonly<Record<string, string | undefined>>, now = new Date()): Promise<RuleReviewOverview> {
-  if (!isRulesOwner(actor, env)) throw new Error("not_found");
-  const rules: RuleReviewView[] = [];
+async function loadedRuleView(db: RulesConnection, ruleId: string, version: number, now: Date): Promise<RuleReviewView | null> {
   type Loaded = { rule_id: string; version: number; envelope: unknown; content_hash: string; pack: unknown; status: RuleReviewView["status"] | null; verification_badge: RuleReviewView["verificationBadge"] | null; revision: number | null; last_verified_at: Date | string | null; confirmed_at: Date | string | null; attribution: string | null; reviewer: string | null; basis: string | null };
-  const loaded = (await db.query<Loaded>(`SELECT v.rule_id,v.version,v.envelope,v.content_hash,r.pack,p.status,p.verification_badge,p.revision,p.last_verified_at,p.confirmed_at,p.attribution,u.name AS reviewer,p.basis
+  const row = (await db.query<Loaded>(`SELECT v.rule_id,v.version,v.envelope,v.content_hash,r.pack,p.status,p.verification_badge,p.revision,p.last_verified_at,p.confirmed_at,p.attribution,u.name AS reviewer,p.basis
     FROM state_rule_versions v JOIN state_pack_releases r ON r.id=v.pack_id LEFT JOIN rule_status_projection p USING(rule_id,version)
-    LEFT JOIN public."user" u ON u.id=p.confirmed_by ORDER BY v.rule_id,v.version DESC`)).rows;
-  const readContext=await createRuleCheckReadContext(db);
-  for (const row of loaded) {
-    const rule = parsedRule(row.envelope), context = contextOf(row.pack); if (!rule || !context) continue;
-    const pass = await passingRuleCheck(db, rule, context, now,undefined,readContext);
+    LEFT JOIN public."user" u ON u.id=p.confirmed_by WHERE v.rule_id=$1 AND v.version=$2`, [ruleId, version])).rows[0];
+    if (!row) return null;
+    const rule = parsedRule(row.envelope), context = contextOf(row.pack); if (!rule || !context) return null;
+    const pass = await passingRuleCheck(db, rule, context, now);
     const status = row.status ?? "AI-drafted";
-    rules.push({ ruleId: row.rule_id, version: row.version, contentHash: row.content_hash, rule: { ...rule, status, lastVerifiedAt: optionalIso(row.last_verified_at) },
+    return { ruleId: row.rule_id, version: row.version, contentHash: row.content_hash, rule: { ...rule, status, lastVerifiedAt: optionalIso(row.last_verified_at) },
       status, verificationBadge: row.verification_badge ?? "AI-drafted", revision: row.revision ?? 1,
       lastVerifiedAt: optionalIso(row.last_verified_at), confirmedAt: optionalIso(row.confirmed_at), reviewer: row.attribution === "erased" ? "Erased account" : row.reviewer,
       basis: row.basis, eligibleToConfirm: status !== "retired" && pass.ok, blockedReasons: status === "retired" ? ["retired_rule"] : pass.ok ? [] : [pass.code],
-      currentEvidenceHash: pass.ok ? pass.evidence.evidenceHash : null, citations: await evidenceViews(db, rule, context, now), ...await auditViews(db, row.rule_id, row.version) });
-  }
-  const queue: RuleReviewItemView[] = [];
-  const items = (await db.query<Item>("SELECT * FROM rule_review_items ORDER BY CASE WHEN state='pending' THEN 0 ELSE 1 END,created_at,id")).rows;
-  for (const row of items) {
-    if(row.cause==="initial_drafting_closed")continue;
+      currentEvidenceHash: pass.ok ? pass.evidence.evidenceHash : null, citations: await evidenceViews(db, rule, context, now), ...await auditViews(db, row.rule_id, row.version) };
+}
+
+const proposalSql = `(SELECT child.id FROM rule_review_items child WHERE child.state='pending' AND child.cause='candidate'
+  AND child.context->>'origin'='recheck' AND child.context#>>'{recheck,sourceReviewItemId}'=i.id::text
+  AND child.context#>>'{recheck,parentRuleId}'=i.rule_id AND child.context#>>'{recheck,parentVersion}'=i.version::text
+  ORDER BY child.created_at,child.id LIMIT 1)`;
+
+export async function ruleReviewItem(db: RulesConnection, actor: ReviewActor, itemId: string, env: Readonly<Record<string, string | undefined>>, now = new Date()): Promise<RuleReviewItemView | null> {
+  if (!isRulesOwner(actor, env)) throw new Error("not_found");
+  if (!z.uuid().safeParse(itemId).success) return null;
+  const row = (await db.query<Item & { proposal_item_id: string | null }>(`SELECT i.*,${proposalSql} AS proposal_item_id FROM rule_review_items i WHERE i.id=$1 AND i.state='pending' AND i.cause<>'initial_drafting_closed'`, [itemId])).rows[0];
+  if (!row) return null;
     const linked = await linkedCandidate(db, row);
     const candidate = parsedRule(linked.present ? linked.row?.candidate : row.candidate), context = await candidateContext(db, linked.row ?? row);
-    const currentRule = linked.present ? parsedRule(row.candidate) : rules.find(r => r.ruleId === row.rule_id && r.version === row.version)?.rule ?? rules.find(r => r.ruleId === row.rule_id)?.rule ?? null;
-    queue.push({ id: row.id, ruleId: row.rule_id, version: row.version, state: row.state, kind: isOperationalReviewCause(row.cause)?"operational":row.cause === "candidate" || candidate ? "candidate" : "check",
+    let currentRule: Rule | null = linked.present ? parsedRule(row.candidate) : null;
+    if (!linked.present) {
+      const recheck = !!row.context && typeof row.context === "object" && !Array.isArray(row.context) && "origin" in row.context && row.context.origin === "recheck";
+      if (recheck) {
+        if (context?.origin === "recheck" && context.recheck) currentRule = (await loadedRuleView(db, context.recheck.parentRuleId, context.recheck.parentVersion, now))?.rule ?? null;
+      }
+      else {
+        const exact = await loadedRuleView(db, row.rule_id, row.version, now);
+        const latest = exact ? null : (await db.query<{ version: number }>("SELECT version FROM state_rule_versions WHERE rule_id=$1 ORDER BY version DESC LIMIT 1", [row.rule_id])).rows[0];
+        currentRule = exact?.rule ?? (latest ? (await loadedRuleView(db, row.rule_id, latest.version, now))?.rule ?? null : null);
+      }
+    }
+    return { id: row.id, ruleId: row.rule_id, version: row.version, state: row.state, kind: isOperationalReviewCause(row.cause)?"operational":row.cause === "candidate" || candidate ? "candidate" : "check",
+      proposalItemId: row.proposal_item_id,
       redraftRequired: row.cause === "source_changed" && !!row.context && typeof row.context === "object" && !Array.isArray(row.context) && "redraftRequired" in row.context && row.context.redraftRequired === true,
       cause: row.cause, revision: row.revision, candidate, context, currentRule, contentHash: row.content_hash, evidenceHash: row.evidence_hash,
       findings: findings(row.findings), createdAt: iso(row.created_at), updatedAt: iso(row.updated_at), dispositionReason: row.disposition_reason,
-      citations: await evidenceViews(db, candidate ?? currentRule, context, now), ...await auditViews(db, row.rule_id, row.version), sourceDiffs: await sourceDiffs(db, row, now, currentRule, candidate, context) });
+      citations: await evidenceViews(db, candidate ?? currentRule, context, now), ...await auditViews(db, row.rule_id, row.version), sourceDiffs: await sourceDiffs(db, row, now, currentRule, candidate, context) };
+}
+
+export async function ruleReviewRule(db: RulesConnection, actor: ReviewActor, target: { ruleId: string; version: number }, env: Readonly<Record<string, string | undefined>>, now = new Date()) {
+  if (!isRulesOwner(actor, env)) throw new Error("not_found");
+  if (!z.object({ ruleId: z.string().regex(/^[A-Za-z0-9._-]{1,200}$/), version: z.number().int().positive().max(2_147_483_647) }).safeParse(target).success) return null;
+  return loadedRuleView(db, target.ruleId, target.version, now);
+}
+
+export async function ruleReviewSource(db: RulesConnection, actor: ReviewActor, target: { sourceId: string; snapshotHash: string }, env: Readonly<Record<string, string | undefined>>, now = new Date()): Promise<RuleReviewSourceDetail | null> {
+  if (!isRulesOwner(actor, env)) throw new Error("not_found");
+  if (!z.object({ sourceId: z.string().regex(/^[A-Za-z0-9._-]{1,200}$/), snapshotHash: z.string().regex(/^[a-f0-9]{64}$/) }).safeParse(target).success) return null;
+  const evidence = await snapshotEvidence(db, target.sourceId, target.snapshotHash, now);
+  if (!evidence.ok) return null;
+  const paragraphs = sourceParagraphs(evidence.row.normalized_text).map(({ index, text }) => ({ index, text }));
+  return { ...target, text: evidence.row.normalized_text, current: evidence.current, sourceUrl: evidence.row.canonical_url, publisher: evidence.row.publisher,
+    retrievedAt: iso(evidence.row.fetched_at), paragraphCount: paragraphs.length, paragraphs };
+}
+
+const pageNumber = (value: number | undefined) => Number.isSafeInteger(value) && value! > 0 ? Math.min(value!, 100_000) : 1;
+export async function ruleReviewOverview(db: RulesConnection, actor: ReviewActor, env: Readonly<Record<string, string | undefined>>, now = new Date(), query: RuleReviewQuery = {}): Promise<RuleReviewOverview> {
+  if (!isRulesOwner(actor, env)) throw new Error("not_found");
+  const page = pageNumber(query.page), historyPage = pageNumber(query.historyPage), rulePage = pageNumber(query.rulePage);
+  type RuleRow = { rule_id: string; version: number; status: RuleReviewView["status"] | null; verification_badge: RuleReviewView["verificationBadge"] | null; revision: number | null; last_verified_at: Date | string | null };
+  const ruleRows = (await db.query<RuleRow>(`SELECT v.rule_id,v.version,p.status,p.verification_badge,p.revision,p.last_verified_at FROM state_rule_versions v
+    LEFT JOIN rule_status_projection p USING(rule_id,version) ORDER BY v.rule_id,v.version DESC LIMIT 26 OFFSET $1`,[(rulePage-1)*25])).rows;
+  const rules = ruleRows.slice(0,25).map(row => ({ ruleId: row.rule_id, version: row.version,
+      status: row.status ?? "AI-drafted" as const, verificationBadge: row.verification_badge ?? "AI-drafted" as const, revision: row.revision ?? 1, lastVerifiedAt: optionalIso(row.last_verified_at) }));
+  async function summaries(closed: boolean, currentPage: number) {
+    const values: unknown[] = [];
+    const where = ["i.cause<>'initial_drafting_closed'", closed ? "i.state IN ('resolved','dismissed')" : "i.state='pending'"];
+    for (const [expression, value] of [["coalesce(i.context->>'state',i.candidate#>>'{scope,state}',split_part(i.rule_id,'.',1))", query.state], ["i.cause", query.cause], ["i.state", query.status]] as const) {
+      if (value) { values.push(value); where.push(`${expression}=$${values.length}`); }
+    }
+    values.push((currentPage - 1) * 25);
+    type SummaryRow = Pick<Item, "id" | "rule_id" | "version" | "state" | "cause" | "revision" | "created_at" | "updated_at" | "disposition_reason"> & { region_state: string; redraft_required: boolean; proposal_item_id: string | null };
+    const rows = (await db.query<SummaryRow>(`SELECT i.id,i.rule_id,i.version,i.state,i.cause,i.revision,i.created_at,i.updated_at,i.disposition_reason,
+      coalesce(i.context->>'state',i.candidate#>>'{scope,state}',split_part(i.rule_id,'.',1)) AS region_state,
+      (i.cause='source_changed' AND i.context->>'redraftRequired'='true') AS redraft_required,${proposalSql} AS proposal_item_id
+      FROM rule_review_items i WHERE ${where.join(" AND ")} ORDER BY i.created_at,i.id LIMIT 26 OFFSET $${values.length}`, values)).rows;
+    const items: RuleReviewSummary[] = rows.slice(0, 25).map(row => ({ id: row.id, ruleId: row.rule_id, version: row.version, state: row.state, cause: row.cause,
+      kind: isOperationalReviewCause(row.cause) ? "operational" : row.cause === "candidate" ? "candidate" : "check", revision: row.revision, regionState: row.region_state,
+      createdAt: iso(row.created_at), updatedAt: iso(row.updated_at), dispositionReason: row.disposition_reason, redraftRequired: row.redraft_required === true, proposalItemId: row.proposal_item_id }));
+    return { items, hasMore: rows.length > 25 };
   }
+  const pending = await summaries(false, page), history = await summaries(true, historyPage), queue = pending.items;
   type Correction = { id: string; rule_id: string; version: number; submitter_role: string | null; category: string; field: string | null; suggested_value: unknown; source_id: string | null; locator: unknown; state: string; revision: number; created_at: Date | string; disposition_reason: string | null };
   const corrections: RuleCorrectionView[] = (await db.query<Correction>(`SELECT c.id,c.rule_id,c.version,c.submitter_role,c.category,c.field,c.suggested_value,c.source_id,c.locator,c.state,c.revision,c.created_at,c.disposition_reason
     FROM rule_corrections c ORDER BY CASE WHEN c.state='pending' THEN 0 ELSE 1 END,c.created_at,c.id`)).rows.map(c => ({ id: c.id, ruleId: c.rule_id, version: c.version,
     submitterRole: c.submitter_role, category: c.category,
     field: c.field, suggestedValue: c.suggested_value, sourceId: c.source_id, locator: c.locator, state: c.state, revision: c.revision, createdAt: iso(c.created_at), dispositionReason: c.disposition_reason }));
   const sources: RuleReviewOverview["sources"] = [];
-  const available = (await db.query<{ source_id: string; hash: string }>(`SELECT DISTINCT ON (s.source_id) s.source_id,p.hash FROM rule_sources s JOIN rule_source_snapshots p ON p.source_id=s.source_id
-    WHERE s.rights IN ('public_government','permitted_public') ORDER BY s.source_id,p.fetched_at DESC,p.id DESC`)).rows;
+  // Count paragraph ranges in SQL; snapshot text never enters this overview.
+  const available = (await db.query<{ source_id: string; hash: string; paragraph_count: number; interval_days: number; last_success_at: Date | string; next_due_at: Date | string }>(`SELECT s.source_id,p.hash,s.interval_days,s.last_success_at,s.next_due_at,
+    (SELECT count(*)::integer FROM regexp_matches(p.normalized_text,$1,'g') AS pieces(part) WHERE btrim(part[1],E' \\t\\n\\r')<>'') AS paragraph_count
+    FROM rule_sources s JOIN LATERAL (SELECT snapshot_hash FROM rule_source_observations WHERE source_id=s.source_id AND status='success' ORDER BY retrieved_at DESC,id DESC LIMIT 1) latest ON true
+    JOIN rule_source_snapshots p ON p.source_id=s.source_id AND p.hash=latest.snapshot_hash
+    WHERE s.rights IN ('public_government','permitted_public') AND s.health='healthy' AND s.last_success_at<=$2 ORDER BY p.fetched_at DESC,s.source_id`, ["([^\n]+(?:\n[^\n]+)*)", now])).rows;
   for (const source of available) {
-    const evidence = await snapshotEvidence(db, source.source_id, source.hash, now); if (!evidence.ok || !evidence.current) continue;
-    sources.push({ sourceId: source.source_id, snapshotHash: source.hash, sourceUrl: evidence.row.canonical_url, publisher: evidence.row.publisher,
-      retrievedAt: iso(evidence.row.fetched_at), paragraphs: sourceParagraphs(evidence.row.normalized_text).map(({ index, text }) => ({ index, text })) });
+    if (sourceCheckWindow({ intervalDays: source.interval_days, lastSuccessAt: source.last_success_at, nextDueAt: source.next_due_at }, now).overdue) continue;
+    sources.push({ sourceId: source.source_id, snapshotHash: source.hash, paragraphCount: source.paragraph_count });
+    if(sources.length===30)break;
   }
   type Job = { id: string; job_type: string; state: string; attempts: number; error_code: string | null; created_at: Date | string; reserved_cost_micros: string | number; actual_cost_micros: string | number | null; settled_at: Date | string | null };
   const jobs = (await db.query<Job>(`SELECT j.id,j.job_type,j.state,j.attempts,j.error_code,j.created_at,u.reserved_cost_micros,u.actual_cost_micros,u.settled_at
@@ -296,8 +361,9 @@ export async function ruleReviewOverview(db: RulesConnection, actor: ReviewActor
   const usage = (await db.query<{ budget_bucket: string; used: string }>(`SELECT budget_bucket,sum(CASE WHEN settled_at IS NULL THEN reserved_cost_micros ELSE coalesce(actual_cost_micros,reserved_cost_micros) END)::text AS used
     FROM rule_usage WHERE provider='rule_ai' AND ((budget_bucket='initial' AND period='lifetime') OR (budget_bucket='monthly' AND period=$1)) GROUP BY budget_bucket`, [period])).rows;
   const initial = ruleAIAvailability(env, "initial"), monthly = ruleAIAvailability(env, "monthly");
-  const privacyPaused = queue.some(item => item.cause === "privacy_evidence" && item.state === "pending");
-  return { rules, queue, corrections, sources, jobs, budgets: { initial: { capMicros: initial.budgetMicros, usedMicros: Number(usage.find(u => u.budget_bucket === "initial")?.used ?? 0),closedStates:items.filter(i=>i.cause==="initial_drafting_closed"&&i.state==="resolved").flatMap(i=>{const state=(i.context as {state?:unknown})?.state;return typeof state==="string"&&["PA","MD","NC"].includes(state)?[state]:[];}) },
+  const privacyPaused = (await db.query<{ paused: boolean }>("SELECT EXISTS(SELECT 1 FROM rule_review_items WHERE cause='privacy_evidence' AND state='pending') AS paused")).rows[0].paused;
+  const closedStates = (await db.query<{ state: string }>("SELECT DISTINCT context->>'state' AS state FROM rule_review_items WHERE cause='initial_drafting_closed' AND state='resolved' AND context->>'state' IN ('PA','MD','NC')")).rows.map(row => row.state);
+  return { rules, queue, history: history.items, pagination: { page, historyPage, hasMore: pending.hasMore, historyHasMore: history.hasMore, rulePage, rulesHasMore:ruleRows.length>25 }, corrections, sources, jobs, budgets: { initial: { capMicros: initial.budgetMicros, usedMicros: Number(usage.find(u => u.budget_bucket === "initial")?.used ?? 0),closedStates },
     monthly: { capMicros: monthly.budgetMicros, usedMicros: Number(usage.find(u => u.budget_bucket === "monthly")?.used ?? 0), period } },
     live: { enabled: !privacyPaused && (initial.enabled || monthly.enabled), path: initial.path, disabledReasons: [...new Set([...(initial.enabled || monthly.enabled ? [] : monthly.disabledReasons), ...(privacyPaused ? ["privacy_evidence"] : []), ...initial.warnings])] } };
 }

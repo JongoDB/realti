@@ -7,7 +7,8 @@ import { Client } from "pg";
 import { getSession } from "../auth";
 import { getDb } from "../db/client";
 import { ruleJobs, ruleSourceSnapshots, ruleSources, ruleUsage } from "../db/schema";
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { rulePdfMaxPages } from "../limits";
 import {pageNumbers} from "./source-text";
 import { settleReservation, liveFirecrawl } from "./jobs";
 import { FirecrawlSourceIngestor } from "./providers/firecrawl";
@@ -52,15 +53,20 @@ export async function ingestPublicSource(input:unknown) {
     ingestor:new FirecrawlSourceIngestor(process.env),preflight:createPreflight(),
   }));
 }
-export async function rulesOverview() {
+export async function rulesOverview(query:{sourcePage?:number;sourceId?:string}={}) {
   await requireRulesAdmin();
   const db=getDb();const live=liveFirecrawl(process.env);const period=new Date().toISOString().slice(0,7);
-  const sources=await db.select().from(ruleSources).orderBy(ruleSources.sourceId);
-  const jobs=await db.select().from(ruleJobs).where(eq(ruleJobs.jobType,"ingest")).orderBy(desc(ruleJobs.createdAt)).limit(30);
-  const snapshots=await db.select({sourceId:ruleSourceSnapshots.sourceId,hash:ruleSourceSnapshots.hash,text:ruleSourceSnapshots.normalizedText,fetchedAt:ruleSourceSnapshots.fetchedAt,pages:ruleSourceSnapshots.pageMap}).from(ruleSourceSnapshots).orderBy(desc(ruleSourceSnapshots.fetchedAt)).limit(30);
+  const sourcePage=Number.isSafeInteger(query.sourcePage)&&query.sourcePage!>0?Math.min(query.sourcePage!,100000):1;
+  const sourceRows=await db.select().from(ruleSources).orderBy(ruleSources.sourceId).limit(26).offset((sourcePage-1)*25);
+  const parsedSource=z.string().regex(/^[A-Za-z0-9._-]{1,200}$/).safeParse(query.sourceId);
+  const selectedSource=parsedSource.success?(sourceRows.find(source=>source.sourceId===parsedSource.data)??(await db.select().from(ruleSources).where(eq(ruleSources.sourceId,parsedSource.data)).limit(1))[0]??null):null;
+  const sources=sourceRows.slice(0,25);
+  const [{demand}]=await db.select({demand:sql<number>`coalesce(sum(coalesce(${ruleSources.maxPdfPages},${rulePdfMaxPages})+1),0)::integer`}).from(ruleSources);
+  const jobs=await db.select().from(ruleJobs).where(and(eq(ruleJobs.jobType,"ingest"),selectedSource?eq(ruleJobs.sourceId,selectedSource.sourceId):undefined)).orderBy(desc(ruleJobs.createdAt)).limit(30);
+  const snapshots=await db.select({sourceId:ruleSourceSnapshots.sourceId,hash:ruleSourceSnapshots.hash,fetchedAt:ruleSourceSnapshots.fetchedAt,pages:ruleSourceSnapshots.pageMap}).from(ruleSourceSnapshots).orderBy(desc(ruleSourceSnapshots.fetchedAt)).limit(30);
   const [usage]=await db.select({used:sql<number>`coalesce(sum(case when ${ruleUsage.settledAt} is null then ${ruleUsage.reservedCredits} else ${ruleUsage.actualCredits} end),0)::integer`}).from(ruleUsage).where(sql`${ruleUsage.provider}='firecrawl' AND ${ruleUsage.period}=${period}`);
   const reservations=jobs.length?await db.select().from(ruleUsage).where(inArray(ruleUsage.jobId,jobs.map(j=>j.id))):[];
-  return {sources,jobs,reservations,snapshots:snapshots.map(s=>({...s,pages:pageNumbers(s.pages)})),usage:usage.used,cap:live.cap,enabled:live.enabled,period};
+  return {sources,selectedSource,sourcePagination:{page:sourcePage,hasMore:sourceRows.length>25},sourceDemand:demand,jobs,reservations,snapshots:snapshots.map(s=>({...s,pages:pageNumbers(s.pages)})),usage:usage.used,cap:live.cap,enabled:live.enabled,period};
 }
 
 export async function settlePublicReservation(input:unknown) {

@@ -8,7 +8,7 @@ const overview=():RuleReviewOverview=>({rules:[],queue:[baseItem("newer","2026-1
 describe("docs/specs/state-rules.md · RLT-38 owner review UI",()=>{
  it("shows unresolved oldest first, evidence, affected counts and disabled AI explanation",async()=>{
   const {RuleReviewPanel}=await import("../../app/admin/state-rules/review-panel");
-  const html=renderToStaticMarkup(createElement(RuleReviewPanel,{view:overview(),filters:{}}));
+  const html=renderToStaticMarkup(createElement(RuleReviewPanel,{view:overview(),filters:{},detail:baseItem("oldest","2026-11-21T12:00:00Z")}));
   expect(html.indexOf('id="review-oldest"')).toBeLessThan(html.indexOf('id="review-newer"'));
   expect(html.indexOf('id="review-newer"')).toBeLessThan(html.indexOf('id="review-resolved"'));
   for(const text of ["Rule review queue","Permitted public quote","§ 1","Affected Steps","3","Claim exceeds permitted quote","Gateway","Live AI is off"])expect(html).toContain(text);
@@ -27,13 +27,13 @@ describe("docs/specs/state-rules.md · RLT-38 owner review UI",()=>{
  });
  it("keeps manual disposition and candidate editing usable without live keys",async()=>{
   const {RuleReviewPanel}=await import("../../app/admin/state-rules/review-panel");
-  const html=renderToStaticMarkup(createElement(RuleReviewPanel,{view:overview(),filters:{}}));
+  const html=renderToStaticMarkup(createElement(RuleReviewPanel,{view:overview(),filters:{},detail:baseItem("oldest","2026-11-21T12:00:00Z")}));
   expect(html).toContain("Resolve item");expect(html).toContain("Dismiss item");expect(html).toContain('name="expectedRevision" value="2"');
   expect(html).toContain("Only permitted public source evidence");
  });
  it("explains an ambiguous source quote in its operational card without publication or billing claims",async()=>{
   const {RuleReviewPanel}=await import("../../app/admin/state-rules/review-panel");const view=overview();
-  view.queue=[{...baseItem("ambiguous","2026-11-21T12:00:00Z"),kind:"operational",cause:"ambiguous_quote",findings:[{field:"ai",finding:"ambiguous_quote",spans:[]}]}];
+  const detail:RuleReviewItemView={...baseItem("ambiguous","2026-11-21T12:00:00Z"),kind:"operational",cause:"ambiguous_quote",findings:[{field:"ai",finding:"ambiguous_quote",spans:[]}]};view.queue=[detail];
   const html=renderToStaticMarkup(createElement(RuleReviewPanel,{view,filters:{}}));
   expect(html).toContain("This quote appears more than once in the source. Lengthen the quote or cite paragraphs.");
  });

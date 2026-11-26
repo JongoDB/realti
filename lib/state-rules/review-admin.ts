@@ -1,17 +1,29 @@
 import "server-only";
 import { z } from "zod";
 import type { StatePack } from "./model";
-import type { ReviewResult } from "./review-types";
+import type { ReviewResult, RuleReviewQuery } from "./review-types";
 import { requireRulesAdmin, requireRulesOrigin, withDb } from "./admin";
-import { confirmRule, setRuleStatus, editRuleCandidate, resolveRuleReviewItem, exportRuleCandidate, ruleReviewOverview } from "./review";
+import { confirmRule, setRuleStatus, editRuleCandidate, resolveRuleReviewItem, exportRuleCandidate, ruleReviewOverview, ruleReviewItem, ruleReviewRule, ruleReviewSource } from "./review";
 import { draftRule, checkRule, retryRuleAI, settleRuleAICost, closeInitialDrafting } from "./ai";
 import { createLiveRuleAI } from "./providers/ai-gateway";
 
 export type ReviewOperation="confirm"|"status"|"edit"|"resolve"|"export"|"draft"|"check"|"retry"|"settle"|"close-initial";
 
-export async function rulesReviewOverview() {
+export async function rulesReviewOverview(query?: RuleReviewQuery) {
   const session=await requireRulesAdmin();
-  return withDb(db=>ruleReviewOverview(db,{userId:session.user.id,email:session.user.email},process.env));
+  return withDb(db=>ruleReviewOverview(db,{userId:session.user.id,email:session.user.email},process.env, new Date(), query));
+}
+export async function rulesReviewItem(itemId: string) {
+  const session=await requireRulesAdmin();
+  return withDb(db=>ruleReviewItem(db,{userId:session.user.id,email:session.user.email},itemId,process.env));
+}
+export async function rulesReviewRule(target: { ruleId: string; version: number }) {
+  const session=await requireRulesAdmin();
+  return withDb(db=>ruleReviewRule(db,{userId:session.user.id,email:session.user.email},target,process.env));
+}
+export async function rulesReviewSource(target: { sourceId: string; snapshotHash: string }) {
+  const session=await requireRulesAdmin();
+  return withDb(db=>ruleReviewSource(db,{userId:session.user.id,email:session.user.email},target,process.env));
 }
 
 // This server-only boundary never trusts an actor from a posted form. Core commands
