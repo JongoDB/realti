@@ -24,6 +24,9 @@ export type EnvelopeDependencies = {
   transport?: Mailer;
   now?: () => Date;
   random?: () => number;
+  // A scheduling budget can defer a committed claim immediately before HTTP.
+  // All existing callers omit this and retain the original admission behavior.
+  canDispatch?: () => boolean;
 };
 export type NotificationRun = { token: string; generation: number };
 type Draft = Omit<typeof opportunities.$inferInsert, "id" | "searchId" | "userId" | "state" | "attemptedAt" | "envelopeId">;
@@ -73,7 +76,7 @@ export async function queueDailyEnvelope(input: { searchId: string; userId: stri
     if (!auth || await isSuppressed(tx, auth.email)) return null;
     const now = await time(tx, deps);
     const [existing] = await tx.select().from(deliveries).where(and(eq(deliveries.searchId, input.searchId), eq(deliveries.userId, input.userId), eq(deliveries.batchOn, input.batchOn)));
-    if (existing?.firstAttemptAt || (existing && !["pending", "skipped"].includes(existing.state))) return existing;
+    if (existing?.firstAttemptAt || existing?.signingIssuedAt || (existing && !["pending", "skipped"].includes(existing.state))) return existing;
     const selected: Opportunity[] = [];
     for (const draft of input.opportunities) {
       if (!/^[a-f0-9]{64}$/.test(draft.fingerprint)) throw new MailFailure("schema");
@@ -99,7 +102,7 @@ export async function queueDailyEnvelope(input: { searchId: string; userId: stri
   });
 }
 
-function senderConfiguration(runtime: typeof runtimeTable.$inferSelect) {
+function senderConfiguration(runtime: Pick<typeof runtimeTable.$inferSelect, "senderOrigin" | "projectId">) {
   const origin = mailOrigin();
   if (process.env.NOTIFY_SEND_ENABLED !== "true" || process.env.VERCEL_ENV !== "production" || !runtime.projectId || process.env.VERCEL_PROJECT_ID !== runtime.projectId || runtime.senderOrigin !== origin || !process.env.RESEND_WEBHOOK_SECRET) return null;
   const fromRaw = process.env.EMAIL_FROM ?? "";
@@ -108,6 +111,12 @@ function senderConfiguration(runtime: typeof runtimeTable.$inferSelect) {
   const from = `Realti <${address}>`; const replyTo = process.env.EMAIL_REPLY_TO!;
   const signing = mailKeyring("MAIL_UNSUBSCRIBE_KEY"); mailKeyring("MAIL_HASH_KEY");
   return { origin, from, replyTo, keyVersion: signing.active, fingerprint: fingerprint([origin, from, replyTo, process.env.NOTIFY_POSTAL_ADDRESS?.trim() ?? null]) };
+}
+// Pure production-health projection. Preview reads shared runtime health and
+// never calls this local gate. No transport is constructed or contacted here.
+export function notificationSenderReady(runtime: Pick<typeof runtimeTable.$inferSelect, "senderOrigin" | "projectId">) {
+  try { return !!process.env.AUTH_RESEND_KEY?.trim() && !!senderConfiguration(runtime); }
+  catch { return false; }
 }
 function runOwns(runtime: typeof runtimeTable.$inferSelect, run: NotificationRun, now: Date) {
   return runtime.generation === run.generation && runtime.leaseToken === run.token && !!runtime.leaseExpiresAt && runtime.leaseExpiresAt > now;
@@ -185,7 +194,8 @@ async function claimEnvelope(id: string, run: NotificationRun, deps: EnvelopeDep
     const auth = available ? await personalAuthorization(tx, initial.searchId, initial.userId) : null;
     const [envelope] = await tx.select().from(deliveries).where(eq(deliveries.id, id)).for("update");
     if (!envelope) return { state: "skipped" };
-    if (["accepted", "delivered", "failed", "unknown"].includes(envelope.state) || (envelope.state === "skipped" && envelope.firstAttemptAt)) return { state: envelope.state };
+    const isFrozen = envelope.firstAttemptAt !== null || envelope.signingIssuedAt !== null;
+    if (["accepted", "delivered", "failed", "unknown"].includes(envelope.state) || (envelope.state === "skipped" && isFrozen)) return { state: envelope.state };
     if (envelope.leaseExpiresAt && envelope.leaseExpiresAt > now) return { state: "pending" };
     if (envelope.reason === searchCancellationReason) return skip(tx, envelope, searchCancellationReason, now, { permanent: true });
     if (!auth) return skip(tx, envelope, "ineligible", now, { permanent: !available });
@@ -200,14 +210,14 @@ async function claimEnvelope(id: string, run: NotificationRun, deps: EnvelopeDep
     const group = await evaluateGroup(tx, selected, deps, now, auth.pref);
     if (!group.rows.length) return skip(tx, envelope, "ineligible", now);
     const hash = activeRecipientHash(auth.email);
-    if (envelope.firstAttemptAt && (group.rows.length !== selected.length || group.fingerprint !== envelope.fingerprint || envelope.preferenceRevision !== auth.pref.revision || envelope.userRevision !== auth.state.revision || envelope.senderFingerprint !== config.fingerprint || envelope.recipientHash !== hash.hash || envelope.hashKeyVersion !== hash.version)) return skip(tx, envelope, "ineligible", now);
+    if (isFrozen && (group.rows.length !== selected.length || group.fingerprint !== envelope.fingerprint || envelope.preferenceRevision !== auth.pref.revision || envelope.userRevision !== auth.state.revision || envelope.senderFingerprint !== config.fingerprint || envelope.recipientHash !== hash.hash || envelope.hashKeyVersion !== hash.version)) return skip(tx, envelope, "ineligible", now);
     const attempt = await reserveMailAttempt(tx, { to: auth.email, kind: "notification", userId: envelope.userId, envelopeId: id }, now);
     const claimToken = crypto.randomUUID();
     const first = envelope.firstAttemptAt ?? now;
     const values = { state: "claimed", attemptCount: envelope.attemptCount + 1, firstAttemptAt: first,
       signingIssuedAt: envelope.signingIssuedAt ?? now, signingKeyVersion: envelope.signingKeyVersion ?? config.keyVersion,
       senderFingerprint: config.fingerprint, recipientHash: hash.hash, hashKeyVersion: hash.version,
-      counts: envelope.firstAttemptAt ? envelope.counts : group.counts, fingerprint: group.fingerprint,
+      counts: isFrozen ? envelope.counts : group.counts, fingerprint: group.fingerprint,
       reminders: group.rows.some(o => o.kind === "reminder"), digest: group.rows.some(o => o.kind === "digest"),
       preferenceRevision: auth.pref.revision, userRevision: auth.state.revision, leaseToken: claimToken, leaseExpiresAt: new Date(now.getTime() + 330_000), runtimeGeneration: run.generation };
     const [frozen] = await tx.update(deliveries).set(values).where(eq(deliveries.id, id)).returning();
@@ -236,10 +246,11 @@ export async function dispatchEnvelope(id: string, run: NotificationRun, deps: E
       const available = await lockSearchFence(tx, claim.envelope.userId, claim.envelope.searchId);
       const runtime = await lockMailRuntime(tx); const now = await time(tx, deps);
       const [envelope] = await tx.select().from(deliveries).where(eq(deliveries.id, id)).for("update");
+      const canDispatch = deps.canDispatch?.() ?? true;
       if (available && envelope && runOwns(runtime, run, now) && runtime.mailLeaseToken === claim.claimToken
         && envelope.state === "claimed" && envelope.reason !== searchCancellationReason
         && envelope.leaseToken === claim.claimToken && envelope.runtimeGeneration === run.generation
-        && envelope.leaseExpiresAt && envelope.leaseExpiresAt > now) return "admitted";
+        && envelope.leaseExpiresAt && envelope.leaseExpiresAt > now && canDispatch) return "admitted";
       // This invocation has not handed off HTTP. Release only its still-unused
       // reservation, never a prior or uncertain provider attempt.
       const released = await tx.delete(mailAttempts).where(and(eq(mailAttempts.id, claim.attemptId), eq(mailAttempts.outcome, "reserved"))).returning({ id: mailAttempts.id });
@@ -255,9 +266,12 @@ export async function dispatchEnvelope(id: string, run: NotificationRun, deps: E
       await tx.update(deliveries).set({ state: "pending", leaseToken: null, leaseExpiresAt: null,
         attemptCount: envelope.attemptCount - released.length,
         ...(resetUnusedFreeze ? { firstAttemptAt: null, attemptCount: 0, retryAt: null,
+          // Budget deferral made no HTTP attempt, but its signed payload/key
+          // stays frozen. A later claim may authorize that exact payload only.
+          ...(canDispatch ? {
           signingIssuedAt: null, signingKeyVersion: null, senderFingerprint: null,
           recipientHash: null, hashKeyVersion: null, preferenceRevision: null, userRevision: null,
-          runtimeGeneration: null, providerId: null } : {}),
+          runtimeGeneration: null, providerId: null } : {}) } : {}),
       }).where(eq(deliveries.id, id));
       if (resetUnusedFreeze) await tx.update(opportunities).set({ attemptedAt: null }).where(eq(opportunities.envelopeId, id));
       return "pending";

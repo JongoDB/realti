@@ -1,5 +1,6 @@
 {
   "crons": [
-    { "path": "/api/cron/data-rights", "schedule": "0 13 * * *" }
+    { "path": "/api/cron/data-rights", "schedule": "0 13 * * *" },
+    { "path": "/api/cron/notifications", "schedule": "0 12 * * *" }
   ]
 }

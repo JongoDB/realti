@@ -35,19 +35,29 @@ export async function notificationAccess(tx: DomainTx, userId: string, searchId:
   return { epoch, household: member?.role === "buyer" || member?.role === "partner", remindersAllowed: member?.role !== "family" };
 }
 export const preferenceInput = z.strictObject({ reminders: z.boolean(), digest: z.boolean(), copies: z.boolean() });
-export async function savePreferences(actor: string | null, searchId: string, input: unknown) {
+const reminderInput = preferenceInput.omit({ digest: true });
+export async function savePreferences(actor: string | null, searchId: string, input: unknown, options: { preserveEffectiveDigest?: boolean } = {}) {
   if (!actor) return { ok: false as const, code: "unauthenticated" };
-  const parsed = preferenceInput.safeParse(input);
+  const parsed = options.preserveEffectiveDigest ? reminderInput.safeParse(input) : preferenceInput.safeParse(input);
   if (!uuidPattern.test(searchId) || !parsed.success) return { ok: false as const, code: "validation" };
   return getDb().transaction(async tx => {
     if (!await lockSearchFence(tx, actor, searchId)) return { ok: false as const, code: "not_found" };
-    const access = await notificationAccess(tx, actor, searchId);
+    let access = await notificationAccess(tx, actor, searchId);
     if (!access) return { ok: false as const, code: "not_found" };
     const state = await lockNotificationUser(tx, actor);
-    const wanted = parsed.data;
-    if ((state.stopAll && (wanted.reminders || wanted.digest)) || (wanted.reminders && !access.remindersAllowed) || (wanted.copies && (!access.household || !wanted.reminders))) return { ok: false as const, code: "forbidden" };
+    // Only the reminder-only server action uses this mode. Re-read scope after
+    // the serialization lock: a membership epoch may have changed while waiting.
+    if (options.preserveEffectiveDigest) access = await notificationAccess(tx, actor, searchId);
+    if (!access) return { ok: false as const, code: "not_found" };
+    const wanted = { ...parsed.data, digest: "digest" in parsed.data && parsed.data.digest === true };
+    // Preserve the original three-argument path, including its early denials.
+    if (!options.preserveEffectiveDigest && ((state.stopAll && (wanted.reminders || wanted.digest)) || (wanted.reminders && !access.remindersAllowed) || (wanted.copies && (!access.household || !wanted.reminders)))) return { ok: false as const, code: "forbidden" };
     const [old] = await tx.select().from(notificationPreferences).where(and(eq(notificationPreferences.searchId, searchId), eq(notificationPreferences.userId, actor)));
     const fresh = accessEpochKey(old?.accessEpoch) !== accessEpochKey(access.epoch);
+    if (options.preserveEffectiveDigest) {
+      wanted.digest = !state.stopAll && !fresh && old?.digest === true;
+      if ((state.stopAll && (wanted.reminders || wanted.digest)) || (wanted.reminders && !access.remindersAllowed) || (wanted.copies && (!access.household || !wanted.reminders))) return { ok: false as const, code: "forbidden" };
+    }
     const now = await databaseNow(tx);
     const values = { ...wanted, copies: wanted.reminders && wanted.copies,
       remindersEnabledAt: wanted.reminders ? (!fresh && old?.reminders ? old.remindersEnabledAt : now) : null,
