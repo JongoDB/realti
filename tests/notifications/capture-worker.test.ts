@@ -66,8 +66,8 @@ describe("docs/specs/notifications.md: capture without digest delivery", () => {
     await f.db.insert(user).values(people);
     await f.db.insert(notificationPreferences).values(people.map((person, index) => ({ id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`, searchId: f.searchId, userId: person.id })));
     const { runNotificationCapture } = await import("../../lib/notifications/capture-worker");
-    expect((await runNotificationCapture()).code).toBe("deferred");
     expect(await runNotificationCapture()).toMatchObject({ code: "ok", access: 1 });
+    expect(await runNotificationCapture()).toMatchObject({ code: "ok", access: 0 });
     expect((await f.db.select().from(notificationPreferences).where(eq(notificationPreferences.id, later)))[0].digestAccessBaseline).not.toBeNull();
   });
   it("continues a committed observer chunk while budget remains instead of starving the same large Plan each day", async () => {

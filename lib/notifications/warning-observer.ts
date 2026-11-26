@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, notInArray, sql } from "drizzle-orm";
 import { getDb, type AppDatabase } from "../db/client";
 import { homes, notificationWarningObservations as observations, plans, planStepOrigins, ruleSources, ruleVersionSources, searches, statePackReleases, stateRuleVersions, steps } from "../db/schema";
 import { lockSearchFence } from "../data-rights/guards";
@@ -16,10 +16,13 @@ import { currentJurisdictions } from "../jurisdictions/model";
 import { toRulesFacts } from "../state-rules/intake-adapter";
 import { captureBarrier, journalChange } from "./capture";
 import { notificationWarningKinds, notificationWarningState } from "./warning-state";
+import { logEvent } from "../log";
+import { notificationScanStart } from "./scan-order";
 
-export type WarningBatchOptions = { db?: AppDatabase; now?: Date; limit?: number; cursor?: string | null; continueScan?: () => boolean };
+export type WarningBatchOptions = { db?: AppDatabase; now?: Date; limit?: number; cursor?: string | null; continueScan?: () => boolean;
+  excludePlanIds?: readonly string[] };
 export type WarningBatchResult = { code: "ok" | "disabled" | "deferred"; cursor: string | null; complete: boolean;
-  plans: number; steps: number; changes: number; baselineSteps: number };
+  plans: number; steps: number; changes: number; baselineSteps: number; failedPlans: number; failedPlanIds: string[] };
 class ScanInterrupted extends Error {}
 
 const renderMode = () => Object.assign(new Set<string>(), { render: true });
@@ -55,9 +58,12 @@ async function observePlan(tx: DomainTx, planId: string, options: WarningBatchOp
   const now = await clock(tx, options.now);
   const { start, end } = observationWindow(now);
   const counters = emptyStats();
+  const stepProgress = sql`(select max(o.observed_at) from notification_warning_observations o
+    where o.step_id=${steps.id} and o.capture_generation=${state.generation})`;
   const pending = await tx.select().from(steps).where(and(eq(steps.planId, planId), eq(steps.sourceKind, "state_rule"),
     sql`(select count(*) from notification_warning_observations o where o.step_id=${steps.id} and o.capture_generation=${state.generation}
-      and o.observed_at>=${start}::timestamptz and o.observed_at<${end}::timestamptz)<4`)).orderBy(steps.id).limit(stepBatchLimit + 1);
+      and o.observed_at>=${start}::timestamptz and o.observed_at<${end}::timestamptz)<4`))
+    .orderBy(sql`${stepProgress} asc nulls first`, steps.id).limit(stepBatchLimit + 1);
   const rows = pending.slice(0, stepBatchLimit);
   counters.remaining = pending.length > stepBatchLimit;
   if (!rows.length) return counters;
@@ -159,25 +165,42 @@ export async function observeWarningBatch(options: WarningBatchOptions = {}): Pr
   const db = options.db ?? getDb();
   const limit = options.limit ?? 100;
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("warning_batch_limit");
-  const result: WarningBatchResult = { code: "ok", cursor: options.cursor ?? null, complete: false, plans: 0, steps: 0, changes: 0, baselineSteps: 0 };
+  const result: WarningBatchResult = { code: "ok", cursor: options.cursor ?? null, complete: false, plans: 0, steps: 0, changes: 0, baselineSteps: 0,
+    failedPlans: 0, failedPlanIds: [] };
   const candidates = await captureTransaction(db, async tx => {
     const state = await captureBarrier(tx);
     if (!state) return null;
     const now = await clock(tx, options.now);
     const { start, end } = observationWindow(now);
+    const scanStart = notificationScanStart(now.toISOString().slice(0, 10));
+    const planProgress = sql`(select max(o.observed_at) from notification_warning_observations o
+      inner join steps s on s.id=o.step_id where s.plan_id=${plans.id} and s.source_kind='state_rule'
+      and o.capture_generation=${state.generation})`;
     return tx.select({ id: plans.id }).from(plans).innerJoin(searches, eq(searches.id, plans.searchId))
-      .where(and(isNull(searches.deletionRequestId), options.cursor ? gt(plans.id, options.cursor) : undefined,
+      .where(and(isNull(searches.deletionRequestId),
+        options.excludePlanIds?.length ? notInArray(plans.id, [...options.excludePlanIds]) : undefined,
         sql`exists(select 1 from memberships m where m.search_id=${plans.searchId} and m.removed_at is null and m.role in ('buyer','partner'))`,
         sql`exists(select 1 from steps s where s.plan_id=${plans.id} and s.source_kind='state_rule' and
           (select count(*) from notification_warning_observations o where o.step_id=s.id and o.capture_generation=${state.generation}
             and o.observed_at>=${start}::timestamptz and o.observed_at<${end}::timestamptz)<4)`))
-      .orderBy(plans.id).limit(limit + 1);
+      // Durable staleness wins. Equally unseen Plans rotate at the same UTC
+      // date-derived UUID boundary as discovery, including repeated failures.
+      .orderBy(sql`${planProgress} asc nulls first`,
+        sql`case when ${planProgress} is null and ${plans.id}<${scanStart}::uuid then 1 else 0 end`, plans.id).limit(limit + 1);
   });
   if (!candidates) return { ...result, code: "disabled", complete: true };
   try {
     for (const candidate of candidates.slice(0, limit)) {
       if (options.continueScan && !options.continueScan()) throw new ScanInterrupted();
-      const observed = await captureTransaction(db, tx => observePlan(tx, candidate.id, options));
+      let observed: Awaited<ReturnType<typeof observePlan>>;
+      try { observed = await captureTransaction(db, tx => observePlan(tx, candidate.id, options)); }
+      catch (error) {
+        if (error instanceof ScanInterrupted) throw error;
+        result.failedPlans++; result.failedPlanIds.push(candidate.id); result.code = "deferred";
+        // No raw exception, identity, SQL or source metadata enters observability.
+        await logEvent({ event: "notification.failed", msg: "", code: "unknown" });
+        continue;
+      }
       if (!observed) return { ...result, code: "disabled" };
       if (observed.steps || !observed.remaining) result.plans++;
       result.steps += observed.steps; result.changes += observed.changes; result.baselineSteps += observed.baselineSteps;

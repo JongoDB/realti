@@ -158,7 +158,7 @@ describe("docs/specs/notifications.md — daily warning observer", () => {
     await f.db.execute(sql`create function public.observer_test_fail() returns trigger language plpgsql as $$ begin raise exception 'observer_journal_failure'; end $$`);
     await f.db.execute(sql`create trigger observer_test_fail before insert on search_changes for each row execute function public.observer_test_fail()`);
     try {
-      await expect(observeWarningBatch({ db: f.db, now: day(1) })).rejects.toThrow();
+      expect(await observeWarningBatch({ db: f.db, now: day(1) })).toMatchObject({ failedPlans: 1, failedPlanIds: [f.plan.id], steps: 0 });
       expect(await f.db.select().from(notificationWarningObservations)).toEqual(before);
       expect((await f.db.execute(sql`select id from search_changes`)).rows).toEqual([]);
     } finally {

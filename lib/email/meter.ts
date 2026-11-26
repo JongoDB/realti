@@ -1,6 +1,6 @@
 import { and, count, eq, gt, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { mailAttempts, mailSuppressions, mailWebhookReceipts, notificationRuntime, notificationDeliveries, searchChanges, notificationDigestItems } from "../db/schema";
+import { mailAttempts, mailSuppressions, mailWebhookReceipts, notificationRuntime, notificationDeliveries } from "../db/schema";
 import { logEvent } from "../log";
 import type { DomainTx } from "../plans/commands";
 import { activeRecipientHash, recipientHashes, mailHashKeyChecks, constantTimeEqual } from "./keys";
@@ -21,16 +21,38 @@ export async function databaseNow(tx: DomainTx) {
   const result = await tx.execute<{ now: Date }>(sql`select clock_timestamp() as now`);
   return new Date(result.rows[0].now);
 }
-export async function lockMailRuntime(tx: DomainTx) {
-  await tx.insert(notificationRuntime).values({ id: 1 }).onConflictDoNothing();
-  const [runtime] = await tx.select().from(notificationRuntime).where(eq(notificationRuntime.id, 1)).for("update");
+// Core mail also runs before later additive notification releases are applied.
+// Both INSERT and SELECT must keep the original delivery-foundation shape.
+const mailRuntimeColumns = {
+  id: notificationRuntime.id,
+  senderOrigin: notificationRuntime.senderOrigin,
+  projectId: notificationRuntime.projectId,
+  generation: notificationRuntime.generation,
+  leaseToken: notificationRuntime.leaseToken,
+  leaseExpiresAt: notificationRuntime.leaseExpiresAt,
+  runStartedAt: notificationRuntime.runStartedAt,
+  lastSuccessAt: notificationRuntime.lastSuccessAt,
+  cursor: notificationRuntime.cursor,
+  batchOn: notificationRuntime.batchOn,
+  captureStartedAt: notificationRuntime.captureStartedAt,
+  nextAttemptAt: notificationRuntime.nextAttemptAt,
+  mailLeaseToken: notificationRuntime.mailLeaseToken,
+  mailLeaseExpiresAt: notificationRuntime.mailLeaseExpiresAt,
+  pausedUntil: notificationRuntime.pausedUntil,
+  pauseReason: notificationRuntime.pauseReason,
+  hashKeyChecks: notificationRuntime.hashKeyChecks,
+};
+export type MailRuntimeSubset = Pick<typeof notificationRuntime.$inferSelect, keyof typeof mailRuntimeColumns>;
+export async function lockMailRuntime(tx: DomainTx): Promise<MailRuntimeSubset> {
+  await tx.execute(sql`insert into notification_runtime(id) values(1) on conflict do nothing`);
+  const [runtime] = await tx.select(mailRuntimeColumns).from(notificationRuntime).where(eq(notificationRuntime.id, 1)).for("update");
   return runtime;
 }
 // Caller owns the runtime lock. Pin first-seen versions, never overwrite them.
 // Core writers remain available on mismatch while NOTIFY refuses handoff.
 export async function checkMailHashKeys(tx: DomainTx) {
   const ring = mailHashKeyChecks();
-  const [runtime] = await tx.select().from(notificationRuntime).where(eq(notificationRuntime.id, 1));
+  const [runtime] = await tx.select(mailRuntimeColumns).from(notificationRuntime).where(eq(notificationRuntime.id, 1));
   const stored = runtime.hashKeyChecks;
   const matches = !stored[ring.active] || constantTimeEqual(stored[ring.active], ring.checks[ring.active]);
   const merged = { ...ring.checks, ...stored };
@@ -51,7 +73,7 @@ export async function reserveMailAttempt(tx: DomainTx, input: { to: string; kind
   if (!keysMatch && (input.kind === "notification" || input.kind === "security_notice")) throw new MailFailure("budget");
   const hash = activeRecipientHash(input.to);
   if (await isSuppressed(tx, input.to)) throw new MailFailure("suppressed");
-  const [runtime] = await tx.select().from(notificationRuntime).where(eq(notificationRuntime.id, 1));
+  const [runtime] = await tx.select(mailRuntimeColumns).from(notificationRuntime).where(eq(notificationRuntime.id, 1));
   if ((input.kind === "notification" || input.kind === "security_notice") && runtime.pauseReason && (!runtime.pausedUntil || runtime.pausedUntil > now)) throw new MailFailure("budget");
   const [totals] = await tx.select({
     daily: sql<number>`count(*) filter (where ${mailAttempts.reservedAt} > ${new Date(now.getTime() - dayMs)})`, monthly: count(),
@@ -102,7 +124,7 @@ export async function finalizeMailAttempt(tx: DomainTx, id: string, result: void
   if (failure && (quotaDays || notifyFailure)) {
     const failedAt = now ?? await databaseNow(tx);
     const pausedUntil = quotaDays ? new Date(failedAt.getTime() + quotaDays * dayMs) : null;
-    const [runtime] = await tx.select().from(notificationRuntime).where(eq(notificationRuntime.id, 1));
+    const [runtime] = await tx.select(mailRuntimeColumns).from(notificationRuntime).where(eq(notificationRuntime.id, 1));
     // Keep an active pause unless a later quota reset extends it. In-flight
     // configuration errors preserve that reason/expiry; indefinite pauses
     // still require owner clearance.
@@ -171,24 +193,5 @@ export async function cleanupMail(tx: DomainTx, now: Date) {
   const payloads = await tx.select({ id: notificationDeliveries.id }).from(notificationDeliveries).where(and(lt(notificationDeliveries.expiresAt, now), isNotNull(notificationDeliveries.counts))).limit(100);
   if (payloads.length) await tx.update(notificationDeliveries).set({ counts: null, fingerprint: null, senderFingerprint: null, recipientHash: null, hashKeyVersion: null, evaluatedAt: null,
     signingIssuedAt: null, signingKeyVersion: null }).where(inArray(notificationDeliveries.id, payloads.map(r => r.id)));
-  // Four complete weekly windows plus the current Monday 11:45 UTC window.
-  // Before Monday's boundary the previous window is still current.
-  const windowStart = new Date(now);
-  windowStart.setUTCHours(11,45,0,0);
-  windowStart.setUTCDate(windowStart.getUTCDate() - (windowStart.getUTCDay() + 6) % 7);
-  if (windowStart > now) windowStart.setUTCDate(windowStart.getUTCDate() - 7);
-  const retainFrom = new Date(windowStart.getTime() - 28 * dayMs);
-  const changes = await tx.select({ id: searchChanges.id }).from(searchChanges)
-    .where(lt(searchChanges.occurredAt, retainFrom)).orderBy(searchChanges.occurredAt, searchChanges.id).limit(100);
-  if (changes.length) await tx.delete(searchChanges).where(inArray(searchChanges.id,changes.map(row => row.id)));
-  // Expired content loses its event time; the selection PK survives journal
-  // cleanup, so uncertain or accepted consumption cannot become eligible again.
-  const digestTimes = await tx.select({searchId:notificationDigestItems.searchId,userId:notificationDigestItems.userId,
-    source:notificationDigestItems.source,eventId:notificationDigestItems.eventId}).from(notificationDigestItems)
-    .innerJoin(notificationDeliveries,eq(notificationDigestItems.envelopeId,notificationDeliveries.id))
-    .where(and(lt(notificationDeliveries.expiresAt,now),isNotNull(notificationDigestItems.occurredAt))).limit(100);
-  if (digestTimes.length) await tx.update(notificationDigestItems).set({occurredAt:null}).where(or(...digestTimes.map(row => and(
-    eq(notificationDigestItems.searchId,row.searchId),eq(notificationDigestItems.userId,row.userId),
-    eq(notificationDigestItems.source,row.source),eq(notificationDigestItems.eventId,row.eventId)))));
   return { attempts: attempts.length, receipts: receipts.length, payloads: payloads.length };
 }

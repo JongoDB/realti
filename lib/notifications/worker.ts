@@ -4,7 +4,7 @@ import { notificationDeliveries as deliveries, notificationOpportunities as oppo
 import { mailOrigin } from "../email/config";
 import { mailKeyring } from "../email/keys";
 import type { Mailer } from "../email/mailer";
-import { databaseNow, lockMailRuntime } from "../email/meter";
+import { databaseNow, lockMailRuntime, type MailRuntimeSubset } from "../email/meter";
 import type { DomainTx } from "../plans/commands";
 import { claimNotificationRun, dispatchEnvelope, queueDailyEnvelope, type EnvelopeDependencies } from "./envelopes";
 import { evaluateReminder, readReminderGroup, ReminderScanInterrupted } from "./reminders";
@@ -76,7 +76,7 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
   let batchOn: string | undefined;
   let frozenOnly = false;
   let completed = false;
-  const owns = (runtime: typeof runtimeTable.$inferSelect, now: Date) =>
+  const owns = (runtime: MailRuntimeSubset, now: Date) =>
     runtime.generation === ownedRun.generation && runtime.leaseToken === ownedRun.token &&
     !!runtime.leaseExpiresAt && runtime.leaseExpiresAt > now;
 

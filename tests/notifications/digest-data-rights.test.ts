@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { notificationDigestItems, notificationWarningObservations, notificationOpportunities, notificationDeliveries, notificationPreferences, searchChanges, homes } from "../../lib/db/schema";
-import { cleanupMail } from "../../lib/email/meter";
+import { cleanupCaptureBatch } from "../../lib/notifications/capture-retention";
 import { eraseNotificationData, exportOwnNotifications, notificationDataRights } from "../../lib/notifications/data-rights";
 import { resetApp, insertUser } from "../helpers/db";
 import { datedReminderFixture } from "./reminder-fixtures";
@@ -26,7 +26,7 @@ describe("docs/specs/notifications.md — RLT-56 retention and TRUST",()=>{
     const cutoff=new Date("2026-10-26T11:45:00Z");
     await f.db.insert(searchChanges).values([{searchId:f.searchId,kind:"home.updated",homeId:f.home.id,originId:randomUUID(),captureGeneration:1,occurredAt:cutoff},
       {searchId:f.searchId,kind:"home.updated",homeId:f.home.id,originId:randomUUID(),captureGeneration:1,occurredAt:new Date(cutoff.getTime()-1)}]);
-    await f.db.transaction(tx=>cleanupMail(tx,new Date("2026-11-26T12:00Z")));
+    await cleanupCaptureBatch({db:f.db,now:new Date("2026-11-26T12:00Z")});
     expect((await f.db.select().from(searchChanges)).map(r=>r.occurredAt)).toEqual([cutoff]);
     expect(await f.db.select().from(notificationWarningObservations)).toHaveLength(1);
     expect((await f.db.select().from(notificationDigestItems))[0]).toMatchObject({eventId:f.eventId,outcome:"unknown",occurredAt:null});
@@ -36,7 +36,7 @@ describe("docs/specs/notifications.md — RLT-56 retention and TRUST",()=>{
     const f=await fixture();
     await f.db.insert(searchChanges).values(Array.from({length:100},()=>({searchId:f.searchId,kind:"home.updated",homeId:f.home.id,originId:randomUUID(),captureGeneration:1,occurredAt:new Date("2026-10-01T12:00Z")})));
     await f.db.insert(searchChanges).values({searchId:f.searchId,kind:"home.updated",homeId:f.home.id,originId:randomUUID(),captureGeneration:1,occurredAt:new Date("2026-10-19T11:45Z")});
-    await f.db.transaction(tx=>cleanupMail(tx,new Date("2026-11-23T11:44Z")));
+    await cleanupCaptureBatch({db:f.db,now:new Date("2026-11-23T11:44Z")});
     expect(await f.db.select().from(searchChanges)).toHaveLength(2);
   });
   it("registers all three tables, exports only the recipient baseline and erases search rows before parents",async()=>{
