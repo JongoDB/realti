@@ -22,6 +22,13 @@ let sessionCreatedAt: Date;
 const actor = (userId: string) => ({ userId, sessionCreatedAt });
 const authority = { origin: "https://realti.example", projectId: "rlt140-race" };
 
+type Scheduled = Extract<Awaited<ReturnType<typeof scheduleSearchDeletion>>, { ok: true }>;
+function expectScheduled(result: unknown): asserts result is Scheduled {
+  expect(result).toEqual({
+    ok: true, requestId: expect.any(String), requestedAt: expect.any(Date), purgeAfter: expect.any(Date),
+  });
+}
+
 async function waitingFor(query: string) {
   await vi.waitFor(async () => {
     const result = await observer.query(`select pid from pg_stat_activity
@@ -72,7 +79,7 @@ describe("docs/specs/data-rights.md — search deletion races on disposable Post
     const scheduling = scheduleSearchDeletion(actor(f.people.buyer), f.search.id, "Home", crypto.randomUUID());
     try { await waitingFor('searches.*for update'); }
     finally { release(); await Promise.allSettled([admission, scheduling]); }
-    expect((await scheduling).ok).toBe(true);
+    expectScheduled(await scheduling);
     expect((await observer.query("select address_line from homes where id=$1", [f.home.id])).rows[0].address_line).toBe("Admitted before suspension");
     expect((await observer.query("select deletion_request_id from searches where id=$1", [f.search.id])).rows[0].deletion_request_id).not.toBeNull();
   });
@@ -80,7 +87,7 @@ describe("docs/specs/data-rights.md — search deletion races on disposable Post
   it("returns valid Date values from PostgreSQL for the scheduling and recovery UI", async () => {
     const f = await commandFixture();
     const result = await scheduleSearchDeletion(actor(f.people.buyer), f.search.id, "Home", crypto.randomUUID());
-    if (!result.ok) throw new Error(result.code);
+    expectScheduled(result);
     expect(result.requestedAt).toBeInstanceOf(Date);
     expect(result.purgeAfter).toBeInstanceOf(Date);
     const status = await getSearchDeletionStatus(f.people.buyer, f.search.id);
@@ -107,21 +114,32 @@ describe("docs/specs/data-rights.md — search deletion races on disposable Post
       await blocker.query("rollback");
       await Promise.allSettled([scheduling, ...admissions]);
     }
-    expect((await scheduling).ok).toBe(true);
+    expectScheduled(await scheduling);
     expect(await admissions[0]).toBe(false);
     expect((await observer.query("select address_line from homes where id=$1", [f.home.id])).rows[0].address_line).toBe("1 Main St");
   });
 
   it("scheduling against createSearch at the cap counts the fenced root and leaves undo unconditional", async () => {
     const f = await commandFixture();
-    for (let n = 1; n < 5; n++) expect((await createSearch(f.people.buyer, `Search ${n}`)).ok).toBe(true);
+    for (let n = 1; n < 5; n++) expect(await createSearch(f.people.buyer, `Search ${n}`))
+      .toEqual({ ok: true, searchId: expect.any(String) });
     await blocker.query("begin");
     await blocker.query("select pg_advisory_xact_lock(hashtextextended('realti:own-search:' || $1,0))", [f.people.buyer]);
     const creation = createSearch(f.people.buyer, "Sixth search");
     try {
       await waitingFor('pg_advisory_xact_lock');
-      expect((await scheduleSearchDeletion(actor(f.people.buyer), f.search.id, "Home", crypto.randomUUID())).ok).toBe(true);
-    } finally { await blocker.query("rollback"); await Promise.allSettled([creation]); }
+      // Reproduce a host clock ahead of PostgreSQL without moving the DB clock
+      // or changing timers used for lock observation. The old host-clock actor
+      // makes this same interleaving fail with reauth_required.
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(sessionCreatedAt.getTime() + 60_000));
+      expect(await scheduleSearchDeletion({ userId: f.people.buyer, sessionCreatedAt: new Date() }, f.search.id, "Home", crypto.randomUUID()))
+        .toEqual({ ok: false, code: "reauth_required" });
+      expect((await observer.query("select deletion_request_id from searches where id=$1", [f.search.id])).rows)
+        .toEqual([{ deletion_request_id: null }]);
+      expect((await observer.query("select id from data_deletion_requests")).rows).toEqual([]);
+      expectScheduled(await scheduleSearchDeletion(actor(f.people.buyer), f.search.id, "Home", crypto.randomUUID()));
+    } finally { vi.useRealTimers(); await blocker.query("rollback"); await Promise.allSettled([creation]); }
     expect(await creation).toEqual({ ok: false, code: "search_cap" });
     expect(await undoSearchDeletion(actor(f.people.buyer), f.search.id)).toEqual({ ok: true });
     expect((await observer.query("select count(*)::int as n from searches where owner_user_id=$1", [f.people.buyer])).rows[0].n).toBe(5);
@@ -130,7 +148,7 @@ describe("docs/specs/data-rights.md — search deletion races on disposable Post
   it("undo wins before the deadline: a worker with a stale due candidate cannot reclaim the cancelled request", async () => {
     const f = await commandFixture();
     const scheduled = await scheduleSearchDeletion(actor(f.people.buyer), f.search.id, "Home", crypto.randomUUID());
-    if (!scheduled.ok) throw new Error(scheduled.code);
+    expectScheduled(scheduled);
     await observer.query("insert into data_rights_runtime (worker_origin,project_id,generation) values ($1,$2,1)", [authority.origin, authority.projectId]);
     // A fixture-only trigger holds cancellation after its deadline CAS succeeded,
     // before commit. This gives the actual worker a stale pending candidate.
@@ -164,7 +182,7 @@ describe("docs/specs/data-rights.md — search deletion races on disposable Post
   it("the worker wins the claim: a waiting undo cannot restore an erasing search", async () => {
     const f = await commandFixture();
     const scheduled = await scheduleSearchDeletion(actor(f.people.buyer), f.search.id, "Home", crypto.randomUUID());
-    if (!scheduled.ok) throw new Error(scheduled.code);
+    expectScheduled(scheduled);
     await observer.query("insert into data_rights_runtime (worker_origin,project_id,generation) values ($1,$2,1)", [authority.origin, authority.projectId]);
     await observer.query("update data_deletion_requests set requested_at=now()-interval '8 days',purge_after=now()-interval '1 day' where id=$1", [scheduled.requestId]);
     await observer.query(`create function rlt140_claim_barrier() returns trigger language plpgsql as $$
@@ -200,7 +218,6 @@ describe("docs/specs/data-rights.md — search deletion races on disposable Post
       title: "Confirm closing", reason: "Household task", domain: "general", ownerRole: "buyer", assignedUserId: f.people.buyer,
     });
     const edits: Promise<unknown>[] = [];
-    let outcomes: PromiseSettledResult<unknown>[] = [];
     try {
       await waitingFor('insert into "steps"');
       edits.push(operation === "schedule"
@@ -209,14 +226,13 @@ describe("docs/specs/data-rights.md — search deletion races on disposable Post
       await waitingFor('searches');
     } finally {
       await blocker.query("rollback");
-      outcomes = await Promise.allSettled([step, ...edits]);
+      await Promise.allSettled([step, ...edits]);
       await observer.query("drop trigger rlt140_step_barrier on steps");
       await observer.query("drop function rlt140_step_barrier()");
     }
-    expect(outcomes).toEqual([
-      expect.objectContaining({ status: "fulfilled", value: expect.objectContaining({ ok: true }) }),
-      expect.objectContaining({ status: "fulfilled", value: expect.objectContaining({ ok: true }) }),
-    ]);
+    expect(await step).toEqual({ ok: true, stepId: expect.any(String) });
+    if (operation === "schedule") expectScheduled(await edits[0]);
+    else expect(await edits[0]).toEqual({ ok: true, searchId: f.search.id });
     expect((await observer.query("select assigned_user_id from steps where plan_id in (select id from plans where search_id=$1)", [f.search.id])).rows).toEqual([{ assigned_user_id: f.people.buyer }]);
   });
 });
