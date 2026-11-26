@@ -6,6 +6,9 @@ import { proxy, config } from "../../proxy";
 import { apiFailureSchema, apiResponseSchema } from "../../lib/api/v1/common";
 import { apiRoute } from "../../lib/api/v1/transport";
 import { errorMessage, type ErrorCode } from "../../lib/errors";
+import { requireMember } from "../../lib/authz";
+import { createSearch } from "../../lib/searches/create-search";
+import type { MemoryMailer } from "../../lib/email/memory-mailer";
 import { LimitStorageError } from "../../lib/rate-limits";
 import { setErrorSink } from "../../lib/observability/capture";
 import { buildErrorEvent, type ErrorEvent } from "../../lib/observability/sentry";
@@ -15,6 +18,8 @@ import { setTestRequestHeaders, testRequestHeaders } from "../helpers/request-he
 import { signIn } from "../helpers/session";
 
 let cookie = "";
+let buyerId = "";
+let fixtureMailer: MemoryMailer;
 function request(headers: HeadersInit = { "X-Realti-App": "0.2.0/1", cookie }) {
   return new Request("http://localhost:3000/api/v1/searches/example/homes", { headers });
 }
@@ -29,7 +34,9 @@ const browserHeaders: HeadersInit[] = [
 describe("docs/specs/native-apps.md · RLT-148 shared API transport", () => {
   beforeEach(async () => {
     const { mailer } = await resetApp();
-    await signIn("api-default@example.com", mailer);
+    fixtureMailer = mailer;
+    const buyer = await signIn("api-default@example.com", mailer);
+    buyerId = buyer.userId;
     cookie = testRequestHeaders.current.get("cookie")!;
   });
   afterEach(() => { vi.restoreAllMocks(); });
@@ -69,11 +76,33 @@ describe("docs/specs/native-apps.md · RLT-148 shared API transport", () => {
     expect(authenticated.headers.get("cache-control")).toBe("no-store");
   });
 
-  it("does not turn client IP or identity headers into a session", async () => {
-    const response = await apiRoute(request({ "X-Realti-App": "0.2.0/1", "x-forwarded-for": "192.0.2.10", "x-realti-user-id": "buyer" }), actor =>
-      actor ? { ok: true } : { ok: false, code: "unauthenticated" });
+  it("refuses forged client headers naming a real active buyer without a cookie", async () => {
+    const search = await createSearch(buyerId, "Real header target");
+    if (!search.ok) throw new Error(search.code);
+    const response = await apiRoute(request({
+      "X-Realti-App": "0.2.0/1", "x-forwarded-for": "192.0.2.10", "x-real-ip": "127.0.0.1",
+      "x-vercel-forwarded-for": "192.0.2.11", "x-realti-test-ip": "192.0.2.12", "x-realti-user-id": buyerId,
+    }), actor => requireMember(actor, search.searchId));
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ ok: false, code: "unauthenticated" });
+  });
+
+  it("keeps the valid cookie's buyer identity when client headers name another active buyer", async () => {
+    const first = await createSearch(buyerId, "Forged header owner");
+    if (!first.ok) throw new Error(first.code);
+    const real = await signIn("api-real-cookie@example.com", fixtureMailer);
+    const second = await createSearch(real.userId, "Cookie owner");
+    if (!second.ok) throw new Error(second.code);
+    const response = await apiRoute(request({
+      "X-Realti-App": "0.2.0/1", cookie: testRequestHeaders.current.get("cookie")!,
+      "x-forwarded-for": "192.0.2.10", "x-real-ip": "127.0.0.1",
+      "x-vercel-forwarded-for": "192.0.2.11", "x-realti-test-ip": "192.0.2.12", "x-realti-user-id": buyerId,
+    }), async actor => {
+      const access = await requireMember(actor, second.searchId);
+      return access.ok ? { ok: true, actorUserId: access.userId, role: access.role } : access;
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, data: { actorUserId: real.userId, role: "buyer" } });
   });
 
   it("wraps command success fields and supports empty success", async () => {
@@ -89,10 +118,20 @@ describe("docs/specs/native-apps.md · RLT-148 shared API transport", () => {
     ["remove_failed", 500], ["server_error", 500],
     ["auth_rate", 429], ["email_rate", 429], ["listing_read_rate", 429],
     ["comment_rate", 429], ["invite_rate", 429], ["limit_unavailable", 503],
+    ["invalid_url", 400], ["https_required", 400], ["host_not_allowed", 400],
+    ["photo_type", 400], ["photo_too_large", 400], ["code_invalid", 400], ["code_expired", 400],
+    ["passkey_unknown", 400], ["passkey_failed", 400], ["no_access", 403], ["invite_email_mismatch", 403],
+    ["intake_unreadable", 500], ["illegal_transition", 409], ["stale_step", 409], ["step_read_only", 409],
+    ["generated_step_requires_removal", 409], ["date_ineligible", 409], ["date_review_required", 409],
+    ["date_unresolved", 409], ["stale_proposal", 409], ["stale_review", 409], ["immutable", 409],
+    ["photo_cap", 409], ["invite_revoked", 409], ["invite_expired", 409], ["already_member", 409],
+    ["role_cap", 409], ["search_cap", 409], ["offer_open_exists", 409], ["deal_open_exists", 409], ["criterion_cap", 409],
   ])("maps %s to %i without leaking command extras", async (code, status) => {
     const response = await apiRoute(request(), () => ({ ok: false, code, message: "PRIVATE", homeId: "PRIVATE" }));
     expect(response.status).toBe(status);
-    expect(apiFailureSchema.parse(await response.json())).toEqual({ ok: false, code });
+    const raw = await response.json();
+    expect(raw).toEqual({ ok: false, code });
+    expect(apiFailureSchema.parse(raw)).toEqual({ ok: false, code });
     expect(response.headers.get("cache-control")).toBe("no-store");
     if (status === 429 || status === 503) expect(response.headers.get("Retry-After")).toBe("60");
   });
@@ -149,9 +188,11 @@ describe("docs/specs/native-apps.md · RLT-148 shared API transport", () => {
     } finally { logs.restore(); setErrorSink(() => {}); }
   });
 
-  it("schemas reject unknown codes and extra failure fields", () => {
-    expect(apiFailureSchema.safeParse({ ok: false, code: "unknown" }).success).toBe(false);
-    expect(apiFailureSchema.safeParse({ ok: false, code: "validation", message: "PRIVATE" }).success).toBe(false);
+  it("response schemas tolerate future codes and strip metadata but reject malformed known shapes", () => {
+    expect(apiFailureSchema.parse({ ok: false, code: "future_refusal", retryAfter: 3, message: "extra" })).toEqual({ ok: false, code: "future_refusal" });
+    expect(apiFailureSchema.parse({ ok: false, code: "validation", field: "vote", extra: true })).toEqual({ ok: false, code: "validation", field: "vote" });
+    expect(apiFailureSchema.safeParse({ ok: false, code: 3 }).success).toBe(false);
+    expect(apiFailureSchema.safeParse({ ok: false, code: "validation", field: 3 }).success).toBe(false);
     expect(apiResponseSchema(z.object({ count: z.number() })).safeParse({ ok: true, data: { count: "1" } }).success).toBe(false);
   });
 });

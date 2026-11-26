@@ -5,6 +5,18 @@ import { createSearch } from "../../lib/searches/create-search";
 import { resetApp } from "../helpers/db";
 import { testRequestHeaders } from "../helpers/request-headers";
 import { signIn } from "../helpers/session";
+import { expect } from "vitest";
+import type { z } from "zod";
+
+// Client schemas intentionally strip future fields. Inspect raw server output first
+// so a privacy regression cannot disappear while the response is parsed.
+export async function readServerResponse<T>(response: Response, schema: z.ZodType<T>, dataKeys: readonly string[]) {
+  const raw = await response.json();
+  expect(Object.keys(raw).sort()).toEqual(raw.ok === true ? ["data", "ok"]
+    : Object.hasOwn(raw, "field") ? ["code", "field", "ok"] : ["code", "ok"]);
+  if (raw.ok === true) expect(Object.keys(raw.data).sort()).toEqual([...dataKeys].sort());
+  return schema.parse(raw);
+}
 
 export const apiRoles = ["buyer", "partner", "realtor", "family", "removed", "nonmember", "anonymous"] as const;
 export type ApiRole = typeof apiRoles[number];
