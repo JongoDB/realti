@@ -32,9 +32,12 @@ export function sourceCheckWindow(source: SourceFreshnessInput, now: Date) {
   const annual = annualDeadline <= intervalDeadline;
   const deadline = annual ? annualDeadline : intervalDeadline;
   const opensAt = startOfDay(deadline);
-  // A terminal earlier interval must not consume the independent July 1
-  // obligation. Keep the earliest missed deadline for truthful warnings.
-  const scheduledDay = now >= startOfDay(annualDeadline) ? startOfDay(annualDeadline) : opensAt;
+  // Every July has a separate retry identity, including after an earlier
+  // annual check exhausted its attempts. Keep the earliest warning deadline.
+  const latestJuly = startOfDay(now);
+  latestJuly.setUTCMonth(6, 1);
+  if (latestJuly > now) latestJuly.setUTCFullYear(latestJuly.getUTCFullYear() - 1);
+  const scheduledDay = latestJuly >= july ? latestJuly : opensAt;
   return {
     scheduledDate: scheduledDay.toISOString().slice(0, 10), opensAt, deadline,
     due: now >= opensAt, overdue: now > deadline, annual,
@@ -54,7 +57,13 @@ export function sourceOverdueDeadlines(source: SourceFreshnessInput, now: Date):
   const july = startOfDay(baseline);
   july.setUTCMonth(6, 1);
   if (july <= baseline) july.setUTCFullYear(july.getUTCFullYear() + 1);
-  const annualDeadline = endOfDay(july);
-  return [...new Set([intervalDeadline, annualDeadline].filter(deadline => now > deadline).map(deadline => deadline.getTime()))]
+  const deadlines = new Set<number>();
+  if (now > intervalDeadline) deadlines.add(intervalDeadline.getTime());
+  // One pure date per elapsed year; provider work remains in bounded batches.
+  for (; july <= now; july.setUTCFullYear(july.getUTCFullYear() + 1)) {
+    const annualDeadline = endOfDay(july);
+    if (now > annualDeadline) deadlines.add(annualDeadline.getTime());
+  }
+  return [...deadlines]
     .sort((left, right) => left - right).map(value => new Date(value));
 }
