@@ -8,6 +8,7 @@ import { getDb, setTestDb } from "../../lib/db/client";
 import * as schema from "../../lib/db/schema";
 import { MemoryMailer } from "../../lib/email/memory-mailer";
 import { setMailerForTests } from "../../lib/email/mailer";
+import * as meter from "../../lib/email/meter";
 import { evaluateDigest } from "../../lib/notifications/digest";
 import { reconcileDigestAccess } from "../../lib/notifications/digest-access";
 import { claimNotificationRun, dispatchEnvelope, queueDailyEnvelope, type EnvelopeDependencies } from "../../lib/notifications/envelopes";
@@ -210,5 +211,80 @@ describe("docs/specs/notifications.md — real PG17 digest late-commit and selec
       expect((await pool.query("select id from notification_opportunities where search_id=$1 and user_id=$2 and kind='digest'", [f.searchId, f.userId])).rows).toHaveLength(1);
       await oneFakeHandoff(f, envelopeId, firstBatch);
     } finally { await release(lock, false); await Promise.allSettled([first, second]); }
+  });
+
+  it("waits past admission's lock timeout to refund the unused reservation after the runtime holder releases", async () => {
+    const f = await fixture(); await insertEvent(pool, f);
+    const envelope = await queue(f, firstBatch); expect(envelope).not.toBeNull();
+    const deps = dependencies(firstBatch), run = await claimNotificationRun(deps); expect(run).not.toBeNull();
+    const lock = await holder(), holderPid = (await lock.query("select pg_backend_pid() as pid")).rows[0].pid;
+    let locked!: () => void;
+    const acquired = new Promise<void>(resolve => { locked = resolve; });
+    let lockQuery: Promise<unknown> | undefined;
+    const reserve = meter.reserveMailAttempt;
+    const spy = vi.spyOn(meter, "reserveMailAttempt").mockImplementation(async (...args) => {
+      const attempt = await reserve(...args);
+      if (args[1].envelopeId === envelope!.id) {
+        const claimPid = (await args[0].execute<{ pid: number }>((await import("drizzle-orm")).sql`select pg_backend_pid() as pid`)).rows[0].pid;
+        lockQuery = lock.query("select id from notification_runtime where id=1 for update").then(locked);
+        void lockQuery.catch(() => {});
+        // Queue the holder before allowing the claim to commit. Admission must
+        // then wait behind this actual row lock, rather than a simulated error.
+        await vi.waitFor(async () => {
+          const blockers = (await pool.query("select pg_blocking_pids($1) as pids", [holderPid])).rows[0].pids;
+          expect(blockers).toContain(claimPid);
+        }, { timeout: 1500, interval: 10 });
+      }
+      return attempt;
+    });
+    let settled = false;
+    const sending = dispatchEnvelope(envelope!.id, run!, deps).then(
+      state => { settled = true; return { state }; },
+      error => { settled = true; const failure = error as { code?: string; cause?: { code?: string } };
+        return { error: failure.code ?? failure.cause?.code ?? "unexpected" }; },
+    );
+    try {
+      await acquired;
+      const waiting = async () => (await pool.query<{ pid: number; transaction: string }>(`
+        select a.pid,a.xact_start::text as transaction from pg_stat_activity a
+        where a.datname=current_database() and $1=any(pg_blocking_pids(a.pid))
+          and a.query like '%notification_runtime%'`, [holderPid])).rows;
+      let admission!: { pid: number; transaction: string };
+      await vi.waitFor(async () => {
+        const rows = await waiting(); expect(rows).toHaveLength(1); admission = rows[0];
+      }, { timeout: 1500, interval: 10 });
+      const frozen = (await pool.query(`select signing_issued_at,signing_key_version,fingerprint,counts from notification_deliveries where id=$1`, [envelope!.id])).rows[0];
+      let cleanup!: { pid: number; transaction: string };
+      // The next blocked transaction is the cleanup, after admission's real 2 s
+      // lock timeout and rollback. Backend reuse does not confuse this barrier.
+      await vi.waitFor(async () => {
+        const rows = await waiting();
+        const next = rows.find(row => row.transaction !== admission.transaction);
+        expect(next).toBeDefined(); cleanup = next!;
+      }, { timeout: 3500, interval: 10 });
+      expect(cleanup.transaction).not.toBe(admission.transaction);
+      // Hold cleanup beyond the old 2 s lock timeout, but comfortably inside
+      // its retained 5 s statement timeout. PostgreSQL controls this wall time.
+      await pool.query("select pg_sleep(2.2)");
+      const waitedUntilRelease = !settled;
+      await release(lock, true);
+      const result = await sending;
+      const attempts = (await pool.query("select outcome from mail_attempts where envelope_id=$1", [envelope!.id])).rows;
+      const delivery = (await pool.query(`select state,attempt_count,first_attempt_at,lease_token,lease_expires_at,
+        signing_issued_at,signing_key_version,fingerprint,counts from notification_deliveries where id=$1`, [envelope!.id])).rows[0];
+      const runtime = (await pool.query("select mail_lease_token,mail_lease_expires_at from notification_runtime where id=1")).rows[0];
+      const items = (await pool.query("select event_id,outcome,attempted_at from notification_digest_items where envelope_id=$1", [envelope!.id])).rows;
+      expect({ waitedUntilRelease, result, attempts, runtime, delivery, items }).toMatchObject({
+        waitedUntilRelease: true, result: { state: "pending" }, attempts: [],
+        runtime: { mail_lease_token: null, mail_lease_expires_at: null },
+        delivery: { state: "pending", attempt_count: 0, first_attempt_at: null, lease_token: null, lease_expires_at: null, ...frozen },
+        items: [{ event_id: f.eventId, outcome: "selected", attempted_at: null }],
+      });
+      expect(memory.sent).toHaveLength(0);
+      expect((await pool.query("select attempted_at from notification_opportunities where envelope_id=$1", [envelope!.id])).rows)
+        .toEqual([{ attempted_at: null }]);
+    } finally {
+      spy.mockRestore(); await release(lock, false); await lockQuery; await sending;
+    }
   });
 });

@@ -7,7 +7,7 @@ import type { Mailer } from "../email/mailer";
 import { databaseNow, lockMailRuntime, type MailRuntimeSubset } from "../email/meter";
 import type { DomainTx } from "../plans/commands";
 import { logEvent } from "../log";
-import { claimNotificationRun, dispatchEnvelope, queueDailyEnvelope, type EnvelopeDependencies } from "./envelopes";
+import { claimNotificationRun, dispatchEnvelope, prepareReminderOnlyRetry, queueDailyEnvelope, type EnvelopeDependencies } from "./envelopes";
 import { evaluateReminder, readReminderGroup, ReminderScanInterrupted } from "./reminders";
 import { evaluateDigest, DigestScanInterrupted } from "./digest";
 import { DigestAccessInterrupted } from "./digest-access";
@@ -164,7 +164,6 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
         let processed = false;
         try {
           if (!await discoverGroup(pref.id, true)) { result.code = "stale"; return result; }
-          if (!failedGroups.size && !await checkpoint(pref.id)) { result.code = "stale"; return result; }
           processed = true;
         } catch (error) {
           if (scanInterrupted(error)) break discovery;
@@ -179,6 +178,17 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
             logEvent({ event: "notification.failed", msg: "", code: "unknown" });
           }
         }
+        if (processed && !failedGroups.size) {
+          try {
+            if (!await checkpoint(pref.id)) { result.code = "stale"; return result; }
+          } catch (error) {
+            if (scanInterrupted(error)) break discovery;
+            // Queue already committed. Preserve that selection; only its
+            // checkpoint needs replay, never the digest-free fallback.
+            workFailed = true; failedGroups.add(pref.id);
+            logEvent({ event: "notification.failed", msg: "", code: "unknown" });
+          }
+        }
         // Continue locally, but never checkpoint over a failed preference. The
         // next invocation resumes from the last durable successful prefix.
         cursor = pref.id;
@@ -190,7 +200,40 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
     // Unseen preferences beyond a partial cursor wait for the next invocation;
     // priority is global only once discovery completes. Frozen retries share it.
     const deferred = new Set<string>();
+    const failedClaims = new Set<string>();
     const wait = deps.wait ?? (ms => new Promise(resolve => setTimeout(resolve, ms)));
+    async function readyDelay(envelope: typeof deliveries.$inferSelect) {
+      return getDb().transaction(async tx => {
+        const [runtime] = await tx.select().from(runtimeTable).where(eq(runtimeTable.id, 1));
+        const now = await moment(tx);
+        if (!runtime || !owns(runtime, now) || now.toISOString().slice(0, 10) !== batchOn) return null;
+        return Math.max(0, Math.max(envelope.retryAt?.getTime() ?? 0, envelope.leaseExpiresAt?.getTime() ?? 0,
+          runtime.nextAttemptAt?.getTime() ?? 0, runtime.mailLeaseExpiresAt?.getTime() ?? 0) - now.getTime());
+      });
+    }
+    async function attemptEnvelope(envelope: typeof deliveries.$inferSelect, reminderFallback = false) {
+      let state: string | undefined;
+      dispatching = true;
+      try {
+        if (reminderFallback) await prepareReminderOnlyRetry(envelope.id, ownedRun, foundation);
+        if (canDispatch()) state = await dispatchEnvelope(envelope.id, ownedRun, foundation);
+      } catch (error) {
+        if (scanInterrupted(error)) throw error;
+        workFailed = true; deferred.add(envelope.id); failedClaims.add(envelope.id);
+        logEvent({ event: "notification.failed", msg: "", code: "unknown" });
+      } finally { dispatching = false; }
+      const [after] = await getDb().select().from(deliveries).where(eq(deliveries.id, envelope.id));
+      if (after) {
+        result.attempts += Math.max(0, after.attemptCount - envelope.attemptCount);
+        if (!envelope.firstAttemptAt && after.firstAttemptAt) result.firstAttempts++;
+      }
+      // A dispatch may have committed its attempt before a later exception.
+      // Its durable row still counts toward this invocation's 60-first cap.
+      state ??= after?.state;
+      if (state === "accepted" || state === "delivered") result.accepted++;
+      if (state === "pending" && after?.attemptCount === envelope.attemptCount) deferred.add(envelope.id);
+      return state;
+    }
     while (canDispatch()) {
       const candidates = await getDb().select({ envelope: deliveries,
         priority: sql<number>`coalesce(min(${opportunities.lead}), 4)`,
@@ -204,13 +247,7 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
         .limit(pageSize);
       if (!candidates.length) break;
       const { envelope } = candidates[0];
-      const ready = await getDb().transaction(async tx => {
-        const [runtime] = await tx.select().from(runtimeTable).where(eq(runtimeTable.id, 1));
-        const now = await moment(tx);
-        if (!runtime || !owns(runtime, now) || now.toISOString().slice(0, 10) !== batchOn) return null;
-        return Math.max(0, Math.max(envelope.retryAt?.getTime() ?? 0, envelope.leaseExpiresAt?.getTime() ?? 0,
-          runtime.nextAttemptAt?.getTime() ?? 0, runtime.mailLeaseExpiresAt?.getTime() ?? 0) - now.getTime());
-      });
+      const ready = await readyDelay(envelope);
       if (ready === null) { result.code = "stale"; return result; }
       if (ready + dispatchMargin >= remaining()) { deferred.add(envelope.id); continue; }
       if (ready > 0) {
@@ -218,26 +255,24 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
         // each loop; a long Retry-After stays persisted for the next invocation.
         await wait(Math.min(ready, 1000)); continue;
       }
-      let state: string | undefined;
-      dispatching = true;
-      try { state = await dispatchEnvelope(envelope.id, ownedRun, foundation); }
-      catch (error) {
-        if (scanInterrupted(error)) throw error;
-        workFailed = true; deferred.add(envelope.id);
-        logEvent({ event: "notification.failed", msg: "", code: "unknown" });
-      }
-      finally { dispatching = false; }
-      const [after] = await getDb().select().from(deliveries).where(eq(deliveries.id, envelope.id));
-      if (after) {
-        result.attempts += Math.max(0, after.attemptCount - envelope.attemptCount);
-        if (!envelope.firstAttemptAt && after.firstAttemptAt) result.firstAttempts++;
-      }
-      // A dispatch may have committed its attempt before a later exception.
-      // Its durable row still counts toward this invocation's 60-first cap.
-      state ??= after?.state;
-      if (state === "accepted" || state === "delivered") result.accepted++;
+      const state = await attemptEnvelope(envelope);
       if (state === "stale") { result.code = "stale"; return result; }
-      if (state === "pending" && after?.attemptCount === envelope.attemptCount) deferred.add(envelope.id);
+    }
+    // Normal work has priority. Retry each failed claim at most once, taking a
+    // snapshot so another failure cannot append itself to a poison loop.
+    for (const id of [...failedClaims]) {
+      while (canDispatch()) {
+        const [envelope] = await getDb().select().from(deliveries).where(eq(deliveries.id, id));
+        if (!envelope || !pendingStates.includes(envelope.state)
+          || (!envelope.firstAttemptAt && result.firstAttempts >= firstAttemptLimit)) break;
+        const ready = await readyDelay(envelope);
+        if (ready === null) { result.code = "stale"; return result; }
+        if (ready + dispatchMargin >= remaining()) break;
+        if (ready > 0) { await wait(Math.min(ready, 1000)); continue; }
+        const state = await attemptEnvelope(envelope, true);
+        if (state === "stale") { result.code = "stale"; return result; }
+        break;
+      }
     }
     const [pending] = await getDb().select({ id: deliveries.id }).from(deliveries)
       .where(and(inArray(deliveries.state, pendingStates), frozenOnly ? previousFrozen(batchOn!) : undefined)).limit(1);
