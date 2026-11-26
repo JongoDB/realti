@@ -34,6 +34,22 @@ describe('docs/specs/native-apps.md', () => {
   beforeEach(() => { jest.useFakeTimers(); });
   afterEach(async () => { await jest.runOnlyPendingTimersAsync(); jest.useRealTimers(); });
 
+  it('requires native API 2 for the native homes screen', async () => {
+    const auth = createNativeAuth({ serverOrigin: origin, version: '0.2.0', build: '4', ios: '27', fetcher: async () =>
+      new Response(JSON.stringify({ nativeApi: 1, minAppBuild: 0 }), { headers: { 'content-type': 'application/json' } }) });
+    await expect(auth.initialize()).rejects.toEqual(new ShellFailure('serverUpdate'));
+  });
+
+  it('exposes app identity headers and the live Expo cookie for native API and photos', async () => {
+    const auth = createNativeAuth({ serverOrigin: origin, version: '0.2.0', build: '4', ios: '27', fetcher: async () =>
+      new Response(JSON.stringify({ user: { id: 'u' } }), { headers: { 'content-type': 'application/json', 'set-cookie': 'better-auth.session_token=homes-fixture; Path=/; Max-Age=3600; HttpOnly' } }) });
+    await auth.verifyCode('buyer@example.test', '123456');
+    expect(auth.headers).toEqual({ 'User-Agent': 'RealtiApp/0.2.0 (4; iPhone; iOS 27)', 'X-Realti-App': '0.2.0/4' });
+    expect(await auth.getCookie()).toContain('better-auth.session_token=homes-fixture');
+    await auth.clear();
+    expect(await auth.getCookie()).not.toContain('homes-fixture');
+  });
+
   describe('docs/specs/ci-hardening.md · RLT-30 native limit feedback', () => {
     describe.each([
       ['auth_rate', 61, 'Too many sign-in attempts. Try again in 2 minutes.'],
@@ -105,7 +121,7 @@ describe('docs/specs/native-apps.md', () => {
   });
   it.each([
     [{ nativeApi: 0, minAppBuild: 0 }, 200, 'serverUpdate'],
-    [{ nativeApi: 1, minAppBuild: 5 }, 200, 'appUpdate'],
+    [{ nativeApi: 2, minAppBuild: 5 }, 200, 'appUpdate'],
     [{ nativeApi: 1, minAppBuild: 0 }, 503, 'server'],
     [{}, 200, 'unreachable'],
   ] as const)('maps compatibility %j / %s to the native %s view', async (body, status, kind) => {

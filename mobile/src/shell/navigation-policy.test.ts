@@ -25,4 +25,9 @@ describe('docs/specs/native-apps.md', () => {
     expect(navigationPolicy({ url: `blob:${origin}/image`, resource: true }, origin)).toEqual({ kind: 'web' });
     expect(navigationPolicy({ url: `${origin}/login?callbackUrl=https://evil.test`, isTopFrame: true }, origin)).toEqual({ kind: 'sign-in', to: '/' });
   });
+  it('intercepts only native homes top-frame destinations, preserving query and dropping hash', () => {
+    const path = '/s/12345678-1234-1234-1234-123456789abc?q=Boston';
+    expect(navigationPolicy({ url: `${origin}${path}#anchor`, isTopFrame: true }, origin)).toEqual({ kind: 'native', path });
+    expect(navigationPolicy({ url: `${origin}${path}`, isTopFrame: false }, origin)).toEqual({ kind: 'web' });
+  });
 });

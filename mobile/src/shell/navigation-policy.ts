@@ -1,8 +1,10 @@
 import { safeCallbackPath } from './paths';
+import { nativeRoute } from './routes';
 
 export type NavigationDecision =
   | { kind: 'web' | 'refuse' }
   | { kind: 'sign-in'; to: string }
+  | { kind: 'native'; path: string }
   | { kind: 'incoming' | 'browser' | 'system'; url: string };
 
 export type NavigationRequest = {
@@ -10,6 +12,7 @@ export type NavigationRequest = {
   isTopFrame?: boolean;
   newWindow?: boolean;
   resource?: boolean;
+  navigationType?: string;
 };
 
 export function navigationPolicy(request: NavigationRequest, origin: string): NavigationDecision {
@@ -27,5 +30,7 @@ export function navigationPolicy(request: NavigationRequest, origin: string): Na
     return { kind: 'sign-in', to: safeCallbackPath(url.searchParams.get('callbackUrl'), origin) };
   }
   if (url.pathname === '/app/sign-in') return { kind: 'incoming', url: url.href };
+  const native = top ? nativeRoute(request.url, origin) : null;
+  if (native) return { kind: 'native', path: native.path };
   return { kind: 'web' };
 }

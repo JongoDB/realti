@@ -32,6 +32,8 @@ export function createNativeAuth(options: Options) {
     fetchOptions: { headers, credentials: 'omit', timeout: 20_000, retry: 0, ...(options.fetcher ? { customFetchImpl: options.fetcher } : {}) },
   });
   const gateway = {
+    headers,
+    getCookie: () => client.getCookie(),
     async initialize() {
       await initializeInstall(origin);
       const result = await client.$fetch<{ nativeApi: number; minAppBuild: number }>(`${origin}/api/version`).catch(() => { throw new ShellFailure('unreachable'); });
