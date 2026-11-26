@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { GET } from "../../app/api/v1/searches/[searchId]/homes/route";
 import SearchLayout from "../../app/s/[searchId]/layout";
-import { homesListResponseSchema } from "../../lib/api/v1/homes";
+import { apiResponseSchema } from "../../lib/api/v1/common";
+import { navItemsResponseSchema } from "../../lib/native/bridge";
+import { homesListDataSchema, homesListResponseSchema } from "../../lib/api/v1/homes";
 import { offerIntents } from "../../lib/db/schema";
 import { saveHome } from "../../lib/homes/commands";
 import { createSearch } from "../../lib/searches/create-search";
@@ -77,15 +79,28 @@ describe("docs/specs/native-apps.md · authoritative native homes navigation", (
     expect(plan.find((item: { key: string }) => item.key === "offers").badge).toBe(1);
   });
 
-  it("keeps nav optional for older servers and drops future keys before the five-item cap", async () => {
+  it("keeps nav optional for older servers, filters unknown keys and caps the received array first", async () => {
     const { raw } = await responseFixture();
     const { nav, ...olderData } = raw.data;
     const older = homesListResponseSchema.parse({ ok: true, data: olderData });
     expect(older.ok && older.data.nav).toBeUndefined();
     expect(nav).toHaveLength(5);
-    const parsed = homesListResponseSchema.parse({ ok: true, data: { ...raw.data, nav: [...nav, { key: "future-key", href: "https://untrusted.example", future: true }] } });
+    const future = { key: "future-key", href: "https://untrusted.example", future: true };
+    expect(navItemsResponseSchema.parse([...nav.slice(0, 4), future])).toEqual(nav.slice(0, 4));
+    const six = [...nav, future];
+    expect(navItemsResponseSchema.safeParse(six).success).toBe(false);
+    const parsed = homesListResponseSchema.parse({ ok: true, data: { ...raw.data, nav: six } });
     if (!parsed.ok) throw new Error(parsed.code);
-    expect(parsed.data.nav).toEqual(nav);
+    expect(parsed.data.nav).toBeUndefined();
+    expect(parsed.data.homes).toEqual(raw.data.homes);
+  });
+
+  it("allows an older client without the nav field to parse the additive response", async () => {
+    const { raw } = await responseFixture();
+    const oldClient = apiResponseSchema(homesListDataSchema.omit({ nav: true }));
+    const { nav, ...olderData } = raw.data;
+    expect(nav).toHaveLength(5);
+    expect(oldClient.parse(raw)).toEqual({ ok: true, data: olderData });
   });
 
   it("strips future nav item fields without changing known bridge fields", async () => {
@@ -96,16 +111,22 @@ describe("docs/specs/native-apps.md · authoritative native homes navigation", (
     expect(parsed.data.nav).toEqual(raw.data.nav);
   });
 
-  it("rejects hostile known navigation hrefs and malformed bridge values", async () => {
+  it("drops hostile or malformed navigation while preserving a usable list", async () => {
     const { f, raw } = await responseFixture();
     const base = `/s/${f.searchId}`;
     const item = { key: "homes", label: "Homes", href: base, current: true };
     for (const href of ["https://untrusted.example" + base, "//untrusted.example" + base, "/account", "/s/not-a-uuid", base + "/../account", base + "/%2e%2e/account", base + "\\account", base + "?redirect=external"]) {
-      expect(homesListResponseSchema.safeParse({ ok: true, data: { ...raw.data, nav: [{ ...item, href }] } }).success, href).toBe(false);
+      expect(navItemsResponseSchema.safeParse([{ ...item, href }]).success, href).toBe(false);
+      const parsed = homesListResponseSchema.parse({ ok: true, data: { ...raw.data, nav: [{ ...item, href }] } });
+      expect(parsed.ok && parsed.data.nav, href).toBeUndefined();
+      expect(parsed.ok && parsed.data.homes, href).toEqual(raw.data.homes);
     }
     const sixKnown = ["homes", "offers", "add", "plan", "brief", "people"].map(key => ({ ...item, key }));
     for (const nav of [null, [{}], [{ ...item, current: "yes" }], [{ ...item, badge: 0 }], [{ ...item, label: "x".repeat(41) }], [item, item], sixKnown]) {
-      expect(homesListResponseSchema.safeParse({ ok: true, data: { ...raw.data, nav } }).success).toBe(false);
+      expect(navItemsResponseSchema.safeParse(nav).success).toBe(false);
+      const parsed = homesListResponseSchema.parse({ ok: true, data: { ...raw.data, nav } });
+      expect(parsed.ok && parsed.data.nav).toBeUndefined();
+      expect(parsed.ok && parsed.data.homes).toEqual(raw.data.homes);
     }
   });
 });

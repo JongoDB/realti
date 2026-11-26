@@ -43,7 +43,7 @@ describe('docs/specs/native-apps.md', () => {
       requests.push(request.url!);
       const aasa = { applinks: { details: [{ appIDs: ['TEAM123456.com.jongodb.realti'] }] }, webcredentials: { apps: ['TEAM123456.com.jongodb.realti'] } };
       response.writeHead(200, { 'content-type': 'application/json' });
-      response.end(JSON.stringify(request.url === '/version' ? { appVersion: '0.2.0', appCommit: head.slice(0, 7), nativeApi: 1, minAppBuild: 8 } : aasa));
+      response.end(JSON.stringify(request.url === '/version' ? { appVersion: '0.2.0', appCommit: head.slice(0, 7), nativeApi: 2, minAppBuild: 8 } : aasa));
     });
     try {
       const port = await listen(server);

@@ -25,7 +25,7 @@ function fixture() {
         status: state.invalid === 'http' ? 503 : state.invalid === 'redirect' && cdn ? 302 : 200,
         json: async () => url.endsWith('/api/version') ? {
           appVersion: state.invalid === 'version' ? '9.0.0' : '0.2.0', appCommit: state.invalid === 'commit' ? 'abcdef0' : head.slice(0, 7),
-          nativeApi: state.invalid === 'api' ? 0 : 1, minAppBuild: state.invalid === 'build' ? 99 : 0,
+          nativeApi: state.invalid === 'api' ? 1 : 2, minAppBuild: state.invalid === 'build' ? 99 : 0,
         } : site,
       };
     },
