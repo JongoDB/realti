@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { AppState, Linking, Share } from 'react-native';
 import { openBrowserAsync } from 'expo-web-browser';
-import { ShellWebView } from './web-view';
+import { ShellWebView, type NativePageOptions } from './web-view';
 import { assignScript, navigateScript, pageScript } from './bridge';
 import { playHaptic } from './haptics';
+import { HomesList } from '../screens/homes-list';
+import { homesFixture } from '../screens/homes-list.fixture';
 
 const mockInjectJavaScript = jest.fn();
 const mockReload = jest.fn();
@@ -22,11 +24,216 @@ jest.mock('react-native-webview', () => {
 const origin = 'https://realti-beta.jondevs.com';
 
 describe('docs/specs/native-apps.md', () => {
-  beforeEach(() => { mockInjectJavaScript.mockClear(); mockReload.mockClear(); jest.mocked(playHaptic).mockClear(); jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() }); });
+  beforeEach(() => { mockInjectJavaScript.mockClear(); mockReload.mockClear(); jest.mocked(playHaptic).mockClear(); jest.spyOn(AppState, 'addEventListener').mockClear().mockReturnValue({ remove: jest.fn() }); });
   afterEach(() => { jest.restoreAllMocks(); });
   const props = { source: { uri: `${origin}/account` }, origin, version: '0.2.0', build: '4', login: jest.fn(), incoming: jest.fn(), unauthorized: jest.fn(), recordPage: jest.fn(), retryHandoff: jest.fn(), committed: jest.fn() };
   const root = '/s/12345678-1234-1234-1234-123456789abc';
   const chrome = JSON.stringify({ version: 1, type: 'chrome', nav: [{ key: 'homes', label: 'Homes', href: root, current: true }] });
+  const nativeRenderer = () => {
+    const headers = { 'X-Realti-App': '0.2.0/4' };
+    const getCookie = async () => 'better-auth.session_token=fixture';
+    return function NativeHomes(options: NativePageOptions) { return <HomesList {...options} key={new URL(options.path, origin).pathname} origin={origin} headers={headers} getCookie={getCookie} unauthorized={props.unauthorized} />; };
+  };
+
+  it('commits a native handoff redirect before one API load and never loads a homes backing document', async () => {
+    const data = homesFixture();
+    const nativePath = `/s/${data.searchId}?view=turn`;
+    const source = { uri: `${origin}/api/native/handoff?to=${encodeURIComponent(nativePath)}`, headers: { 'X-Realti-Handoff': 'once' } };
+    const committed = jest.fn();
+    const fetcher = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ ok: true, data }), { headers: { 'content-type': 'application/json' } }));
+    const renderNativePage = jest.fn(nativeRenderer());
+    await render(<ShellWebView {...props} source={source} committed={committed} renderNativePage={renderNativePage} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: source.uri } }));
+    let allowed: boolean | undefined;
+    await act(async () => { allowed = view.props.onShouldStartLoadWithRequest({ url: `${origin}${nativePath}`, isTopFrame: true, navigationType: 'other' }); });
+    expect(allowed).toBe(false);
+    expect(committed).toHaveBeenCalledWith(source);
+    expect(await screen.findByRole('button', { name: 'More actions for 123 Pine St' })).toBeTruthy();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(renderNativePage.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ bottomInset: 34, onNav: expect.any(Function) }));
+    expect(fetcher.mock.calls[0][0]).toBe(`${origin}/api/v1/searches/${data.searchId}/homes?view=turn`);
+    expect(view.props.source).toBe(source);
+    expect(mockInjectJavaScript).not.toHaveBeenCalled();
+  });
+
+  it('keeps the existing web document untouched while native homes refreshes after ten minutes', async () => {
+    jest.useFakeTimers();
+    const fetcher = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ ok: true, data: homesFixture() }), { headers: { 'content-type': 'application/json' } }));
+    const renderNativePage = nativeRenderer();
+    const rendered = await render(<ShellWebView {...props} renderNativePage={renderNativePage} refreshRequest={0} />);
+    try {
+      const view = screen.getByTestId('realti-web-view');
+      await act(async () => view.props.onMessage({ nativeEvent: { url: props.source.uri, data: chrome } }));
+      await act(async () => view.props.onLoadEnd({ nativeEvent: { url: props.source.uri } }));
+      await act(async () => view.props.onShouldStartLoadWithRequest({ url: `${origin}/s/${homesFixture().searchId}`, isTopFrame: true }));
+      expect(await screen.findByRole('button', { name: 'More actions for 123 Pine St' })).toBeTruthy();
+      expect(view.props.source).toBe(props.source);
+      const listeners = jest.mocked(AppState.addEventListener).mock.calls.map(call => call[1]);
+      await act(async () => { for (const listener of listeners) listener('background'); });
+      await act(async () => jest.advanceTimersByTime(600_000));
+      await act(async () => { for (const listener of listeners) listener('active'); });
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      await rendered.rerender(<ShellWebView {...props} renderNativePage={renderNativePage} refreshRequest={1} />);
+      expect(fetcher).toHaveBeenCalledTimes(3);
+      expect(mockInjectJavaScript).not.toHaveBeenCalled();
+      expect(mockReload).not.toHaveBeenCalled();
+    } finally { await rendered.unmount(); jest.useRealTimers(); }
+  });
+
+  it('does not commit native handoff from an API arrival, a stale redirect, or a failed handoff', async () => {
+    const source = { uri: `${origin}/api/native/handoff?to=${encodeURIComponent(root)}`, headers: { 'X-Realti-Handoff': 'once' } };
+    const committed = jest.fn();
+    const fetcher = jest.spyOn(globalThis, 'fetch');
+    await render(<ShellWebView {...props} source={source} committed={committed} renderNativePage={nativeRenderer()} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onShouldStartLoadWithRequest({ url: `${origin}${root}`, isTopFrame: true }));
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: source.uri } }));
+    expect(committed).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: source.uri } }));
+    await act(async () => view.props.onError({ nativeEvent: { url: source.uri } }));
+    await act(async () => view.props.onShouldStartLoadWithRequest({ url: `${origin}${root}`, isTopFrame: true }));
+    expect(committed).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('defers a terminated hidden web process until a native action opens a fresh web document', async () => {
+    const data = homesFixture();
+    const nativePath = `/s/${data.searchId}`;
+    const source = { uri: `${origin}/api/native/handoff?to=${encodeURIComponent(nativePath)}`, headers: { 'X-Realti-Handoff': 'once' } };
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ ok: true, data }), { headers: { 'content-type': 'application/json' } }));
+    await render(<ShellWebView {...props} source={source} renderNativePage={nativeRenderer()} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: source.uri } }));
+    await act(async () => view.props.onShouldStartLoadWithRequest({ url: `${origin}${nativePath}`, isTopFrame: true }));
+    expect(await screen.findByRole('button', { name: 'Open home, 123 Pine St' })).toBeTruthy();
+    await act(async () => view.props.onContentProcessDidTerminate());
+    expect(mockReload).not.toHaveBeenCalled();
+    expect(mockInjectJavaScript).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Open home, 123 Pine St' }));
+    const next = screen.getByTestId('realti-web-view');
+    expect(next).not.toBe(view);
+    expect(next.props.source).toEqual({ uri: `${origin}${nativePath}/homes/${data.homes[0].id}` });
+  });
+
+  it('requests a fresh handoff on retry after a native-only landing without reloading the used handoff', async () => {
+    const source = { uri: `${origin}/api/native/handoff?to=${encodeURIComponent(root)}`, headers: { 'X-Realti-Handoff': 'once' } };
+    const retryHandoff = jest.fn();
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ ok: true, data: homesFixture() }), { headers: { 'content-type': 'application/json' } }));
+    await render(<ShellWebView {...props} source={source} retryHandoff={retryHandoff} renderNativePage={nativeRenderer()} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: source.uri } }));
+    await act(async () => view.props.onShouldStartLoadWithRequest({ url: `${origin}${root}`, isTopFrame: true }));
+    expect(await screen.findByRole('button', { name: 'Open home, 123 Pine St' })).toBeTruthy();
+    await act(async () => view.props.onFileDownload({ nativeEvent: { downloadUrl: `${origin}/download` } }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(retryHandoff).toHaveBeenCalledTimes(1);
+    expect(mockReload).not.toHaveBeenCalled();
+  });
+
+  it('publishes a realtor Offers badge from the native API through onNav to the accessible tab bar', async () => {
+    const data = homesFixture('realtor');
+    data.nav = [
+      { key: 'homes', label: 'Homes', href: `/s/${data.searchId}`, current: true },
+      { key: 'offers', label: 'Offers', href: `/s/${data.searchId}/offers`, current: false, badge: 3 },
+    ];
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ ok: true, data }), { headers: { 'content-type': 'application/json' } }));
+    await render(<ShellWebView {...props} renderNativePage={nativeRenderer()} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: props.source.uri } }));
+    await act(async () => view.props.onShouldStartLoadWithRequest({ url: `${origin}/s/${data.searchId}`, isTopFrame: true }));
+    expect(await screen.findByRole('button', { name: 'Offers, 3 waiting', selected: false })).toBeTruthy();
+    expect(screen.getByTestId('native-tab-offers').props.accessibilityState.selected).toBe(false);
+  });
+
+  it('refreshes an unchanged native path for repeated incoming navigation and combines passkey refresh requests', async () => {
+    const data = homesFixture();
+    const url = `${origin}/s/${data.searchId}?view=turn`;
+    const renderNativePage = nativeRenderer();
+    const fetcher = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ ok: true, data }), { headers: { 'content-type': 'application/json' } }));
+    const rendered = await render(<ShellWebView {...props} renderNativePage={renderNativePage} refreshRequest={0} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: props.source.uri } }));
+    await act(async () => view.props.onShouldStartLoadWithRequest({ url, isTopFrame: true }));
+    expect(await screen.findByRole('button', { name: 'More actions for 123 Pine St' })).toBeTruthy();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const navigation = { url };
+    await rendered.rerender(<ShellWebView {...props} navigation={navigation} renderNativePage={renderNativePage} refreshRequest={0} />);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await rendered.rerender(<ShellWebView {...props} navigation={navigation} renderNativePage={renderNativePage} refreshRequest={1} />);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(new Set(fetcher.mock.calls.map(([url]) => url)).size).toBe(1);
+    expect(mockInjectJavaScript).not.toHaveBeenCalled();
+    expect(view.props.source).toBe(props.source);
+  });
+
+  it('does not navigate or refresh the hidden document, or use its stale chrome for a pending detail', async () => {
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ ok: true, data: homesFixture() }), { headers: { 'content-type': 'application/json' } }));
+    await render(<ShellWebView {...props} renderNativePage={nativeRenderer()} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onMessage({ nativeEvent: { url: props.source.uri, data: chrome } }));
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: props.source.uri } }));
+    await act(async () => view.props.onShouldStartLoadWithRequest({ url: `${origin}/s/${homesFixture().searchId}`, isTopFrame: true }));
+    expect(await screen.findByRole('button', { name: 'Open home, 123 Pine St' })).toBeTruthy();
+    await act(async () => { expect(view.props.onShouldStartLoadWithRequest({ url: `${origin}/account?background=1`, isTopFrame: true })).toBe(false); });
+    await fireEvent.press(screen.getByRole('button', { name: 'Open home, 123 Pine St' }));
+    expect(mockInjectJavaScript).toHaveBeenLastCalledWith(navigateScript(`/s/${homesFixture().searchId}/homes/${homesFixture().homes[0].id}`, 'push'));
+    await act(async () => view.props.onMessage({ nativeEvent: { url: props.source.uri, data: chrome } }));
+    expect(screen.queryByRole('button', { name: 'Homes' })).toBeNull();
+    expect(view.props.source).toBe(props.source);
+  });
+
+  it('uses API chrome and keeps native selection separate from the retained web document', async () => {
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ ok: true, data: homesFixture() }), { headers: { 'content-type': 'application/json' } }));
+    await render(<ShellWebView {...props} renderNativePage={nativeRenderer()} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: props.source.uri } }));
+    await act(async () => view.props.onShouldStartLoadWithRequest({ url: `${origin}/s/${homesFixture().searchId}`, isTopFrame: true }));
+    expect(await screen.findByRole('button', { name: 'More actions for 123 Pine St' })).toBeTruthy();
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: props.source.uri, navigationType: 'other' } }));
+    await act(async () => view.props.onMessage({ nativeEvent: { url: props.source.uri, data: JSON.stringify({ version: 1, type: 'chrome', nav: null }) } }));
+    expect(screen.getByRole('button', { name: 'Homes', selected: true })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Homes', selected: true }));
+    expect(mockInjectJavaScript).not.toHaveBeenCalledWith(pageScript('scrollTop'));
+    expect(playHaptic).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'More actions for 123 Pine St' }));
+    await fireEvent.press(screen.getByRole('menuitem', { name: 'Select' }));
+    expect(screen.queryByRole('button', { name: 'Homes' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Homes', selected: true })).toBeTruthy();
+  });
+
+  it.each(['link', 'native Back', 'gesture'])('restores the native query from detail via %s without loading homes documents', async action => {
+    const data = homesFixture();
+    const nativePath = `/s/${data.searchId}?view=turn`;
+    const detail = `/s/${data.searchId}/homes/${data.homes[0].id}`;
+    const source = { uri: `${origin}/api/native/handoff?to=${encodeURIComponent(nativePath)}`, headers: { 'X-Realti-Handoff': 'once' } };
+    const committed = jest.fn();
+    const fetcher = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ ok: true, data }), { headers: { 'content-type': 'application/json' } }));
+    await render(<ShellWebView {...props} source={source} committed={committed} renderNativePage={nativeRenderer()} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: source.uri } }));
+    await act(async () => view.props.onShouldStartLoadWithRequest({ url: `${origin}${nativePath}`, isTopFrame: true }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Open home, 123 Pine St' }));
+    expect(screen.getByTestId('realti-web-view').props.source).toEqual({ uri: `${origin}${detail}` });
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: `${origin}${detail}` } }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${detail}` }));
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${detail}` } }));
+    expect(screen.queryByTestId('native-homes-list')).toBeNull();
+    if (action === 'native Back') await fireEvent.press(screen.getByRole('button', { name: 'Back to homes' }));
+    else await act(async () => {
+      expect(view.props.onShouldStartLoadWithRequest({ url: action === 'link' ? `${origin}/s/${data.searchId}` : `${origin}/account`, isTopFrame: true, navigationType: action === 'gesture' ? 'backforward' : 'click' })).toBe(false);
+    });
+    expect(await screen.findByRole('button', { name: 'More actions for 123 Pine St' })).toBeTruthy();
+    expect(props.recordPage).toHaveBeenLastCalledWith(nativePath);
+    expect(screen.getByTestId('realti-web-view', { includeHiddenElements: true }).props.source).toEqual({ uri: `${origin}${detail}` });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls.every(([url]) => String(url).startsWith(`${origin}/api/v1/searches/`))).toBe(true);
+    expect(committed).toHaveBeenCalledTimes(1);
+    expect(mockReload).not.toHaveBeenCalled();
+    expect(mockInjectJavaScript).not.toHaveBeenCalled();
+  });
 
   it.each(['#confirmation-one', '#'])('keeps tabs and bridge readiness when the same fragment %s is tapped twice', async fragment => {
     const url = `${origin}${root}/plan/intake`;
@@ -217,8 +424,8 @@ describe('docs/specs/native-apps.md', () => {
   });
   it('loads accepted incoming and repeated new-window URLs beyond the bounded router contract', async () => {
     const rendered = await render(<ShellWebView {...props} />);
-    const url = `${origin}/s/12345678-1234-1234-1234-123456789abc?q=${'a'.repeat(160)}`;
-    await act(async () => screen.getByTestId('realti-web-view').props.onMessage({ nativeEvent: { url: origin, data: '{"version":1,"type":"chrome","nav":null}' } }));
+    const url = `${origin}/account?q=${'a'.repeat(210)}`;
+    await act(async () => screen.getByTestId('realti-web-view').props.onMessage({ nativeEvent: { url: screen.getByTestId('realti-web-view').props.source.uri, data: '{"version":1,"type":"chrome","nav":null}' } }));
     await rendered.rerender(<ShellWebView {...props} navigation={{ url }} />);
     const view = screen.getByTestId('realti-web-view');
     await act(async () => view.props.onOpenWindow({ nativeEvent: { targetUrl: url } }));
@@ -231,7 +438,7 @@ describe('docs/specs/native-apps.md', () => {
     const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: Share.dismissedAction, activityType: undefined });
     const addPasskey = jest.fn();
     await render(<ShellWebView {...props} addPasskey={addPasskey} />);
-    const message = async (data: object, url = origin) => act(async () => screen.getByTestId('realti-web-view').props.onMessage({ nativeEvent: { url, data: JSON.stringify(data) } }));
+    const message = async (data: object, url = props.source.uri) => act(async () => screen.getByTestId('realti-web-view').props.onMessage({ nativeEvent: { url, data: JSON.stringify(data) } }));
     const nav = [{ key: 'homes', label: 'Homes', href: '/s/12345678-1234-1234-1234-123456789abc', current: true }];
     await message({ version: 1, type: 'chrome', nav });
     expect(screen.getByRole('button', { name: 'Homes', selected: true })).toBeTruthy();
@@ -276,7 +483,7 @@ describe('docs/specs/native-apps.md', () => {
     try {
       await render(<ShellWebView {...props} />);
       const view = screen.getByTestId('realti-web-view');
-    await act(async () => view.props.onMessage({ nativeEvent: { url: origin, data: '{"version":1,"type":"chrome","nav":null}' } }));
+    await act(async () => view.props.onMessage({ nativeEvent: { url: screen.getByTestId('realti-web-view').props.source.uri, data: '{"version":1,"type":"chrome","nav":null}' } }));
       await act(async () => view.props.onLoadStart({ nativeEvent: { url: `${origin}/account` } }));
       await act(async () => jest.advanceTimersByTime(19_999));
       expect(screen.queryByText("Couldn't reach Realti")).toBeNull();
@@ -342,7 +549,7 @@ describe('docs/specs/native-apps.md', () => {
     const source = { uri: `${origin}/api/native/handoff?to=%2F`, headers: { 'X-Realti-Handoff': 'one' } };
     await render(<ShellWebView retryHandoff={jest.fn()} committed={jest.fn()} source={source} origin={origin} version="0.2.0" build="4" login={login} incoming={incoming} unauthorized={jest.fn()} recordPage={jest.fn()} />);
     const view = screen.getByTestId('realti-web-view');
-    await act(async () => view.props.onMessage({ nativeEvent: { url: origin, data: '{"version":1,"type":"chrome","nav":null}' } }));
+    await act(async () => view.props.onMessage({ nativeEvent: { url: screen.getByTestId('realti-web-view').props.source.uri, data: '{"version":1,"type":"chrome","nav":null}' } }));
     expect(view.props).toMatchObject({
       source, originWhitelist: ['*'], contentInsetAdjustmentBehavior: 'never',
       allowsBackForwardNavigationGestures: true, pullToRefreshEnabled: true,
@@ -368,7 +575,7 @@ describe('docs/specs/native-apps.md', () => {
     await render(<ShellWebView retryHandoff={jest.fn()} committed={jest.fn()} source={source} origin={origin} version="0.2.0" build="4" login={jest.fn()} incoming={jest.fn()} unauthorized={jest.fn()} recordPage={jest.fn()} />);
     const url = `${origin}/account?note="quoted"&name=O'Brien`;
     const view = screen.getByTestId('realti-web-view');
-    await act(async () => view.props.onMessage({ nativeEvent: { url: origin, data: '{"version":1,"type":"chrome","nav":null}' } }));
+    await act(async () => view.props.onMessage({ nativeEvent: { url: screen.getByTestId('realti-web-view').props.source.uri, data: '{"version":1,"type":"chrome","nav":null}' } }));
     await act(async () => view.props.onOpenWindow({ nativeEvent: { targetUrl: url } }));
     view.props.onNavigationStateChange({ url: `${origin}/` });
     await act(async () => view.props.onOpenWindow({ nativeEvent: { targetUrl: url } }));
@@ -383,7 +590,7 @@ describe('docs/specs/native-apps.md', () => {
     const source = { uri: `${origin}/api/native/handoff?to=%2F`, headers: { 'X-Realti-Handoff': 'once' } };
     const props = { source, origin, version: '0.2.0', build: '4', login: jest.fn(), incoming: jest.fn(), unauthorized: jest.fn(), recordPage: jest.fn(), retryHandoff: jest.fn(), committed: jest.fn() };
     const rendered = await render(<ShellWebView {...props} />);
-    await act(async () => screen.getByTestId('realti-web-view').props.onMessage({ nativeEvent: { url: origin, data: '{"version":1,"type":"chrome","nav":null}' } }));
+    await act(async () => screen.getByTestId('realti-web-view').props.onMessage({ nativeEvent: { url: screen.getByTestId('realti-web-view').props.source.uri, data: '{"version":1,"type":"chrome","nav":null}' } }));
     const url = `${origin}/invite/again`;
     await rendered.rerender(<ShellWebView {...props} navigation={{ url }} />);
     screen.getByTestId('realti-web-view').props.onNavigationStateChange({ url: `${origin}/account` });
@@ -398,7 +605,7 @@ describe('docs/specs/native-apps.md', () => {
     const unauthorized = jest.fn();
     await render(<ShellWebView retryHandoff={jest.fn()} committed={jest.fn()} source={{ uri: `${origin}/` }} origin={origin} version="0.2.0" build="4" login={jest.fn()} incoming={jest.fn()} unauthorized={unauthorized} recordPage={jest.fn()} />);
     const view = screen.getByTestId('realti-web-view');
-    await act(async () => view.props.onMessage({ nativeEvent: { url: origin, data: '{"version":1,"type":"chrome","nav":null}' } }));
+    await act(async () => view.props.onMessage({ nativeEvent: { url: screen.getByTestId('realti-web-view').props.source.uri, data: '{"version":1,"type":"chrome","nav":null}' } }));
     expect(view.props.onShouldStartLoadWithRequest({ url: 'mailto:a@example.test', isTopFrame: true })).toBe(false);
     expect(open).toHaveBeenCalledWith('mailto:a@example.test');
     view.props.onHttpError({ nativeEvent: { url: `${origin}/`, statusCode: 401 } });
@@ -419,12 +626,31 @@ describe('docs/specs/native-apps.md', () => {
     const login = jest.fn();
     await render(<ShellWebView retryHandoff={jest.fn()} committed={jest.fn()} source={{ uri: `${origin}/account` }} origin={origin} version="0.2.0" build="4" login={login} incoming={jest.fn()} unauthorized={jest.fn()} recordPage={jest.fn()} />);
     const view = screen.getByTestId('realti-web-view');
-    await act(async () => view.props.onMessage({ nativeEvent: { url: origin, data: '{"version":1,"type":"chrome","nav":null}' } }));
+    await act(async () => view.props.onMessage({ nativeEvent: { url: screen.getByTestId('realti-web-view').props.source.uri, data: '{"version":1,"type":"chrome","nav":null}' } }));
     const url = `${origin}/login?callbackUrl=%2Fs%2Fabc`;
     view.props.onNavigationStateChange({ url });
     expect(login).toHaveBeenCalledWith('/s/abc');
     view.props.onShouldStartLoadWithRequest({ url, isTopFrame: true });
     view.props.onNavigationStateChange({ url });
     expect(login).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('docs/specs/native-apps.md · real loads of an unchanged URL', () => {
+  it('starts the twenty-second timer for the same URL without a fragment', async () => {
+    jest.useFakeTimers();
+    const origin = 'https://realti-beta.jondevs.com';
+    const source = { uri: `${origin}/account` };
+    const rendered = await render(<ShellWebView source={source} origin={origin} version="0.2.0" build="4" login={jest.fn()} incoming={jest.fn()} unauthorized={jest.fn()} recordPage={jest.fn()} retryHandoff={jest.fn()} committed={jest.fn()} />);
+    try {
+      const view = screen.getByTestId('realti-web-view');
+      await act(async () => view.props.onMessage({ nativeEvent: { url: source.uri, data: JSON.stringify({ version: 1, type: 'chrome', nav: [{ key: 'homes', label: 'Homes', href: '/s/12345678-1234-1234-1234-123456789abc', current: true }] }) } }));
+      await act(async () => view.props.onLoadEnd({ nativeEvent: { url: source.uri } }));
+      expect(screen.getByRole('button', { name: 'Homes' })).toBeTruthy();
+      await act(async () => view.props.onLoadStart({ nativeEvent: { url: source.uri, navigationType: 'other' } }));
+      expect(screen.queryByRole('button', { name: 'Homes' })).toBeNull();
+      await act(async () => jest.advanceTimersByTime(20_000));
+      expect(screen.getByText("Couldn't reach Realti")).toBeTruthy();
+    } finally { await rendered.unmount(); jest.useRealTimers(); }
   });
 });

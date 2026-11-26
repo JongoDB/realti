@@ -4,7 +4,7 @@ import { serverConfig } from './servers';
 describe('docs/specs/native-apps.md — local HTTPS smoke configuration', () => {
   it('uses HTTPS only when the local scheme requests it', () => {
     expect(serverConfig('local', '3340', 'https')).toEqual({
-      server: 'local', serverOrigin: 'https://localhost:3340', minNativeApi: 1,
+      server: 'local', serverOrigin: 'https://localhost:3340', minNativeApi: 2,
     });
     expect(serverConfig('local', '3340').serverOrigin).toBe('http://localhost:3340');
     expect(serverConfig('local', '3341', 'http').serverOrigin).toBe('http://localhost:3341');
@@ -48,7 +48,7 @@ describe('docs/specs/native-apps.md — local HTTPS smoke configuration', () => 
     it('passes the HTTPS public origin into the local smoke config', () => {
       const result = config({ REALTI_SERVER: 'local', REALTI_LOCAL_PORT: '3340', REALTI_LOCAL_SCHEME: 'https',
         REALTI_SMOKE: '1', APPLE_TEAM_ID: 'TEAM123456' });
-      expect(result.extra).toEqual({ server: 'local', serverOrigin: 'https://localhost:3340', minNativeApi: 1 });
+      expect(result.extra).toEqual({ server: 'local', serverOrigin: 'https://localhost:3340', minNativeApi: 2 });
       expect(result.ios?.associatedDomains).toEqual(['applinks:localhost:3340', 'webcredentials:localhost:3340']);
       expect(result.ios?.entitlements).toEqual({
         'application-identifier': 'TEAM123456.com.jongodb.realti',

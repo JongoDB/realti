@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Linking, Share, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AppState, Linking, Pressable, Share, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openBrowserAsync } from 'expo-web-browser';
 import { WebView } from 'react-native-webview';
@@ -11,13 +11,26 @@ import { ErrorView, type ShellErrorKind } from './errors';
 import { playHaptic } from './haptics';
 import { navigationPolicy, type NavigationRequest } from './navigation-policy';
 import { TabBar } from './tab-bar';
+import { HybridHistory, nativeNavigationScript, nativeRoute, type HybridEntry } from './routes';
+import { frameCopy } from '../../../lib/copy';
+import { nativeShellCopy } from '../../../lib/copy/native';
 
+export type NativePageOptions = {
+  path: string;
+  navigate(href: string, mode: 'replace' | 'push'): void;
+  scrollRequest: number;
+  bottomInset?: number;
+  refreshRequest?: number;
+  onSelectionChange(active: boolean): void;
+  onNav?(nav: NavItem[]): void;
+};
 type Props = {
   source: HandoffSource | { uri: string }; origin: string; version: string; build: string;
   navigation?: PageNavigation;
   login(to: string): void; incoming(url: string): void; unauthorized(): void; recordPage(path: string): void;
   addPasskey?(): void;
   refreshRequest?: number;
+  renderNativePage?(options: NativePageOptions): ReactNode;
   retryHandoff(): void;
   committed(source: Props['source']): void;
 };
@@ -29,11 +42,23 @@ function isSameDocumentNavigation(previous: string, next: string) {
     return before.href === after.href;
   } catch { return false; }
 }
-export function ShellWebView({ source, navigation, origin, version, build, login, incoming, unauthorized, recordPage, addPasskey, refreshRequest, retryHandoff, committed }: Props) {
+export function ShellWebView({ source, navigation, origin, version, build, login, incoming, unauthorized, recordPage, addPasskey, refreshRequest, retryHandoff, committed, renderNativePage }: Props) {
   const webView = useRef<WebView<unknown>>(null);
   const insets = useSafeAreaInsets();
   const [nav, setNav] = useState<NavItem[] | null>(null);
   const [error, setError] = useState<ShellErrorKind | null>(null);
+  const [pagePath, setPagePath] = useState<string | null>(null);
+  const [webSource, setWebSource] = useState<Props['source']>(source);
+  const [webGeneration, setWebGeneration] = useState(0);
+  const [nativeNav, setNativeNav] = useState<NavItem[] | null>(null);
+  const [nativeSelection, setNativeSelection] = useState(false);
+  const [scrollRequest, setScrollRequest] = useState(0);
+  const [nativeRefreshRequests, setNativeRefreshRequests] = useState(0);
+  const [loadedSource, setLoadedSource] = useState(source);
+  const [backTarget, setBackTarget] = useState<HybridEntry | null>(null);
+  if (loadedSource !== source) {
+    setLoadedSource(source); setPagePath(null); setNativeSelection(false); setNativeNav(null); setWebSource(source); setBackTarget(null); setNav(null); setError(null); setNativeRefreshRequests(0);
+  }
   const download = useRef<string | null>(null);
   const intercepted = useRef<string | null>(null);
   const loadingURL = useRef(source.uri);
@@ -47,6 +72,15 @@ export function ShellWebView({ source, navigation, origin, version, build, login
   const pendingRefresh = useRef(false);
   const previousRefreshRequest = useRef(refreshRequest);
   const pendingNavigation = useRef<{ href: string; mode: 'replace' | 'push' } | null>(null);
+  const history = useRef(new HybridHistory());
+  const nativePath = useRef<string | null>(null);
+  const webDocumentReady = useRef(false);
+  const webProcessLost = useRef(false);
+  const pendingWebPath = useRef<string | null>(null);
+  const recordHistory = useCallback((entry: HybridEntry, mode: 'replace' | 'push') => {
+    history.current.navigate(entry, mode);
+    setBackTarget(history.current.previous());
+  }, []);
   const cancelTimer = useCallback(() => { if (timer.current !== null) clearTimeout(timer.current); timer.current = null; }, []);
   const fail = useCallback((kind: ShellErrorKind) => {
     cancelTimer(); failedLoad.current = true; setNav(null); setError(kind);
@@ -56,12 +90,36 @@ export function ShellWebView({ source, navigation, origin, version, build, login
     timer.current = setTimeout(() => fail('unreachable'), 20_000);
   }, [cancelTimer, fail]);
   const retry = useCallback(() => {
-    if (!hasCommittedPage.current && 'headers' in source && source.headers['X-Realti-Handoff']) {
+    if (!webDocumentReady.current && webSource === source && 'headers' in source && source.headers['X-Realti-Handoff']) {
       cancelTimer(); retryHandoff(); return;
     }
     beginLoad(); webView.current?.reload();
-  }, [source, retryHandoff, beginLoad, cancelTimer]);
+  }, [source, webSource, retryHandoff, beginLoad, cancelTimer]);
+  const showNative = useCallback((path: string, mode: 'replace' | 'push') => {
+    if (nativePath.current === null || new URL(nativePath.current, origin).pathname !== new URL(path, origin).pathname) setNativeNav(null);
+    recordHistory({ kind: 'native', path }, mode);
+    nativePath.current = path;
+    cancelTimer(); setError(null); setPagePath(path); recordPage(path);
+  }, [cancelTimer, origin, recordPage, recordHistory]);
   const navigatePage = useCallback((href: string, mode: 'replace' | 'push') => {
+    const native = renderNativePage && nativeRoute(href, origin);
+    if (native) {
+      if (!hasCommittedPage.current) { pendingNavigation.current = { href: native.path, mode }; return; }
+      if (nativePath.current === native.path) setNativeRefreshRequests(value => value + 1);
+      showNative(native.path, mode); return;
+    }
+    if (nativePath.current !== null) {
+      nativePath.current = null; setPagePath(null); setNativeSelection(false);
+      const page = new URL(href, origin);
+      const path = `${page.pathname}${page.search}`;
+      recordHistory({ kind: 'web', path }, mode);
+      pendingWebPath.current = path;
+      setNav(null);
+      if (!webDocumentReady.current) {
+        if (webProcessLost.current) { webProcessLost.current = false; setWebGeneration(value => value + 1); }
+        loadingURL.current = page.href; beginLoad(); setWebSource({ uri: page.href }); return;
+      }
+    }
     if (!navigationSchema.safeParse([href, mode]).success) {
       // Keep the bounded router contract intact. Full same-origin navigation
       // still handles long incoming URLs and non-page destinations such as files.
@@ -71,7 +129,7 @@ export function ShellWebView({ source, navigation, origin, version, build, login
     }
     if (!bridgeReady.current) { pendingNavigation.current = { href, mode }; return; }
     webView.current?.injectJavaScript(navigateScript(href, mode));
-  }, [origin]);
+  }, [origin, renderNativePage, showNative, beginLoad, recordHistory]);
   const openPage = useCallback((value: string) => {
     const url = new URL(value);
     navigatePage(`${url.pathname}${url.search}${url.hash}`, 'push');
@@ -83,10 +141,11 @@ export function ShellWebView({ source, navigation, origin, version, build, login
       const pending = pendingNavigation.current; pendingNavigation.current = null;
       navigatePage(pending.href, pending.mode);
     }
-    if (pendingRefresh.current) { pendingRefresh.current = false; webView.current?.injectJavaScript(pageScript('refresh')); }
+    if (pendingRefresh.current && nativePath.current === null) { pendingRefresh.current = false; webView.current?.injectJavaScript(pageScript('refresh')); }
   }, [navigatePage]);
   useEffect(() => {
     loadingURL.current = source.uri;
+    nativePath.current = null; history.current = new HybridHistory(); webDocumentReady.current = false; webProcessLost.current = false; pendingWebPath.current = null;
     download.current = null;
     hasCommittedPage.current = false;
     handoffStarted.current = false;
@@ -97,12 +156,15 @@ export function ShellWebView({ source, navigation, origin, version, build, login
     return cancelTimer;
   }, [source, fail, cancelTimer]);
   useEffect(() => {
-    if (navigation && navigationPolicy({ url: navigation.url, isTopFrame: true }, origin).kind === 'web') openPage(navigation.url);
+    if (!navigation) return;
+    const decision = navigationPolicy({ url: navigation.url, isTopFrame: true }, origin);
+    if (decision.kind === 'web' || decision.kind === 'native') openPage(navigation.url);
   }, [navigation, origin, openPage]);
   useEffect(() => {
     if (refreshRequest === previousRefreshRequest.current) return;
     previousRefreshRequest.current = refreshRequest;
     if (!refreshRequest) return;
+    if (nativePath.current !== null) return;
     if (bridgeReady.current) webView.current?.injectJavaScript(pageScript('refresh'));
     else pendingRefresh.current = true;
   }, [refreshRequest]);
@@ -111,17 +173,43 @@ export function ShellWebView({ source, navigation, origin, version, build, login
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'background') backgroundAt ??= Date.now();
       if (state === 'active' && backgroundAt !== null) {
-        if (Date.now() - backgroundAt >= 10 * 60_000) webView.current?.injectJavaScript(pageScript('refresh'));
+        if (nativePath.current === null && Date.now() - backgroundAt >= 10 * 60_000) webView.current?.injectJavaScript(pageScript('refresh'));
         backgroundAt = null;
       }
     });
     return () => subscription.remove();
   }, []);
 
+  function back() {
+    const entry = history.current.back();
+    setBackTarget(history.current.previous());
+    if (!entry) return;
+    if (entry.kind === 'native') showNative(entry.path, 'replace');
+    else if (documentChrome.current && new URL(documentChrome.current.url).pathname + new URL(documentChrome.current.url).search === entry.path) {
+      nativePath.current = null; setPagePath(null); setNativeSelection(false); setNav(documentChrome.current.nav); recordPage(entry.path);
+    } else navigatePage(entry.path, 'replace');
+  }
+
   function navigate(request: NavigationRequest) {
     const decision = navigationPolicy(request, origin);
+    if (renderNativePage && request.navigationType === 'backforward' && nativePath.current === null && history.current.previous()?.kind === 'native') { back(); return false; }
     switch (decision.kind) {
-      case 'web': if (request.newWindow) openPage(request.url); return true;
+      case 'native': {
+        if (!renderNativePage) { if (request.newWindow) openPage(request.url); return true; }
+        if (!hasCommittedPage.current) {
+          if (!failedLoad.current && (!('headers' in source) || handoffStarted.current)) {
+            hasCommittedPage.current = true; committed(source);
+          } else return false;
+        }
+        const previous = history.current.previous();
+        const current = history.current.current();
+        if (previous?.kind === 'native' && current?.kind === 'web' && current.path.startsWith(`${new URL(decision.path, origin).pathname}/homes/`) && new URL(previous.path, origin).pathname === new URL(decision.path, origin).pathname && !new URL(decision.path, origin).search) back();
+        else showNative(decision.path, 'push');
+        return false;
+      }
+      case 'web':
+        if (request.newWindow) { openPage(request.url); return false; }
+        return nativePath.current === null;
       case 'sign-in':
         if (intercepted.current !== request.url) { intercepted.current = request.url; login(decision.to); }
         return false;
@@ -133,6 +221,9 @@ export function ShellWebView({ source, navigation, origin, version, build, login
       case 'refuse': return false;
     }
   }
+  const NativePage = renderNativePage;
+  const nativePage = pagePath && NativePage ? <NativePage path={pagePath} navigate={navigatePage} scrollRequest={scrollRequest}
+    refreshRequest={(refreshRequest ?? 0) + nativeRefreshRequests} bottomInset={insets.bottom} onSelectionChange={setNativeSelection} onNav={setNativeNav} /> : null;
   return <View style={{ flex: 1, backgroundColor: theme.colors.ground }}>
     {error && <ErrorView kind={error} action={() => {
       if (error === 'downloads' && download.current) void Linking.openURL(download.current).catch(() => {});
@@ -141,11 +232,18 @@ export function ShellWebView({ source, navigation, origin, version, build, login
       download.current = null; setError(null);
       if (documentChrome.current) {
         loadingURL.current = documentChrome.current.url;
+        const page = new URL(documentChrome.current.url);
+        const path = `${page.pathname}${page.search}`;
+        recordPage(path); setPagePath(null); nativePath.current = null;
         activateBridge(documentChrome.current.nav);
       } else retry();
     } : undefined} />}
     <View style={{ flex: 1, display: error ? 'none' : 'flex' }}>
-      <WebView<unknown> ref={webView} testID="realti-web-view" style={{ flex: 1 }} source={source}
+      {backTarget && <Pressable accessibilityRole="button" onPress={back} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 }}><Text style={{ color: theme.colors.brand }}>{backTarget.kind === 'native' ? frameCopy.notFound.backToHomes : nativeShellCopy.downloads.back}</Text></Pressable>}
+      {/* Keep the current web document; native homes never loads a backing page. */}
+      <View style={{ flex: 1, display: nativePage ? 'none' : 'flex' }} accessibilityElementsHidden={Boolean(nativePage)} importantForAccessibility={nativePage ? 'no-hide-descendants' : 'auto'}>
+      <WebView<unknown> key={webGeneration} ref={webView} testID="realti-web-view" style={{ flex: 1 }} source={webSource}
+        injectedJavaScriptBeforeContentLoaded={renderNativePage ? nativeNavigationScript(origin) : undefined}
         originWhitelist={['*']} contentInsetAdjustmentBehavior="never" cacheEnabled={false}
         allowsBackForwardNavigationGestures pullToRefreshEnabled allowsLinkPreview={false}
         javaScriptCanOpenWindowsAutomatically={false} applicationNameForUserAgent={`RealtiApp/${version} (${build})`}
@@ -156,7 +254,9 @@ export function ShellWebView({ source, navigation, origin, version, build, login
           if (!message) return;
           switch (message.type) {
             case 'chrome':
-              documentChrome.current = { nav: message.nav, url: nativeEvent.url };
+              if (pendingWebPath.current !== null && new URL(nativeEvent.url).pathname + new URL(nativeEvent.url).search !== pendingWebPath.current) break;
+              if (new URL(nativeEvent.url).pathname !== new URL(loadingURL.current).pathname) break;
+              documentChrome.current = { nav: message.nav, url: loadingURL.current };
               activateBridge(message.nav);
               break;
             case 'haptic': void playHaptic(message.kind); break;
@@ -167,22 +267,35 @@ export function ShellWebView({ source, navigation, origin, version, build, login
         onLoadStart={({ nativeEvent }) => {
           if (nativeEvent.url === source.uri) handoffStarted.current = true;
           const fragment = isSameDocumentNavigation(loadingURL.current, nativeEvent.url);
+          if (nativePath.current !== null) return;
           loadingURL.current = nativeEvent.url;
           if (fragment && nativeEvent.navigationType !== 'reload' && nativeEvent.navigationType !== 'formsubmit') return;
           beginLoad();
         }}
         onLoadEnd={event => {
           cancelTimer();
+          if (nativePath.current !== null) return;
           if (!failedLoad.current && download.current === null) {
             const url = event?.nativeEvent.url ?? loadingURL.current;
-            if (!hasCommittedPage.current && (!('headers' in source) || handoffStarted.current) && isServerPage(url, origin) && !/^\/api(?:\/|$)/.test(new URL(url).pathname) && navigationPolicy({ url, isTopFrame: true }, origin).kind === 'web') {
-              hasCommittedPage.current = true; committed(source);
+            const kind = navigationPolicy({ url, isTopFrame: true }, origin).kind;
+            if ((!('headers' in source) || handoffStarted.current) && isServerPage(url, origin) && !/^\/api(?:\/|$)/.test(new URL(url).pathname) && (kind === 'web' || !renderNativePage && kind === 'native')) {
+              if (!hasCommittedPage.current) { hasCommittedPage.current = true; committed(source); }
+              const page = new URL(url);
+              const path = `${page.pathname}${page.search}`;
+              webDocumentReady.current = true;
+              recordHistory({ kind: 'web', path }, 'push');
+              if (pendingNavigation.current) { const pending = pendingNavigation.current; pendingNavigation.current = null; navigatePage(pending.href, pending.mode); }
             }
             setError(null);
           }
         }}
-        onError={() => fail('unreachable')}
+        onError={() => { if (nativePath.current === null) fail('unreachable'); }}
         onContentProcessDidTerminate={() => {
+          if (nativePath.current !== null) {
+            // Recover on the next visible web route, never by replaying a used handoff.
+            webProcessLost.current = true; webDocumentReady.current = false; bridgeReady.current = false; documentChrome.current = null;
+            return;
+          }
           const now = Date.now();
           const repeated = lastTermination.current !== null && now - lastTermination.current < 60_000;
           lastTermination.current = now;
@@ -196,18 +309,37 @@ export function ShellWebView({ source, navigation, origin, version, build, login
           try {
             const url = new URL(state.url);
             if (!isServerPage(state.url, origin)) return;
-            loadingURL.current = state.url;
             const decision = navigationPolicy({ url: state.url, isTopFrame: true }, origin);
             if (decision.kind === 'sign-in' || decision.kind === 'incoming') { navigate({ url: state.url, isTopFrame: true }); return; }
-            if (!/^\/api(?:\/|$)/.test(url.pathname)) { intercepted.current = null; recordPage(`${url.pathname}${url.search}`); }
+            if (decision.kind === 'native' && renderNativePage) {
+              if (hasCommittedPage.current) showNative(decision.path, 'push');
+              return;
+            }
+            if (nativePath.current !== null) return;
+            loadingURL.current = state.url;
+            if (!/^\/api(?:\/|$)/.test(url.pathname)) {
+              const path = `${url.pathname}${url.search}`;
+              if (documentChrome.current && new URL(documentChrome.current.url).pathname === url.pathname) {
+                documentChrome.current = { ...documentChrome.current, url: state.url };
+              }
+              if (pendingWebPath.current !== null && pendingWebPath.current !== path) return;
+              pendingWebPath.current = null;
+              recordHistory({ kind: 'web', path }, 'push');
+              intercepted.current = null; recordPage(path);
+            }
           } catch { /* A refused non-URL never becomes a page. */ }
         }}
         onHttpError={({ nativeEvent }) => {
-          if (nativeEvent.url !== loadingURL.current) return;
+          if (nativePath.current !== null || nativeEvent.url !== loadingURL.current) return;
           if (nativeEvent.statusCode === 401) unauthorized();
           if (nativeEvent.statusCode >= 500 && nativeEvent.statusCode <= 599) fail('server');
         }} />
-      <TabBar nav={nav} bottomInset={insets.bottom} navigate={navigatePage} scrollTop={() => webView.current?.injectJavaScript(pageScript('scrollTop'))} />
+      </View>
+      {nativePage ? <View style={{ flex: 1 }}>{nativePage}</View> : null}
+      <TabBar nav={nativePage ? nativeSelection ? null : nativeNav : nav} bottomInset={insets.bottom} navigate={navigatePage} scrollTop={() => {
+        if (nativePage) setScrollRequest(value => value + 1);
+        else webView.current?.injectJavaScript(pageScript('scrollTop'));
+      }} />
     </View>
   </View>;
 }

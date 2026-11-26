@@ -3,7 +3,7 @@ export const serverOrigins = {
   production: 'https://realti.jondevs.com',
 } as const;
 export type ServerName = keyof typeof serverOrigins | 'local';
-export const minNativeApi = 1;
+export const minNativeApi = 2;
 
 export function serverConfig(name = 'beta', port = '3340', scheme = 'http') {
   if (name === 'local') {
