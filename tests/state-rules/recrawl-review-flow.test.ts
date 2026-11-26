@@ -127,6 +127,21 @@ describe("docs/specs/state-rules.md: reviewed retry days and source-local batch 
     expect(f.calls).toHaveLength(before + 1);
   });
 
+  it("a permanent registry rejection stops even before a provider reservation exists", async () => {
+    await db.query("INSERT INTO rule_sources(source_id,canonical_url,publisher,rights,permission_notes,allowed_host,allowed_path,next_due_at) VALUES('blocked','https://agency.example.gov/blocked','Synthetic agency','unknown','No permission granted','agency.example.gov','/blocked',$1)", [new Date("2027-08-14T00:07:00Z")]);
+    let calls = 0;
+    const tick = (at: string) => runSourceRecrawlBatch(db, { now: new Date(at), env, preflight,
+      ingestor: { kind: "memory", async fetch(): Promise<FetchResult> { calls++; throw new Error("Forbidden provider call"); } },
+    });
+    expect(await tick("2027-08-14T00:07:00Z")).toMatchObject({ attempted: 1, failed: 1 });
+    expect(calls).toBe(0);
+    expect((await db.query("SELECT state,error_code FROM rule_jobs WHERE job_type='rule_source_recrawl'")).rows).toEqual([{ state: "failed", error_code: "rights_denied" }]);
+    await tick("2027-08-14T01:07:00Z"); await tick("2027-08-15T00:07:00Z");
+    expect(calls).toBe(0);
+    expect((await db.query("SELECT id FROM rule_usage")).rows).toEqual([]);
+    expect((await db.query("SELECT id FROM rule_jobs WHERE job_type='ingest'")).rows).toEqual([]);
+  });
+
   it("an intervening admin check skips only the stale source and continues the batch", async () => {
     const a = await add("a"), b = await add("b"), c = await add("c");
     const now = new Date("2027-08-14T00:07:00Z"), calls: string[] = [];

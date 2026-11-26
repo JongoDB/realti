@@ -41,11 +41,11 @@ async function complete(db: RulesConnection, attempt: RecrawlAttempt, child: Chi
   if (child?.state === "succeeded") {
     rootState = dayState = "succeeded"; error = null;
     next.retryAt = next.plannedRetryAt = null; next.uncertain = false; next.backoffStep = 0;
-  } else if (!child || deferred.has(failure)) {
+  } else if (deferred.has(failure) || (!child && retryable.has(failure))) {
     rootState = dayState = "postponed";
     dayAttempts = Math.max(0, dayAttempts - 1);
     next.retryAt = next.plannedRetryAt = new Date(now.getTime() + 60_000).toISOString(); next.uncertain = false;
-  } else if (retryable.has(failure)) {
+  } else if (child && retryable.has(failure)) {
     rootState = "postponed";
     const initialDay = next.retryDay === next.scheduledDate;
     dayState = initialDay ? "postponed" : "failed";
@@ -66,7 +66,7 @@ async function complete(db: RulesConnection, attempt: RecrawlAttempt, child: Chi
   } else {
     rootState = dayState = "failed";
     next.retryAt = next.plannedRetryAt = null;
-    next.uncertain = child.usage_id !== null && child.settled_at === null;
+    next.uncertain = !!child && child.usage_id !== null && child.settled_at === null;
   }
   next.dayAttempts = dayAttempts;
   const rootAttempts = attempt.id === attempt.rootId ? dayAttempts : attempt.rootAttempts;
