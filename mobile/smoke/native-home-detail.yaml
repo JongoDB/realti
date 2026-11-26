@@ -1,0 +1,59 @@
+appId: com.jongodb.realti
+---
+# Continue the code completion flow without restarting the app.
+- assertVisible:
+    id: native-tab-homes
+    selected: true
+- assertVisible: Offers
+- assertVisible: Add home
+- assertVisible: Plan
+- assertVisible: Brief
+- assertVisible: People
+- assertVisible: Homes
+- assertVisible:
+    id: native-tab-offers
+    selected: false
+- assertVisible:
+    id: native-tab-add
+    selected: false
+- assertVisible:
+    id: native-tab-brief
+    selected: false
+- assertVisible:
+    id: native-tab-plan
+    selected: false
+- assertNotVisible:
+    id: native-tab-people
+- takeScreenshot: native-homes
+- assertVisible:
+    id: native-homes-list
+- assertNotVisible: What the household needs. Every home is scored against these rules.
+- scrollUntilVisible:
+    element:
+      text: Open home, Smoke fixture home
+    direction: DOWN
+- longPressOn: Open home, Smoke fixture home
+- assertVisible: Open home
+- assertVisible: View Plan for this home
+- assertVisible: Copy address
+- assertVisible: Edit facts
+- assertVisible: Select
+- assertVisible: Remove home
+- assertNotVisible: Open in new tab
+- takeScreenshot: native-home-actions
+- tapOn: Cancel
+- assertNotVisible: What the household needs. Every home is scored against these rules.
+# Cross the native boundary in both directions before later mutations and relaunch.
+- scrollUntilVisible:
+    element:
+      text: Open home, Smoke fixture home
+    direction: DOWN
+- tapOn: Open home, Smoke fixture home
+- extendedWaitUntil:
+    visible: Share
+    timeout: 15000
+- assertNotVisible:
+    id: native-homes-list
+- assertVisible:
+    id: native-hybrid-back
+- takeScreenshot: native-home-web-detail

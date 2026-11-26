@@ -328,28 +328,30 @@ export function ShellWebView({ source, navigation, origin, version, build, login
     } : undefined} />}
     <View style={{ flex: 1, display: error ? 'none' : 'flex' }}>
       {backTarget && <Pressable testID="native-hybrid-back" accessibilityRole="button" onPress={back} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 }}><Text style={{ color: theme.colors.brand }}>{nativeHomesCopy.shellBack}</Text></Pressable>}
-      {/* Keep the current web document; native homes never loads a backing page. */}
+      <View style={{ flex: 1 }}>
+      {/* Fabric unmounts display:none subtrees. Keep WKWebView mounted beneath
+          native Homes so returning to web preserves its document and router. */}
       <View testID={backTarget?.kind === 'native' ? 'native-web-back-swipe' : undefined}
-        style={{ flex: 1, display: nativePage ? 'none' : 'flex' }} accessibilityElementsHidden={Boolean(nativePage)} importantForAccessibility={nativePage ? 'no-hide-descendants' : 'auto'}
+        style={nativePage ? { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, opacity: 0 } : { flex: 1 }} pointerEvents={nativePage ? 'none' : 'auto'} accessibilityElementsHidden={Boolean(nativePage)} importantForAccessibility={nativePage ? 'no-hide-descendants' : 'auto'}
         onStartShouldSetResponderCapture={() => false}
-        onTouchStart={event => { if (backTarget?.kind === 'native') swipeStart.current = { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY }; }}
+        onTouchStart={event => { if (!nativePage && backTarget?.kind === 'native') swipeStart.current = { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY }; }}
         onMoveShouldSetResponderCapture={event => {
           const start = swipeStart.current;
           const dx = start ? event.nativeEvent.pageX - start.x : 0;
           const dy = start ? event.nativeEvent.pageY - start.y : 0;
-          return backTarget?.kind === 'native' && Boolean(start && start.x <= 24 && dx > 10 && dx > 2 * Math.abs(dy));
+          return !nativePage && backTarget?.kind === 'native' && Boolean(start && start.x <= 24 && dx > 10 && dx > 2 * Math.abs(dy));
         }}
         onResponderGrant={event => { swipeStart.current ??= { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY }; }}
         onResponderTerminationRequest={() => false}
         onResponderTerminate={() => { swipeStart.current = null; }}
         onResponderRelease={event => {
           const start = swipeStart.current; swipeStart.current = null;
-          if (backTarget?.kind === 'native' && start && event.nativeEvent.pageX - start.x >= 80 && Math.abs(event.nativeEvent.pageY - start.y) <= 60) back();
+          if (!nativePage && backTarget?.kind === 'native' && start && event.nativeEvent.pageX - start.x >= 80 && Math.abs(event.nativeEvent.pageY - start.y) <= 60) back();
         }}>
       <WebView<unknown> key={webGeneration} ref={webView} testID="realti-web-view" style={{ flex: 1 }} source={webSource}
         injectedJavaScriptBeforeContentLoaded={renderNativePage ? nativeNavigationScript(origin) : undefined}
         originWhitelist={['*']} contentInsetAdjustmentBehavior="never" cacheEnabled={false}
-        allowsBackForwardNavigationGestures={backTarget?.kind !== 'native'} pullToRefreshEnabled allowsLinkPreview={false}
+        allowsBackForwardNavigationGestures={!nativePage && backTarget?.kind !== 'native'} pullToRefreshEnabled allowsLinkPreview={false}
         javaScriptCanOpenWindowsAutomatically={false} applicationNameForUserAgent={`RealtiApp/${version} (${build})`}
         onShouldStartLoadWithRequest={request => navigate(request)}
         onOpenWindow={({ nativeEvent }) => { navigate({ url: nativeEvent.targetUrl, newWindow: true }); }}
@@ -448,6 +450,7 @@ export function ShellWebView({ source, navigation, origin, version, build, login
         }} />
       </View>
       {nativePage ? <View style={{ flex: 1 }}>{nativePage}</View> : null}
+      </View>
       <TabBar nav={nativePage ? nativeSelection ? null : nativeNav : nav} bottomInset={insets.bottom} navigate={navigatePage} scrollTop={() => {
         if (nativePage) setScrollRequest(value => value + 1);
         else webView.current?.injectJavaScript(pageScript('scrollTop'));

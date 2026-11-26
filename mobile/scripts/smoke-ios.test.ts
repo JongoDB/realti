@@ -72,6 +72,9 @@ function smoke(env: Record<string, string | undefined> = {}, fail = '') {
             if (fail === 'extra-document') observeRequest({method:'GET',kind:'homes-document'});
             if (fail === 'extra-api') observeRequest({method:'GET',kind:'homes-api'});
           }
+          if (command === 'maestro' && args.some(arg => arg.endsWith('native-home-detail.yaml')) && fail === 'detail-reload') {
+            observeRequest({method:'GET',kind:'document'});
+          }
           if (command === 'maestro' && args.some(arg => arg.endsWith('scroll-top.yaml')) && fail.startsWith('scroll-extra-')) {
             const kind = { 'scroll-extra-api': 'homes-api', 'scroll-extra-photo': 'photo', 'scroll-extra-document': 'document', 'scroll-extra-rsc': 'homes-rsc' }[fail];
             observeRequest({method:'GET',kind});
@@ -172,7 +175,7 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
     expect(harness.env.E2E_NEXT).toBe('start');
     expect(harness.env.E2E).toBe('1');
     const flows = calls.filter(call => call.command === 'maestro');
-    expect(flows.map(call => call.args!.at(-1)?.split('/').at(-1))).toEqual(['sign-in.yaml', 'complete-sign-in.yaml', 'native-list-open.yaml', 'scroll-top.yaml', 'shell.yaml', 'unreachable.yaml']);
+    expect(flows.map(call => call.args!.at(-1)?.split('/').at(-1))).toEqual(['sign-in.yaml', 'complete-sign-in.yaml', 'native-list-open.yaml', 'scroll-top.yaml', 'native-home-detail.yaml', 'shell.yaml', 'unreachable.yaml']);
     expect(flows.every(call => call.args!.includes(ownUDID))).toBe(true);
     expect(flows[1].args).toEqual(expect.arrayContaining(['-e', expect.stringMatching(/^CODE=\d{6}$/)]));
     const request = calls.indexOf(flows[0]);
@@ -261,6 +264,25 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
     const calls = commands(result);
     expect(calls.filter(call => call.args?.includes('delete')).map(call => call.args)).toEqual([['simctl', 'delete', ownUDID]]);
     expect(calls.some(call => call.command === 'maestro' && call.args?.some(arg => arg.endsWith('shell.yaml')))).toBe(false);
+  });
+
+  it('opens the home through the retained router without reloading a document', () => {
+    const result = smoke();
+    expect(result.error).toBeUndefined();
+    expect(result.requestCounts['native-home-detail']).toEqual({});
+    const detail = flow('native-home-detail');
+    expect(detail).toContainEqual({ assertNotVisible: 'What the household needs. Every home is scored against these rules.' });
+    expect(detail).toContainEqual({ tapOn: 'Open home, Smoke fixture home' });
+    expect(detail).toContainEqual({ extendedWaitUntil: { visible: 'Share', timeout: 15000 } });
+  });
+
+  it('rejects a retained-document reload while opening a home and cleans owned resources', () => {
+    const result = smoke({}, 'detail-reload');
+    expect(result.error).toContain('Native home detail reloaded a document');
+    expect(result.requestCounts['native-home-detail']).toEqual({ 'GET document': 1 });
+    expect(result.caRemoved).toBe(true);
+    expect(commands(result).filter(call => call.args?.includes('delete')).map(call => call.args)).toEqual([['simctl', 'delete', ownUDID]]);
+    expect(commands(result).some(call => call.command === 'maestro' && call.args?.some(arg => arg.endsWith('shell.yaml')))).toBe(false);
   });
 
   it.each(['extra-document', 'extra-api', 'missing-photo'])('fails the native first-open request budget and still cleans owned resources for %s', reason => {
@@ -363,7 +385,7 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
     expect(result.stdout + result.stderr).toContain(message);
   });
   it('keeps requested screenshots inside each Maestro run output directory', () => {
-    for (const name of ['sign-in', 'complete-sign-in', 'native-list-open', 'scroll-top', 'shell', 'homes-list', 'unreachable']) {
+    for (const name of ['sign-in', 'complete-sign-in', 'native-list-open', 'scroll-top', 'native-home-detail', 'shell', 'homes-list', 'unreachable']) {
       let screenshots = 0;
       const visit = (value: unknown) => {
         if (!value || typeof value !== 'object') return;

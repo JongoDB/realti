@@ -278,6 +278,11 @@ export async function runSmoke({ root = repository, env: source = process.env, i
     }
     scrollTopComparison = { before: beforeScroll, after: afterScroll, newRequests, unchanged: JSON.stringify(beforeScroll) === JSON.stringify(afterScroll) };
     if (!scrollTopComparison.unchanged) throw new Error('Current-tab scroll-to-top made another request');
+    await flow('native-home-detail');
+    const detail = requestCounts['native-home-detail'];
+    if (['document', 'homes-document', 'homes-rsc'].some(kind => detail[`GET ${kind}`])) {
+      throw new Error('Native home detail reloaded a document instead of retaining the web router');
+    }
     await flow('shell');
     await stopProxy();
     await stopHarness();
