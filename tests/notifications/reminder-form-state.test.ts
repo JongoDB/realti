@@ -11,7 +11,7 @@ function nodes(tree:ReactNode):ReactElement<Record<string,unknown>>[]{
   return [tree,...nodes(tree.props.children as ReactNode)];
 }
 function formSession(){
-  const slots:unknown[]=[];let submit:(data:FormData)=>Promise<unknown>;
+  const slots:unknown[]=[];let pending=false;let submit:(data:FormData)=>Promise<unknown>;
   const props={searchId:crypto.randomUUID(),reminders:false,copies:false,canCopy:true,remindersAllowed:true,stopAll:false};
   return {props, async submit(){return submit(new FormData());},render(){
     let cursor=0;const slot=(initial:unknown)=>{const i=cursor++;if(!(i in slots))slots[i]=initial;return i;};
@@ -19,7 +19,7 @@ function formSession(){
       vi.spyOn(React,'useState').mockImplementation(((initial:unknown)=>{const i=slot(initial);return [slots[i],(next:unknown)=>{slots[i]=next;}];}) as typeof React.useState),
       vi.spyOn(React,'useRef').mockImplementation(((initial:unknown)=>{const i=slot({current:initial});return slots[i];}) as typeof React.useRef),
       vi.spyOn(React,'useEffect').mockImplementation(()=>{}),
-      vi.spyOn(React,'useActionState').mockImplementation(((action:(prev:unknown,data:FormData)=>Promise<unknown>,initial:unknown)=>{const i=slot(initial);submit=async data=>{slots[i]=await action(slots[i],data);return slots[i];};return [slots[i],()=>{},false];}) as typeof React.useActionState),
+      vi.spyOn(React,'useActionState').mockImplementation(((action:(prev:unknown,data:FormData)=>Promise<unknown>,initial:unknown)=>{const i=slot(initial);submit=async data=>{pending=true;try{slots[i]=await action(slots[i],data);return slots[i];}finally{pending=false;}};return [slots[i],()=>{},pending];}) as typeof React.useActionState),
     ];try{return ReminderPreferencesForm(props);}finally{spies.forEach(spy=>spy.mockRestore());}
   }};
 }
@@ -44,4 +44,18 @@ describe('docs/specs/notifications.md: reminder form recovery',()=>{
     expect(nodes(f.render()).find(n=>n.props.name==='reminders')?.props.checked).toBe(true);
     expect(nodes(f.render()).find(n=>n.props.role==='alert')).toBeDefined();
   });
+  it('keeps one initially empty status region mounted and clears the same confirmation during every repeat save',async()=>{
+    const f=formSession();
+    const region=()=>nodes(f.render()).find(n=>n.props.role==='status');
+    expect(region()).toBeDefined();expect(region()?.props.children??'').toBe('');
+    for(let attempt=0;attempt<2;attempt++){
+      let resolve!:(value:{ok:true})=>void;
+      vi.mocked(saveReminderPreferencesAction).mockReturnValueOnce(new Promise(yes=>{resolve=yes;}));
+      f.render();const submit=f.submit();
+      expect(region()).toBeDefined();expect(region()?.props.children??'').toBe('');
+      resolve({ok:true});await submit;
+      expect(region()?.props.children).toBe('Reminder preferences saved.');
+    }
+  });
+
 });

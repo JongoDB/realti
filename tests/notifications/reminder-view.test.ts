@@ -134,6 +134,7 @@ describe('docs/specs/notifications.md: bounded authorized Step detail notice',()
     await db.update(memberships).set({role}).where(eq(memberships.userId,viewer.id));
     const [plan]=await db.select().from(plans).where(eq(plans.searchId,search.searchId));
     const [step]=await db.insert(steps).values({planId:plan.id,title:'Private step',reason:'reason',domain:'general',ownerRole:'agent',sourceKind:'manual',dueOn:'2026-11-25'}).returning();
+    await db.insert(planEvents).values({planId:plan.id,stepId:step.id,actorUserId:viewer.id,actorRole:'buyer',event:'step.date_changed',createdAt:new Date('2026-11-24T12:00Z'),payload:{contextKey:'household',semanticKey:'manual',fields:['dueOn'],newDate:step.dueOn,newDerivation:derivation}});
     return {db,viewer,searchId:search.searchId,step,row:{id:step.id,ownerRole:step.ownerRole,assignedUserId:null,dueOn:step.dueOn,readOnlyReason:null,status:'todo'}};
   }
   it.each(['buyer','partner','family','realtor'] as const)('one bounded read honors %s scope without exposing another household consent',async role=>{

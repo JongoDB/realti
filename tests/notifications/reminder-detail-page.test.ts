@@ -17,6 +17,7 @@ describe('docs/specs/notifications.md: household Step detail reminder notice',()
     const db=getDb();const viewer=await insertUser('detail-owner@example.com');const created=await createSearch(viewer.id,'Secret search');if(!created.ok)throw Error('fixture');
     const [plan]=await db.select().from(plans).where(eq(plans.searchId,created.searchId));
     const [step]=await db.insert(steps).values({planId:plan.id,title:'Verify inspection date',reason:'Check your professional',domain:'general',ownerRole:'agent',sourceKind:'manual',dueOn:'2026-12-01'}).returning();
+    await db.insert(planEvents).values({planId:plan.id,stepId:step.id,actorUserId:viewer.id,actorRole:'buyer',event:'step.date_changed',createdAt:new Date('2026-11-24T12:00Z'),payload:{contextKey:'household',semanticKey:'manual',fields:['dueOn'],newDate:step.dueOn,newDerivation:{countsFromOn:null,countsFromKey:null,periodDays:null,dayBasis:null,countingConvention:null}}});
     auth.getRenderSession.mockResolvedValue({user:{id:viewer.id}});return {db,viewer,searchId:created.searchId,step};
   }
   it('adds own off and shared assignment notice to the real detail page while retaining Step authority',async()=>{

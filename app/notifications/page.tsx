@@ -47,7 +47,7 @@ export default async function EmailPreferencesPage({
           </Link>
           <h1 className="mt-1 font-display text-[34px] leading-[1.05] font-bold tracking-[-0.035em] text-ink lg:text-[40px]">{copy.preferencesTitle}</h1>
           {view ? <section aria-labelledby="search-reminders-title" className="mt-5 rounded-card border border-line bg-surface p-[18px]">
-            <h2 id="search-reminders-title" className="font-display text-[19px] font-bold text-ink">{view.household ? reminderCopy.title : reminderCopy.dealTitle}</h2>
+            <h2 id="search-reminders-title" className="font-display text-[19px] font-bold text-ink">{view.label}</h2>
             <p className="mt-3 text-sm text-ink">{view.reminders ? reminderCopy.enabled : reminderCopy.off}</p>
             {view.service !== "available" ? <p className="mt-2 text-sm text-muted">{view.service === "delayed" ? reminderCopy.delayed : copy.unavailableDelivery}</p> : null}
             {view.deliveryStopped ? <p className="mt-2 text-sm text-muted">{copy.suppressed}</p> : null}

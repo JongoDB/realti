@@ -137,7 +137,11 @@ Build a **new `vercel.json` with a `crons` entry**, not a `schedules` configurat
 {"crons":[{"path":"/api/cron/notifications","schedule":"0 12 * * *"}]}
 ```
 
-Handler: Node runtime, `maxDuration=300`, **240-second worker budget**, 10-second provider request bound, at most 60 first-attempt envelopes. Page 100 recipient-search groups, collecting each group's opportunities before freezing mail. Priority: day-of, day-before, three-day, then digest-only; ties by oldest date and stable ID. Persist cursors and re-evaluate on a new batch date. Only authenticated worker invocations drain mail; no recursive self-call, hourly-job workaround, paid queue or external scheduler account.
+Handler: Node runtime, `maxDuration=300`, **240-second worker budget**, 10-second provider request bound, at most 60 first-attempt envelopes. Page 100 recipient-search groups, collecting each group's opportunities before freezing mail. Priority: day-of, day-before, three-day, then digest-only; ties by oldest date and stable ID. Persist cursors and re-evaluate on a new batch date.
+
+Discovery selects only open, dated Steps inside the UTC batch date plus the minimum/maximum reminder leads, widened by one calendar day on each side for property time zones; shared access, date and lifecycle reads are batched per authorized context. The existing runtime UUID cursor records the last complete group, or a reserved completion sentinel for that batch date. Same-day invocations resume unfinished discovery or skip completed discovery; a new batch date clears that progress. Discovery stops with at least 60 seconds reserved for dispatch, leaving the current incomplete group uncheckpointed. Priority is day-of, day-before, three-day, then oldest date and stable ID among durably discovered groups; a higher-priority group beyond a partial cursor waits for the next authorized invocation, so full-population priority applies only after discovery completes. Invocations before 10:00 UTC return counts-only `too_early` without beginning a batch or sending, preventing an early retry from taking the next UTC day’s one-email slot.
+
+Only authenticated worker invocations drain mail; no recursive self-call, hourly-job workaround, paid queue or external scheduler account.
 
 **Considered and not chosen: Vercel Schedules.** [Cron usage](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing) calls Cron legacy and plans migration; the [Schedules comparison](https://vercel.com/docs/schedules) says Schedules is public beta and can run on Preview branches as well as production. Beta here is a Preview of the same Vercel project, so production-only Cron matches the single-sender design. Revisit when Schedules is GA. Before switching, retain and test the explicit `VERCEL_ENV=production` guard on every send path so a Preview schedule cannot become a second sender.
 
@@ -153,7 +157,7 @@ After `npm ci`, read installed **Next 16.4.6** Route Handlers, caching, route, m
 
 ## Delivery, budgets and failure
 
-The optional final-admission `canDispatch()` gate defaults to true; the reminder worker requires more than the 10-second provider bound plus a 5-second margin on its own budget clock. A false result refunds only the unused reservation, records no attempt or charge, and leaves the pending envelope’s exact frozen payload and key for the next invocation, without a same-run deferral loop.
+The optional final-admission `canDispatch()` gate defaults to true; the reminder worker requires more than the 10-second provider bound plus a 5-second margin on its own budget clock. A false result refunds only the unused reservation, records no attempt or charge, and leaves the pending envelope’s exact frozen payload and key for the next invocation, without a same-run deferral loop. The deferred payload stays frozen: a later change to any included Step cancels that day’s envelope rather than replacing its contents.
 
 Extend `lib/email/` additively: optional HTML, headers and idempotency key, plus a provider receipt, with compatibility adapter for existing callers. Reuse AUTH_RESEND_KEY, EMAIL_FROM and `/emails`; do not use Contacts or Broadcasts. MemoryMailer retains new fields and simulates typed failure and unknown outcomes. Expose only fixed error class, Retry-After and quota metadata and provider ID, never raw provider errors.
 

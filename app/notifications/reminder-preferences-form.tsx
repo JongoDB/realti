@@ -38,6 +38,7 @@ export function ReminderPreferencesForm(props: Props) {
     </label> : null}
     {disabled ? <p className="text-sm text-muted">{props.stopAll ? copy.stoppedHelp : copy.notAllowed}</p> : null}
     <Button type="submit" pending={pending} disabled={disabled} className="h-auto min-h-11 max-w-full cursor-pointer whitespace-normal py-2">{pending ? copy.saving : copy.save}</Button>
-    {state ? <p ref={error} tabIndex={-1} role={state.ok ? "status" : "alert"} className={state.ok ? "text-sm text-ink" : "text-sm text-no-text"}>{state.ok ? copy.saved : notificationCopy.unavailable}</p> : null}
+    <p role="status" aria-live="polite" aria-atomic="true" className="text-sm text-ink">{state?.ok && !pending ? copy.saved : ""}</p>
+    {state && !state.ok ? <p ref={error} tabIndex={-1} role="alert" className="text-sm text-no-text">{notificationCopy.unavailable}</p> : null}
   </form>;
 }

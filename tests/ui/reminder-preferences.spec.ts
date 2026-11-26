@@ -33,6 +33,15 @@ test.describe("docs/specs/notifications.md: personal reminder consent and privac
     await reminders.focus(); await page.keyboard.press('Space'); await copies.check();
     await page.getByRole('button',{name:copy.save,exact:true}).focus(); await page.keyboard.press('Enter');
     await expect(page.getByRole('status').filter({hasText:copy.saved})).toBeVisible();
+    await page.evaluate(() => {
+      const target=window as typeof window & {reminderStatusNode:Element;reminderStatusChanges:string[]};
+      const region=document.querySelector('main form [role="status"]')!;target.reminderStatusNode=region;target.reminderStatusChanges=[];
+      new MutationObserver(()=>target.reminderStatusChanges.push(region.textContent??'')).observe(region,{subtree:true,childList:true,characterData:true});
+    });
+    await page.getByRole('button',{name:copy.save,exact:true}).click();
+    await expect(page.getByRole('status').filter({hasText:copy.saved})).toBeVisible();
+    await expect.poll(()=>page.evaluate(()=>{const target=window as typeof window & {reminderStatusChanges:string[]};return target.reminderStatusChanges;})).toEqual(expect.arrayContaining(['',copy.saved]));
+    expect(await page.evaluate(()=>{const target=window as typeof window & {reminderStatusNode:Element};return target.reminderStatusNode===document.querySelector('main form [role="status"]');})).toBe(true);
     const [pref]=await db.select().from(notificationPreferences).where(eq(notificationPreferences.searchId,f.searchId));
     expect(pref).toMatchObject({reminders:true,copies:true,digest:false,reminderCopyVersion:1});
     expect(pref.remindersEnabledAt).toBeInstanceOf(Date);
@@ -73,6 +82,7 @@ test.describe("docs/specs/notifications.md: personal reminder consent and privac
     const [plan]=await db.select().from(plans).where(eq(plans.searchId,f.searchId));
     const [buyer]=await db.select().from(memberships).where(and(eq(memberships.searchId,f.searchId),eq(memberships.role,'buyer')));
     const [step]=await db.insert(steps).values({planId:plan.id,title:'Verify inspection date',reason:'Confirm with your professional',ownerRole:'agent',domain:'general',sourceKind:'manual',dueOn:'2030-01-01'}).returning();
+    await db.insert(planEvents).values({planId:plan.id,stepId:step.id,actorUserId:buyer.userId,actorRole:'buyer',event:'step.date_changed',payload:{contextKey:'household',semanticKey:'manual',fields:['dueOn'],newDate:step.dueOn,newDerivation:{countsFromOn:null,countsFromKey:null,periodDays:null,dayBasis:null,countingConvention:null}}});
     for(const [lead,state] of [[3,'accepted'],[0,'unknown']] as const){
       await db.insert(notificationOpportunities).values({searchId:f.searchId,userId:buyer.userId,stepId:step.id,kind:'reminder',dueOn:'2030-01-01',lead,state,expiresAt:new Date('2030-01-02Z'),fingerprint:'a'.repeat(64)});
     }
