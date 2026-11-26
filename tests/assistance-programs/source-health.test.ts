@@ -43,7 +43,7 @@ describe("docs/specs/cash-to-close.md — assistance in RULES source health", ()
     expect((await db.query("SELECT id FROM rule_jobs")).rows).toEqual([]);
   });
   it("keeps known-source overdue health and a persistent catalog Needs review marker separate from disabled automation", async () => {
-    const fixture = JSON.parse(readFileSync("data/assistance-programs/PA.json", "utf8"));
+    const fixture = catalogs.parseAssistanceCatalog(readFileSync("data/assistance-programs/PA.json", "utf8"));
     const oldText = "Reviewed synthetic reference text.\n", changedText = "CHANGED_SOURCE_BODY_CANARY " + "synthetic public reference. ".repeat(1000);
     for (const item of [...fixture.records, ...fixture.countyLimits]) for (const source of item.sources) {
       source.rulesSourceId = "fixture-" + source.rulesSourceId;

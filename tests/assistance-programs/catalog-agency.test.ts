@@ -8,7 +8,7 @@ import { projectAssistanceReference } from "@/lib/assistance-programs/reference"
 
 describe("docs/specs/cash-to-close.md — national catalog reference labels", () => {
   it("uses the reviewed publisher for a county-only catalog without inventing PHFA", () => {
-    const raw = JSON.parse(readFileSync("data/assistance-programs/PA.json", "utf8"));
+    const raw = parseAssistanceCatalog(readFileSync("data/assistance-programs/PA.json", "utf8"));
     const row = { ...raw.countyLimits[0], countyFips: "48001", name: "Anderson", purchasePriceLimitCents: 100_00, incomeLimitOneTwoCents: 200_00, incomeLimitThreePlusCents: 300_00,
       qualifications: ["Synthetic reference fixture only, not current Texas criteria."],
       sources: [{ ...raw.countyLimits[0].sources[0], rulesSourceId: "tx.reference.only", url: "https://agency.example.gov/reference", publisher: "Texas reference agency", locator: "Synthetic county table", sourcePeriod: "Synthetic fixture", mirrorGroup: null }] };
@@ -22,7 +22,7 @@ describe("docs/specs/cash-to-close.md — national catalog reference labels", ()
 });
 
 it("selects public geographic scope from current CORE identifiers without applicant attributes", () => {
-  const raw = JSON.parse(readFileSync("data/assistance-programs/PA.json", "utf8"));
+  const raw = parseAssistanceCatalog(readFileSync("data/assistance-programs/PA.json", "utf8"));
   const record = { ...raw.records[0], id: "tx.fixture.reference", name: "Synthetic geographic reference", agencyLabel: "Texas reference agency",
     scope: { state: "TX", countyFips: "48001", placeGeoid: "4801000" },
     sources: [{ ...raw.records[0].sources[0], rulesSourceId: "tx.reference.only", url: "https://agency.example.gov/reference", publisher: "Texas reference agency", locator: "Synthetic reference", mirrorGroup: null }] };

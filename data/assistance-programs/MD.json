@@ -18,20 +18,25 @@
       "publicCriteria": [],
       "sources": [
         {
-          "rulesSourceId": "assistance.reference.md.v1",
-          "url": "https://mmp.maryland.gov/",
-          "publisher": "Maryland Mortgage Program",
-          "locator": "Official homebuyer program index",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-12",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null
+          "sourceId": "assistance.reference.md.v1",
+          "locator": "Official homebuyer program index"
         }
       ]
     }
   ],
-  "countyLimits": []
+  "countyLimits": [],
+  "sourceDefinitions": [
+    {
+      "rulesSourceId": "assistance.reference.md.v1",
+      "url": "https://mmp.maryland.gov/",
+      "publisher": "Maryland Mortgage Program",
+      "sourcePeriod": null,
+      "effectiveFrom": null,
+      "checkedAt": "2026-11-12",
+      "checkDueAt": "2027-07-01",
+      "health": "unknown",
+      "rights": "unknown",
+      "reviewedSnapshotHash": null
+    }
+  ]
 }

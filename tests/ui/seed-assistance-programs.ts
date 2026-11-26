@@ -8,7 +8,7 @@ import { planSnapshot, seedPlanPreview } from "./seed-plan";
 import { addUser, cookieFor } from "./seed-rest";
 
 // Only the existing disposable Playwright database receives these fixture rows.
-export async function seedAssistancePrograms() {
+export async function seedAssistancePrograms({ state = "PA" }: { state?: "PA" | "TX" } = {}) {
   if (process.env.DATABASE_URL !== databaseUrl) throw new Error("local_fixture_database_required");
   const base = await seedPlanPreview();
   const users = {
@@ -22,8 +22,8 @@ export async function seedAssistancePrograms() {
   const now = Date.now();
   // Current Census results retain the same address key and generated context.
   for (const home of [base.first, base.other]) await getDb().update(homes).set({
-    jurisdictionAddressKey: addressKey(home), jurisdictionState: "PA", stateFips: "42",
-    countyFips: "42101", countyName: "Philadelphia",
+    jurisdictionAddressKey: addressKey(home), jurisdictionState: state, stateFips: state === "PA" ? "42" : "48",
+    countyFips: state === "PA" ? "42101" : "48001", countyName: state === "PA" ? "Philadelphia" : "Anderson",
     jurisdictionLookup: { ...newLookup(now), status: "partial", resolvedAt: new Date(now).toISOString() },
   }).where(eq(homes.id, home.id));
   const snapshot = await planSnapshot(base.searchId);

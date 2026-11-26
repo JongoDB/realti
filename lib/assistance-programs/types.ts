@@ -20,7 +20,7 @@ export type AssistanceProgramView = {
 export type AssistanceReferenceView = {
   state: string | null; noHome: boolean; eligibilityNotice: string | null;
   agencyLabel?: string | null;
-  automation: "disabled" | "overdue" | "current";
+  automation: "disabled" | "overdue" | "current" | null;
   county: AssistanceCountyView | null; programs: AssistanceProgramView[];
   notices: string[];
 };

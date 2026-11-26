@@ -23,49 +23,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, county limits on pages 1–2 and targeted-area exceptions on pages 3–6",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, county limits on pages 1–2 and targeted-area exceptions on pages 3–6"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, county limits on pages 1–2 and targeted-area exceptions on pages 3–6",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, county limits on pages 1–2 and targeted-area exceptions on pages 3–6"
         }
       ]
     },
@@ -87,19 +54,8 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.keystone-advantage.v1",
-          "url": "https://www.phfa.org/programs/assistance/keystone-advantage.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Advantage Assistance Loan Program: program terms and eligibility requirements",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-advantage.v1",
+          "locator": "Keystone Advantage Assistance Loan Program: program terms and eligibility requirements"
         }
       ]
     },
@@ -121,19 +77,8 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.kfit.v1",
-          "url": "https://www.phfa.org/programs/assistance/kfit.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "K-FIT: program terms and eligibility requirements",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.kfit.v1",
+          "locator": "K-FIT: program terms and eligibility requirements"
         }
       ]
     },
@@ -152,19 +97,8 @@
       "publicCriteria": [],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.assistance-index.v1",
-          "url": "https://www.phfa.org/programs/assistance/",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Assistance Loans available with Home Purchase Loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.assistance-index.v1",
+          "locator": "Assistance Loans available with Home Purchase Loans"
         }
       ]
     },
@@ -177,25 +111,14 @@
       "scope": {
         "state": "PA"
       },
-      "url": "https://www.phfa.org/programs/purchase/",
+      "url": "https://www.phfa.org/programs/assistance/kdate.aspx",
       "fallbackUrl": "https://www.phfa.org/programs/assistance/",
       "summary": "Official program reference. Ask PHFA or a participating lender for current details.",
       "publicCriteria": [],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.purchase-index.v1",
-          "url": "https://www.phfa.org/programs/purchase/",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Home Purchase Loans: assistance links and K-DATE",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.purchase-index.v1",
+          "locator": "Home Purchase Loans: assistance links and K-DATE"
         }
       ]
     },
@@ -214,19 +137,8 @@
       "publicCriteria": [],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.assistance-index.v1",
-          "url": "https://www.phfa.org/programs/assistance/",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Assistance Loans available with Home Purchase Loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.assistance-index.v1",
+          "locator": "Assistance Loans available with Home Purchase Loans"
         }
       ]
     },
@@ -245,19 +157,8 @@
       "publicCriteria": [],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.assistance-index.v1",
-          "url": "https://www.phfa.org/programs/assistance/",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Assistance Loans available with Home Purchase Loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.assistance-index.v1",
+          "locator": "Assistance Loans available with Home Purchase Loans"
         }
       ]
     },
@@ -276,19 +177,8 @@
       "publicCriteria": [],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.purchase-index.v1",
-          "url": "https://www.phfa.org/programs/purchase/",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Home Purchase Loans: assistance links and K-DATE",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.purchase-index.v1",
+          "locator": "Home Purchase Loans: assistance links and K-DATE"
         }
       ]
     },
@@ -307,19 +197,8 @@
       "publicCriteria": [],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.participating-lenders.v1",
-          "url": "https://www.phfa.org/homebuyers/participatinglenders.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Official participating-lender directory",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.participating-lenders.v1",
+          "locator": "Official participating-lender directory"
         }
       ]
     }
@@ -342,49 +221,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Bucks county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Bucks county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Bucks county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Bucks county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -405,49 +251,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Chester county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Chester county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Chester county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Chester county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -468,49 +281,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Delaware county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Delaware county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Delaware county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Delaware county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -531,49 +311,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Montgomery county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Montgomery county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Montgomery county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Montgomery county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -594,49 +341,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Philadelphia county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Philadelphia county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Philadelphia county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Philadelphia county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -657,49 +371,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Berks county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Berks county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Berks county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Berks county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -720,49 +401,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Bradford county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Bradford county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Bradford county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Bradford county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -783,49 +431,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Carbon county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Carbon county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Carbon county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Carbon county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -846,49 +461,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Lackawanna county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Lackawanna county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Lackawanna county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Lackawanna county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -909,49 +491,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Lehigh county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Lehigh county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Lehigh county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Lehigh county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -972,49 +521,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Luzerne county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Luzerne county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Luzerne county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Luzerne county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -1035,49 +551,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Monroe county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Monroe county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Monroe county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Monroe county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -1098,49 +581,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Northampton county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Northampton county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Northampton county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Northampton county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -1161,49 +611,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Pike county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Pike county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Pike county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Pike county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -1224,49 +641,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Schuylkill county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Schuylkill county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Schuylkill county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Schuylkill county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -1287,49 +671,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Sullivan county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Sullivan county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Sullivan county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Sullivan county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -1350,49 +701,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Susquehanna county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Susquehanna county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Susquehanna county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Susquehanna county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -1413,49 +731,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Tioga county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Tioga county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Tioga county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Tioga county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -1476,49 +761,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Wayne county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Wayne county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Wayne county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Wayne county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -1539,49 +791,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Wyoming county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Wyoming county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Wyoming county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Wyoming county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -1602,49 +821,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Adams county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Adams county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Adams county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Adams county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -1665,49 +851,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Cumberland county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Cumberland county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Cumberland county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Cumberland county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -1728,49 +881,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Dauphin county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Dauphin county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Dauphin county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Dauphin county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -1791,49 +911,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Franklin county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Franklin county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Franklin county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Franklin county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -1854,49 +941,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Lancaster county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Lancaster county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Lancaster county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Lancaster county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -1917,49 +971,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Lebanon county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Lebanon county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Lebanon county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Lebanon county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -1980,49 +1001,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Perry county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, Perry county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, Perry county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, Perry county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -2043,49 +1031,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, York county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 1, York county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 1, York county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 1, York county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -2106,49 +1061,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Bedford county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Bedford county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Bedford county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Bedford county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -2169,49 +1091,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Blair county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Blair county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Blair county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Blair county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -2232,49 +1121,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Cambria county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Cambria county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Cambria county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Cambria county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -2295,49 +1151,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Centre county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Centre county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Centre county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Centre county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -2358,49 +1181,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Clinton county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Clinton county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Clinton county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Clinton county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -2421,49 +1211,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Columbia county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Columbia county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Columbia county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Columbia county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -2484,49 +1241,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Fulton county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Fulton county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Fulton county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Fulton county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -2547,49 +1271,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Huntingdon county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Huntingdon county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Huntingdon county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Huntingdon county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -2610,49 +1301,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Juniata county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Juniata county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Juniata county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Juniata county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -2673,49 +1331,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Lycoming county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Lycoming county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Lycoming county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Lycoming county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -2736,49 +1361,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Mifflin county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Mifflin county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Mifflin county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Mifflin county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -2799,49 +1391,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Montour county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Montour county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Montour county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Montour county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -2862,49 +1421,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Northumberland county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Northumberland county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Northumberland county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Northumberland county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -2925,49 +1451,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Snyder county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Snyder county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Snyder county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Snyder county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -2988,49 +1481,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Somerset county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Somerset county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Somerset county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Somerset county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -3051,49 +1511,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Union county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Union county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Union county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Union county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -3114,49 +1541,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Allegheny county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Allegheny county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Allegheny county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Allegheny county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -3177,49 +1571,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Armstrong county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Armstrong county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Armstrong county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Armstrong county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -3240,49 +1601,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Beaver county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Beaver county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Beaver county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Beaver county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -3303,49 +1631,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Butler county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Butler county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Butler county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Butler county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -3366,49 +1661,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Fayette county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Fayette county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Fayette county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Fayette county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -3429,49 +1691,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Greene county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Greene county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Greene county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Greene county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -3492,49 +1721,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Indiana county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Indiana county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Indiana county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Indiana county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -3555,49 +1751,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Washington county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Washington county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Washington county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Washington county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -3618,49 +1781,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Westmoreland county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Westmoreland county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Westmoreland county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Westmoreland county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -3681,49 +1811,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Cameron county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Cameron county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Cameron county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Cameron county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -3744,49 +1841,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Clarion county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Clarion county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Clarion county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Clarion county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -3807,49 +1871,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Clearfield county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Clearfield county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Clearfield county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Clearfield county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -3870,49 +1901,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Crawford county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Crawford county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Crawford county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Crawford county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -3933,49 +1931,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Elk county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Elk county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Elk county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Elk county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -3996,49 +1961,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Erie county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Erie county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Erie county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Erie county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -4059,49 +1991,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Forest county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Forest county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Forest county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Forest county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -4122,49 +2021,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Jefferson county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Jefferson county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Jefferson county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Jefferson county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -4185,49 +2051,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Lawrence county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Lawrence county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Lawrence county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Lawrence county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -4248,49 +2081,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, McKean county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, McKean county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, McKean county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, McKean county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -4311,49 +2111,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Mercer county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Mercer county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Mercer county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Mercer county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -4374,49 +2141,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Potter county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Potter county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Potter county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Potter county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -4437,49 +2171,16 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Venango county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Venango county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Venango county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Venango county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
     },
@@ -4500,51 +2201,132 @@
       ],
       "sources": [
         {
-          "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
-          "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Warren county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-primary.v1",
+          "locator": "Appendix A, page 2, Warren county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
-          "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Appendix A, page 2, Warren county row; duplex footnotes on pages 1–2",
-          "sourcePeriod": "July 2026",
-          "effectiveFrom": "2026-07-01",
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": 6,
-          "mirrorGroup": "phfa.appendix-a"
+          "sourceId": "phfa.reference.appendix-a-pm.v1",
+          "locator": "Appendix A, page 2, Warren county row; duplex footnotes on pages 1–2"
         },
         {
-          "rulesSourceId": "phfa.reference.keystone-home.v1",
-          "url": "https://www.phfa.org/programs/purchase/khl.aspx",
-          "publisher": "Pennsylvania Housing Finance Agency",
-          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans",
-          "sourcePeriod": null,
-          "effectiveFrom": null,
-          "checkedAt": "2026-11-26",
-          "checkDueAt": "2027-07-01",
-          "health": "unknown",
-          "rights": "unknown",
-          "reviewedSnapshotHash": null,
-          "maxPdfPages": null,
-          "mirrorGroup": null
+          "sourceId": "phfa.reference.keystone-home.v1",
+          "locator": "Keystone Home Loan Program: conditions 1–6; conventional PHIF loans"
         }
       ]
+    }
+  ],
+  "sourceDefinitions": [
+    {
+      "rulesSourceId": "phfa.reference.keystone-home.v1",
+      "url": "https://www.phfa.org/programs/purchase/khl.aspx",
+      "publisher": "Pennsylvania Housing Finance Agency",
+      "sourcePeriod": null,
+      "effectiveFrom": null,
+      "checkedAt": "2026-11-26",
+      "checkDueAt": "2027-07-01",
+      "health": "unknown",
+      "rights": "unknown",
+      "reviewedSnapshotHash": null,
+      "maxPdfPages": null,
+      "mirrorGroup": null
+    },
+    {
+      "rulesSourceId": "phfa.reference.appendix-a-primary.v1",
+      "url": "https://www.phfa.org/forms/sellersguide/appendices/a.pdf",
+      "publisher": "Pennsylvania Housing Finance Agency",
+      "sourcePeriod": "July 2026",
+      "effectiveFrom": "2026-07-01",
+      "checkedAt": "2026-11-26",
+      "checkDueAt": "2027-07-01",
+      "health": "unknown",
+      "rights": "unknown",
+      "reviewedSnapshotHash": null,
+      "maxPdfPages": 6,
+      "mirrorGroup": "phfa.appendix-a"
+    },
+    {
+      "rulesSourceId": "phfa.reference.appendix-a-pm.v1",
+      "url": "https://pm.phfa.org/forms/sellersguide/appendices/a.pdf",
+      "publisher": "Pennsylvania Housing Finance Agency",
+      "sourcePeriod": "July 2026",
+      "effectiveFrom": "2026-07-01",
+      "checkedAt": "2026-11-26",
+      "checkDueAt": "2027-07-01",
+      "health": "unknown",
+      "rights": "unknown",
+      "reviewedSnapshotHash": null,
+      "maxPdfPages": 6,
+      "mirrorGroup": "phfa.appendix-a"
+    },
+    {
+      "rulesSourceId": "phfa.reference.keystone-advantage.v1",
+      "url": "https://www.phfa.org/programs/assistance/keystone-advantage.aspx",
+      "publisher": "Pennsylvania Housing Finance Agency",
+      "sourcePeriod": null,
+      "effectiveFrom": null,
+      "checkedAt": "2026-11-26",
+      "checkDueAt": "2027-07-01",
+      "health": "unknown",
+      "rights": "unknown",
+      "reviewedSnapshotHash": null,
+      "maxPdfPages": null,
+      "mirrorGroup": null
+    },
+    {
+      "rulesSourceId": "phfa.reference.kfit.v1",
+      "url": "https://www.phfa.org/programs/assistance/kfit.aspx",
+      "publisher": "Pennsylvania Housing Finance Agency",
+      "sourcePeriod": null,
+      "effectiveFrom": null,
+      "checkedAt": "2026-11-26",
+      "checkDueAt": "2027-07-01",
+      "health": "unknown",
+      "rights": "unknown",
+      "reviewedSnapshotHash": null,
+      "maxPdfPages": null,
+      "mirrorGroup": null
+    },
+    {
+      "rulesSourceId": "phfa.reference.assistance-index.v1",
+      "url": "https://www.phfa.org/programs/assistance/",
+      "publisher": "Pennsylvania Housing Finance Agency",
+      "sourcePeriod": null,
+      "effectiveFrom": null,
+      "checkedAt": "2026-11-26",
+      "checkDueAt": "2027-07-01",
+      "health": "unknown",
+      "rights": "unknown",
+      "reviewedSnapshotHash": null,
+      "maxPdfPages": null,
+      "mirrorGroup": null
+    },
+    {
+      "rulesSourceId": "phfa.reference.purchase-index.v1",
+      "url": "https://www.phfa.org/programs/purchase/",
+      "publisher": "Pennsylvania Housing Finance Agency",
+      "sourcePeriod": null,
+      "effectiveFrom": null,
+      "checkedAt": "2026-11-26",
+      "checkDueAt": "2027-07-01",
+      "health": "unknown",
+      "rights": "unknown",
+      "reviewedSnapshotHash": null,
+      "maxPdfPages": null,
+      "mirrorGroup": null
+    },
+    {
+      "rulesSourceId": "phfa.reference.participating-lenders.v1",
+      "url": "https://www.phfa.org/homebuyers/participatinglenders.aspx",
+      "publisher": "Pennsylvania Housing Finance Agency",
+      "sourcePeriod": null,
+      "effectiveFrom": null,
+      "checkedAt": "2026-11-26",
+      "checkDueAt": "2027-07-01",
+      "health": "unknown",
+      "rights": "unknown",
+      "reviewedSnapshotHash": null,
+      "maxPdfPages": null,
+      "mirrorGroup": null
     }
   ]
 }

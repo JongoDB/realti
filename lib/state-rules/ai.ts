@@ -119,6 +119,7 @@ async function draftVersionReserved(db:RulesConnection,ruleId:string,version:num
   AND cause='candidate' AND state='pending' AND context->>'origin'='recheck' LIMIT 1`,[ruleId,version])).rows.length>0;
 }
 async function usesAssistanceReference(db:RulesConnection,sourceIds:readonly string[],exclusions:AssistanceAIExclusions,referenceOnly:typeof import("../assistance-programs/ai-policy").isAssistanceReferenceOnly){
+ if(!exclusions.available)return true;
  if(sourceIds.some(sourceId=>exclusions.sourceIds.has(sourceId)))return true;
  if(!exclusions.canonicalUrls.size||!sourceIds.length)return false;
  // Registry identity is authoritative; a successful final URL may have a

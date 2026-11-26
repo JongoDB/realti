@@ -54,8 +54,8 @@ function publicHref(value: string | null) {
     return url.protocol === "https:" && !url.username && !url.password ? value : null;
   } catch { return null; }
 }
-export function RuleSource({ value }: { value: RuleSourceView | ReferenceSourceView }) {
-  if (value.kind === "reference") return <ReferenceSource value={value} />;
+export function RuleSource({ value, showGuidance = true }: { value: RuleSourceView | ReferenceSourceView; showGuidance?: boolean }) {
+  if (value.kind === "reference") return <ReferenceSource value={value} showGuidance={showGuidance} />;
   const href = value.available ? publicHref(value.url) : null;
   const rule = value.kind === "state_rule";
   const status = value.status === "needs-re-check" ? "Needs re-check" : value.status === "retired" ? "Retired" : value.status;
@@ -82,12 +82,14 @@ export function RuleSource({ value }: { value: RuleSourceView | ReferenceSourceV
       {value.quote ? <blockquote className="min-w-0 whitespace-pre-wrap break-words border-l-2 border-line pl-3 [overflow-wrap:anywhere]">{value.quote}</blockquote> : null}
       {value.locator ? <p className="break-words text-muted [overflow-wrap:anywhere]">{value.locator}</p> : null}
     </div> : <p className="text-sm text-muted">{value.kind === "document" ? copy.sourceUnavailable : copy.sourceNotOnFile}</p>}
-    <p className="text-sm text-muted">{copy.ask(value.askRole ?? "agent or attorney")}</p>
-    <p className="text-sm leading-relaxed text-muted">{copy.aiNotice}</p>
+    {showGuidance ? <>
+      <p className="text-sm text-muted">{copy.ask(value.askRole ?? "agent or attorney")}</p>
+      <p className="text-sm leading-relaxed text-muted">{copy.aiNotice}</p>
+    </> : null}
   </section>;
 }
 
-function ReferenceSource({ value }: { value: ReferenceSourceView }) {
+function ReferenceSource({ value, showGuidance }: { value: ReferenceSourceView; showGuidance: boolean }) {
   const href = value.available ? publicHref(value.url) : null;
   return <section className="grid min-w-0 gap-3 rounded-card border border-line bg-surface p-4 lg:p-[18px]">
     <h2 className="font-display text-[19px] font-bold tracking-[-0.02em] text-ink">{copy.sourceTitle}</h2>
@@ -104,7 +106,9 @@ function ReferenceSource({ value }: { value: ReferenceSourceView }) {
       {href ? <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 min-w-0 items-center text-brand underline underline-offset-4 focus-visible:rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"><span className="min-w-0 break-words [overflow-wrap:anywhere]">{href}</span></a> : <p>{copy.sourceNotOnFile}</p>}
       {value.locator ? <p className="break-words text-muted [overflow-wrap:anywhere]">{value.locator}</p> : null}
     </div> : <p className="text-sm text-muted">{copy.sourceNotOnFile}</p>}
-    <p className="text-sm text-muted">{copy.ask(value.askRole ?? "lender")}</p>
-    <p className="text-sm leading-relaxed text-muted">{copy.aiNotice}</p>
+    {showGuidance ? <>
+      <p className="text-sm text-muted">{copy.ask(value.askRole ?? "lender")}</p>
+      <p className="text-sm leading-relaxed text-muted">{copy.aiNotice}</p>
+    </> : null}
   </section>;
 }
