@@ -16,6 +16,7 @@ import { runNotificationWorker } from "../../lib/notifications/worker";
 import { resetApp } from "../helpers/db";
 import { captureLogStreams } from "../helpers/log-streams";
 import { datedReminderFixture } from "./reminder-fixtures";
+import { selectedRuntime } from "./fixtures";
 
 const began = new Date("2026-11-16T12:00:00Z");
 const weekly = new Date("2026-11-30T12:00:00Z");
@@ -59,11 +60,11 @@ describe("docs/specs/notifications.md — RLT-56 I1 digest failures never block 
   }
   const options = () => ({ now: () => new Date(), transport: mailer, elapsed: () => 0, random: () => 0,
     wait: async (ms: number) => { vi.setSystemTime(new Date(Date.now() + ms)); } });
-  async function queue(f: Awaited<ReturnType<typeof group>>) {
+  async function queue(f: Awaited<ReturnType<typeof group>>, includeDigest?: boolean) {
     const value = await db().transaction(tx => reminders.readReminderGroup(tx, f.preferenceId, new Date()));
     if (!value) throw new Error("fixture group unavailable");
-    const envelope = await envelopes.queueDailyEnvelope(value, { now: () => new Date(), transport: mailer,
-      evaluate: (tx, opportunity) => reminders.evaluateReminder(tx, opportunity, new Date()) });
+    const envelope = await envelopes.queueDailyEnvelope({ ...value, includeDigest }, { now: () => new Date(), transport: mailer, digestLifecycle: true,
+      evaluate: (tx, opportunity) => opportunity.kind === "digest" ? evaluateDigest(tx, opportunity, new Date()) : reminders.evaluateReminder(tx, opportunity, new Date()) });
     if (!envelope) throw new Error("fixture envelope unavailable");
     return { ...f, envelope };
   }
@@ -138,11 +139,96 @@ describe("docs/specs/notifications.md — RLT-56 I1 digest failures never block 
       return original(tx, input, now);
     });
     expect(await runNotificationWorker(options())).toMatchObject({ code: "deferred", accepted: 1, attempts: 1, firstAttempts: 1 });
-    expect(failures).toBe(1); expect(mailer.sent.map(mail => mail.to)).toEqual([ordered[1].owner.email]);
+    expect(failures).toBe(2); expect(mailer.sent.map(mail => mail.to)).toEqual([ordered[1].owner.email]);
     expect(await db().select().from(mailAttempts)).toHaveLength(1);
     expect((await db().select().from(notificationDeliveries).where(eq(notificationDeliveries.id, ordered[0].envelope.id)))[0])
       .toMatchObject({ state: "pending", attemptCount: 0, firstAttemptAt: null });
     expect(await runtime()).toMatchObject({ lastSuccessAt: null, leaseToken: null });
+  });
+
+  it("retries a failed unsigned combined claim once after the main pass, releasing only its unused digest keys", async () => {
+    const combined = await group(1, true), other = await group(2); activate();
+    const a = await queue(combined, true), b = await queue(other);
+    await db().update(notificationRuntime).set({ batchOn: "2026-11-30", cursor: scanOrder.SCAN_COMPLETE });
+    const originalSource = digestSources.readDigestCandidates; let failed = false;
+    vi.spyOn(digestSources, "readDigestCandidates").mockImplementation((tx, input) => {
+      if (!failed && input.searchId === a.searchId && input.mode === "selected") { failed = true; return lockTimeout(tx); }
+      return originalSource(tx, input);
+    });
+    const calls: string[] = [], originalDispatch = envelopes.dispatchEnvelope;
+    vi.spyOn(envelopes, "dispatchEnvelope").mockImplementation((id, ...rest) => { calls.push(id); return originalDispatch(id, ...rest); });
+    expect(await runNotificationWorker(options())).toMatchObject({ code: "deferred", attempts: 2, firstAttempts: 2, accepted: 2 });
+    expect(calls).toEqual([...([a.envelope.id, b.envelope.id].sort()), a.envelope.id]);
+    expect(mailer.sent.map(mail => mail.to)).toEqual([b.owner.email, a.owner.email]);
+    expect(mailer.sent.every(mail => mail.subject === "Realti: Plan reminders")).toBe(true);
+    expect(await db().select().from(notificationDigestItems)).toEqual([]);
+    expect(await db().select().from(notificationOpportunities).where(eq(notificationOpportunities.kind, "digest")))
+      .toMatchObject([{ state: "skipped", attemptedAt: null, envelopeId: null }]);
+    expect(await db().select().from(mailAttempts)).toHaveLength(2);
+    expect(await runtime()).toMatchObject({ lastSuccessAt: null, leaseToken: null });
+  });
+
+  it("a failed frozen retry preserves uncertain digest keys and retries the identical signed payload", async () => {
+    const f = await group(1, true); activate(); const queued = await queue(f, true);
+    const dependencies = { now: () => new Date(), transport: mailer, digestLifecycle: true,
+      evaluate: (tx: Tx, opportunity: Parameters<typeof evaluateDigest>[1]) => opportunity.kind === "digest" ? evaluateDigest(tx, opportunity, new Date()) : reminders.evaluateReminder(tx, opportunity, new Date()) };
+    mailer.outcomes.push("unknown");
+    expect(await envelopes.dispatchEnvelope(queued.envelope.id, await selectedRuntime(), dependencies)).toBe("pending");
+    const [frozen] = await db().select().from(notificationDeliveries);
+    const [selected] = await db().select().from(notificationDigestItems);
+    vi.setSystemTime(new Date(weekly.getTime() + 4000));
+    await db().update(notificationRuntime).set({ batchOn: "2026-11-30", cursor: scanOrder.SCAN_COMPLETE, leaseToken: null, leaseExpiresAt: null });
+    const original = digestSources.readDigestCandidates; let failed = false;
+    vi.spyOn(digestSources, "readDigestCandidates").mockImplementation((tx, input) => {
+      if (!failed && input.mode === "selected") { failed = true; return lockTimeout(tx); }
+      return original(tx, input);
+    });
+    expect(await runNotificationWorker(options())).toMatchObject({ code: "deferred", attempts: 1, firstAttempts: 0, accepted: 1 });
+    expect(mailer.sent).toHaveLength(1);
+    expect(mailer.sent[0].subject).toBe("Realti: Plan reminders and weekly updates");
+    expect(await db().select().from(notificationDigestItems)).toEqual([{ ...selected, outcome: "accepted" }]);
+    expect((await db().select().from(notificationDeliveries))[0]).toMatchObject({ state: "accepted", digest: true,
+      firstAttemptAt: frozen.firstAttemptAt, signingIssuedAt: frozen.signingIssuedAt, fingerprint: frozen.fingerprint, counts: frozen.counts, attemptCount: 2 });
+    expect(await db().select().from(mailAttempts)).toHaveLength(2);
+  });
+
+  it("does not retry a failed claim when later dispatch uses the remaining provider margin", async () => {
+    const a = await group(1), b = await group(2); activate();
+    const ordered = [await queue(a), await queue(b)].sort((x, y) => x.envelope.id.localeCompare(y.envelope.id));
+    await db().update(notificationRuntime).set({ batchOn: "2026-11-30", cursor: scanOrder.SCAN_COMPLETE });
+    const reserve = meter.reserveMailAttempt; let failures = 0, spent = 0;
+    vi.spyOn(meter, "reserveMailAttempt").mockImplementation((tx, input, now) => {
+      if (input.envelopeId === ordered[0].envelope.id) { failures++; return lockTimeout(tx); }
+      return reserve(tx, input, now);
+    });
+    const original = mailer.send.bind(mailer);
+    const result = await runNotificationWorker({ ...options(), elapsed: () => spent, transport: { async send(mail) {
+      const receipt = await original(mail); spent = 230_000; return receipt;
+    } } });
+    expect(result).toMatchObject({ code: "deferred", accepted: 1, attempts: 1, firstAttempts: 1 });
+    expect(failures).toBe(1); expect(mailer.sent.map(mail => mail.to)).toEqual([ordered[1].owner.email]);
+    expect(await db().select().from(mailAttempts)).toHaveLength(1);
+  });
+
+  it("a checkpoint failure after a committed combined queue never falls back or releases its digest", async () => {
+    await group(1, true); activate();
+    const originalQueue = envelopes.queueDailyEnvelope, originalLock = meter.lockMailRuntime;
+    let checkpointArmed = false; const queued: (boolean | undefined)[] = [];
+    vi.spyOn(envelopes, "queueDailyEnvelope").mockImplementation(async (input, dependencies) => {
+      const value = await originalQueue(input, dependencies);
+      queued.push(input.includeDigest); if (input.includeDigest) checkpointArmed = true;
+      return value;
+    });
+    vi.spyOn(meter, "lockMailRuntime").mockImplementation(tx => {
+      if (checkpointArmed) { checkpointArmed = false; return lockTimeout(tx); }
+      return originalLock(tx);
+    });
+    expect(await runNotificationWorker(options())).toMatchObject({ code: "deferred", attempts: 1, firstAttempts: 1, accepted: 1 });
+    expect(queued).toEqual([true]);
+    expect(mailer.sent).toHaveLength(1); expect(mailer.sent[0].subject).toBe("Realti: Plan reminders and weekly updates");
+    expect(await db().select().from(notificationDigestItems)).toMatchObject([{ outcome: "accepted" }]);
+    expect(await db().select().from(mailAttempts)).toHaveLength(1);
+    expect(await runtime()).toMatchObject({ cursor: null, lastSuccessAt: null, leaseToken: null });
   });
 
   it("counts committed first attempts after a post-HTTP dispatch exception and continues to another envelope", async () => {

@@ -1,6 +1,6 @@
 import { lockSearchFence, searchAvailable } from "../data-rights/guards";
 import { createHash } from "node:crypto";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client";
 import { mailAttempts, notificationDeliveries as deliveries, notificationDigestItems as digestItems, notificationOpportunities as opportunities, notificationPreferences as preferences, notificationRuntime as runtimeTable, user, type NotificationCounts, type NotificationDigestCounts } from "../db/schema";
@@ -143,6 +143,32 @@ export async function queueDailyEnvelope(input: { searchId: string; userId: stri
       await (await import("./digest")).attachDigestSelection(tx, { prepared, envelopeId: envelope.id, continueScan: deps.continueDigestScan });
     await tx.update(opportunities).set({ envelopeId: envelope.id, state: "selected" }).where(inArray(opportunities.id, group.rows.map(o => o.id)));
     return envelope;
+  });
+}
+
+/** One worker retry may shed a never-signed digest without rewriting a used
+ * provider key. Normal claim recalculates reminder counts and reserves quota. */
+export async function prepareReminderOnlyRetry(id: string, run: NotificationRun, deps: EnvelopeDependencies): Promise<boolean> {
+  return getDb().transaction(async tx => {
+    await tx.execute(sql`set local lock_timeout='2s'`);
+    await tx.execute(sql`set local statement_timeout='5s'`);
+    await captureBarrier(tx);
+    const [scope] = await tx.select({ searchId: deliveries.searchId, userId: deliveries.userId }).from(deliveries).where(eq(deliveries.id, id));
+    if (!scope || !await lockSearchFence(tx, scope.userId, scope.searchId)) return false;
+    const runtime = await lockMailRuntime(tx), now = await time(tx, deps);
+    if (!runOwns(runtime, run, now)) return false;
+    const auth = await personalAuthorization(tx, scope.searchId, scope.userId);
+    const [envelope] = await tx.select().from(deliveries).where(eq(deliveries.id, id)).for("update");
+    if (!auth || !envelope || envelope.state !== "pending" || !envelope.reminders || !envelope.digest
+      || envelope.firstAttemptAt || envelope.signingIssuedAt || envelope.attemptCount !== 0) return false;
+    const [attempt] = await tx.select({ id: mailAttempts.id }).from(mailAttempts).where(eq(mailAttempts.envelopeId, id)).limit(1);
+    const [usedKey] = await tx.select({ eventId: digestItems.eventId }).from(digestItems)
+      .where(and(eq(digestItems.envelopeId, id), isNotNull(digestItems.attemptedAt))).limit(1);
+    if (attempt || usedKey) return false;
+    await releaseUnusedDigestItems(tx, id);
+    await tx.update(opportunities).set({ state: "skipped", envelopeId: null })
+      .where(and(eq(opportunities.envelopeId, id), eq(opportunities.kind, "digest"), isNull(opportunities.attemptedAt)));
+    return true;
   });
 }
 
@@ -305,7 +331,6 @@ async function claimEnvelope(id: string, run: NotificationRun, deps: EnvelopeDep
  * must never turn its unused reservation into an uncertain provider attempt. */
 async function deferUnusedAdmission(claim: Claimed) {
   return getDb().transaction(async tx => {
-    await tx.execute(sql`set local lock_timeout='2s'`);
     await tx.execute(sql`set local statement_timeout='5s'`);
     const runtime = await lockMailRuntime(tx);
     const removed = await tx.delete(mailAttempts).where(and(eq(mailAttempts.id, claim.attemptId), eq(mailAttempts.outcome, "reserved"))).returning({ id: mailAttempts.id });

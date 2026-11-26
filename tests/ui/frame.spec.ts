@@ -280,11 +280,12 @@ test.describe("docs/specs/plan.md · docs/specs/ui-overhaul.md", () => {
       await expect(menu.getByText("buyer@example.com", { exact: true })).toBeVisible();
       const settings = menu.getByRole("menuitem", { name: "Search settings" });
       await expect(settings).toHaveAttribute("href", `/s/${household.searchId}/settings`);
+      await expect(menu.getByRole("menuitem", { name: "What's new", exact: true })).toHaveAttribute("href", `/notifications?searchId=${household.searchId}#updates`);
       await expect(menu.getByRole("menuitem", { name: "Account" })).toHaveAttribute("href", "/account");
       await expect(menu.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
       // Bea owns this search and is in no other, so "/" would send her straight back here.
       await expect(menu.getByRole("menuitem", { name: "All searches" })).toHaveCount(0);
-      await expect(menu.getByRole("menuitem")).toHaveText(["Search settings", "Account", "Sign out"]);
+      await expect(menu.getByRole("menuitem")).toHaveText(["Search settings", "What's new", "Account", "Sign out"]);
 
       // Let the menu finish fading in: mid-fade, its text is genuinely low contrast.
       await menu.evaluate((element) =>
@@ -305,7 +306,7 @@ test.describe("docs/specs/plan.md · docs/specs/ui-overhaul.md", () => {
       await page.getByRole("button", { name: "Your account, Pat" }).click();
       await expect(menu.getByText("partner@example.com", { exact: true })).toBeVisible();
       await expect(menu.getByRole("menuitem", { name: "All searches" })).toHaveAttribute("href", "/");
-      await expect(menu.getByRole("menuitem")).toHaveText(["All searches", "Search settings", "Account", "Sign out"]);
+      await expect(menu.getByRole("menuitem")).toHaveText(["All searches", "Search settings", "What's new", "Account", "Sign out"]);
     });
   }
 
@@ -333,9 +334,15 @@ test.describe("docs/specs/plan.md · docs/specs/ui-overhaul.md", () => {
     await tabToAccount(page);
     await page.keyboard.press("Enter");
     const menu = page.getByRole("menu");
-    await expect(menu.getByRole("menuitem", { name: "Search settings" })).toBeFocused();
+    await expect(menu.getByRole("menuitem")).toHaveText(["Search settings", "What's new", "Account", "Sign out"]);
+    await expect(menu.getByRole("menuitem", { name: "Search settings", exact: true })).toBeFocused();
+    await expect(menu.getByRole("menuitem", { name: "Search settings", exact: true })).toHaveAttribute("href", `/s/${household.searchId}/settings`);
     await page.keyboard.press("ArrowDown");
-    await expect(menu.getByRole("menuitem", { name: "Account" })).toBeFocused();
+    await expect(menu.getByRole("menuitem", { name: "What's new", exact: true })).toBeFocused();
+    await expect(menu.getByRole("menuitem", { name: "What's new", exact: true })).toHaveAttribute("href", `/notifications?searchId=${household.searchId}#updates`);
+    await page.keyboard.press("ArrowDown");
+    await expect(menu.getByRole("menuitem", { name: "Account", exact: true })).toBeFocused();
+    await expect(menu.getByRole("menuitem", { name: "Account", exact: true })).toHaveAttribute("href", "/account");
     await page.keyboard.press("ArrowDown");
     await expect(menu.getByRole("menuitem", { name: "Sign out" })).toBeFocused();
     await page.keyboard.press("Enter");
@@ -409,7 +416,8 @@ test.describe("docs/specs/sign-in-and-account.md", () => {
       await page.goto("/");
       await page.getByRole("button", { name: "Your account, Pat" }).click();
       const menu = page.getByRole("menu");
-      await expect(menu.getByRole("menuitem")).toHaveText(["Account", "Sign out"]);
+      await expect(menu.getByRole("menuitem")).toHaveText(["What's new", "Account", "Sign out"]);
+      await expect(menu.getByRole("menuitem", { name: "What's new", exact: true })).toHaveAttribute("href", "/notifications#updates-scope-title");
       await menu.getByRole("menuitem", { name: "Account" }).click();
       await expect(page).toHaveURL(`${appOrigin}/account`);
       await expect(page.getByRole("button", { name: "Your account, Pat" })).toBeVisible();
