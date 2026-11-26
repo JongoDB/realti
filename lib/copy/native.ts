@@ -13,3 +13,20 @@ export const nativeShellCopy = {
   signIn: { title: "Couldn't sign you in", body: "Sign in again to keep going.", button: "Sign in again" },
   downloads: { title: "Downloads aren't in the app yet", body: "Open Realti in Safari to download this file.", button: "Open in Safari", back: "Back" },
 };
+
+export const nativeHomesCopy = {
+  open: (street: string) => `Open home, ${street}`,
+  vote: (vote: string, street: string) => `${vote}, ${street}`,
+  voteFailed: "Couldn't save your vote. Your previous vote is still in place.",
+  loading: "Loading homes",
+  more: "More actions",
+  retry: "Try again",
+  back: "Back",
+  applyFilters: "Apply filters",
+  dateHint: "YYYY-MM-DD",
+  reload: "Reload",
+  limited: "Too many requests. Try again in a moment.",
+  limitUnavailable: "We couldn’t check the limit. Try again in a few minutes.",
+  choose: (label: string, value: string) => `${label}, ${value}`,
+  photo: (street: string) => `Photo of ${street}`,
+};
