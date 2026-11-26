@@ -104,7 +104,7 @@ export const homesListDataSchema = z.object({
 });
 
 export const homesListResponseSchema = apiResponseSchema(homesListDataSchema);
-export const voteRequestSchema = z.strictObject({ vote: voteSchema });
+export const voteRequestSchema = z.strictObject({ vote: voteSchema, note: z.string().nullable().optional() });
 export const voteResponseSchema = apiResponseSchema(z.object({}));
 export const removeHomeResponseSchema = apiResponseSchema(z.object({ homeId: z.string() }));
 export const removeHomesRequestSchema = z.strictObject({ homeIds: z.array(z.string()).max(500) });

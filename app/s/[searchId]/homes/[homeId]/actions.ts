@@ -17,6 +17,7 @@ import {
   type VoteValue,
 } from "@/lib/homes/collaborate";
 import { deleteHome } from "@/lib/homes/commands";
+import { invalidateHomeDetail } from "@/lib/homes/invalidation";
 import { deletePhoto } from "@/lib/photos/complete";
 
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -161,8 +162,7 @@ async function viewerId() {
 
 // The page and the list both show votes, comment counts, and the home itself.
 function refreshHome(searchId: string, homeId: string) {
-  revalidatePath(`/s/${searchId}/homes/${homeId}`);
-  revalidatePath(`/s/${searchId}`);
+  invalidateHomeDetail(searchId, homeId);
 }
 
 function settle(
