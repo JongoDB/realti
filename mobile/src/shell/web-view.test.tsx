@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { AppState, Linking, Share } from 'react-native';
+import { AppState, Linking, Share, StyleSheet } from 'react-native';
 import { openBrowserAsync } from 'expo-web-browser';
 import { ShellWebView, type NativePageOptions } from './web-view';
 import { assignScript, navigateScript, pageScript } from './bridge';
@@ -537,6 +537,47 @@ describe('docs/specs/native-apps.md', () => {
     expect(mockInjectJavaScript).toHaveBeenLastCalledWith(navigateScript(`/s/${homesFixture().searchId}/homes/${homesFixture().homes[0].id}`, 'push'));
     await act(async () => view.props.onMessage({ nativeEvent: { url: props.source.uri, data: chrome } }));
     expect(screen.queryByRole('button', { name: 'Homes' })).toBeNull();
+    expect(view.props.source).toBe(props.source);
+  });
+
+  it('keeps the web document mounted, inert and out of accessibility while native Homes and its sheet are visible', async () => {
+    const data = homesFixture();
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ ok: true, data }), { headers: { 'content-type': 'application/json' } }));
+    await render(<ShellWebView {...props} renderNativePage={nativeRenderer()} />);
+    const view = screen.getByTestId('realti-web-view');
+    const wrapper = () => view.parent!;
+    await act(async () => view.props.onMessage({ nativeEvent: { url: props.source.uri, data: chrome } }));
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: props.source.uri } }));
+    expect(wrapper().props.accessibilityElementsHidden).toBe(false);
+    expect(wrapper().props.importantForAccessibility).toBe('auto');
+    expect(StyleSheet.flatten(wrapper().props.style)).toMatchObject({ flex: 1 });
+    await act(async () => view.props.onShouldStartLoadWithRequest({ url: `${origin}/s/${data.searchId}`, isTopFrame: true }));
+    await screen.findByRole('button', { name: 'More actions for 123 Pine St' });
+    const expectRetainedAndIsolated = () => {
+      // Fabric omits display:none subtrees from native mounting. A mounted JS
+      // WebView alone doesn't prove its WKWebView or current document survives.
+      for (let node = view.parent; node; node = node.parent) {
+        expect(StyleSheet.flatten(node.props.style)?.display).not.toBe('none');
+      }
+      expect(wrapper().props.pointerEvents).toBe('none');
+      expect(wrapper().props.accessibilityElementsHidden).toBe(true);
+      expect(wrapper().props.importantForAccessibility).toBe('no-hide-descendants');
+      expect(StyleSheet.flatten(wrapper().props.style)).toMatchObject({ position: 'absolute', opacity: 0, top: 0, bottom: 0, left: 0, right: 0 });
+      expect(view.props.allowsBackForwardNavigationGestures).toBe(false);
+      expect(wrapper().props.onMoveShouldSetResponderCapture({ nativeEvent: { pageX: 300, pageY: 400 } })).toBe(false);
+      expect(view.props.source).toBe(props.source);
+    };
+    expectRetainedAndIsolated();
+    await fireEvent.press(screen.getByRole('button', { name: 'More actions for 123 Pine St' }));
+    expectRetainedAndIsolated();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expectRetainedAndIsolated();
+    await fireEvent.press(screen.getByRole('button', { name: 'Open home, 123 Pine St' }));
+    expect(mockInjectJavaScript).toHaveBeenLastCalledWith(navigateScript(`/s/${data.searchId}/homes/${data.homes[0].id}`, 'push'));
+    expect(wrapper().props.pointerEvents).toBe('auto');
+    expect(wrapper().props.accessibilityElementsHidden).toBe(false);
+    expect(wrapper().props.importantForAccessibility).toBe('auto');
+    expect(StyleSheet.flatten(wrapper().props.style)).toMatchObject({ flex: 1 });
     expect(view.props.source).toBe(props.source);
   });
 
