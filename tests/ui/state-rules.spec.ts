@@ -31,7 +31,28 @@ test.describe("docs/specs/state-rules.md: source administration",() => {
       await page.getByLabel("Permission to store and quote",{exact:true}).fill("Synthetic public test source; no licensed text.");
       await page.getByRole("button",{name:"Register source",exact:true}).focus();await page.keyboard.press("Enter");
       await expect(page.getByText("Source registered.",{exact:true})).toBeVisible();
-      const item=page.getByRole("listitem").filter({has:page.getByRole("heading",{name:sourceId,exact:true})});
+      const sources=page.getByRole("region",{name:"Registered sources",exact:true});
+      const item=sources.getByRole("listitem").filter({has:page.getByRole("heading",{name:sourceId,exact:true})});
+      // Registration preserves the source-ID sort; a larger retained catalog
+      // can place this new source beyond the first page.
+      const firstSource=sources.getByRole("listitem").first().getByRole("heading",{level:3});
+      for(let visited=0;visited<20;visited++) {
+        await expect(sources).toBeVisible();await expect(firstSource).toBeVisible();
+        if(await item.count()>0) break;
+        const previousFirst=await firstSource.innerText();
+        const next=sources.getByRole("link",{name:"Next page",exact:true});
+        await expect(next).toBeVisible();
+        const href=await next.getAttribute("href");expect(href).not.toBeNull();
+        const target=new URL(href!,page.url());
+        expect(Number(target.searchParams.get("sourcePage"))).toBe(Number(new URL(page.url()).searchParams.get("sourcePage")??1)+1);
+        await next.focus();await expect(next).toBeFocused();
+        await Promise.all([page.waitForURL(target.href,{waitUntil:"domcontentloaded"}),page.keyboard.press("Enter")]);
+        await expect(page).toHaveURL(target.href);
+        // Streamed rows may commit after the URL/document-ready event. Wait
+        // for the new page's actual list before deciding the source is absent.
+        await expect(firstSource).toBeVisible();await expect(firstSource).not.toHaveText(previousFirst);
+      }
+      await expect(item).toBeVisible();
       await item.getByRole("link",{name:"View source",exact:true}).click();
       expect(new URL(page.url()).searchParams.get("sourceId")).toBe(sourceId);
       await expect(page.getByRole("button",{name:"Ingest source",exact:true})).toBeDisabled();
