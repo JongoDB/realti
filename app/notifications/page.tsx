@@ -99,14 +99,14 @@ export default async function EmailPreferencesPage({
           <h1 className="mt-1 font-display text-[34px] leading-[1.05] font-bold tracking-[-0.035em] text-ink lg:text-[40px]">{copy.preferencesTitle}</h1>
           {!selected ? <section aria-labelledby="updates-scope-title" className="mt-5 rounded-card border border-line bg-surface p-[18px]">
             <h2 id="updates-scope-title" className="font-display text-[19px] font-bold text-ink">{digestCopy.selectScope}</h2>
-            {scopes.length ? <form action="/notifications" method="get" noValidate className="mt-3 grid gap-3">
+            {scopes.length ? <form action="/notifications" method="get" noValidate className="mt-3 grid grid-cols-1 gap-3">
               <label htmlFor="updates-scope" className="text-sm font-medium text-ink">{digestCopy.chooseScope}</label>
               {/* Native scope select: the platform owns its popup and keyboard behavior. */}
-              <select name="searchId" id="updates-scope" defaultValue="" required className="min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-base text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+              <select name="searchId" id="updates-scope" defaultValue="" required className="min-h-11 w-full min-w-0 max-w-full rounded-control border border-line-strong bg-surface px-3 text-base text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
                 <option value="" disabled>{digestCopy.chooseScope}</option>
                 {scopes.map(scope => <option key={scope.searchId} value={scope.searchId}>{scope.label}</option>)}
               </select>
-              <Button type="submit" className="min-h-11 w-fit">{digestCopy.openUpdates}</Button>
+              <Button type="submit" className="h-auto min-h-11 w-fit max-w-full whitespace-normal py-2">{digestCopy.openUpdates}</Button>
             </form> : <p className="mt-3 text-sm text-muted" role={failed ? "alert" : undefined}>{failed ? digestCopy.scopeError : digestCopy.noScopes}</p>}
           </section> : null}
           {view ? <section aria-labelledby="search-reminders-title" className="mt-5 rounded-card border border-line bg-surface p-[18px]">
