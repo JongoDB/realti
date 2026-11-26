@@ -8,7 +8,6 @@ import { ruleAIAvailability } from "./ai-config";
 import { pageNumbers } from "./source-text";
 import { citationRange, type SourceQuoteSpan } from "./source-diff";
 import { sourceCheckWindow } from "./freshness";
-import { assistanceAIExclusions, isAssistanceReferenceOnly } from "../assistance-programs/ai-policy";
 import type { RulesConnection } from "./persistence";
 import type { ReviewActor, ReviewFinding, ReviewResult, RuleCandidateContext, RuleCheckView, RuleCorrectionView, RuleEvidenceView, RuleReviewItemView, RuleReviewOverview, RuleReviewView, RuleStatusEventView, RuleReviewQuery, RuleReviewSummary, RuleReviewSourceDetail } from "./review-types";
 
@@ -303,6 +302,7 @@ export async function ruleReviewRule(db: RulesConnection, actor: ReviewActor, ta
 export async function ruleReviewSource(db: RulesConnection, actor: ReviewActor, target: { sourceId: string; snapshotHash: string }, env: Readonly<Record<string, string | undefined>>, now = new Date()): Promise<RuleReviewSourceDetail | null> {
   if (!isRulesOwner(actor, env)) throw new Error("not_found");
   if (!z.object({ sourceId: z.string().regex(/^[A-Za-z0-9._-]{1,200}$/), snapshotHash: z.string().regex(/^[a-f0-9]{64}$/) }).safeParse(target).success) return null;
+  const { assistanceAIExclusions, isAssistanceReferenceOnly } = await import("../assistance-programs/ai-policy");
   const evidence = await snapshotEvidence(db, target.sourceId, target.snapshotHash, now);
   if (!evidence.ok) return null;
   const paragraphs = sourceParagraphs(evidence.row.normalized_text).map(({ index, text }) => ({ index, text }));
@@ -315,6 +315,7 @@ export async function ruleReviewSource(db: RulesConnection, actor: ReviewActor, 
 const pageNumber = (value: number | undefined) => Number.isSafeInteger(value) && value! > 0 ? Math.min(value!, 100_000) : 1;
 export async function ruleReviewOverview(db: RulesConnection, actor: ReviewActor, env: Readonly<Record<string, string | undefined>>, now = new Date(), query: RuleReviewQuery = {}): Promise<RuleReviewOverview> {
   if (!isRulesOwner(actor, env)) throw new Error("not_found");
+  const { assistanceAIExclusions, isAssistanceReferenceOnly } = await import("../assistance-programs/ai-policy");
   const page = pageNumber(query.page), historyPage = pageNumber(query.historyPage), rulePage = pageNumber(query.rulePage);
   type RuleRow = { rule_id: string; version: number; status: RuleReviewView["status"] | null; verification_badge: RuleReviewView["verificationBadge"] | null; revision: number | null; last_verified_at: Date | string | null };
   const ruleRows = (await db.query<RuleRow>(`SELECT v.rule_id,v.version,p.status,p.verification_badge,p.revision,p.last_verified_at FROM state_rule_versions v

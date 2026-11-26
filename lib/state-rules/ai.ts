@@ -10,7 +10,7 @@ import type { RulesConnection } from "./persistence";
 import type { ReviewActor, ReviewResult, RuleCandidateContext } from "./review-types";
 import { isOperationalReviewCause, operationalReviewCauses } from "./review-policy";
 import { sourceRecheckAllowed } from "./source-retarget";
-import { assistanceAIExclusions, isAssistanceReferenceOnly, type AssistanceAIExclusions } from "../assistance-programs/ai-policy";
+import type { AssistanceAIExclusions } from "../assistance-programs/ai-policy";
 
 const allowance=z.enum(["initial","monthly"]);
 const revision=z.number().int().positive();
@@ -118,18 +118,19 @@ async function draftVersionReserved(db:RulesConnection,ruleId:string,version:num
   UNION ALL SELECT rule_id FROM rule_review_items WHERE rule_id=$1 AND version=$2
   AND cause='candidate' AND state='pending' AND context->>'origin'='recheck' LIMIT 1`,[ruleId,version])).rows.length>0;
 }
-async function usesAssistanceReference(db:RulesConnection,sourceIds:readonly string[],exclusions:AssistanceAIExclusions){
+async function usesAssistanceReference(db:RulesConnection,sourceIds:readonly string[],exclusions:AssistanceAIExclusions,referenceOnly:typeof import("../assistance-programs/ai-policy").isAssistanceReferenceOnly){
  if(sourceIds.some(sourceId=>exclusions.sourceIds.has(sourceId)))return true;
  if(!exclusions.canonicalUrls.size||!sourceIds.length)return false;
  // Registry identity is authoritative; a successful final URL may have a
  // different permitted query and must not turn a catalog source into AI input.
  const rows=(await db.query<{source_id:string;canonical_url:string}>("SELECT source_id,canonical_url FROM rule_sources WHERE source_id=ANY($1::text[])",[[...new Set(sourceIds)]])).rows;
- return rows.some(row=>isAssistanceReferenceOnly(exclusions,{sourceId:row.source_id,canonicalUrl:row.canonical_url}));
+ return rows.some(row=>referenceOnly(exclusions,{sourceId:row.source_id,canonicalUrl:row.canonical_url}));
 }
 async function run(db:RulesConnection,principal:Principal,work:Work,env:Environment,ai:RuleAI,now:Date,retry=false,expectedWorkHash?:string):Promise<ReviewResult<{jobId:string;itemId?:string;revision?:number;result?:string}>>{
  if(principal.kind==="owner"?!isRulesOwner(principal.actor,env):work.stage!=="check"||!("itemId" in work.input)||work.input.budgetBucket!=="monthly")return {ok:false,code:"not_found"};
  const available=ruleAIAvailability(env,work.input.budgetBucket);
  if(!available.enabled)return {ok:false,code:"disabled"};
+ const {assistanceAIExclusions,isAssistanceReferenceOnly}=await import("../assistance-programs/ai-policy");
  const exclusions=assistanceAIExclusions();
  // Same logical work cannot reset its attempt limit by choosing a new request UUID.
  const semantic={...work.input};
@@ -142,14 +143,14 @@ async function run(db:RulesConnection,principal:Principal,work:Work,env:Environm
   if(work.stage==="draft"){
    await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,38))",[work.input.brief.ruleId]);
    if(await draftVersionReserved(db,work.input.brief.ruleId,work.input.brief.version))return {ok:false as const,code:"version_exists"};
-   if(await usesAssistanceReference(db,work.input.selections.map(source=>source.sourceId),exclusions))return {ok:false as const,code:"invalid_input"};
+   if(await usesAssistanceReference(db,work.input.selections.map(source=>source.sourceId),exclusions,isAssistanceReferenceOnly))return {ok:false as const,code:"invalid_input"};
   }
   await db.query("UPDATE rule_jobs SET state='uncertain',error_code='lease_expired',finished_at=lease_until,lease_until=NULL WHERE job_type LIKE 'rule_ai_%' AND state='leased' AND lease_until<=$1",[now]);
   let selected:Target|undefined,sections:SnapshotSection[]=[];
   if(work.stage==="check"){
    const found=await target(db,work.input);if("code" in found)return {ok:false as const,code:found.code};selected=found;
    if(principal.kind==="source-recheck"&&(!("itemId" in work.input)||!await sourceRecheckAllowed(db,work.input.itemId,found,now)))return {ok:false as const,code:"stale_rule"};
-   if(await usesAssistanceReference(db,ruleCitations(found.rule,found.context).map(source=>source.sourceId),exclusions))return {ok:false as const,code:"invalid_input"};
+   if(await usesAssistanceReference(db,ruleCitations(found.rule,found.context).map(source=>source.sourceId),exclusions,isAssistanceReferenceOnly))return {ok:false as const,code:"invalid_input"};
    const evidence=await evidenceForRule(db,selected!.rule,selected!.context,now,{rejectAmbiguousQuote:true});
    if(!evidence.ok){
     if(evidence.code==="ambiguous_quote")await queueFailure(db,selected.rule,"ambiguous_quote",workHash,"check",now);
