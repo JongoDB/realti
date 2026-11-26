@@ -40,6 +40,8 @@ export const planCopy = {
   sourceTitle: "Source",
   rulePin: "Pinned rule",
   ruleStatus: "Rule status",
+  authorityTitle: "Authority",
+  authorityLabels: { law: "Law", regulation: "Regulation", public_form: "Public form", custom: "Custom", explanation: "Explanation" },
   ruleCheck: "Independent check",
   effectiveDate: "Source effective date",
   lastVerified: "Last verified",

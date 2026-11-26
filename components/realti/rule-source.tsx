@@ -6,6 +6,7 @@ export type RuleSourceView = {
   pin: { ruleId: string; ruleVersion: string } | null;
   originalStatus: "AI-drafted" | "Confirmed" | null;
   status: "AI-drafted" | "Confirmed" | "needs-re-check" | "retired" | null;
+  authorityKind?: "law" | "regulation" | "public_form" | "custom" | "explanation" | null;
   checkStatus: "pass" | "mismatch" | "insufficient_evidence" | null;
   effectiveOn: string | null;
   verifiedAt: string | null;
@@ -52,6 +53,7 @@ export function RuleSource({ value }: { value: RuleSourceView }) {
     {value.warnings.length ? <ul className="grid gap-2 text-sm text-ink">{value.warnings.map((warning, index) => <li key={index} className="break-words [overflow-wrap:anywhere]">{warning}</li>)}</ul> : null}
     <dl className="grid min-w-0 text-sm">
       {rule ? <>
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-3 border-t border-line py-2"><dt className="text-muted">{copy.authorityTitle}</dt><dd className="min-w-0 break-words text-right">{value.authorityKind ? copy.authorityLabels[value.authorityKind] : copy.notOnFile}</dd></div>
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-3 border-t border-line py-2"><dt className="text-muted">{copy.ruleStatus}</dt><dd className="min-w-0 break-words text-right">{status ?? copy.notOnFile}</dd></div>
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-3 border-t border-line py-2"><dt className="text-muted">{copy.ruleCheck}</dt><dd className="min-w-0 break-words text-right">{value.checkStatus === null ? copy.notOnFile : copy.checkLabels[value.checkStatus]}</dd></div>
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-3 border-t border-line py-2"><dt className="text-muted">{copy.effectiveDate}</dt><dd className="min-w-0 break-words text-right"><EvidenceDate value={value.effectiveOn} /></dd></div>

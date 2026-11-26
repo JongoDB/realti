@@ -76,7 +76,7 @@ test.describe("docs/specs/plan.md · Buyer agreement (RLT-47)", () => {
 
   for (const role of ["buyer", "partner", "realtor"] as const) {
     test(`${role} sees the national explanation, citation and honest state and signed-copy gaps`, async ({ page, context }) => {
-      const f = await seedPlanBuyerAgreement({ withAgent: true });
+      const f = await seedPlanBuyerAgreement({ withAgent: role !== "buyer" });
       await localOnly(page);
       await signIn(context, f.cookies[role]);
       const before = await agreementSnapshot(f);
@@ -87,7 +87,7 @@ test.describe("docs/specs/plan.md · Buyer agreement (RLT-47)", () => {
       await expect(main.locator('time[datetime="2026-11-12"]').first()).toBeVisible();
       await expect(main.getByText(stateGap, { exact: true })).toBeVisible();
       await expect(main.getByText(signedGap, { exact: true })).toBeVisible();
-      // Neutral advice remains valid even when a realtor membership is present.
+      // Neutral advice makes no claim about who represents the household.
       await expect(main.getByText(noAgent, { exact: true })).toBeVisible();
       await expect(main.locator('input[type="file"]')).toHaveCount(0);
       if (role === "realtor") {
@@ -220,7 +220,8 @@ test.describe("docs/specs/plan.md · Buyer agreement (RLT-47)", () => {
     await signIn(context, f.cookies.buyer);
     const fenced = await agreementSnapshot(f);
     await page.goto(`/s/${f.searchId}/plan/steps/${f.agreement.id}`);
-    await expect(page.getByRole("heading", { name: "Search scheduled for deletion", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Plan test search", exact: true })).toBeVisible();
+    await expect(page.getByRole("status")).toHaveText(/^The buyer scheduled this search for deletion on /);
     await expect(page.getByText(explanation[0], { exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Ask your agent", exact: true })).toHaveCount(0);
     expect(await agreementSnapshot(f)).toEqual(fenced);
@@ -248,6 +249,7 @@ test.describe("docs/specs/plan.md · Buyer agreement (RLT-47)", () => {
           const copy = dialog.getByRole("button", { name: "Copy questions", exact: true });
           await expect(copy).toBeFocused();
           await expect(dialog.getByText(questions, { exact: true })).toBeVisible();
+          await dialog.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)));
           const box = await copy.boundingBox();
           expect(box?.width).toBeGreaterThanOrEqual(44);
           expect(box?.height).toBeGreaterThanOrEqual(44);

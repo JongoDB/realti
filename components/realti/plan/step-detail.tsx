@@ -26,6 +26,7 @@ type DetailFields = {
   date: StepDateView;
   documents?: { title: string | null; available: boolean; metadataOnly?: boolean }[];
   requiredDocumentRole?: string | null;
+  guide?: ReactNode;
 };
 export type StepDetailProps = DetailFields & (
   | { mode: "stored"; searchId: string; completion: CompletionView; actions?: ReactNode }
@@ -54,6 +55,7 @@ export function StepDetail(props: StepDetailProps) {
       {props.fullText && props.fullText !== props.title && props.fullText !== props.reason ? <p className="whitespace-pre-wrap leading-relaxed">{props.fullText}</p> : null}
       {props.mode === "preview" ? <p className="text-sm text-muted">{copy.previewReadOnly}</p> : null}
     </header>
+    {props.guide}
     <RuleSource value={props.source} />
     <section className="grid min-w-0 gap-3 rounded-card border border-line bg-surface p-4 lg:p-[18px]">
       <h2 className="font-display text-[19px] font-bold tracking-[-0.02em]">{copy.dateTitle}</h2>

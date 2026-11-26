@@ -14,6 +14,7 @@ import { hasBuiltPlan } from "./generation";
 import { generationEvidence, privateUseForSearch } from "./evidence";
 import { readIntake } from "./model";
 import { currentPlanHomeId } from "./context-home";
+import { buyerAgreementGuide, presentBuyerAgreement, type BuyerAgreementGuide, type BuyerAgreementView } from "./buyer-agreement";
 import { proposePlan, contextKey, type Candidate, type GenerationInput } from "./proposals";
 import { readStepDateStates, type StepDateState } from "./date-state";
 import { calculateDateProposal } from "./date-proposals";
@@ -42,6 +43,7 @@ export type PlanScreenRow = {
   ownerRole: string; assignedUserId: string | null; ownerLabel: string; status: string;
   dueOn: string | null; completedAt: string | null;
   origin: PlanScreenOrigin | null; source: RuleSourceView; date: StepDateView;
+  guide: BuyerAgreementGuide;
   readOnlyReason: "superseded" | "dismissed" | "earlier" | "inactive_context" | "terminated" | null;
   canChange: boolean; canRemove: boolean; canConfirmDate: boolean;
   orderingGroup: 1 | 2 | 3 | 4 | 5; dueState: "past_due" | "today" | "future" | null;
@@ -52,6 +54,7 @@ export type PlanPreviewRow = {
   source: RuleSourceView & { ruleId: string | null; ruleVersion: string | null };
   date: StepDateView; notice: string; asOf: string | null; asOfZone: string | null;
   orderingGroup: 5;
+  guide: BuyerAgreementGuide;
 };
 export type PlanPreview = {
   ok: true; built: boolean; steps: PlanPreviewRow[]; later: PlanPreviewRow[];
@@ -62,6 +65,7 @@ export type PlanScreenBase = {
   ok: true; searchName: string; context: PlanScreenHome | null; activeHome: PlanScreenHome | null;
   phase: "before_contract" | "under_contract"; built: boolean; revision: number | null;
   household: boolean; canUseHome: boolean; canBuild: boolean; canRefresh: boolean;
+  buyerAgreement: BuyerAgreementView;
 };
 export type PlanScreenPreview = PlanScreenBase & { mode: "preview"; preview: PlanPreview };
 export type PlanScreenStored = PlanScreenBase & {
@@ -76,6 +80,7 @@ export type PlanStepDetail = PlanScreenFailure | {
   ok: true; mode: "stored"; searchName: string; context: PlanScreenHome | null;
   activeHome: PlanScreenHome | null; phase: "before_contract" | "under_contract";
   row: PlanScreenRow; completion: CompletionView; documents: { title: string | null; available: boolean; metadataOnly: boolean }[]; dateCalendar: CalendarEvidence | null; requiredDocumentRole: string | null;
+  buyerAgreement: BuyerAgreementView | null;
 };
 
 
@@ -185,7 +190,7 @@ function sourceView(source: { kind: "manual" | "state_rule" | "document"; url: s
     kind: source.kind, pin: source.ruleId && source.ruleVersion ? { ruleId: source.ruleId, ruleVersion: source.ruleVersion } : null,
     // The trusted loader resets imports to AI-drafted before runtime warnings;
     // only its exact-pin reviewer can establish previous confirmation.
-    originalStatus: status === "AI-drafted" || status === "Confirmed" ? status : rule ? rule.reviewer ? "Confirmed" : "AI-drafted" : null, status,
+    originalStatus: status === "AI-drafted" || status === "Confirmed" ? status : rule ? rule.reviewer ? "Confirmed" : "AI-drafted" : null, status, authorityKind: rule?.authorityKind ?? null,
     checkStatus: rule ? evidence.checks.filter(check => check.ruleId === rule.ruleId && check.version === rule.version && check.contentHash === ruleContentHash(rule)).at(-1)?.result ?? null : null,
     effectiveOn: rule?.effectiveFrom ?? null, verifiedAt: rule?.lastVerifiedAt ?? null,
     inputAsOf: metadata?.asOf ?? null, inputAsOfZone: metadata?.asOfZone ?? null, templateVerifiedOn: metadata?.templateVerifiedOn ?? null,
@@ -203,14 +208,17 @@ function previewRow(candidate: Candidate, evidence: Evidence, input: ReturnType<
   return { title: generated.title, fullText: generated.fullText, reason: generated.reason, phase: candidate.phase, ownerRole: generated.ownerRole, ownerLabel: label(generated.ownerRole), domain: generated.domain,
     askRole: generated.askRole, requiredDocumentRole: generated.requiredDocumentCode ? source.askRole ?? "agent or attorney" : null,
     source: { ...source, ruleId: generated.source.ruleId, ruleVersion: generated.source.ruleVersion },
-    date, notice, asOf: generated.asOf, asOfZone: generated.asOfZone, orderingGroup: 5 };
+    date, notice, asOf: generated.asOf, asOfZone: generated.asOfZone, orderingGroup: 5,
+    guide: buyerAgreementGuide(candidate, generated.source.kind === "state_rule" ? pinnedRule(evidence, generated.source.ruleId, generated.source.ruleVersion)?.rule : null) };
 }
-function previewResult(input: ReturnType<typeof preparedInput>, evidence: Evidence, built: boolean, agent: boolean): PlanPreview {
-  const proposal = proposePlan(input.input);
+function agreementFor(input: ReturnType<typeof preparedInput>, evidence: Evidence, proposal = proposePlan(input.input)): BuyerAgreementView {
+  return presentBuyerAgreement(proposal, candidate => sourceView(candidate.generatedFields.source, evidence, input, candidate.generatedFields));
+}
+function previewResult(input: ReturnType<typeof preparedInput>, evidence: Evidence, built: boolean, agent: boolean, proposal: ReturnType<typeof proposePlan>): PlanPreview {
   const map = (candidate: Candidate) => previewRow(candidate, evidence, input, proposal.notice);
   const later: PlanPreviewRow = { ...homesteadPreview, fullText: homesteadPreview.title, ownerRole: null, ownerLabel: null, domain: null, askRole: null, requiredDocumentRole: null,
     source: { ...sourceView({ kind: "manual", url: null, quote: null, locator: null, ruleId: null, ruleVersion: null }, evidence, input), ruleId: null, ruleVersion: null },
-    date: blankDate(), notice: proposal.notice, asOf: null, asOfZone: null, orderingGroup: 5 };
+    date: blankDate(), notice: proposal.notice, asOf: null, asOfZone: null, orderingGroup: 5, guide: null };
   // This is the canonical proposal computation and identity-free allowlist used
   // by readPlanPreview, enriched only with display-safe source/date metadata.
   return { ok: true, built, steps: proposal.candidates.filter(candidate => candidate.phase === "pre_offer").map(map), later: [...proposal.candidates.filter(candidate => candidate.phase !== "pre_offer").map(map), later],
@@ -288,14 +296,14 @@ function laterRow(row: PlanScreenRow, notice: string): PlanPreviewRow {
   return { title: row.title, fullText: row.origin?.fullText ?? row.title, reason: row.reason, phase: row.origin?.phase ?? "post_close", ownerRole: row.ownerRole, ownerLabel: row.ownerLabel, domain: row.domain,
     askRole: row.origin?.askRole ?? null, requiredDocumentRole: row.origin?.requiredDocumentCode ? row.source.askRole ?? "agent or attorney" : null,
     source: { ...row.source, ruleId: row.source.pin?.ruleId ?? null, ruleVersion: row.source.pin?.ruleVersion ?? null },
-    date: row.date, notice, asOf: row.origin?.asOf ?? null, asOfZone: row.origin?.asOfZone ?? null, orderingGroup: 5 };
+    date: row.date, notice, asOf: row.origin?.asOf ?? null, asOfZone: row.origin?.asOfZone ?? null, orderingGroup: 5, guide: row.guide };
 }
 
 export function chooseNextPlanStep(open: readonly PlanScreenRow[], afterClosing: readonly PlanScreenRow[]): PlanScreenRow | null {
   return (open.length ? open : afterClosing).find(row => row.canChange) ?? null;
 }
 
-type Snapshot = { screen: PlanScreen; rows: Map<string, PlanScreenRow>; dateCalendar?: CalendarEvidence | null };
+type Snapshot = { screen: PlanScreen; rows: Map<string, PlanScreenRow>; dateCalendar?: CalendarEvidence | null; detailAgreement?: BuyerAgreementView | null; detailGuideContext?: PlanScreenHome | null };
 async function authorization(tx: DomainTx, actor: string | null, searchId: string, householdOnly = false) {
   if (!actor) return { ok: false as const, code: "unauthenticated" as const };
   if (!uuidPattern.test(searchId) || !await searchAvailable(tx, searchId)) return unavailable();
@@ -339,11 +347,13 @@ async function snapshot(tx: DomainTx, actor: string | null, searchId: string, re
   const evidence: Evidence = { packs: [...packs.values()], checks: [...checks.values()], overduePins: new Set(overdue.map(pin => pinKey(pin.ruleId, pin.version))) };
   const privateUse = await privateUseForSearch(tx, searchId);
   const input = preparedInput(plan?.facts ?? {}, home, evidence, privateUse, now);
-  const preview = previewResult(input, evidence, built, !household);
+  const proposal = proposePlan(input.input);
+  const preview = previewResult(input, evidence, built, !household, proposal);
+  const buyerAgreement = agreementFor(input, evidence, proposal);
   const base: PlanScreenBase = { ok: true, searchName: search.name, context: homeView(home), activeHome: homeView(activeHome), phase: activeDeal ? "under_contract" : "before_contract", built,
     revision: household ? readIntake(plan?.facts ?? {}).revision : null, household,
     canUseHome: household && !!home && (!activeDeal || activeDeal.homeId === home.id) && (differentHome || !built),
-    canBuild: household && !built && !differentHome, canRefresh: household && built && !differentHome };
+    canBuild: household && !built && !differentHome, canRefresh: household && built && !differentHome, buyerAgreement };
   if (!household || differentHome || !plan || (!built && !detailStepId)) return { screen: { ...base, mode: "preview", preview }, rows };
   if (auth.role !== "buyer" && auth.role !== "partner") return { screen: unavailable(), rows };
   const ctx = await planContext(tx, auth.actor, searchId, null, renderState(), true);
@@ -360,6 +370,8 @@ async function snapshot(tx: DomainTx, actor: string | null, searchId: string, re
   const activeContext = contextKey(activeHome);
   const groups: PlanScreenStored["groups"] = { open: [], later: [...preview.later], completed: [], earlier: [], afterClosing: [] };
   let dateCalendar: CalendarEvidence | null = null;
+  let detailAgreement: BuyerAgreementView | null = null;
+  let detailGuideContext: PlanScreenHome | null = null;
   for (const step of stepRows) {
     const origin = originsById.get(step.id), deal = ctx.dealRows.find(deal => deal.id === step.dealId);
     if (step.dealId && !deal) continue;
@@ -377,10 +389,18 @@ async function snapshot(tx: DomainTx, actor: string | null, searchId: string, re
     if (step.id === detailStepId && calculated?.eligible) dateCalendar = exactCalendar(evidence, calculated.proposal.convention);
     const date = dateView(step, dates.get(step.id) ?? { kind: "none" }, origin, currentInput, ctx, calculated, evidence);
     const source = sourceView({ kind: step.sourceKind as RuleSourceView["kind"], url: step.sourceUrl, quote: step.sourceQuote, locator: step.sourceLocator, ruleId: step.sourceRuleKey, ruleVersion: step.sourceRuleVersion }, evidence, currentInput, origin?.generatedFields, available);
+    const guide = buyerAgreementGuide(origin, step.sourceKind === "state_rule" ? pinnedRule(evidence, step.sourceRuleKey, step.sourceRuleVersion)?.rule : null);
+    if (step.id === detailStepId && guide) {
+      const scopedHome = deal ? savedHomes.find(candidate => candidate.id === deal.homeId) ?? null : null;
+      if (deal) detailGuideContext = homeView(scopedHome);
+      const dealHome = !origin && deal && scopedHome && addressKey(scopedHome) === addressKey(deal.homeSnapshot) ? scopedHome : null;
+      const guideInput = !origin && deal ? preparedInput(plan.facts, dealHome, evidence, privateUse, now) : currentInput;
+      detailAgreement = guideInput === input ? buyerAgreement : agreementFor(guideInput, evidence);
+    }
     if (!available) source.warnings.push(step.sourceKind === "manual" ? dealCopy.sourceNotOnFile : dealCopy.sourceUnavailable);
     const row: PlanScreenRow = { id: step.id, dealId: step.dealId, title: step.title, reason: step.reason, domain: step.domain, ownerRole: step.ownerRole, assignedUserId: assignment,
       ownerLabel: assignment ? ctx.people.get(assignment)?.name ?? label(step.ownerRole) : label(step.ownerRole), status: step.status, dueOn: step.dueOn, completedAt: step.completedAt?.toISOString() ?? null,
-      origin: origin ? originView(origin) : null, source, date, readOnlyReason: readOnly, canChange: permission.ok && readOnly === null,
+      origin: origin ? originView(origin) : null, source, date, guide, readOnlyReason: readOnly, canChange: permission.ok && readOnly === null,
       canRemove: !!origin && readOnly === null, canConfirmDate: readOnly === null && calculated?.eligible === true && calculated.proposal.on !== null, orderingGroup: 5, dueState: null };
     order(row, currentInput, now); rows.set(row.id, row);
     if (readOnly) groups.earlier.push(row);
@@ -393,7 +413,7 @@ async function snapshot(tx: DomainTx, actor: string | null, searchId: string, re
   groups.afterClosing.sort(compareRows); groups.earlier.sort(compareRows);
   groups.completed.sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? "") || a.id.localeCompare(b.id));
   return { screen: { ...base, mode: "stored", household: true, groups, counts: { open: groups.open.length, later: groups.later.length, completed: groups.completed.length, earlier: groups.earlier.length, afterClosing: groups.afterClosing.length },
-    nextUp: chooseNextPlanStep(groups.open, groups.afterClosing), notice: preview.notice, guidance: preview.guidance, reviewGaps: preview.reviewGaps }, rows, dateCalendar };
+    nextUp: chooseNextPlanStep(groups.open, groups.afterClosing), notice: preview.notice, guidance: preview.guidance, reviewGaps: preview.reviewGaps }, rows, dateCalendar, detailAgreement, detailGuideContext };
 }
 
 export async function readPlanScreen(actor: string | null, searchId: string, homeId?: string | null): Promise<PlanScreen> {
@@ -417,6 +437,7 @@ export async function readPlanStepDetail(actor: string | null, searchId: string,
       visible.push({ title: allowed ? doc.title : null, available: allowed, metadataOnly: !(allowed && doc.storageRef) });
     }
     const requiredDocumentRole = requiredCode ? row.source.askRole ?? "agent or attorney" : null;
-    return { ok: true, mode: "stored", searchName: found.screen.searchName, context: found.screen.context, activeHome: found.screen.activeHome, phase: found.screen.phase, row, completion: completion.view, documents: visible, dateCalendar: found.dateCalendar ?? null, requiredDocumentRole };
+    return { ok: true, mode: "stored", searchName: found.screen.searchName, context: row.guide && row.dealId ? found.detailGuideContext ?? null : found.screen.context, activeHome: found.screen.activeHome, phase: found.screen.phase, row, completion: completion.view, documents: visible, dateCalendar: found.dateCalendar ?? null, requiredDocumentRole,
+      buyerAgreement: row.guide ? found.detailAgreement ?? { stateRuleOnFile: false, stateTasks: [] } : null };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
