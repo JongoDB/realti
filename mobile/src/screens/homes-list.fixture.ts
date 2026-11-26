@@ -6,7 +6,7 @@ export const root = `/s/${searchId}`;
 export function homesFixture(role: 'buyer' | 'partner' | 'family' | 'realtor' = 'buyer'): HomesListData {
   const manage = role === 'buyer' || role === 'partner';
   return {
-    searchId, searchName: 'Our next home', viewer: { userId: 'viewer', name: 'Alex', role },
+    searchId, searchName: 'Our next home', allSearches: true, viewer: { userId: 'viewer', name: 'Alex', role },
     state: { q: '', view: 'all', sort: 'fit', group: '', filters: { myVote: '', status: '', propertyType: '', site: '', addedBy: '', minBeds: '', minBaths: '', maxPrice: '', addedFrom: '', addedThrough: '' } },
     homes: [{
       id: homeId, addressLine: '123 Pine St', city: 'Philadelphia', state: 'PA', zip: '19103', formattedAddress: '123 Pine St, Philadelphia, PA 19103',

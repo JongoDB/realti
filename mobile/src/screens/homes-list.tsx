@@ -44,6 +44,7 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [selectMode, setSelectMode] = useState(false);
   const [pending, setPending] = useState<Set<string>>(new Set());
+  const [unknownVotes, setUnknownVotes] = useState<Set<string>>(new Set());
   const [removing, setRemoving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState('');
@@ -57,6 +58,7 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
   const removeButton = useRef<ComponentRef<typeof View>>(null);
   const pendingIds = useRef(new Set<string>());
   const pendingVotes = useRef(new Map<string, Home['myVote']>());
+  const unknownVoteIds = useRef(new Set<string>());
   const attemptedDeletes = useRef(new Set<string>());
   const mutation = useRef(new AbortController());
   const loadAbort = useRef<AbortController | null>(null);
@@ -72,11 +74,15 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
   function announce(text: string) { setNotice(text); AccessibilityInfo.announceForAccessibility(text); }
   const load = useCallback(() => {
     const current = ++revision.current;
+    const unknownAtStart = new Set(unknownVoteIds.current);
     loadAbort.current?.abort();
     const abort = new AbortController(); loadAbort.current = abort;
     return client.load(path, abort.signal).then(loaded => {
       if (abort.signal.aborted || current !== revision.current) return;
       setError(null); setData({ ...loaded, homes: loaded.homes.map(home => pendingVotes.current.has(home.id) ? withVote(home, pendingVotes.current.get(home.id)!) : home) });
+      for (const id of unknownAtStart) unknownVoteIds.current.delete(id);
+      setUnknownVotes(new Set(unknownVoteIds.current));
+      if (!unknownVoteIds.current.size) setNotice(previous => previous === nativeHomesCopy.voteUncertain ? '' : previous);
       setSelected(previous => new Set([...previous].filter(id => loaded.homes.some(home => home.id === id))));
       callbacks.current.onData?.(loaded);
       callbacks.current.onNav?.(loaded.nav ?? searchNavItems(loaded.searchId, `/s/${loaded.searchId}`, {
@@ -86,11 +92,16 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
       if (abort.signal.aborted || current !== revision.current) return;
       const failure = caught instanceof HomesFailure ? caught : new HomesFailure(0, 'unexpected');
       if (failure.status === 401) callbacks.current.unauthorized();
-      else { setRetryAt(failure.retryAt); setNow(Date.now()); setError(failure); }
+      else {
+        setRetryAt(failure.retryAt); setNow(Date.now());
+        if (unknownVoteIds.current.size) {
+          setNotice(nativeHomesCopy.voteUncertain); AccessibilityInfo.announceForAccessibility(nativeHomesCopy.voteUncertain);
+        } else setError(failure);
+      }
     });
   }, [client, path]);
   const reload = useCallback(async (clear = false) => {
-    if (clear) { setError(null); setData(null); }
+    if (clear && !unknownVoteIds.current.size) { setError(null); setData(null); }
     await load();
   }, [load]);
   async function refresh() {
@@ -104,12 +115,12 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
   // Preserve selection across query changes; a different search starts a new selection.
   if (shownPath !== path || seenRefresh !== refreshRequest) {
     setShownPath(path); setSeenRefresh(refreshRequest); setData(null); setError(null); setMenu(null); setConfirmation(null); setNotice('');
-    setPending(new Set()); setRemoving(false); setRefreshing(false);
+    setPending(new Set()); setUnknownVotes(new Set()); setRemoving(false); setRefreshing(false);
     if (new URL(shownPath, origin).pathname !== pathname) { setSelectMode(false); setSelected(new Set()); }
   }
   useEffect(() => { attemptedDeletes.current.clear(); }, [pathname]);
   useEffect(() => {
-    mutation.current.abort(); mutation.current = new AbortController(); pendingIds.current.clear(); pendingVotes.current.clear();
+    mutation.current.abort(); mutation.current = new AbortController(); pendingIds.current.clear(); pendingVotes.current.clear(); unknownVoteIds.current.clear();
     void load();
     return () => { loadAbort.current?.abort(); mutation.current.abort(); };
   }, [load]);
@@ -127,7 +138,7 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
   }, [retryAt]);
   useEffect(() => {
     if (firstRefresh.current === refreshRequest) return;
-    firstRefresh.current = refreshRequest; void load();
+    firstRefresh.current = refreshRequest; unknownVoteIds.current.clear(); void load();
   }, [refreshRequest, load]);
   useEffect(() => {
     if (firstScroll.current === scrollRequest) return;
@@ -163,7 +174,7 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
     }
   }
   async function vote(home: Home, value: 'yes' | 'maybe' | 'no') {
-    if (!data || pendingIds.current.has(home.id) || disabled) return;
+    if (!data || pendingIds.current.has(home.id) || unknownVoteIds.current.has(home.id) || disabled) return;
     const previous = home.myVote;
     const next = previous === value ? null : value;
     const signal = mutation.current.signal;
@@ -185,6 +196,7 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
       pendingVotes.current.delete(home.id);
       const failure = caught instanceof HomesFailure ? caught : new HomesFailure(0, 'unexpected');
       if (failure.uncertain) {
+        unknownVoteIds.current.add(home.id); setUnknownVotes(new Set(unknownVoteIds.current));
         announce(nativeHomesCopy.voteUncertain);
         try {
           // The current query can exclude the home after this vote. Read the
@@ -195,6 +207,7 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
           if (actual) setData(current => current && ({ ...current, homes: current.homes.map(row => row.id === home.id ? withVote(row, actual.myVote) : row) }));
           await reload();
           if (signal.aborted) return;
+          if (unknownVoteIds.current.has(home.id)) return;
           const value = actual?.myVote;
           announce(!actual ? nativeHomesCopy.voteHomeMissing : value === null ? nativeHomesCopy.noSavedVote
             : value === 'yes' || value === 'maybe' || value === 'no' ? nativeHomesCopy.savedVote(homeCopy.vote[value]) : nativeHomesCopy.voteUncertain);
@@ -202,9 +215,8 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
           if (signal.aborted) return;
           const readFailure = caughtRead instanceof HomesFailure ? caughtRead : new HomesFailure(0, 'unexpected');
           if (readFailure.status === 401) callbacks.current.unauthorized();
-          else setError(readFailure);
           setRetryAt(readFailure.retryAt); setNow(Date.now());
-          announce(readFailure.status === 429 || readFailure.status === 503 ? rateMessage(readFailure) : nativeHomesCopy.voteUncertain);
+          announce(nativeHomesCopy.voteUncertain);
         }
         return;
       }
@@ -257,10 +269,10 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
       renderItem={({ item }) => 'home' in item ? renderHome(item.home) : <Text accessibilityRole="header" style={ui.heading}>{item.title}</Text>}
       ListHeaderComponent={<View testID="native-homes-header" style={{ gap: 16 }}>
       <Text ref={heading} accessibilityRole="header" style={ui.heading}>{data.searchName}</Text>
-      <View style={ui.row}><ActionButton label={frameCopy.allSearches} onPress={() => navigate('/', 'push')} /><ActionButton label={listCopy.rail.people} onPress={() => navigate(`/s/${data.searchId}/members`, 'push')} /><ActionButton label={frameCopy.account} onPress={() => navigate('/account', 'push')} /></View>
+      <View style={ui.row}>{data.allSearches === true && <ActionButton label={frameCopy.allSearches} onPress={() => navigate('/', 'push')} />}<ActionButton label={listCopy.rail.people} onPress={() => navigate(`/s/${data.searchId}/members`, 'push')} /><ActionButton label={frameCopy.account} onPress={() => navigate('/account', 'push')} /></View>
       <Text style={ui.muted}>{listCopy.summary(data.counts.all, data.counts.turn)}</Text>
       <TextInput accessibilityLabel={listCopy.search.label} placeholder={listCopy.search.placeholder} defaultValue={data.state.q} style={ui.input} returnKeyType="search" onSubmitEditing={event => { const url = new URL(path, origin); url.searchParams.set('q', event.nativeEvent.text); navigate(`${url.pathname}${url.search}`, 'replace'); }} />
-      {notice ? <Text accessibilityLiveRegion="polite" style={ui.text}>{notice}</Text> : null}
+      {notice && !(notice === nativeHomesCopy.voteUncertain && unknownVotes.size) ? <Text accessibilityLiveRegion="polite" style={ui.text}>{notice}</Text> : null}
       <View style={ui.row}>{(Object.keys(listCopy.piles) as (keyof typeof listCopy.piles)[]).map(view => <ActionButton key={view} label={`${listCopy.piles[view]} (${data.counts[view]})`} selected={data.state.view === view} onPress={() => { const url = new URL(path, origin); url.searchParams.set('view', view); navigate(`${url.pathname}${url.search}`, 'replace'); }} />)}</View>
       <HomesControls data={data} change={values => { const url = new URL(path, origin); for (const [key, value] of Object.entries(values)) { if (key === 'maxPrice') url.searchParams.delete('maxPriceCents'); url.searchParams.delete(key); if (value && value !== 'any') url.searchParams.set(key, value); } navigate(`${url.pathname}${url.search}`, 'replace'); }} />
       {!selectMode && managing && <ActionButton label={selectHomesCopy.select} onPress={() => enterSelection()} buttonRef={selectButton} />}
@@ -287,6 +299,6 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
     </Sheet>}
   </View>;
   function renderHome(home: Home) {
-    return <HomeCard key={home.id} home={home} client={client} selectMode={selectMode} selected={selected.has(home.id)} pending={pending.has(home.id) || removing || disabled} open={() => { const item = home.actions.find(action => action.key === 'open'); if (item?.href) navigate(item.href, 'push'); }} menu={() => openMenu(home)} action={item => void action(home, item)} vote={value => void vote(home, value)} toggle={() => setSelected(previous => { const next = new Set(previous); if (!next.delete(home.id)) next.add(home.id); return next; })} cardRef={node => { if (node) cardNodes.current.set(home.id, node); else cardNodes.current.delete(home.id); }} moreRef={node => { if (node) moreNodes.current.set(home.id, node); else moreNodes.current.delete(home.id); }} />;
+    return <HomeCard key={home.id} home={home} client={client} selectMode={selectMode} selected={selected.has(home.id)} pending={pending.has(home.id) || removing || disabled} voteUnknown={unknownVotes.has(home.id)} open={() => { const item = home.actions.find(action => action.key === 'open'); if (item?.href) navigate(item.href, 'push'); }} menu={() => openMenu(home)} action={item => void action(home, item)} vote={value => void vote(home, value)} toggle={() => setSelected(previous => { const next = new Set(previous); if (!next.delete(home.id)) next.add(home.id); return next; })} cardRef={node => { if (node) cardNodes.current.set(home.id, node); else cardNodes.current.delete(home.id); }} moreRef={node => { if (node) moreNodes.current.set(home.id, node); else moreNodes.current.delete(home.id); }} />;
   }
 }
