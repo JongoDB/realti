@@ -87,7 +87,7 @@ describe("docs/specs/state-rules.md: imported rule status and independent-check 
     const pack = publicPack();
     await apply(pack);
     await confirmed(pack);
-    if (condition === "overdue") await db.query("UPDATE rule_sources SET next_due_at=now()-interval '1 second'");
+    if (condition === "overdue") await db.query("UPDATE rule_sources SET last_success_at=now()-(interval_days+1)*interval '1 day'");
     if (condition === "failed") await db.query("UPDATE rule_sources SET health='failed'");
     if (condition === "blocked") await db.query("UPDATE rule_sources SET health='blocked'");
     if (condition === "changed") {
@@ -164,9 +164,9 @@ describe("docs/specs/state-rules.md: imported rule status and independent-check 
     await db.query(`INSERT INTO rule_checks (rule_id,version,stage,content_hash,evidence_hash,result)
       VALUES ('TX.unloaded.candidate',1,'check',$1,$2,'pass')`, ["b".repeat(64), "c".repeat(64)]);
     expect(await readImportedRuleChecks(db)).toHaveLength(1);
-    await db.query("UPDATE rule_sources SET next_due_at=now()-interval '1 second'");
+    await db.query("UPDATE rule_sources SET last_success_at=now()-(interval_days+1)*interval '1 day'");
     expect(await readImportedRuleChecks(db)).toEqual([]);
-    await db.query("UPDATE rule_sources SET next_due_at=now()+interval '1 day'");
+    await db.query("UPDATE rule_sources SET last_success_at=now()-interval '1 minute'");
     await setRuleStatus(db, actor, { ruleId: pack.rules[0].ruleId, version: 1, expectedRevision: 1, action: "needs-re-check", reason: "Owner review pending" }, env);
     expect(await readImportedRuleChecks(db)).toEqual([]);
     expect(await readImportedRuleChecks(db, [pack])).toEqual([]);
