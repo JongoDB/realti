@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "../../lib/db/client";
-import { mailAttempts, notificationDeliveries, notificationPreferences, notificationRuntime, steps } from "../../lib/db/schema";
+import { mailAttempts, notificationDeliveries, notificationDigestItems, notificationPreferences, notificationRuntime, steps } from "../../lib/db/schema";
 import type { Mailer } from "../../lib/email/mailer";
 import { MailFailure } from "../../lib/email/failure";
 import * as foundation from "../../lib/notifications/envelopes";
@@ -467,10 +467,21 @@ describe("docs/specs/notifications.md · bounded reminder worker and Cron", () =
     vi.spyOn(foundation, "claimNotificationRun").mockRejectedValueOnce(failure);
     await expect((await worker()).runNotificationWorker(options())).rejects.toBe(failure);
   });
-  it("clears its own lease on a group error and never reports a successful daily completion", async () => {
-    await group(); const failure = new Error("synthetic group database unavailable");
-    policy.readReminderGroup.mockRejectedValueOnce(failure);
-    await expect((await worker()).runNotificationWorker(options())).rejects.toBe(failure);
+  it("falls back to reminders after a group error, sends other groups and defers without consuming digest keys", async () => {
+    const a = await group(), b = await group();
+    const [failed] = [a, b].sort((left, right) => left.preferenceId.localeCompare(right.preferenceId));
+    const queued = vi.spyOn(foundation, "queueDailyEnvelope");
+    const send = vi.fn<Mailer["send"]>();
+    policy.readReminderGroup.mockRejectedValueOnce(new Error("synthetic group database unavailable"));
+    await expect((await worker()).runNotificationWorker({ ...options(), transport: { send } }))
+      .resolves.toMatchObject({ code: "deferred", groups: 2, accepted: 2, attempts: 2 });
+    expect(queued).toHaveBeenCalledWith(expect.objectContaining({ searchId: failed.searchId, userId: failed.userId, includeDigest: false }), expect.anything());
+    expect(policy.readReminderGroup.mock.calls.map(call => call[1])).toEqual([
+      failed.preferenceId, failed.preferenceId, failed === a ? b.preferenceId : a.preferenceId,
+    ]);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(await getDb().select().from(mailAttempts)).toHaveLength(2);
+    expect(await getDb().select().from(notificationDigestItems)).toEqual([]);
     expect((await getDb().select().from(notificationRuntime))[0]).toMatchObject({ cursor: null, lastSuccessAt: null, leaseToken: null });
   });
   it("awaits the authenticated worker and returns only counts and status with private no-store", async () => {

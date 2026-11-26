@@ -1,11 +1,16 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { resetApp, insertUser } from "../helpers/db";
 import { deals, invitations, memberships, notificationPreferences, participants, steps } from "../../lib/db/schema";
 import { datedReminderFixture } from "./reminder-fixtures";
 
 describe("docs/specs/notifications.md: continuous per-scope digest access", () => {
-  beforeEach(resetApp);
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-26T12:00:00Z"));
+    await resetApp();
+  });
+  afterEach(() => { vi.useRealTimers(); });
   async function fixture() {
     const f = await datedReminderFixture(1);
     await f.db.execute(sql`insert into notification_runtime(id,capture_protocol,capture_generation,capture_started_at)
@@ -44,6 +49,7 @@ describe("docs/specs/notifications.md: continuous per-scope digest access", () =
     const acceptedAt = "2026-11-26T13:00:00.654321Z";
     await f.db.insert(invitations).values({ searchId: f.searchId, email: f.owner.email, role: "partner", tokenHash: "new-invite", invitedByUserId: f.owner.id, expiresAt: new Date("2027-01-01"), acceptedAt: new Date(acceptedAt) });
     await f.db.execute(sql`update invitations set accepted_at=${acceptedAt}::timestamptz where token_hash='new-invite'`);
+    vi.setSystemTime(new Date("2026-11-26T14:00:00Z"));
     const next = await reconcileDigestAccess(f.owner.id, f.searchId);
     expect(next?.membership?.inviteEpoch).not.toBe(first?.membership?.inviteEpoch);
     expect(next?.membership?.continuousFrom).toBe(acceptedAt);
