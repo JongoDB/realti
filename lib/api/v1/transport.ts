@@ -44,12 +44,13 @@ export async function apiRoute<T extends ApiCommandResult>(
     const limited = authLimitFailure(error);
     if (limited) {
       if (limited.code === "limit_unavailable") {
-        logEvent({ level: "error", event: "limit.failed", msg: "Limit storage failed", code: limited.code });
+        await logEvent({ level: "error", event: "limit.failed", msg: "Limit storage failed", code: limited.code, error, route: request.url });
       }
       return failureResponse(limited);
     }
-    // Never attach the exception, request URL, headers or body: they may contain private data.
-    logEvent({ level: "error", event: "console.error", msg: "API request failed", code: "server_error" });
+    // The shared logger retains only sanitized error nodes and a known route template.
+    // Headers, request bodies and exception text never enter the wire response or report.
+    await logEvent({ level: "error", event: "api.failed", msg: "API request failed", code: "server_error", error, route: request.url });
     return failureResponse({ ok: false, code: "server_error" });
   }
 }

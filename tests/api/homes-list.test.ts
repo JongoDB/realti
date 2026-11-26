@@ -31,7 +31,8 @@ async function read(searchId: string, query = "", headers?: HeadersInit) {
   const response = await GET(new Request(`http://localhost:3000/api/v1/searches/${searchId}/homes${query}`, {
     headers: headers ?? { "X-Realti-App": "0.2.0/1", cookie: testRequestHeaders.current.get("cookie") ?? "" },
   }), { params: Promise.resolve({ searchId }) });
-  return { response, body: homesListResponseSchema.parse(await response.json()) };
+  const raw = await response.json();
+  return { response, raw, body: homesListResponseSchema.parse(raw) };
 }
 
 describe("docs/specs/native-apps.md", () => {
@@ -141,7 +142,7 @@ describe("docs/specs/native-apps.md", () => {
       await getDb().insert(memberships).values({ searchId: f.searchId, userId: person.id, role, removedAt: removed ? new Date() : null });
     }
     const [photo] = await getDb().insert(photos).values({ homeId: id, storageKey: "fixture-only-photo-key", contentType: "image/webp", byteSize: 100, position: 0, uploadedByUserId: f.buyer.userId }).returning();
-    const { body } = await read(f.searchId);
+    const { body, raw } = await read(f.searchId);
     if (!body.ok) throw new Error(body.code);
     expect(body.data.householdRail.members.map((member: { name: string }) => member.name)).toEqual(["api-buyer", "Pat", "Ada", "Ben", "Zoe"]);
     const home = body.data.homes[0];
@@ -155,7 +156,8 @@ describe("docs/specs/native-apps.md", () => {
       { key: "edit", href: `/s/${f.searchId}/homes/${id}/edit` },
       { key: "select" }, { key: "remove" },
     ]);
-    expect(JSON.stringify(body)).not.toContain("fixture-only-photo-key");
+    expect(JSON.stringify(raw)).not.toContain("fixture-only-photo-key");
+    expect(JSON.stringify(raw)).not.toContain("storageKey");
   });
 
   it("omits copy without a postal address and removal with offer history, and keeps family offer state private", async () => {

@@ -35,6 +35,7 @@ type LogEventName =
   | "plan.failed"
   | "data_rights.failed"
   | "limit.failed"
+  | "api.failed"
   | "notification.run"
   | "notification.claim"
   | "notification.accepted"
@@ -77,6 +78,7 @@ const messages: Record<LogEventName, string> = {
   "plan.failed": "plan command failed",
   "data_rights.failed": "Data rights inventory quarantined",
   "limit.failed": "Limit storage failed",
+  "api.failed": "API request failed",
   "notification.run": "Notification run",
   "notification.claim": "Notification claimed",
   "notification.accepted": "Notification accepted",
