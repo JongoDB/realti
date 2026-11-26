@@ -169,6 +169,13 @@
       "when": 1795657719581,
       "tag": "0023_solid_bullseye",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795684412167,
+      "tag": "0024_natural_mephistopheles",
+      "breakpoints": true
     }
   ]
 }
