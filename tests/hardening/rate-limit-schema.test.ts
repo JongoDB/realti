@@ -109,11 +109,12 @@ describe("docs/specs/ci-hardening.md — RLT-30 additive rate-limit schema", () 
     } finally { vi.restoreAllMocks(); }
   });
 
-  it("registers the owner script as the final offline release preview", () => {
+  it("registers the owner preview before the later rule-review schema", () => {
     const scripts: string[] = [];
     expect(runSchemaDryRuns({ env: { DATABASE_URL: "postgres://fixture:fixture@127.0.0.1/local_fixture" },
       run: (_executable, args) => { scripts.push(args.at(-1)!); expect(args).not.toContain("--apply"); return 0; }, log: () => {},
     })).toBe(0);
-    expect(scripts.at(-1)).toBe("scripts/apply-rate-limits-schema.ts");
+    expect(scripts.indexOf("scripts/apply-rate-limits-schema.ts")).toBeGreaterThan(-1);
+    expect(scripts.indexOf("scripts/apply-rule-review-schema.ts")).toBe(scripts.indexOf("scripts/apply-rate-limits-schema.ts")+1);
   });
 });

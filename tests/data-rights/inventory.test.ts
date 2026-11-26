@@ -18,8 +18,22 @@ describe("docs/specs/data-rights.md", () => {
         where k.contype='f' and child.relnamespace='public'::regnamespace`)).rows;
       const operational = new Set(["data_deletion_requests", "data_rights_cleanup_objects"]);
       expect(references.filter(fk => scopeTables.has(fk.target) && !scopeTables.has(fk.source) && !operational.has(fk.source))).toEqual([]);
-      const retainedActorTables = new Set(["session", "account", "passkey", "state_pack_releases", "notification_users", "data_deletion_requests"]);
+      const retainedActorTables = new Set(["session", "account", "passkey", "state_pack_releases", "notification_users", "data_deletion_requests", "rule_review_items", "rule_corrections", "rule_status_events", "rule_status_projection"]);
       expect(references.filter(fk => fk.target === "user" && !scopeTables.has(fk.source) && !retainedActorTables.has(fk.source))).toEqual([]);
+      // Shared public audit survives erasure; every actor FK is nullable SET NULL.
+      // Correction input is additionally scrubbed by the 0023 erasure trigger,
+      // with full row and export proofs in rule-review-schema/review-queue tests.
+      const ruleActors=(await db.query<{source:string;column:string;action:string;nullable:boolean}>(`SELECT child.relname AS source,a.attname AS column,k.confdeltype AS action,NOT a.attnotnull AS nullable
+        FROM pg_constraint k JOIN pg_class child ON child.oid=k.conrelid JOIN pg_class parent ON parent.oid=k.confrelid
+        JOIN pg_attribute a ON a.attrelid=k.conrelid AND a.attnum=ANY(k.conkey)
+        WHERE k.contype='f' AND parent.relname='user' AND child.relname=ANY($1::text[]) ORDER BY source,"column"`,[["rule_review_items","rule_corrections","rule_status_events","rule_status_projection"]])).rows;
+      expect(ruleActors).toEqual([
+        {source:"rule_corrections",column:"resolved_by",action:"n",nullable:true},
+        {source:"rule_corrections",column:"submitter_id",action:"n",nullable:true},
+        {source:"rule_review_items",column:"resolved_by",action:"n",nullable:true},
+        {source:"rule_status_events",column:"actor_id",action:"n",nullable:true},
+        {source:"rule_status_projection",column:"confirmed_by",action:"n",nullable:true},
+      ]);
     } finally { await db.close(); }
   });
 

@@ -157,7 +157,16 @@ BEGIN
   ELSIF TG_TABLE_NAME = 'rule_review_items' THEN
     IF OLD.resolved_by IS NOT NULL AND NEW.resolved_by IS NULL THEN NEW.resolved_attribution := 'erased'; END IF;
   ELSIF TG_TABLE_NAME = 'rule_corrections' THEN
-    IF OLD.submitter_id IS NOT NULL AND NEW.submitter_id IS NULL THEN NEW.submitter_attribution := 'erased'; END IF;
+    IF OLD.submitter_id IS NOT NULL AND NEW.submitter_id IS NULL THEN
+      NEW.submitter_attribution := 'erased';
+      -- Data-rights: remove private correction input while keeping deidentified
+      -- public rule linkage, category, role, dates and disposition state.
+      NEW.field := 'erased';
+      NEW.suggested_value := NULL;
+      NEW.locator := NULL;
+      NEW.disposition_reason := NULL;
+      NEW.revision := OLD.revision + 1;
+    END IF;
     IF OLD.resolved_by IS NOT NULL AND NEW.resolved_by IS NULL THEN NEW.resolved_attribution := 'erased'; END IF;
   END IF;
   RETURN NEW;
