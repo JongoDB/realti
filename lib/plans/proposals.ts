@@ -6,7 +6,7 @@ import { addressKey } from "../jurisdictions/model";
 import { createRuleEngine, notice, toCoreSource, type RuleCheck, type StructuredGap } from "../state-rules/evaluate";
 import { factValue, missingQuestion } from "../state-rules/conditions";
 import { toRulesFacts } from "../state-rules/intake-adapter";
-import { askRoleLabel, canonicalJson, nationalFacts, ruleContentHash, topics, topicPhases, type Facts, type Rule, type StatePack } from "../state-rules/model";
+import { askRoleLabel, canonicalJson, coverageCausesSchema, nationalFacts, ruleContentHash, topics, topicPhases, type Facts, type Rule, type StatePack } from "../state-rules/model";
 import { propertyZone } from "../state-rules/periods";
 import { homesteadPreview, nationalTemplates, templateVerifiedOn } from "./templates";
 import type { DateProposal, GeneratedFields, Phase } from "./origins";
@@ -119,7 +119,8 @@ export function proposePlan(input: GenerationInput) {
     const gapFacts = rule && pack ? referencedFacts(rule, facts, declarationContext)
       : gap.text === financingQuestion ? { "household.financing": facts["household.financing"] ?? null }
       : Object.fromEntries(Object.keys(nationalFacts).filter(key => key.startsWith("home.") && !["home.hoa", "home.condo", "home.well", "home.septic", "home.propertyType", "home.units"].includes(key)).sort().map(key => [key, facts[key] ?? null]));
-    const generatedFields = fields(gap.text, planCopy.gapReason(askRoleLabel(gap.askRole)), "buyer", "general", gap.topic ? topics.indexOf(gap.topic as typeof topics[number]) : topics.length, gap.askRole);
+    const coverageCauses = gap.coverageCauses === undefined ? undefined : coverageCausesSchema.parse(gap.coverageCauses);
+    const generatedFields = fields(gap.text, planCopy.gapReason(askRoleLabel(gap.askRole), coverageCauses), "buyer", "general", gap.topic ? topics.indexOf(gap.topic as typeof topics[number]) : topics.length, gap.askRole);
     generatedFields.inputReferences = Object.keys(gapFacts);
     const nationalFinancing = gap.text === financingQuestion && financing === undefined;
     const reviewHash = hash({ context: nationalFinancing ? "household" : context, gap, phase });

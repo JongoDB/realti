@@ -26,6 +26,10 @@ export const zoneSchema = z.string().refine(value => {
 }, "Invalid IANA time zone");
 const state = z.string().refine(value => Object.hasOwn(stateFips, value), "Unknown USPS state");
 const plain = (max: number) => z.string().min(1).max(max).refine(value => !/<[^>]*>|\{\{|\$\{/.test(value), "Plain text required");
+const coverageLabelSchema = plain(80).refine(value => value === value.trim() && !/[\p{Cc}\p{Cf}<>]/u.test(value), "Unpadded plain text required");
+export const coverageCausesSchema = z.array(coverageLabelSchema).min(1).max(16).refine(values =>
+  values.every((value, index) => index === 0 || values[index - 1] < value), "Unique, sorted coverage causes required");
+export const localTopicLabel = (entry: { topic: string; label?: string }): string => entry.label ?? `Local ${entry.topic.replaceAll("_", " ")}`;
 const declarationBase = { key: factKey, label: plain(200), askRole: z.enum(roles) };
 export const factDeclarationSchema = z.discriminatedUnion("type", [
   z.strictObject({ ...declarationBase, type: z.literal("boolean") }),
@@ -122,7 +126,7 @@ export const calendarSchema = z.strictObject({ calendarId: id, version, weekendD
 export type Calendar = z.infer<typeof calendarSchema>;
 const sourceSchema = z.strictObject({ sourceId: id, url: z.url({ protocol: /^https$/ }), publisher: plain(200), rights: z.enum(["public_government", "permitted_public", "members_only", "unknown"]), permissionNotes: plain(2000), synthetic: z.boolean(), snapshots: z.array(z.strictObject({ text: z.string().min(1).max(1_000_000), hash: z.string().regex(/^[a-f0-9]{64}$/), retrievedAt: instantSchema, pages: z.array(z.number().int().positive()) })).min(1) });
 export const localScopeFields = ["countyFips", "countySubdivisionGeoid", "placeGeoid", "schoolDistrictGeoid", "elementarySchoolDistrictGeoid", "secondarySchoolDistrictGeoid", "tractGeoid"] as const;
-const coverageSchema = z.strictObject({ topics: z.array(z.strictObject({ topic: z.enum(topics), scope: scopeSchema, status: z.enum(["covered", "not_applicable"]), ruleIds: z.array(id), citations, reason: plain(2000), askRole: z.enum(roles) })), taxes: z.array(z.strictObject({ scope: scopeSchema, taxKind: z.enum(["transfer", "recordation", "excise"]), componentIds: z.array(id), zero: z.boolean(), citations, reason: plain(2000) })), localTopics: z.array(z.strictObject({ topic: z.enum(topics), scopeField: z.enum(localScopeFields) })).optional() });
+const coverageSchema = z.strictObject({ topics: z.array(z.strictObject({ topic: z.enum(topics), scope: scopeSchema, status: z.enum(["covered", "not_applicable"]), ruleIds: z.array(id), citations, reason: plain(2000), askRole: z.enum(roles) })), taxes: z.array(z.strictObject({ scope: scopeSchema, taxKind: z.enum(["transfer", "recordation", "excise"]), componentIds: z.array(id), zero: z.boolean(), citations, reason: plain(2000) })), localTopics: z.array(z.strictObject({ topic: z.enum(topics), scopeField: z.enum(localScopeFields), label: coverageLabelSchema.optional() })).optional() });
 const readinessSchema = z.strictObject({ key: z.enum(readinessKeys), status: z.enum(["pending", "ready", "not-applicable"]), reason: plain(2000), source: z.url({ protocol: /^https$/ }).nullable(), reviewer: plain(200).nullable(), reviewedAt: instantSchema.nullable() });
 const packShape = z.strictObject({ schemaVersion: z.literal(1), state, release: version, fixtureOnly: z.boolean(), facts: z.array(factDeclarationSchema), rules: z.array(ruleSchema), sources: z.array(sourceSchema), calendars: z.array(calendarSchema), countyTimeZones: z.array(z.strictObject({ countyFips: z.string().regex(/^\d{5}$/), zones: z.array(zoneSchema).min(1), citations })), coverage: coverageSchema, readiness: z.array(readinessSchema) });
 export type StatePack = z.infer<typeof packShape>;
@@ -226,6 +230,7 @@ export function validateConditionFacts(condition: Condition, pack: Pick<StatePac
 }
 export const statePackSchema = packShape.superRefine((pack, ctx) => {
   const error = (message: string) => ctx.addIssue({ code: "custom", message });
+  if (new Set((pack.coverage.localTopics ?? []).map(localTopicLabel)).size > 13) error("At most 13 distinct local coverage labels are allowed");
   const unique = (keys: string[], label: string) => { if (new Set(keys).size !== keys.length) error(`Duplicate ${label}`); };
   unique(pack.sources.map(source => source.sourceId), "source");
   unique(pack.rules.map(rule => `${rule.ruleId}:${rule.version}`), "rule/version");

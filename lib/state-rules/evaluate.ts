@@ -1,8 +1,8 @@
 import { selectRuleVersion } from "./selection";
 import { calculatePeriod } from "./periods";
-import { calculateTax, combineTaxes, factsWithoutInvalidAllocations, taxCoverageGaps } from "./taxes";
+import { calculateTax, combineTaxes, factsWithoutInvalidAllocations, taxCoverageGaps, taxCoverageGapKinds } from "./taxes";
 import { evaluateCondition, evaluateScope, factValue, knownNoPlace, missingQuestion } from "./conditions";
-import { askRoleLabel, canonicalJson, dateSchema, feeSchema, ruleContentHash, topics, validateFacts, nationalFacts, type Facts, type Rule, type StatePack } from "./model";
+import { askRoleLabel, canonicalJson, coverageCausesSchema, localTopicLabel, dateSchema, feeSchema, ruleContentHash, topics, validateFacts, nationalFacts, type Facts, type Rule, type StatePack } from "./model";
 
 export type RuleCheck = { ruleId: string; version: number; contentHash: string; result: "pass" | "mismatch" | "insufficient_evidence" };
 export type RulePin = { ruleId: string; version: number };
@@ -17,7 +17,7 @@ export function calculateFee(pack: StatePack, raw: Extract<Rule["effect"], { kin
   const value = "fixedCents" in fee.amount ? fee.amount.fixedCents : factValue(facts, fee.amount.fact);
   return { ...fee, amountCents: typeof value === "number" ? value : null, questions: value === undefined && "fact" in fee.amount ? [missingQuestion(pack, fee.amount.fact)] : [], notice, label: "Estimate" as const };
 }
-export type StructuredGap = { text: string; ruleId: string | null; topic: string | null; askRole: Rule["askRole"] };
+export type StructuredGap = { text: string; ruleId: string | null; topic: string | null; askRole: Rule["askRole"]; coverageCauses?: string[] };
 export const topicAskRole = (topic: typeof topics[number]): Rule["askRole"] => topic === "attorney_review" || topic === "property_regime" || topic === "disclosure" ? "attorney" : topic === "taxes" || topic === "funding" ? "title" : "agent";
 const topicGap = (topic: typeof topics[number]): StructuredGap => ({ text: `Not on file: confirm ${topic.replaceAll("_", " ")} with your ${askRoleLabel(topicAskRole(topic))}.`, ruleId: null, topic, askRole: topicAskRole(topic) });
 function topicGaps(pack: StatePack, facts: Facts): StructuredGap[] {
@@ -25,11 +25,24 @@ function topicGaps(pack: StatePack, facts: Facts): StructuredGap[] {
 }
 const localGap = (text: string): StructuredGap => ({ text, ruleId: null, topic: null, askRole: "title" });
 const localTopicGapText = "Local rule not on file: ask your title company.";
+const displaysCoverageCauses = (pack: StatePack) => pack.coverage.localTopics?.some(entry => entry.label !== undefined) === true;
+function unionCoverageCauses(gaps: StructuredGap[]): string[] | undefined {
+  const values = [...new Set(gaps.flatMap(gap => gap.coverageCauses ?? []))].sort();
+  return values.length ? coverageCausesSchema.parse(values) : undefined;
+}
+function taxGap(pack: StatePack, facts: Facts, lines: ReturnType<typeof calculateTax>[], text: string): StructuredGap {
+  const gap = localGap(text);
+  if (text !== localTopicGapText || !displaysCoverageCauses(pack)) return gap;
+  const labels = { transfer: "Transfer tax", recordation: "Recordation tax", excise: "Excise tax" };
+  const causes = taxCoverageGapKinds(pack, facts, lines).map(kind => labels[kind]).sort();
+  return causes.length ? { ...gap, coverageCauses: coverageCausesSchema.parse(causes) } : gap;
+}
 // currentRules is the selected, checked inventory collected before appliesWhen.
 // Transaction unknowns affect proposals, not whether this locality was researched.
 export function localTopicGaps(pack: StatePack, facts: Facts, currentRules: Rule[]): StructuredGap[] {
-  const missing = new Set<typeof topics[number]>();
-  for (const { topic, scopeField } of pack.coverage.localTopics ?? []) {
+  const missing = new Map<typeof topics[number], string[]>();
+  for (const entry of pack.coverage.localTopics ?? []) {
+    const { topic, scopeField } = entry;
     if (scopeField === "placeGeoid" && knownNoPlace(facts)) continue;
     const target = factValue(facts, `home.${scopeField}`);
     const covered = typeof target === "string" && pack.coverage.topics.some(row =>
@@ -37,14 +50,16 @@ export function localTopicGaps(pack: StatePack, facts: Facts, currentRules: Rule
       && row.ruleIds.some(id => currentRules.some(rule =>
         rule.ruleId === id && rule.topic === topic && rule.scope[scopeField] === target
         && evaluateScope(rule.scope, facts).value === true)));
-    if (!covered) missing.add(topic);
+    if (!covered) missing.set(topic, [...missing.get(topic) ?? [], localTopicLabel(entry)]);
   }
-  return [...missing].map(topic => ({ text: localTopicGapText, ruleId: null, topic, askRole: "title" }));
+  return [...missing].map(([topic, labels]) => ({ text: localTopicGapText, ruleId: null, topic, askRole: "title", ...(displaysCoverageCauses(pack) ? { coverageCauses: coverageCausesSchema.parse([...new Set(labels)].sort()) } : {}) }));
 }
 function withLocalTopicGaps(gaps: StructuredGap[], local: StructuredGap[]): StructuredGap[] {
   // Keep each declared topic's metadata even when tax coverage uses the same text.
   // With no missing local declaration, legacy ordering/deduplication is unchanged.
-  return local.length ? [...gaps.filter(gap => gap.text !== localTopicGapText), ...local] : gaps;
+  if (!local.length) return gaps;
+  const causes = unionCoverageCauses([...gaps.filter(gap => gap.text === localTopicGapText), ...local]);
+  return [...gaps.filter(gap => gap.text !== localTopicGapText), ...local.map(gap => causes ? { ...gap, coverageCauses: causes } : gap)];
 }
 export function deduplicateGaps(gaps: StructuredGap[]): StructuredGap[] {
   const rank = (gap: StructuredGap) => gap.topic === null ? topics.length : topics.indexOf(gap.topic as typeof topics[number]);
@@ -52,12 +67,14 @@ export function deduplicateGaps(gaps: StructuredGap[]): StructuredGap[] {
   const byText = new Map<string, StructuredGap>();
   for (const gap of gaps) {
     const prior = byText.get(gap.text);
-    if (!prior || preferred(gap, prior) < 0) byText.set(gap.text, gap);
+    const winner = !prior || preferred(gap, prior) < 0 ? gap : prior;
+    const causes = unionCoverageCauses(prior ? [prior, gap] : [gap]);
+    byText.set(gap.text, causes ? { ...winner, coverageCauses: causes } : winner);
   }
   return [...byText.values()];
 }
 export function readiness(pack: StatePack, facts: Facts, currentRules: Rule[], taxLines: ReturnType<typeof calculateTax>[] = []) {
-  const gaps = withLocalTopicGaps([...topicGaps(pack, facts), ...taxCoverageGaps(pack, facts, taxLines).map(localGap)], localTopicGaps(pack, facts, currentRules));
+  const gaps = withLocalTopicGaps([...topicGaps(pack, facts), ...taxCoverageGaps(pack, facts, taxLines).map(text => taxGap(pack, facts, taxLines, text))], localTopicGaps(pack, facts, currentRules));
   const entriesReady = pack.readiness.every(entry => (entry.status === "ready" || entry.key === "enrichment" && entry.status === "not-applicable") && entry.reviewer && entry.reviewedAt && entry.source);
   const relevantRules = pack.rules.filter(rule => evaluateScope(rule.scope, facts).value !== false);
   const rulesReady = pack.rules.length > 0 && [...new Set(relevantRules.map(rule => rule.ruleId))].every(id => currentRules.some(rule => rule.ruleId === id && rule.status === "Confirmed"));
@@ -181,7 +198,7 @@ export function createRuleEngine(input: StatePack | StatePack[], checks: RuleChe
     }
     const lines = result.proposals.flatMap(proposal => proposal.calculation && "componentId" in proposal.calculation ? [proposal.calculation] : []);
     result.taxes = combineTaxes(pack, lines, facts);
-    result.gaps.push(...result.taxes.gaps.map(text => ({ ...localGap(text), topic: text === "Local rule not on file: ask your title company." ? null : "taxes" })));
+    result.gaps.push(...result.taxes.gaps.map(text => ({ ...taxGap(pack, facts, lines, text), topic: text === "Local rule not on file: ask your title company." ? null : "taxes" })));
     result.gaps = deduplicateGaps(result.gaps);
     result.gaps = withLocalTopicGaps(result.gaps, localTopicGaps(pack, facts, currentRules));
     result.conflicts = result.taxes.conflicts.map(text => result.gaps.find(gap => gap.text === text)!);
