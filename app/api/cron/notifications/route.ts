@@ -21,7 +21,13 @@ export async function GET(request: Request) {
   try {
     // Existing time-sensitive reminders precede optional capture work. Even a
     // failed capture lease release cannot block this day's delivery.
-    const result = process.env.NOTIFY_SEND_ENABLED === "true" ? await runNotificationWorker() : null;
+    let result: Awaited<ReturnType<typeof runNotificationWorker>> | null = null;
+    let mailFailed = false;
+    let mailError: unknown;
+    if (process.env.NOTIFY_SEND_ENABLED === "true") {
+      try { result = await runNotificationWorker(); }
+      catch (error) { mailFailed = true; mailError = error; }
+    }
     let capture: Awaited<ReturnType<typeof runNotificationCapture>>;
     try { capture = await runNotificationCapture(); }
     catch {
@@ -31,6 +37,7 @@ export async function GET(request: Request) {
       if (process.env.NOTIFY_SEND_ENABLED !== "true") return reply("retry", 500);
       capture = { code: "deferred", plans: 0, changes: 0, access: 0 };
     }
+    if (mailFailed) throw mailError;
     if (process.env.NOTIFY_SEND_ENABLED !== "true") {
       if (capture.code === "disabled") return reply("disabled", 503);
       return Response.json({ code: capture.code === "ok" ? "capture_only" : capture.code,

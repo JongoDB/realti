@@ -4,10 +4,11 @@ import { getDb } from "../db/client";
 import { notificationPreferences, notificationRuntime, searches } from "../db/schema";
 import { mailOrigin } from "../email/config";
 import { databaseNow } from "../email/meter";
+import { logEvent } from "../log";
 import { captureBarrier } from "./capture";
 import { DigestAccessInterrupted, reconcileDigestAccess } from "./digest-access";
 import { observeWarningBatch } from "./warning-observer";
-import { cleanupCaptureBatch } from "./capture-retention";
+import { cleanupCaptureBatch, type CaptureCleanupFailure } from "./capture-retention";
 
 export type CaptureWorkerResult = { code: "ok" | "disabled" | "busy" | "deferred" | "stale"; plans: number; changes: number; access: number };
 const captureBudget = 30_000; // Leaves the existing 240-second mail worker inside the 300-second route.
@@ -54,6 +55,7 @@ export async function runNotificationCapture(options: { elapsed?: () => number }
     // Access gets the first work share, independently of warning/backlog size.
     const canAccess = () => continuing() && elapsed() - began < 10_000;
     const visited = new Set<string>();
+    let accessFailed = false;
     let accessComplete = !run.captureActive;
     accessPages: while (run.captureActive && canAccess()) {
       if (!await owns()) return { ...result, code: "stale" };
@@ -73,18 +75,26 @@ export async function runNotificationCapture(options: { elapsed?: () => number }
         if (!await owns()) return { ...result, code: "stale" };
         visited.add(pref.id);
         try { if (await reconcileDigestAccess(pref.userId, pref.searchId, { continueScan: canAccess })) result.access++; }
-        catch (error) { if (error instanceof DigestAccessInterrupted) break accessPages; throw error; }
+        catch (error) {
+          if (error instanceof DigestAccessInterrupted) break accessPages;
+          accessFailed = true;
+          // The row stays due. Skip it only for this invocation, retaining later
+          // rows and emitting no identity, content or database diagnostics.
+          await logEvent({ event: "notification.failed", msg: "", code: "unknown" });
+        }
       }
       if (page.length < 100) { accessComplete = true; break; }
     }
     let retentionComplete = false;
+    const failedRetention: CaptureCleanupFailure[] = [];
     const retentionBegan = elapsed();
     const canRetain = () => continuing() && elapsed() - retentionBegan < 5_000;
     while (canRetain()) {
       if (!await owns()) return { ...result, code: "stale" };
-      const batch = await cleanupCaptureBatch({ continueScan: canRetain });
+      const batch = await cleanupCaptureBatch({ continueScan: canRetain, excludeFailures: failedRetention });
+      failedRetention.push(...batch.failures ?? []);
       if (batch.complete) { retentionComplete = true; break; }
-      if (!batch.changes && !batch.itemTimes) break;
+      if (!batch.changes && !batch.itemTimes && !batch.failures?.length) break;
     }
     const failedPlans = new Set<string>();
     let observationComplete = !run.captureActive;
@@ -98,7 +108,7 @@ export async function runNotificationCapture(options: { elapsed?: () => number }
       if (batch.code === "deferred" && (!continuing() || (!batch.steps && !batch.failedPlans))) break;
     }
     result.code = !run.captureActive ? "disabled"
-      : continuing() && accessComplete && retentionComplete && observationComplete && !failedPlans.size ? "ok" : "deferred";
+      : continuing() && accessComplete && !accessFailed && retentionComplete && observationComplete && !failedPlans.size ? "ok" : "deferred";
     return result;
   } finally {
     // Never claim daily mail success, start a mail run or alter discovery state.
