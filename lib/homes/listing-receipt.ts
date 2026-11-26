@@ -1,8 +1,8 @@
-import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { TraitFacts } from "../brief/model";
 import type { HomeFactsInput } from "./commands";
 
+// Node-only library also used by local fixture tools outside Next.
 // docs/specs/ci-hardening.md · RLT-32. These receipts authorize origin only;
 // membership, write validation and the listing-read budget remain at their boundaries.
 const domain = "listing-read-receipt:v1\0";
