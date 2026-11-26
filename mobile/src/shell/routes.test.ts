@@ -9,8 +9,10 @@ const home = '/s/12345678-1234-1234-1234-123456789abc';
 const yaml = createRequire(__filename)('js-yaml') as { loadAll(source: string): unknown[] };
 describe('docs/specs/native-apps.md · hybrid homes routing', () => {
   it('proves native to web to edge-swipe return in Maestro before later vote and removal steps', () => {
-    const [, commands] = yaml.loadAll(readFileSync(resolve(__dirname, '../../smoke/homes-list.yaml'), 'utf8'));
-    const steps = commands as Record<string, unknown>[];
+    const steps = ['native-home-detail', 'homes-list'].flatMap(name => {
+      const [, commands] = yaml.loadAll(readFileSync(resolve(__dirname, `../../smoke/${name}.yaml`), 'utf8'));
+      return commands as Record<string, unknown>[];
+    });
     const open = steps.findIndex(step => step.tapOn === 'Open home, Smoke fixture home');
     const swipe = steps.findIndex((step, index) => index > open && Boolean(step.swipe));
     const vote = steps.findIndex(step => step.tapOn === 'Yes, Smoke fixture home');
