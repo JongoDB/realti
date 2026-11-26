@@ -61,11 +61,11 @@ test.describe("docs/specs/notifications.md: personal reminder consent and privac
     const db=getDb();const [member]=await db.select().from(memberships).where(and(eq(memberships.searchId,f.searchId),eq(memberships.role,'partner')));
     await db.update(memberships).set({removedAt:new Date()}).where(eq(memberships.id,member.id));
     await page.getByRole('button',{name:copy.save,exact:true}).click();
-    await expect(page.getByRole('alert')).toHaveText(notificationCopy.unavailable);
-    await expect(page.getByRole('alert')).toBeFocused();
+    await expect(page.getByRole('main').getByRole('alert')).toHaveText(notificationCopy.unavailable);
+    await expect(page.getByRole('main').getByRole('alert')).toBeFocused();
     await expect(page.getByRole('checkbox',{name:copy.control,exact:true})).toBeChecked();
     expect(await db.select().from(notificationPreferences)).toEqual([]);
-    await page.reload();await expect(page.getByRole('alert')).toHaveText(copy.inaccessible);
+    await page.reload();await expect(page.getByRole('main').getByRole('alert')).toHaveText(copy.inaccessible);
     await expect(page.getByRole('checkbox',{name:copy.control,exact:true})).toHaveCount(0);
   });
   test('household detail keeps unknown current opportunity separate from an earlier provider acceptance',async({page,context})=>{
