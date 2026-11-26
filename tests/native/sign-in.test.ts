@@ -16,7 +16,7 @@ describe("docs/specs/native-apps.md", () => {
   beforeEach(async () => { ({ mailer } = await resetApp()); });
   it("names the native session and passkey before checking browser markers", () => {
     expect(deviceLabel("Mozilla/5.0 iPhone Safari/1 Version/1 RealtiApp/0.2.0 (1)")).toBe("Realti app on iPhone");
-    expect(nativeApi).toBe(1);
+    expect(nativeApi).toBe(2);
   });
   it("shares the pure email code error mapping", () => {
     expect(["INVALID_OTP", "OTP_EXPIRED", "TOO_MANY_ATTEMPTS", "OTHER"].map(signInCodeError)).toEqual(["code_invalid", "code_expired", "code_expired", null]);
