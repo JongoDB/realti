@@ -153,6 +153,8 @@ export function createPreflight(send: SourceRequest = controlledRequest): Prefli
         if (hop===ruleMaxRedirects || !response.headers.get("location")) throw new IngestionError("redirect_limit");
         url=new URL(response.headers.get("location")!,url); continue;
       }
+      if (response.status===429) throw new IngestionError("source_http_429");
+      if (response.status>=500 && response.status<600) throw new IngestionError("source_http_5xx");
       if (response.status<200 || response.status>=300) throw new IngestionError("source_http_error");
       const length=response.headers.get("content-length");
       if (length && (!/^\d+$/.test(length) || Number(length)>ruleSourceMaxBytes)) throw new IngestionError("source_too_large");
