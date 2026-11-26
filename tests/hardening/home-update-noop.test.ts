@@ -26,7 +26,8 @@ async function captureHomeUpdates<T>(work: () => Promise<T>) {
 describe("docs/specs/ci-hardening.md · RLT-162 unchanged home values", () => {
   beforeEach(async () => { await resetApp(); vi.stubEnv("LISTING_PROVENANCE_ENABLED", "true"); });
 
-  it("price stored as 250,000 with listing origin stays unchanged when the user submits 250000, without an UPDATE", async () => {
+  it.each(["true", "false"])("price stored as 250,000 with listing origin stays unchanged when the user submits 250000, without an UPDATE, with tagging %s", async flag => {
+    vi.stubEnv("LISTING_PROVENANCE_ENABLED", flag);
     const { mailer } = await resetApp();
     const f = await commandFixture();
     await signIn("buyer@example.com", mailer);
