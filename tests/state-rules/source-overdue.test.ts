@@ -68,6 +68,6 @@ describe("docs/specs/state-rules.md: overdue evidence fencing", () => {
     const source = { intervalDays: 30, lastSuccessAt: "2027-06-01T12:00:00Z", nextDueAt: "2027-07-01T23:59:59Z" };
     expect(freshness.sourceOverdueDeadlines(source, new Date("2027-07-02T00:00:00Z"))).toEqual([new Date("2027-07-01T23:59:59Z")]);
     expect(freshness.sourceOverdueDeadlines(source, new Date("2027-07-01T12:00:00Z"))).toEqual([]);
-    expect(freshness.sourceOverdueDeadlines({ ...source, nextDueAt: "2027-06-30T23:59:59Z" }, new Date("2027-07-01T12:00:00Z"))).toEqual([new Date("2027-06-30T23:59:59Z")]);
+    expect(freshness.sourceOverdueDeadlines({ ...source, lastSuccessAt: "2027-05-31T12:00:00Z", nextDueAt: "2027-06-30T23:59:59Z" }, new Date("2027-07-01T12:00:00Z"))).toEqual([new Date("2027-06-30T23:59:59Z")]);
   });
 });

@@ -10,7 +10,7 @@ import { sourceCheckWindow } from "../../lib/state-rules/freshness";
 import { runSourceRecrawlBatch } from "../../lib/state-rules/recrawl";
 import { ingestSource } from "../../lib/state-rules/sources";
 import { evidenceForRule } from "../../lib/state-rules/review-evidence";
-import { confirmRule, ruleReviewOverview } from "../../lib/state-rules/review";
+import { confirmRule, ruleReviewOverview, ruleReviewRule } from "../../lib/state-rules/review";
 import { ruleContentHash, type StatePack } from "../../lib/state-rules/model";
 import { IngestionError, type FetchResult } from "../../lib/state-rules/source-types";
 import { commandFixture } from "../deals/command-fixtures";
@@ -136,7 +136,10 @@ describe("docs/specs/state-rules.md: deployment freshness for existing and impor
     vi.setSystemTime(deployAt);
     const review = await ruleReviewOverview(db, owner, ownerEnv, deployAt);
     expect(review.rules).toHaveLength(3);
-    for (const rule of review.rules) {
+    for (const summary of review.rules) {
+      expect(summary.status).toBe("Confirmed");
+      const rule = await ruleReviewRule(db, owner, { ruleId: summary.ruleId, version: summary.version }, ownerEnv, deployAt);
+      if (!rule) throw new Error("Expected loaded rule detail");
       expect(rule).toMatchObject({ status: "Confirmed", eligibleToConfirm: true });
       expect(rule.citations.every(citation => citation.current)).toBe(true);
     }
