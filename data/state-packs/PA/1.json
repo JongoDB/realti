@@ -1732,25 +1732,16 @@
       "citations": [
         {
           "sourceId": "PA.public.state-transfer",
-          "snapshotHash": "57c009b08f3ee534a99e35cfd6413c534c45e73d67372bf668d0a475e9fc4039",
+          "snapshotHash": "632bd26d88f67c72ec91b89bdb13a14fd47dca64adf96694c256c8cf095467db",
           "locator": {
-            "section": "Tax Reform Code of 1971, section 1102-C, 72 P.S. 8102-C",
+            "section": "Act 52 of 2013, section 25, Tax Reform Code 1102-C (72 P.S. 8102-C)",
             "page": null
           },
           "quote": "at the rate of one per cent of the value of the real estate"
         },
         {
-          "sourceId": "PA.public.transfer-wording-2014",
-          "snapshotHash": "f082652357bc7b84f9f83b591f801e57f05cfbceb78bdec0f8da56d7a7d70a3d",
-          "locator": {
-            "section": "Act 52 of 2013, section 25",
-            "page": null
-          },
-          "quote": "Section 1102-C. Imposition of Tax."
-        },
-        {
-          "sourceId": "PA.public.transfer-wording-2014",
-          "snapshotHash": "f082652357bc7b84f9f83b591f801e57f05cfbceb78bdec0f8da56d7a7d70a3d",
+          "sourceId": "PA.public.state-transfer",
+          "snapshotHash": "632bd26d88f67c72ec91b89bdb13a14fd47dca64adf96694c256c8cf095467db",
           "locator": {
             "section": "Act 52 of 2013, section 44(1)",
             "page": null
@@ -1758,8 +1749,8 @@
           "quote": "The following provisions shall take effect January 1, 2014, or immediately, whichever is later:"
         },
         {
-          "sourceId": "PA.public.transfer-wording-2014",
-          "snapshotHash": "f082652357bc7b84f9f83b591f801e57f05cfbceb78bdec0f8da56d7a7d70a3d",
+          "sourceId": "PA.public.state-transfer",
+          "snapshotHash": "632bd26d88f67c72ec91b89bdb13a14fd47dca64adf96694c256c8cf095467db",
           "locator": {
             "section": "Act 52 of 2013, section 44(1)(ii)",
             "page": null
@@ -1767,8 +1758,8 @@
           "quote": "The amendment of sections 1102-C"
         },
         {
-          "sourceId": "PA.public.transfer-wording-2014",
-          "snapshotHash": "f082652357bc7b84f9f83b591f801e57f05cfbceb78bdec0f8da56d7a7d70a3d",
+          "sourceId": "PA.public.state-transfer",
+          "snapshotHash": "632bd26d88f67c72ec91b89bdb13a14fd47dca64adf96694c256c8cf095467db",
           "locator": {
             "section": "Act 52 of 2013, approval",
             "page": null
@@ -1777,7 +1768,16 @@
         },
         {
           "sourceId": "PA.public.tax-liability",
-          "snapshotHash": "0fbafb515dff27bf0d92650071d7a056e8e47e90af9d88939b3f0cd0806d7939",
+          "snapshotHash": "21f34eb4411aadb5b026694a1da43caaad23353bf353f96e32df3d3058354844",
+          "locator": {
+            "section": "61 Pa. Code 91.111(a)",
+            "page": null
+          },
+          "quote": "a State tax at the rate of 1% of the value of the realty conveyed"
+        },
+        {
+          "sourceId": "PA.public.tax-liability",
+          "snapshotHash": "21f34eb4411aadb5b026694a1da43caaad23353bf353f96e32df3d3058354844",
           "locator": {
             "section": "61 Pa. Code 91.111(b)",
             "page": null
@@ -1870,7 +1870,16 @@
       "citations": [
         {
           "sourceId": "PA.public.tax-liability",
-          "snapshotHash": "0fbafb515dff27bf0d92650071d7a056e8e47e90af9d88939b3f0cd0806d7939",
+          "snapshotHash": "21f34eb4411aadb5b026694a1da43caaad23353bf353f96e32df3d3058354844",
+          "locator": {
+            "section": "61 Pa. Code 91.111(a)",
+            "page": null
+          },
+          "quote": "a State tax at the rate of 1% of the value of the realty conveyed"
+        },
+        {
+          "sourceId": "PA.public.tax-liability",
+          "snapshotHash": "21f34eb4411aadb5b026694a1da43caaad23353bf353f96e32df3d3058354844",
           "locator": {
             "section": "61 Pa. Code 91.111(b)",
             "page": null
@@ -2017,7 +2026,7 @@
       "citations": [
         {
           "sourceId": "PA.public.marital-property",
-          "snapshotHash": "2e4e9a7733cafc3ba2146469943698d6c5679f8459820357bf5d9d9cddec4a27",
+          "snapshotHash": "ed97d02ff7695415785c72924637cbf03f0d07dd0a74a9a79054d79aa9c460b2",
           "locator": {
             "section": "23 Pa.C.S. 3501(a)",
             "page": null
@@ -2025,8 +2034,8 @@
           "quote": "\"marital property\" means all property acquired by either party during the marriage"
         },
         {
-          "sourceId": "PA.public.marital-property",
-          "snapshotHash": "2e4e9a7733cafc3ba2146469943698d6c5679f8459820357bf5d9d9cddec4a27",
+          "sourceId": "PA.public.marital-division",
+          "snapshotHash": "f1148f5c07cd8be20d72b9ef844636fa34f8cdaad0a9e7f43fc39a41c0fd0543",
           "locator": {
             "section": "23 Pa.C.S. 3502(a)",
             "page": null
@@ -2257,16 +2266,32 @@
     },
     {
       "sourceId": "PA.public.marital-property",
-      "url": "https://www.palegis.us/statutes/consolidated/view-statute?27&iFrame=true&txtType=HTM&ttl=23",
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?65&iFrame=true&txtType=HTM&ttl=23&div=00.&chpt=035.&sctn=001.&subsctn=000.",
       "publisher": "Pennsylvania General Assembly",
       "rights": "public_government",
       "permissionNotes": "Pending owner rights review before import. Claude (coordinator) settled actual regulatory/statutory text only on 2026-11-26 under the owner's standing instruction; the owner can reverse it. 1 Pa. Code 3.44 permits actual regulation text; generic for-profit footer conflicts and remains for owner review. No editorial, source or authority notes are captured. Short actual-text excerpts only; not a whole-page snapshot or current independent check.",
       "synthetic": false,
       "snapshots": [
         {
-          "text": "\"marital property\" means all property acquired by either party during the marriage\n\nthe court shall equitably divide, distribute or assign",
-          "hash": "2e4e9a7733cafc3ba2146469943698d6c5679f8459820357bf5d9d9cddec4a27",
-          "retrievedAt": "2026-11-26T15:07:47.393656Z",
+          "text": "\"marital property\" means all property acquired by either party during the marriage",
+          "hash": "ed97d02ff7695415785c72924637cbf03f0d07dd0a74a9a79054d79aa9c460b2",
+          "retrievedAt": "2026-11-26T15:46:08.479871Z",
+          "pages": []
+        }
+      ]
+    },
+    {
+      "sourceId": "PA.public.marital-division",
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?74&iFrame=true&txtType=HTM&ttl=23&div=00.&chpt=035.&sctn=002.&subsctn=000.",
+      "publisher": "Pennsylvania General Assembly",
+      "rights": "public_government",
+      "permissionNotes": "Pending owner rights review before import. Claude (coordinator) settled actual regulatory/statutory text only on 2026-11-26 under the owner's standing instruction; the owner can reverse it. 1 Pa. Code 3.44 permits actual regulation text; generic for-profit footer conflicts and remains for owner review. No editorial, source or authority notes are captured. Short actual-text excerpts only; not a whole-page snapshot or current independent check.",
+      "synthetic": false,
+      "snapshots": [
+        {
+          "text": "the court shall equitably divide, distribute or assign",
+          "hash": "f1148f5c07cd8be20d72b9ef844636fa34f8cdaad0a9e7f43fc39a41c0fd0543",
+          "retrievedAt": "2026-11-26T15:46:08.688615Z",
           "pages": []
         }
       ]
@@ -2312,8 +2337,8 @@
       "synthetic": false,
       "snapshots": [
         {
-          "text": "it is the joint and several legal duty of the parties to the transaction to pay the proper tax due.",
-          "hash": "0fbafb515dff27bf0d92650071d7a056e8e47e90af9d88939b3f0cd0806d7939",
+          "text": "a State tax at the rate of 1% of the value of the realty conveyed\n\nit is the joint and several legal duty of the parties to the transaction to pay the proper tax due.",
+          "hash": "21f34eb4411aadb5b026694a1da43caaad23353bf353f96e32df3d3058354844",
           "retrievedAt": "2026-11-26T15:02:21.105973Z",
           "pages": []
         }
@@ -2353,23 +2378,23 @@
     },
     {
       "sourceId": "PA.public.eastern-zone",
-      "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title49-vol1/xml/CFR-2025-title49-vol1-sec71-4.xml",
+      "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title49-vol1/pdf/CFR-2025-title49-vol1-sec71-4.pdf",
       "publisher": "United States Department of Transportation via govinfo, 2025 CFR edition",
       "rights": "public_government",
       "permissionNotes": "Pending owner rights review before import. Actual regulation text only from official 2025 CFR edition, revised 2025-10-01; that is edition currency, not commencement or a 2026 current-law verification. All 67 PA counties being east of the boundary is geographic inference; America/New_York is the approved project IANA mapping, not quoted CFR text. No fixed offset or editorial notes.",
       "synthetic": false,
       "snapshots": [
         {
-          "text": "east of the boundary line described in § 71.5",
-          "hash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
-          "retrievedAt": "2026-11-26T15:12:40.353087Z",
+          "text": "east of the boundary line described in",
+          "hash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
+          "retrievedAt": "2026-11-26T15:12:40.353372Z",
           "pages": []
         }
       ]
     },
     {
       "sourceId": "PA.public.zone-boundary",
-      "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title49-vol1/xml/CFR-2025-title49-vol1-sec71-5.xml",
+      "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title49-vol1/pdf/CFR-2025-title49-vol1-sec71-5.pdf",
       "publisher": "United States Department of Transportation via govinfo, 2025 CFR edition",
       "rights": "public_government",
       "permissionNotes": "Pending owner rights review before import. Actual regulation text only, 2025 edition. Boundary through other states establishes geographic context, not a quoted PA county/IANA enumeration. Current owner check remains required; no source or authority notes.",
@@ -2378,29 +2403,13 @@
         {
           "text": "From the junction of the western boundary of the State of Michigan with the northern boundary of the State of Indiana",
           "hash": "a4b226c946dc32697391232e3c3c9a57a86a92e1117d32306e2b2b21f8e73e6b",
-          "retrievedAt": "2026-11-26T15:12:40.449819Z",
+          "retrievedAt": "2026-11-26T15:12:40.504632Z",
           "pages": []
         }
       ]
     },
     {
       "sourceId": "PA.public.state-transfer",
-      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=1971&SessInd=0&ActNum=0002.",
-      "publisher": "Pennsylvania General Assembly",
-      "rights": "public_government",
-      "permissionNotes": "Pending owner rights review before import. Claude (coordinator) settled actual regulatory/statutory text only on 2026-11-26 under the owner's standing instruction; the owner can reverse it. 1 Pa. Code 3.44 permits actual regulation text; generic for-profit footer conflicts and remains for owner review. No editorial, source or authority notes are captured. Short actual-text excerpts only; not a whole-page snapshot or current independent check.",
-      "synthetic": false,
-      "snapshots": [
-        {
-          "text": "at the rate of one per cent of the value of the real estate",
-          "hash": "57c009b08f3ee534a99e35cfd6413c534c45e73d67372bf668d0a475e9fc4039",
-          "retrievedAt": "2026-11-26T15:18:11.897077Z",
-          "pages": []
-        }
-      ]
-    },
-    {
-      "sourceId": "PA.public.transfer-wording-2014",
       "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=2013&SessInd=0&ActNum=0052.",
       "publisher": "Pennsylvania General Assembly",
       "rights": "public_government",
@@ -2408,8 +2417,8 @@
       "synthetic": false,
       "snapshots": [
         {
-          "text": "Section 1102-C. Imposition of Tax.\n\nThe following provisions shall take effect January 1, 2014, or immediately, whichever is later:\n\nThe amendment of sections 1102-C\n\nThe 9th day of July, A.D. 2013.",
-          "hash": "f082652357bc7b84f9f83b591f801e57f05cfbceb78bdec0f8da56d7a7d70a3d",
+          "text": "at the rate of one per cent of the value of the real estate\n\nThe following provisions shall take effect January 1, 2014, or immediately, whichever is later:\n\nThe amendment of sections 1102-C\n\nThe 9th day of July, A.D. 2013.",
+          "hash": "632bd26d88f67c72ec91b89bdb13a14fd47dca64adf96694c256c8cf095467db",
           "retrievedAt": "2026-11-26T15:18:11.214279Z",
           "pages": []
         }
@@ -2474,12 +2483,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -2500,12 +2509,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -2526,12 +2535,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -2552,12 +2561,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -2578,12 +2587,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -2604,12 +2613,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -2630,12 +2639,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -2656,12 +2665,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -2682,12 +2691,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -2708,12 +2717,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -2734,12 +2743,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -2760,12 +2769,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -2786,12 +2795,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -2812,12 +2821,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -2838,12 +2847,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -2864,12 +2873,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -2890,12 +2899,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -2916,12 +2925,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -2942,12 +2951,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -2968,12 +2977,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -2994,12 +3003,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3020,12 +3029,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3046,12 +3055,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3072,12 +3081,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3098,12 +3107,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3124,12 +3133,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3150,12 +3159,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3176,12 +3185,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3202,12 +3211,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3228,12 +3237,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3254,12 +3263,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3280,12 +3289,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3306,12 +3315,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3332,12 +3341,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3358,12 +3367,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3384,12 +3393,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3410,12 +3419,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3436,12 +3445,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3462,12 +3471,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3488,12 +3497,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3514,12 +3523,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3540,12 +3549,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3566,12 +3575,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3592,12 +3601,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3618,12 +3627,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3644,12 +3653,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3670,12 +3679,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3696,12 +3705,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3722,12 +3731,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3748,12 +3757,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3774,12 +3783,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3800,12 +3809,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3826,12 +3835,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3852,12 +3861,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3878,12 +3887,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3904,12 +3913,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3930,12 +3939,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3956,12 +3965,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -3982,12 +3991,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -4008,12 +4017,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -4034,12 +4043,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -4060,12 +4069,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -4086,12 +4095,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -4112,12 +4121,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -4138,12 +4147,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -4164,12 +4173,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -4190,12 +4199,12 @@
       "citations": [
         {
           "sourceId": "PA.public.eastern-zone",
-          "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+          "snapshotHash": "0682d214130ff2a10517174ecef1b0ac6bffd913e30226b09c676fda7ed9ac13",
           "locator": {
             "section": "49 CFR 71.4, operative paragraph, 2025 edition",
             "page": null
           },
-          "quote": "east of the boundary line described in § 71.5"
+          "quote": "east of the boundary line described in"
         },
         {
           "sourceId": "PA.public.zone-boundary",
@@ -4391,16 +4400,52 @@
         "citations": [
           {
             "sourceId": "PA.public.state-transfer",
-            "snapshotHash": "57c009b08f3ee534a99e35cfd6413c534c45e73d67372bf668d0a475e9fc4039",
+            "snapshotHash": "632bd26d88f67c72ec91b89bdb13a14fd47dca64adf96694c256c8cf095467db",
             "locator": {
-              "section": "Tax Reform Code of 1971, section 1102-C, 72 P.S. 8102-C",
+              "section": "Act 52 of 2013, section 25, Tax Reform Code 1102-C (72 P.S. 8102-C)",
               "page": null
             },
             "quote": "at the rate of one per cent of the value of the real estate"
           },
           {
+            "sourceId": "PA.public.state-transfer",
+            "snapshotHash": "632bd26d88f67c72ec91b89bdb13a14fd47dca64adf96694c256c8cf095467db",
+            "locator": {
+              "section": "Act 52 of 2013, section 44(1)",
+              "page": null
+            },
+            "quote": "The following provisions shall take effect January 1, 2014, or immediately, whichever is later:"
+          },
+          {
+            "sourceId": "PA.public.state-transfer",
+            "snapshotHash": "632bd26d88f67c72ec91b89bdb13a14fd47dca64adf96694c256c8cf095467db",
+            "locator": {
+              "section": "Act 52 of 2013, section 44(1)(ii)",
+              "page": null
+            },
+            "quote": "The amendment of sections 1102-C"
+          },
+          {
+            "sourceId": "PA.public.state-transfer",
+            "snapshotHash": "632bd26d88f67c72ec91b89bdb13a14fd47dca64adf96694c256c8cf095467db",
+            "locator": {
+              "section": "Act 52 of 2013, approval",
+              "page": null
+            },
+            "quote": "The 9th day of July, A.D. 2013."
+          },
+          {
             "sourceId": "PA.public.tax-liability",
-            "snapshotHash": "0fbafb515dff27bf0d92650071d7a056e8e47e90af9d88939b3f0cd0806d7939",
+            "snapshotHash": "21f34eb4411aadb5b026694a1da43caaad23353bf353f96e32df3d3058354844",
+            "locator": {
+              "section": "61 Pa. Code 91.111(a)",
+              "page": null
+            },
+            "quote": "a State tax at the rate of 1% of the value of the realty conveyed"
+          },
+          {
+            "sourceId": "PA.public.tax-liability",
+            "snapshotHash": "21f34eb4411aadb5b026694a1da43caaad23353bf353f96e32df3d3058354844",
             "locator": {
               "section": "61 Pa. Code 91.111(b)",
               "page": null
@@ -4455,7 +4500,7 @@
         "citations": [
           {
             "sourceId": "PA.public.marital-property",
-            "snapshotHash": "2e4e9a7733cafc3ba2146469943698d6c5679f8459820357bf5d9d9cddec4a27",
+            "snapshotHash": "ed97d02ff7695415785c72924637cbf03f0d07dd0a74a9a79054d79aa9c460b2",
             "locator": {
               "section": "23 Pa.C.S. 3501(a)",
               "page": null
@@ -4463,8 +4508,8 @@
             "quote": "\"marital property\" means all property acquired by either party during the marriage"
           },
           {
-            "sourceId": "PA.public.marital-property",
-            "snapshotHash": "2e4e9a7733cafc3ba2146469943698d6c5679f8459820357bf5d9d9cddec4a27",
+            "sourceId": "PA.public.marital-division",
+            "snapshotHash": "f1148f5c07cd8be20d72b9ef844636fa34f8cdaad0a9e7f43fc39a41c0fd0543",
             "locator": {
               "section": "23 Pa.C.S. 3502(a)",
               "page": null
@@ -4609,25 +4654,16 @@
         "citations": [
           {
             "sourceId": "PA.public.state-transfer",
-            "snapshotHash": "57c009b08f3ee534a99e35cfd6413c534c45e73d67372bf668d0a475e9fc4039",
+            "snapshotHash": "632bd26d88f67c72ec91b89bdb13a14fd47dca64adf96694c256c8cf095467db",
             "locator": {
-              "section": "Tax Reform Code of 1971, section 1102-C, 72 P.S. 8102-C",
+              "section": "Act 52 of 2013, section 25, Tax Reform Code 1102-C (72 P.S. 8102-C)",
               "page": null
             },
             "quote": "at the rate of one per cent of the value of the real estate"
           },
           {
-            "sourceId": "PA.public.transfer-wording-2014",
-            "snapshotHash": "f082652357bc7b84f9f83b591f801e57f05cfbceb78bdec0f8da56d7a7d70a3d",
-            "locator": {
-              "section": "Act 52 of 2013, section 25",
-              "page": null
-            },
-            "quote": "Section 1102-C. Imposition of Tax."
-          },
-          {
-            "sourceId": "PA.public.transfer-wording-2014",
-            "snapshotHash": "f082652357bc7b84f9f83b591f801e57f05cfbceb78bdec0f8da56d7a7d70a3d",
+            "sourceId": "PA.public.state-transfer",
+            "snapshotHash": "632bd26d88f67c72ec91b89bdb13a14fd47dca64adf96694c256c8cf095467db",
             "locator": {
               "section": "Act 52 of 2013, section 44(1)",
               "page": null
@@ -4635,8 +4671,8 @@
             "quote": "The following provisions shall take effect January 1, 2014, or immediately, whichever is later:"
           },
           {
-            "sourceId": "PA.public.transfer-wording-2014",
-            "snapshotHash": "f082652357bc7b84f9f83b591f801e57f05cfbceb78bdec0f8da56d7a7d70a3d",
+            "sourceId": "PA.public.state-transfer",
+            "snapshotHash": "632bd26d88f67c72ec91b89bdb13a14fd47dca64adf96694c256c8cf095467db",
             "locator": {
               "section": "Act 52 of 2013, section 44(1)(ii)",
               "page": null
@@ -4644,8 +4680,8 @@
             "quote": "The amendment of sections 1102-C"
           },
           {
-            "sourceId": "PA.public.transfer-wording-2014",
-            "snapshotHash": "f082652357bc7b84f9f83b591f801e57f05cfbceb78bdec0f8da56d7a7d70a3d",
+            "sourceId": "PA.public.state-transfer",
+            "snapshotHash": "632bd26d88f67c72ec91b89bdb13a14fd47dca64adf96694c256c8cf095467db",
             "locator": {
               "section": "Act 52 of 2013, approval",
               "page": null
@@ -4667,7 +4703,7 @@
     {
       "key": "rules",
       "status": "pending",
-      "reason": "Manual candidates remain unchecked and unconfirmed; official Act 74 posting date and municipal disclosure coverage are not on file. Owner must review evidence, check and explicitly confirm each version.",
+      "reason": "Codex-authored candidates remain unchecked and unconfirmed; official Act 74 posting date and municipal disclosure coverage are not on file. Owner must review evidence, check and explicitly confirm each version.",
       "source": null,
       "reviewer": null,
       "reviewedAt": null
