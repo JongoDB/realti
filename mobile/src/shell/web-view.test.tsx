@@ -6,6 +6,7 @@ import { assignScript, navigateScript, pageScript } from './bridge';
 import { playHaptic } from './haptics';
 import { HomesList } from '../screens/homes-list';
 import { homesFixture } from '../screens/homes-list.fixture';
+import { HybridHistory } from './routes';
 
 const mockInjectJavaScript = jest.fn();
 const mockReload = jest.fn();
@@ -34,6 +35,84 @@ describe('docs/specs/native-apps.md', () => {
     const getCookie = async () => 'better-auth.session_token=fixture';
     return function NativeHomes(options: NativePageOptions) { return <HomesList {...options} key={new URL(options.path, origin).pathname} origin={origin} headers={headers} getCookie={getCookie} unauthorized={props.unauthorized} />; };
   };
+
+  it('keeps pure web navigation and swipe back free of native Back chrome or forward navigation', async () => {
+    const navigations = jest.spyOn(HybridHistory.prototype, 'navigate');
+    await render(<ShellWebView {...props} renderNativePage={nativeRenderer()} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: props.source.uri } }));
+    const offers = `${origin}${root}/offers`;
+    await act(async () => view.props.onLoadStart({ nativeEvent: { url: offers } }));
+    await act(async () => view.props.onNavigationStateChange({ url: offers, navigationType: 'other' }));
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: offers } }));
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: props.source.uri, navigationType: 'backforward' } }));
+    await act(async () => view.props.onNavigationStateChange({ url: props.source.uri, navigationType: 'backforward' }));
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    expect(screen.queryByTestId('native-web-back-swipe')).toBeNull();
+    expect(mockInjectJavaScript).not.toHaveBeenCalled();
+    expect(view.props.allowsBackForwardNavigationGestures).toBe(true);
+    const history = navigations.mock.contexts.at(-1);
+    expect(history?.current()).toEqual({ kind: 'web', path: '/account' });
+    expect(history?.previous()).toBeNull();
+  });
+
+  it('replaces native Homes with a web tab without adding a Back bar or native swipe target', async () => {
+    const data = homesFixture();
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ ok: true, data }), { headers: { 'content-type': 'application/json' } }));
+    await render(<ShellWebView {...props} renderNativePage={nativeRenderer()} />);
+    const view = screen.getByTestId('realti-web-view');
+    await act(async () => view.props.onMessage({ nativeEvent: { url: props.source.uri, data: chrome } }));
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: props.source.uri } }));
+    await act(async () => view.props.onShouldStartLoadWithRequest({ url: `${origin}/s/${data.searchId}`, isTopFrame: true }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Plan' }));
+    const plan = `/s/${data.searchId}/plan`;
+    expect(mockInjectJavaScript).toHaveBeenLastCalledWith(navigateScript(plan, 'replace'));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${plan}`, navigationType: 'other' }));
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${plan}` } }));
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Back to homes' })).toBeNull();
+    expect(screen.queryByTestId('native-web-back-swipe')).toBeNull();
+    expect(view.props.allowsBackForwardNavigationGestures).toBe(true);
+  });
+
+  it.each(['loadEnd then state', 'native URL end then state', 'state only', 'cold native edge'] as const)('returns to native after %s without a navigation-policy callback', async callback => {
+    const data = homesFixture();
+    const nativePath = `/s/${data.searchId}?view=turn`;
+    const detail = `/s/${data.searchId}/homes/${data.homes[0].id}`;
+    const source = callback === 'cold native edge' ? { uri: `${origin}/api/native/handoff?to=${encodeURIComponent(nativePath)}`, headers: { 'X-Realti-Handoff': 'once' } } : props.source;
+    const recordPage = jest.fn();
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ ok: true, data }), { headers: { 'content-type': 'application/json' } }));
+    await render(<ShellWebView {...props} source={source} recordPage={recordPage} renderNativePage={nativeRenderer()} />);
+    const view = screen.getByTestId('realti-web-view');
+    if (callback === 'cold native edge') await act(async () => view.props.onLoadStart({ nativeEvent: { url: source.uri } }));
+    else {
+      await act(async () => view.props.onMessage({ nativeEvent: { url: props.source.uri, data: chrome } }));
+      await act(async () => view.props.onLoadEnd({ nativeEvent: { url: props.source.uri } }));
+    }
+    await act(async () => view.props.onShouldStartLoadWithRequest({ url: `${origin}${nativePath}`, isTopFrame: true }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Open home, 123 Pine St' }));
+    await act(async () => view.props.onNavigationStateChange({ url: `${origin}${detail}`, navigationType: 'other' }));
+    await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${detail}` } }));
+    const injections = mockInjectJavaScript.mock.calls.length;
+    if (callback === 'cold native edge') {
+      const edge = screen.getByTestId('native-web-back-swipe', { includeHiddenElements: true });
+      await fireEvent(edge, 'responderGrant', { nativeEvent: { pageX: 2, pageY: 400 } });
+      await fireEvent(edge, 'responderRelease', { nativeEvent: { pageX: 350, pageY: 510 } });
+      expect(screen.queryByTestId('native-homes-list')).toBeNull();
+      await fireEvent(edge, 'responderGrant', { nativeEvent: { pageX: 2, pageY: 400 } });
+      await fireEvent(edge, 'responderRelease', { nativeEvent: { pageX: 350, pageY: 400 } });
+    } else {
+      const state = { url: callback === 'native URL end then state' ? `${origin}/s/${data.searchId}` : props.source.uri, navigationType: 'backforward', canGoBack: false };
+      if (callback === 'loadEnd then state' || callback === 'native URL end then state') await act(async () => view.props.onLoadEnd({ nativeEvent: state }));
+      await act(async () => view.props.onNavigationStateChange(state));
+    }
+    expect(await screen.findByRole('button', { name: 'Open home, 123 Pine St' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Homes', selected: true })).toBeTruthy();
+    expect(recordPage).toHaveBeenLastCalledWith(nativePath);
+    expect(mockInjectJavaScript).toHaveBeenCalledTimes(injections);
+    expect(mockReload).not.toHaveBeenCalled();
+  });
 
   it('commits a native handoff redirect before one API load and never loads a homes backing document', async () => {
     const data = homesFixture();
@@ -221,7 +300,10 @@ describe('docs/specs/native-apps.md', () => {
     await act(async () => view.props.onNavigationStateChange({ url: `${origin}${detail}` }));
     await act(async () => view.props.onLoadEnd({ nativeEvent: { url: `${origin}${detail}` } }));
     expect(screen.queryByTestId('native-homes-list')).toBeNull();
-    if (action === 'native Back') await fireEvent.press(screen.getByRole('button', { name: 'Back to homes' }));
+    if (action === 'native Back') {
+      expect(screen.getByRole('button', { name: 'Back' })).toBe(screen.getByTestId('native-hybrid-back'));
+      await fireEvent.press(screen.getByTestId('native-hybrid-back'));
+    }
     else await act(async () => {
       expect(view.props.onShouldStartLoadWithRequest({ url: action === 'link' ? `${origin}/s/${data.searchId}` : `${origin}/account`, isTopFrame: true, navigationType: action === 'gesture' ? 'backforward' : 'click' })).toBe(false);
     });

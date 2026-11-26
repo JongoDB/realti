@@ -1,9 +1,30 @@
 import { runInNewContext } from 'node:vm';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createRequire } from 'node:module';
 import { HybridHistory, nativeNavigationScript, nativeRoute } from './routes';
 
 const origin = 'https://realti-beta.jondevs.com';
 const home = '/s/12345678-1234-1234-1234-123456789abc';
+const yaml = createRequire(__filename)('js-yaml') as { loadAll(source: string): unknown[] };
 describe('docs/specs/native-apps.md · hybrid homes routing', () => {
+  it('proves native to web to edge-swipe return in Maestro before later vote and removal steps', () => {
+    const [, commands] = yaml.loadAll(readFileSync(resolve(__dirname, '../../smoke/homes-list.yaml'), 'utf8'));
+    const steps = commands as Record<string, unknown>[];
+    const open = steps.findIndex(step => step.tapOn === 'Open home, Smoke fixture home');
+    const swipe = steps.findIndex((step, index) => index > open && Boolean(step.swipe));
+    const vote = steps.findIndex(step => step.tapOn === 'Yes, Smoke fixture home');
+    expect(open).toBeGreaterThan(0);
+    expect(swipe).toBeGreaterThan(open);
+    expect(vote).toBeGreaterThan(swipe);
+    expect(steps.slice(open, swipe)).toContainEqual({ extendedWaitUntil: { visible: 'Share', timeout: 15000 } });
+    expect(steps.slice(open, swipe)).toContainEqual({ assertNotVisible: { id: 'native-homes-list' } });
+    expect(steps.slice(open, swipe)).toContainEqual({ assertVisible: { id: 'native-hybrid-back' } });
+    expect(steps[swipe]).toEqual({ swipe: { start: '1%, 45%', end: '90%, 45%', duration: 500 } });
+    expect(steps.slice(swipe, vote)).toContainEqual({ extendedWaitUntil: { visible: { id: 'native-homes-list' }, timeout: 15000 } });
+    expect(steps.slice(swipe, vote)).toContainEqual({ assertVisible: { id: 'native-tab-homes', selected: true } });
+    expect(steps.slice(swipe, vote)).toContainEqual({ assertNotVisible: 'Share' });
+  });
   it('routes only the exact homes list natively and preserves query state', () => {
     expect(nativeRoute(`${home}?q=Boston&view=turn&sort=new`, origin)).toEqual({
       kind: 'homes', path: `${home}?q=Boston&view=turn&sort=new`,
@@ -28,6 +49,24 @@ describe('docs/specs/native-apps.md · hybrid homes routing', () => {
     expect(history.back()).toEqual({ kind: 'native', path: `${home}?q=Boston` });
     expect(history.back()).toEqual({ kind: 'web', path: '/account' });
     expect(history.back()).toBeNull();
+  });
+  it('bounds the hybrid back stack to the most recent fifty entries', () => {
+    const history = new HybridHistory();
+    for (let index = 0; index < 100; index++) history.navigate({ kind: 'web', path: `/page/${index}` }, 'push');
+    const paths = [history.current()?.path];
+    for (let entry = history.back(); entry; entry = history.back()) paths.push(entry.path);
+    expect(paths).toHaveLength(50);
+    expect(paths.at(-1)).toBe('/page/50');
+  });
+  it('restores a web back destination without keeping the page just left as a forward back target', () => {
+    const history = new HybridHistory();
+    history.navigate({ kind: 'web', path: '/account' }, 'push');
+    history.navigate({ kind: 'web', path: '/offers' }, 'push');
+    history.restore({ kind: 'web', path: '/account' });
+    expect(history.current()).toEqual({ kind: 'web', path: '/account' });
+    expect(history.previous()).toBeNull();
+    history.navigate({ kind: 'web', path: '/brief' }, 'replace');
+    expect(history.previous()).toBeNull();
   });
   it('captures native anchor clicks and blocks native-page prefetch without issuing navigation or network I/O', async () => {
     const fetcher = jest.fn(async (input: string, _init?: RequestInit) => new Response(input));
