@@ -7,6 +7,8 @@ import { apiFailureSchema, apiResponseSchema } from "../../lib/api/v1/common";
 import { apiRoute } from "../../lib/api/v1/transport";
 import { errorMessage, type ErrorCode } from "../../lib/errors";
 import { LimitStorageError } from "../../lib/rate-limits";
+import { setErrorSink } from "../../lib/observability/capture";
+import { buildErrorEvent, type ErrorEvent } from "../../lib/observability/sentry";
 import { resetApp } from "../helpers/db";
 import { captureLogStreams } from "../helpers/log-streams";
 import { setTestRequestHeaders, testRequestHeaders } from "../helpers/request-headers";
@@ -122,16 +124,29 @@ describe("docs/specs/native-apps.md · RLT-148 shared API transport", () => {
 
   it("sanitizes unexpected exceptions on the wire and stderr", async () => {
     const logs = captureLogStreams();
+    const reports: (ErrorEvent | null)[] = [];
+    const sink = vi.fn((error, details) => { reports.push(buildErrorEvent(error, details)); });
+    setErrorSink(sink);
+    const cause = new TypeError("PRIVATE email=private@example.com address=123 Private St cookie=secret");
+    cause.stack = "TypeError: PRIVATE\n    at fixture (.next/server/chunks/abc123.js:10:3)";
+    const error = new Error("PRIVATE", { cause });
     try {
-      const response = await apiRoute(request(), () => { throw new Error("PRIVATE email=private@example.com address=123 Private St cookie=secret"); });
+      const response = await apiRoute(request(), () => { throw error; });
       expect(response.status).toBe(500);
       expect(await response.json()).toEqual({ ok: false, code: "server_error" });
       expect(logs.stdout).not.toHaveBeenCalled();
       expect(logs.stderr).toHaveBeenCalled();
       expect(JSON.stringify(logs.lines())).not.toMatch(/PRIVATE|private@example|123 Private|secret/);
       expect(logs.lines().map(line => JSON.parse(line))).toContainEqual(expect.objectContaining({ level: "error", code: "server_error" }));
+      const diagnostic = logs.lines().map(line => JSON.parse(line)).find(entry => entry.code === "server_error");
+      expect(diagnostic.error.nodes).toHaveLength(2);
+      expect(diagnostic.error.nodes[1].stack).toEqual([{ filename: ".next/server/chunks/abc123.js", lineno: 10, colno: 3 }]);
+      expect(sink).toHaveBeenCalledExactlyOnceWith(error, expect.objectContaining({ handled: true }));
+      expect(reports[0]?.transaction).toBe("/api/v1/searches/[searchId]/homes");
+      expect(reports[0]?.exception.values).toHaveLength(2);
+      expect(JSON.stringify(reports)).not.toMatch(/PRIVATE|private@example|123 Private|secret/);
       expect(errorMessage("server_error")).toBe("Couldn't finish that request. Try again.");
-    } finally { logs.restore(); }
+    } finally { logs.restore(); setErrorSink(() => {}); }
   });
 
   it("schemas reject unknown codes and extra failure fields", () => {
