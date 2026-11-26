@@ -1,15 +1,17 @@
 import "server-only";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, sql, type InferSelectModel } from "drizzle-orm";
+import type { PgTable } from "drizzle-orm/pg-core";
 import { getDb } from "../db/client";
-import { notificationOpportunities, notificationPreferences, notificationRuntime, notificationUsers, plans, steps, user } from "../db/schema";
+import { notificationOpportunities, notificationPreferences, notificationRuntime, notificationUsers, planEvents, steps, user } from "../db/schema";
 import { uuidPattern } from "../deals/context";
 import { isSuppressed } from "../email/meter";
 import { mailKeyring } from "../email/keys";
 import { accessEpochKey, notificationAccess } from "./preferences";
-import { readReminderStep } from "./reminders";
+import { readReminderSteps, reminderDateEvidenceEligible, reminderOwners } from "./reminders";
 import { notificationSenderReady } from "./envelopes";
 import type { PlanScreenRow } from "../plans/screen";
 import { reminderCopy } from "../copy/notifications";
+import { stepDateStatesFromEvents } from "../plans/date-state";
 
 export type ReminderStepView = {
   id: string; title: string; dueOn: string; needsOwner: boolean; canEnable: boolean;
@@ -43,13 +45,24 @@ function personalOutcome(state: string | null, expiresAt: Date | null, now: Date
 export type StepReminderNotice = { reminders: boolean; service: ReminderView["service"]; needsOwner: boolean; canEnable: boolean; outcome: ReminderStepView["outcome"] };
 type AuthorizedStep = Pick<PlanScreenRow, "id" | "ownerRole" | "assignedUserId" | "dueOn" | "readOnlyReason" | "status">;
 
+function rowJson(table: PgTable, alias: string) {
+  const entries = Object.entries(getTableColumns(table)).flatMap(([key, column]) => [sql`${key}::text`, sql`${sql.identifier(alias)}.${sql.identifier(column.name)}`]);
+  return sql`jsonb_build_object(${sql.join(entries, sql`, `)})`;
+}
+function decodedRow<T extends PgTable>(table: T, row: Record<string, unknown>): InferSelectModel<T> {
+  return Object.fromEntries(Object.entries(getTableColumns(table)).map(([key, column]) => [key, row[key] === null ? null : column.mapFromDriverValue(row[key])])) as InferSelectModel<T>;
+}
+
 /** Compose after Step-detail authorization. One bounded read; no CORE/date reads. */
 export async function readStepReminderNotice(actorId: string, searchId: string, row: AuthorizedStep, now = new Date()): Promise<StepReminderNotice | null> {
   if (!uuidPattern.test(searchId) || !uuidPattern.test(row.id) || !row.dueOn || row.readOnlyReason || !["todo", "in_progress"].includes(row.status)) return null;
   type RawRuntime = { [K in keyof RuntimeHealth]: RuntimeHealth[K] extends Date | null ? Date | string | null : RuntimeHealth[K] };
-  type Result = RawRuntime & { role: "buyer" | "partner"; reminders: boolean; opportunityState: string | null; opportunityExpiresAt: Date | string | null };
+  type Result = RawRuntime & { role: "buyer" | "partner"; reminders: boolean; opportunityState: string | null; opportunityExpiresAt: Date | string | null;
+    currentStep: Record<string, unknown>; dateEvent: Record<string, unknown> | null; originalDateEvent: Record<string, unknown> | null; householdMembers: { userId: string; role: string }[] };
   const result = await getDb().execute<Result>(sql`
-    select m.role,
+    select m.role, ${rowJson(steps, "s")} as "currentStep", latest_date.event_row as "dateEvent", original_date.event_row as "originalDateEvent",
+      (select coalesce(jsonb_agg(jsonb_build_object('userId', hm.user_id, 'role', hm.role) order by hm.id), '[]'::jsonb)
+        from public.memberships hm where hm.search_id = pl.search_id and hm.removed_at is null and hm.role in ('buyer','partner')) as "householdMembers",
       coalesce(not coalesce(nu.stop_all, false) and np.reminders
         and np.access_epoch->>'membershipId' = m.id::text
         and (np.access_epoch->>'inviteEpoch') is not distinct from (
@@ -69,22 +82,40 @@ export async function readStepReminderNotice(actorId: string, searchId: string, 
     left join public.notification_users nu on nu.user_id = ${actorId}
     left join public.notification_runtime r on r.id = 1
     left join lateral (
+      select ${rowJson(planEvents, "event")} as event_row, event.payload
+      from public.plan_events event where event.plan_id = s.plan_id and event.step_id = s.id
+        and event.event in ('step.date_changed','step.date_confirmed')
+      order by event.created_at desc, event.id desc limit 1
+    ) latest_date on true
+    left join lateral (
+      select ${rowJson(planEvents, "original")} as event_row from public.plan_events original
+      where original.plan_id = s.plan_id and original.id = case
+        when latest_date.payload->>'manualDateSourceEventId' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        then (latest_date.payload->>'manualDateSourceEventId')::uuid else null end
+      limit 1
+    ) original_date on true
+    left join lateral (
       select o.state, o.expires_at from public.notification_opportunities o
       where o.step_id = ${row.id} and o.search_id = ${searchId} and o.user_id = ${actorId}
         and o.due_on = ${row.dueOn}::date and o.kind = 'reminder'
       order by o.lead asc limit 1
     ) opportunity on true
-    where s.id = ${row.id} and s.due_on = ${row.dueOn}::date and s.status in ('todo', 'in_progress')
+    where s.id = ${row.id} and s.due_on = ${row.dueOn}::date and s.owner_role = ${row.ownerRole} and s.status in ('todo', 'in_progress')
     limit 1
   `);
   const current = result.rows[0];
   if (!current) return null;
+  const step = decodedRow(steps, current.currentStep);
+  const events = current.dateEvent ? [decodedRow(planEvents, current.dateEvent)] : [];
+  const originals = current.originalDateEvent ? [decodedRow(planEvents, current.originalDateEvent)] : [];
+  const dateState = stepDateStatesFromEvents([step], events, originals).get(step.id);
+  if (!dateState || !reminderDateEvidenceEligible(dateState, now)) return null;
   // Raw execute bypasses Drizzle's column decoders (PGlite returns timestamp
   // strings). Normalize at this boundary before comparing runtime or expiry.
   const timestamp = (value: Date | string | null) => value === null ? null : new Date(value);
   const runtime = { ...current, lastSuccessAt: timestamp(current.lastSuccessAt), pausedUntil: timestamp(current.pausedUntil),
     runStartedAt: timestamp(current.runStartedAt), leaseExpiresAt: timestamp(current.leaseExpiresAt) };
-  const needsOwner = row.assignedUserId === null && row.ownerRole !== "buyer" && row.ownerRole !== "partner";
+  const needsOwner = reminderOwners(step.ownerRole, row.assignedUserId, current.householdMembers).coordinator;
   return { reminders: current.reminders, service: serviceHealth(runtime, now), needsOwner,
     canEnable: needsOwner && current.role === "buyer" && !current.reminders,
     outcome: personalOutcome(current.opportunityState, timestamp(current.opportunityExpiresAt), now) };
@@ -112,21 +143,20 @@ export async function getReminderView(actorId: string, searchId: string, options
     try { mailKeyring("MAIL_HASH_KEY"); mailKeyring("MAIL_UNSUBSCRIBE_KEY"); keysReady = true; } catch { /* readable without mail configuration */ }
     if (keysReady) deliveryStopped = await isSuppressed(tx, account.email);
     const service = serviceHealth(runtime, now);
-    const result: ReminderView = { searchId, label: access.household ? reminderCopy.title : reminderCopy.dealTitle, household: access.household,
+    const result: ReminderView = { searchId, label: access.epoch.membershipId !== null ? reminderCopy.title : reminderCopy.dealTitle, household: access.household,
       remindersAllowed: access.remindersAllowed, canCopy: access.household && access.remindersAllowed,
       stopAll, reminders, copies, service, deliveryStopped, steps: [] };
     if (!access.remindersAllowed) return result;
-    const ids = await tx.select({ id: steps.id }).from(steps).innerJoin(plans, eq(plans.id, steps.planId))
-      .where(eq(plans.searchId, searchId)).orderBy(steps.id);
-    const own = await tx.select().from(notificationOpportunities).where(and(eq(notificationOpportunities.searchId, searchId), eq(notificationOpportunities.userId, actorId), eq(notificationOpportunities.kind, "reminder")));
-    for (const { id } of ids) {
-      const row = await readReminderStep(tx, actorId, searchId, id, now);
-      if (!row || !row.actionable || !row.hasDateEvidence || !row.step.dueOn) continue;
+    const rows = (await readReminderSteps(tx, actorId, searchId, now, { dueWindow: true })).filter(row => row.actionable && row.hasDateEvidence && row.step.dueOn);
+    const own = rows.length ? await tx.select().from(notificationOpportunities).where(and(eq(notificationOpportunities.searchId, searchId), eq(notificationOpportunities.userId, actorId), eq(notificationOpportunities.kind, "reminder"),
+      inArray(notificationOpportunities.stepId, rows.map(row => row.step.id)), inArray(notificationOpportunities.dueOn, rows.map(row => row.step.dueOn!)))) : [];
+    for (const row of rows) {
+      const id = row.step.id;
       // The most recent lead (day-of before day-before before three-days) owns
       // this status. An older acceptance cannot mask a later missed notice.
       const latest = own.filter(item => item.stepId === id && item.dueOn === row.step.dueOn).sort((a, b) => a.lead! - b.lead!)[0];
       const outcome = personalOutcome(latest?.state ?? null, latest?.expiresAt ?? null, now);
-      result.steps.push({ id, title: row.step.title, dueOn: row.step.dueOn,
+      result.steps.push({ id, title: row.step.title, dueOn: row.step.dueOn!,
         needsOwner: row.needsOwner, canEnable: row.needsOwner && row.ctx.role === "buyer" && !reminders,
         personal: !reminders ? "off" : deliveryStopped ? "delivery_stopped" : !row.recipient ? "not_recipient" : row.date.timed && row.date.missing ? "time_zone_missing" : "eligible",
         outcome, zone: row.date.zone, cutoff: row.date.cutoff?.toISOString() ?? null });

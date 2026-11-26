@@ -1,6 +1,10 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { getDb } from '../../lib/db/client';
+import { memberships } from '../../lib/db/schema';
+import { elements } from '../helpers/html';
 import { createSearch } from '../../lib/searches/create-search';
 import { resetApp } from '../helpers/db';
 import { signIn } from '../helpers/session';
@@ -27,6 +31,13 @@ describe('docs/specs/notifications.md: RLT-55 personal preference controls',()=>
   describe('selected search page',()=>{
     let actor:{userId:string;email:string};let searchId:string;
     beforeEach(async()=>{const {mailer}=await resetApp();actor=await signIn('ui-owner@example.com',mailer);const s=await createSearch(actor.userId,'SEARCH-SECRET');if(!s.ok)throw Error('fixture');searchId=s.searchId;});
+    it.each(['buyer','partner','family','realtor'] as const)('renders the Plan reminders heading for a %s search member',async role=>{
+      await getDb().update(memberships).set({role}).where(eq(memberships.userId,actor.userId));
+      const {default:Page}=await import('../../app/notifications/page');
+      const html=renderToStaticMarkup(await Page({searchParams:Promise.resolve({searchId})}));
+      expect(elements(html,'h2').map(node=>node.text)).toContain('Plan reminders');
+      expect(elements(html,'h2').map(node=>node.text)).not.toContain('Deal updates');
+    });
     it('composes per-search controls alongside existing account stop-all without exposing a search name',async()=>{
       const {default:Page}=await import('../../app/notifications/page');
       const html=renderToStaticMarkup(await Page({searchParams:Promise.resolve({searchId})}));
