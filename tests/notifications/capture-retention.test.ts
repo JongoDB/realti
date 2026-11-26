@@ -59,10 +59,10 @@ describe("docs/specs/notifications.md — RLT-56 I2 capture retention without ma
     await changes(3);await items(2);const {cleanupCaptureBatch}=await api();queries=[];
     expect(await cleanupCaptureBatch({db,now,continueScan:()=>false})).toEqual({changes:0,itemTimes:0,complete:false});expect(queries).toEqual([]);
     stopAfterDelete=true;
-    expect(await cleanupCaptureBatch({db,now,continueScan:()=>allowed})).toEqual({changes:3,itemTimes:0,complete:false});
-    expect(await counts()).toEqual({changes:0,times:2});
+    expect(await cleanupCaptureBatch({db,now,continueScan:()=>allowed})).toEqual({changes:1,itemTimes:0,complete:false});
+    expect(await counts()).toEqual({changes:2,times:2});
     stopAfterDelete=false;
-    expect(await cleanupCaptureBatch({db,now})).toEqual({changes:0,itemTimes:2,complete:true});
+    expect(await cleanupCaptureBatch({db,now})).toEqual({changes:2,itemTimes:2,complete:true});
   });
   it("keeps the preceding Monday window current until 11:45 and expires it exactly at that boundary",async()=>{
     await changes(1,"2026-10-19T11:45:00Z");await changes(1,"2026-10-19T11:44:59.999Z");
