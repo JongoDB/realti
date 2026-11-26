@@ -213,6 +213,8 @@ CORE reopen clears current completion and erasure fields, retaining history. Ret
 
 Always show the national explanation alongside any eligible, separately pinned state task. NAR guidance is not a universal state statute. State timing and exceptions require pack authority and dates; otherwise **State buyer-agreement rule: Not on file · Ask your agent or attorney**. The issue description's MD and TX claims are not evidence.
 
+Existing RULES and Plan task eligibility remains unchanged: only a non-explanatory state buyer-agreement task with a known effective date and authority kind law, regulation or public_form replaces the state-gap line; custom and explanation tasks keep it, and a missing last-verified date adds no eligibility restriction. Show the real authority kind and verification date through the shared source component. Claude settled this in review on 2026-11-25, under the owner's standing instruction to work autonomously; the owner can reverse it.
+
 Public copy, paraphrased from the [NAR consumer guide](https://www.nar.realtor/the-facts/consumer-guide-to-written-buyer-agreements), checked 2026-11-12:
 
 > A buyer agreement describes the agent's services and pay. Services, duration and compensation are negotiable; compensation is not set by law. Pay must be clearly defined: $0, a flat fee, a percentage or an hourly rate, never open-ended or a range.
