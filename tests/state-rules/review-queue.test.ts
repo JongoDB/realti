@@ -45,8 +45,8 @@ describe("docs/specs/state-rules.md: owner candidate queue and export", () => {
     const {exportRuleCandidate}=await api();const value=await item();await pass(value);
     await db.query("INSERT INTO rule_corrections(rule_id,version,submitter_id,submitter_attribution,submitter_role,category,field,suggested_value,locator) VALUES ('TX.forms.review',1,$1,'recorded','agent','wording','private-field@example.invalid','{\"email\":\"private-submit@example.invalid\"}','{\"text\":\"private-locator\"}')",[actorId]);
     await db.query("UPDATE rule_review_items SET resolved_by=$1,resolved_attribution='recorded' WHERE id=$2",[actorId,value.id]);
-    const {eraseAccountCorrections}=await import("../../lib/data-rights/account-corrections");
-    await eraseAccountCorrections(actorId,{db});
+    const {eraseAccountCorrectionsStandalone}=await import("../../lib/data-rights/account-corrections");
+    await eraseAccountCorrectionsStandalone(actorId,{db});
     const beforeAuthDeletion=await exportRuleCandidate(db,actor,{itemId:value.id,expectedRevision:1,release:2},env,now);
     expect(beforeAuthDeletion.ok).toBe(true);expect(JSON.stringify(beforeAuthDeletion)).not.toContain("private-");expect(JSON.stringify(beforeAuthDeletion)).not.toContain("submitter");
     await db.query('DELETE FROM "user" WHERE id=$1',[actorId]);

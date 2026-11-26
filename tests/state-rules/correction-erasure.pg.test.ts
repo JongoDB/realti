@@ -3,16 +3,25 @@
 import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import { describe, expect, it } from "vitest";
-import { eraseAccountCorrections } from "../../lib/data-rights/account-corrections";
+import { eraseAccountCorrections, eraseAccountCorrectionsStandalone } from "../../lib/data-rights/account-corrections";
 import { resolveRuleReviewItem } from "../../lib/state-rules/review-queue";
 import type { RulesConnection } from "../../lib/state-rules/persistence";
 import { importStatePack } from "../../lib/state-rules/packs";
 import { actorId, publicPack } from "./storage-fixtures";
 
 const base = "realti_ci_hardening";
-const rootUrl = "postgresql://realti_test:local_fixture_only@127.0.0.1:55031/";
+function erasureTarget(database: string) {
+  const explicit = process.env.RLT38_ERASURE_DATABASE_URL;
+  if (!explicit) throw new Error("RLT38_ERASURE_DATABASE_URL must name the fresh owned erasure lane");
+  const target = new URL(explicit);
+  if (target.protocol !== "postgresql:" || target.hostname !== "127.0.0.1" || target.port !== "55034" || target.pathname !== `/${base}` || target.username !== "realti_test" || target.search || target.hash) {
+    throw new Error("Not the fresh owned RLT-38 erasure lane on 127.0.0.1:55034");
+  }
+  target.pathname = `/${database}`;
+  return target.href;
+}
 async function connect(database: string) {
-  const db = new Client({ connectionString: rootUrl + database, connectionTimeoutMillis: 3000 });
+  const db = new Client({ connectionString: erasureTarget(database), connectionTimeoutMillis: 3000 });
   await db.connect();
   const guard = (await db.query("SELECT current_database() AS db,current_user AS role,current_setting('server_version_num') AS version")).rows[0];
   if (guard.db !== database || guard.role !== "realti_test" || !guard.version.startsWith("17")) {
@@ -54,7 +63,7 @@ describe.skipIf(process.env.RLT38_SCHEMA_POSTGRES !== "1")("docs/specs/state-rul
       const blockedSecond = await waitingForLock(maintenance, second);
       await first.query(`INSERT INTO "user"(id,email,email_verified,created_at,updated_at) VALUES
         ($1,'erased@example.invalid',true,now(),now()),('erasure-review-owner','review@example.invalid',true,now(),now())`, [actorId]);
-      await importStatePack(publicPack(), { apply: true, databaseUrl: rootUrl + scratch, importedBy: actorId, connect: async () => first! });
+      await importStatePack(publicPack(), { apply: true, databaseUrl: erasureTarget(scratch), importedBy: actorId, connect: async () => first! });
       const owner = { userId: "erasure-review-owner", email: "review@example.invalid" };
       const env = { RULES_ADMIN_EMAIL: owner.email };
       const insert = async () => (await first!.query(`INSERT INTO rule_corrections(rule_id,version,submitter_id,submitter_attribution,submitter_role,category,field,suggested_value,source_id,locator)
@@ -62,8 +71,25 @@ describe.skipIf(process.env.RLT38_SCHEMA_POSTGRES !== "1")("docs/specs/state-rul
       const row = async (id: string) => (await first!.query("SELECT * FROM rule_corrections WHERE id=$1", [id])).rows[0];
 
       const erasedFirst = await insert();
+      const before = await row(erasedFirst);
+      await first.query("BEGIN");
+      try {
+        await first.query(`UPDATE "user" SET name='outer transaction canary' WHERE id=$1`, [actorId]);
+        expect(await eraseAccountCorrections(actorId, { db: first })).toEqual({ scrubbed: 1 });
+        expect(await eraseAccountCorrections(actorId, { db: first })).toEqual({ scrubbed: 0 });
+        expect(await row(erasedFirst)).toMatchObject({ revision: 2, submitter_id: null, submitter_role: null, field: null });
+        // A separate connection must still see both original records: the
+        // primitive cannot commit either cleanup or another account stage.
+        expect((await second.query("SELECT * FROM rule_corrections WHERE id=$1", [erasedFirst])).rows[0]).toEqual(before);
+        expect((await second.query('SELECT name FROM "user" WHERE id=$1', [actorId])).rows).toEqual([{ name: null }]);
+        const scrubbed = await row(erasedFirst);
+        await first.query('DELETE FROM "user" WHERE id=$1', [actorId]);
+        expect(await row(erasedFirst)).toEqual(scrubbed);
+      } finally { await first.query("ROLLBACK"); }
+      expect(await row(erasedFirst)).toEqual(before);
+      expect((await first.query('SELECT name FROM "user" WHERE id=$1', [actorId])).rows).toEqual([{ name: null }]);
       const erasureBarrier = holdCommit(first); releases.push(erasureBarrier.release);
-      const erasing = eraseAccountCorrections(actorId, { db: erasureBarrier.db });
+      const erasing = eraseAccountCorrectionsStandalone(actorId, { db: erasureBarrier.db });
       await erasureBarrier.held;
       const stale = resolveRuleReviewItem(second, owner, { itemId: erasedFirst, expectedRevision: 1, disposition: "dismissed", reason: "private-resolution" }, env);
       await blockedSecond(); erasureBarrier.release();
@@ -75,14 +101,14 @@ describe.skipIf(process.env.RLT38_SCHEMA_POSTGRES !== "1")("docs/specs/state-rul
       const resolverBarrier = holdCommit(second); releases.push(resolverBarrier.release);
       const resolving = resolveRuleReviewItem(resolverBarrier.db, owner, { itemId: resolvedFirst, expectedRevision: 1, disposition: "resolved", reason: "private-resolution" }, env);
       await resolverBarrier.held;
-      const cleanup = eraseAccountCorrections(actorId, { db: first });
+      const cleanup = eraseAccountCorrectionsStandalone(actorId, { db: first });
       await blockedFirst(); resolverBarrier.release();
       expect(await resolving).toMatchObject({ ok: true, revision: 2 });
       expect(await cleanup).toEqual({ scrubbed: 1 });
       const tombstones = [await row(erasedFirst), await row(resolvedFirst)];
       expect(tombstones[1]).toMatchObject({ state: "resolved", revision: 3, submitter_id: null, submitter_role: null, field: null, source_id: null, resolved_by: null, disposition_reason: null, resolved_attribution: "erased" });
       expect(JSON.stringify(tombstones)).not.toContain("private-");
-      expect(await eraseAccountCorrections(actorId, { db: first })).toEqual({ scrubbed: 0 });
+      expect(await eraseAccountCorrectionsStandalone(actorId, { db: first })).toEqual({ scrubbed: 0 });
       await first.query('DELETE FROM "user" WHERE id=$1', [actorId]);
       expect([await row(erasedFirst), await row(resolvedFirst)]).toEqual(tombstones);
     } finally {

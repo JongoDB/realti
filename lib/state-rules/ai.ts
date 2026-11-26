@@ -122,23 +122,32 @@ async function run(db:RulesConnection,actor:ReviewActor,work:Work,env:Environmen
  const prepared=await budgetTransaction(db,async()=>{
   const privacy=(await db.query("SELECT id FROM rule_review_items WHERE cause='privacy_evidence' AND state='pending' LIMIT 1")).rows;
   if(privacy.length)return {ok:false as const,code:"privacy_evidence"};
+  if(work.stage==="draft"&&(await db.query("SELECT rule_id FROM state_rule_versions WHERE rule_id=$1 AND version=$2 LIMIT 1",[work.input.brief.ruleId,work.input.brief.version])).rows.length)return {ok:false as const,code:"version_exists"};
   await db.query("UPDATE rule_jobs SET state='uncertain',error_code='lease_expired',finished_at=lease_until,lease_until=NULL WHERE job_type LIKE 'rule_ai_%' AND state='leased' AND lease_until<=$1",[now]);
   let selected:Target|undefined,sections:SnapshotSection[]=[];
   if(work.stage==="check"){
    const found=await target(db,work.input);if("code" in found)return {ok:false as const,code:found.code};selected=found;
-   const evidence=await evidenceForRule(db,selected!.rule,selected!.context,now);if(!evidence.ok)return evidence;sections=evidence.sections;
+   const evidence=await evidenceForRule(db,selected!.rule,selected!.context,now,{rejectAmbiguousQuote:true});
+   if(!evidence.ok){
+    if(evidence.code==="ambiguous_quote")await queueFailure(db,selected.rule,"ambiguous_quote",workHash,"check",now);
+    return evidence;
+   }
+   sections=evidence.sections;
    // A finding and its linked root are the same logical check. Material edits
    // produce a new check; another form/UUID/allowance cannot reset its attempts.
    const fence=(await db.query<{id:string}>("SELECT id FROM rule_status_events WHERE rule_id=$1 AND version=$2 AND next_status='needs-re-check' ORDER BY revision DESC LIMIT 1",[selected!.rule.ruleId,selected!.rule.version])).rows[0];
    workHash=evidenceDigest({stage:"check",ruleId:selected!.rule.ruleId,version:selected!.rule.version,revision:selected!.revision,contentHash:ruleContentHash(selected!.rule),evidenceHash:evidence.evidenceHash,needsRecheckEventId:fence?.id??null});
   }
   if(expectedWorkHash!==undefined&&expectedWorkHash!==workHash)return {ok:false as const,code:"stale_rule"};
-  const old=(await db.query<{id:string;state:string;attempts:number;settled_at:Date|null}>(`SELECT j.id,j.state,j.attempts,u.settled_at FROM rule_jobs j LEFT JOIN rule_usage u ON u.job_id=j.id
+  const old=(await db.query<{id:string;state:string;attempts:number;settled_at:Date|null;budget_bucket:string|null}>(`SELECT j.id,j.state,j.attempts,u.settled_at,u.budget_bucket FROM rule_jobs j LEFT JOIN rule_usage u ON u.job_id=j.id
    WHERE j.job_type=$1 AND j.idempotency_key LIKE $2 ORDER BY j.attempts DESC`,[`rule_ai_${work.stage}`,`${workHash}:%`])).rows;
   if(old.some(j=>j.state==="leased"))return {ok:false as const,code:"already_attempted"};
-  if(old.some(j=>!j.settled_at&&j.state==="uncertain"))return {ok:false as const,code:retry?pendingCode:"already_attempted"};
+  if(old.some(j=>!j.settled_at))return {ok:false as const,code:retry?pendingCode:"already_attempted"};
   if(old.some(j=>j.state==="succeeded"))return {ok:false as const,code:"already_attempted"};
-  if(old.length&&!retry)return {ok:false as const,code:"already_attempted"};
+  // An explicit monthly submission may take over settled, failed initial work.
+  // Keep its logical hash and attempts; subsequent monthly retries stay explicit.
+  const takeover=work.input.budgetBucket==="monthly"&&old[0]?.budget_bucket==="initial"&&old[0]?.state==="failed"&&!!old[0]?.settled_at;
+  if(old.length&&!retry&&!takeover)return {ok:false as const,code:"already_attempted"};
   if(old.length>=3)return {ok:false as const,code:"attempt_limit"};
   if(work.stage==="draft"){
    if(work.input.budgetBucket==="initial"){
@@ -203,7 +212,7 @@ async function run(db:RulesConnection,actor:ReviewActor,work:Work,env:Environmen
     if(ruleContentHash(candidate)!==ruleContentHash(selected!.rule))throw new AIError("incomplete",metadata);
     if(!("result" in output))throw new AIError("invalid_output",metadata);
     const parsed=parseCheckOutput({result:output.result,findings:output.findings},sections);result=parsed.result;findings=parsed.findings;
-    const currentEvidence=await evidenceForRule(db,candidate,current.context,new Date());
+    const currentEvidence=await evidenceForRule(db,candidate,current.context,new Date(),{rejectAmbiguousQuote:true});
     if(!currentEvidence.ok||currentEvidence.evidenceHash!==evidenceDigest(sections))throw new AIError("incomplete",metadata);
    }
    const contentHash=ruleContentHash(candidate),evidenceHash=evidenceDigest(sections);
@@ -280,7 +289,7 @@ export async function closeInitialDrafting(db:RulesConnection,actor:ReviewActor,
   // repeated submission cannot reopen it or replace the original owner reason.
   await db.query(`INSERT INTO rule_review_items(rule_id,version,cause,dedupe_key,state,context,resolved_by,resolved_attribution,resolved_at,disposition_reason,created_at,updated_at)
    VALUES($1,1,'initial_drafting_closed',$2,'resolved',$3,$4,'recorded',$5,$6,$5,$5) ON CONFLICT(dedupe_key) DO NOTHING`,
-  [`initial.${parsed.data.state}`,`initial-closed:${parsed.data.state}`,JSON.stringify({state:parsed.data.state}),actor.userId,now,parsed.data.reason]);
+  [`$initial:${parsed.data.state}`,`initial-closed:${parsed.data.state}`,JSON.stringify({state:parsed.data.state}),actor.userId,now,parsed.data.reason]);
   return {ok:true as const};
  });
 }

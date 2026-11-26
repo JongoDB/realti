@@ -149,7 +149,7 @@ export async function resolveRuleReviewItem(db: RulesConnection, actor: ReviewAc
       const loaded = selected.candidate ?? (await db.query<{ envelope: unknown }>("SELECT envelope FROM state_rule_versions WHERE rule_id=$1 AND version=$2", [row.rule_id, row.version])).rows[0]?.envelope;
       const candidate = parsedRule(loaded); const context = await candidateContext(db, selected);
       if (!candidate || !context) return { ok: false as const, code: "check_not_passed" };
-      const pass = await passingRuleCheck(db, candidate, context, now, row.id);
+      const pass = await passingRuleCheck(db, candidate, context, now, { resolvingItemId: row.id });
       if (!pass.ok) return pass;
     }
     await db.query(`UPDATE rule_review_items SET state=$2,disposition_reason=$3,resolved_by=$4,resolved_attribution='recorded',resolved_at=$5,updated_at=$5,revision=revision+1 WHERE id=$1`, [row.id, parsed.data.disposition, parsed.data.reason, actor.userId, now]);
@@ -168,7 +168,7 @@ export async function exportRuleCandidate(db: RulesConnection, actor: ReviewActo
     if (!rule || !context) return { ok: false as const, code: "validation" };
     const contentHash = ruleContentHash(rule);
     if (item.row.content_hash !== contentHash) return { ok: false as const, code: "content_mismatch" };
-    const pass = await passingRuleCheck(db, rule, context, now); if (!pass.ok) return pass;
+    const pass = await passingRuleCheck(db, rule, context, now, { candidateItemId: item.row.id }); if (!pass.ok) return pass;
     const packed = await candidatePack(db, rule, context, parsed.data.release, now); if (!packed.ok) return packed;
     return { ok: true as const, pack: packed.pack, summary: { ruleId: rule.ruleId, version: rule.version, contentHash,
       evidenceHash: pass.evidence.evidenceHash, checkId: pass.check.id, status: "AI-drafted" as const, ownerConfirmationRequired: true as const } };

@@ -45,7 +45,7 @@ CREATE TABLE "rule_corrections" (
 	"resolved_at" timestamp with time zone,
 	"revision" integer DEFAULT 1 NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "rule_corrections_valid" CHECK ("rule_corrections"."revision">0 AND "rule_corrections"."submitter_role" IN ('realtor','agent','attorney','owner') AND "rule_corrections"."category" IN ('wording','applicability','deadline','tax_or_fee','source_or_status') AND "rule_corrections"."state" IN ('pending','resolved','dismissed') AND "rule_corrections"."submitter_attribution" IN ('recorded','erased','not_recorded') AND "rule_corrections"."resolved_attribution" IN ('recorded','erased','not_recorded'))
+	CONSTRAINT "rule_corrections_valid" CHECK ("rule_corrections"."revision">0 AND ("rule_corrections"."submitter_attribution"='erased' OR ("rule_corrections"."submitter_role" IS NOT NULL AND "rule_corrections"."field" IS NOT NULL)) AND "rule_corrections"."submitter_role" IN ('realtor','agent','attorney','owner') AND "rule_corrections"."category" IN ('wording','applicability','deadline','tax_or_fee','source_or_status') AND "rule_corrections"."state" IN ('pending','resolved','dismissed') AND "rule_corrections"."submitter_attribution" IN ('recorded','erased','not_recorded') AND "rule_corrections"."resolved_attribution" IN ('recorded','erased','not_recorded'))
 );
 --> statement-breakpoint
 CREATE TABLE "rule_review_items" (

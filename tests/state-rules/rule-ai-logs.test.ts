@@ -8,7 +8,7 @@ const hash = "a".repeat(64);
 const canary = "PRIVATE_PROMPT_SOURCE_RESPONSE_COT_key@example.invalid";
 const events = ["rules.ai_drafted", "rules.ai_checked", "rules.ai_failed", "rules.status_changed"] as const;
 const aiCodes: AIErrorCode[] = ["disabled", "input_too_large", "invalid_input", "invalid_output", "refusal", "max_tokens", "incomplete", "privacy_evidence", "provider_denied", "provider_unavailable", "timeout"];
-const reviewCodes = ["allowance_scope", "attempt_limit", "billing_unsettled", "check_not_passed", "content_mismatch", "dates_missing", "evidence_missing", "evidence_stale", "invalid_transition", "item_resolved", "quote_invalid", "retired_rule", "stale_check", "stale_rule", "unresolved_finding"];
+const reviewCodes = ["ambiguous_quote", "version_exists", "allowance_scope", "attempt_limit", "billing_unsettled", "check_not_passed", "content_mismatch", "dates_missing", "evidence_missing", "evidence_stale", "invalid_transition", "item_resolved", "quote_invalid", "retired_rule", "stale_check", "stale_rule", "unresolved_finding"];
 
 function line(entry: Parameters<typeof logEvent>[0]) {
   const lines: string[] = [];

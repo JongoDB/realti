@@ -126,7 +126,7 @@ describe("docs/specs/state-rules.md: review fixes preserve stage and allowance b
   const input={requestId:crypto.randomUUID(),itemId,expectedRevision:1,budgetBucket:from};await checkRule(db,actor,input,both,ai);
   for(let n=1;n<3;n++){const job=(await db.query<{id:string}>("SELECT id FROM rule_jobs WHERE job_type='rule_ai_check' ORDER BY attempts DESC LIMIT 1")).rows[0];await settleRuleAICost(db,actor,{jobId:job.id,actualCostMicros:0},both);await retryRuleAI(db,actor,{jobId:job.id},both,ai);}
   const latest=(await db.query<{id:string}>("SELECT id FROM rule_jobs WHERE job_type='rule_ai_check' ORDER BY attempts DESC LIMIT 1")).rows[0];await settleRuleAICost(db,actor,{jobId:latest.id,actualCostMicros:0},both);
-  expect(calls).toBe(3);expect(await checkRule(db,actor,{...input,requestId:crypto.randomUUID(),budgetBucket:to},both,ai)).toMatchObject({ok:false,code:"already_attempted"});expect(calls).toBe(3);
+  expect(calls).toBe(3);expect(await checkRule(db,actor,{...input,requestId:crypto.randomUUID(),budgetBucket:to},both,ai)).toMatchObject({ok:false,code:from==="initial"?"attempt_limit":"already_attempted"});expect(calls).toBe(3);
  });
  it("an edited first-generation candidate uses monthly, never the initial drafting allowance",async()=>{
   const {checkRule}=await import("../../lib/state-rules/ai");const {editRuleCandidate}=await import("../../lib/state-rules/review");const {itemId,ai,both,candidate}=await firstPADraft(db);

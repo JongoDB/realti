@@ -62,7 +62,7 @@ export async function createRuleCheckReadContext(db: RulesConnection, packs?: Pi
   return {calendarWarnings:new Set(warnings.map(w=>`${w.ruleId}:${w.version}`)),needsRecheckAfter:new Map(fences.map(f=>[`${f.rule_id}:${f.version}`,new Date(f.created_at)]))};
 }
 
-export async function passingRuleCheck(db: RulesConnection, rule: Rule, context: RuleCandidateContext, now = new Date(), excludeReviewItemId?: string, readContext?: RuleCheckReadContext) {
+export async function passingRuleCheck(db: RulesConnection, rule: Rule, context: RuleCandidateContext, now = new Date(), options: { candidateItemId?: string; resolvingItemId?: string } = {}, readContext?: RuleCheckReadContext) {
   const contentHash = ruleContentHash(rule);
   const check = (await db.query<Check>(`SELECT id,result,evidence_hash,content_hash,findings,checked_at FROM rule_checks
     WHERE rule_id=$1 AND version=$2 AND stage='check' AND content_hash=$3 ORDER BY checked_at DESC,id DESC LIMIT 1`, [rule.ruleId, rule.version, contentHash])).rows[0];
@@ -81,8 +81,10 @@ export async function passingRuleCheck(db: RulesConnection, rule: Rule, context:
   // A fresh pass authorizes an owner's disposition of this one finding.
   // Other findings remain pending and still block publication/confirmation;
   // making them prerequisites for each other would create a resolution cycle.
-  const conflicts = excludeReviewItemId ? [] : (await db.query(`SELECT id FROM rule_review_items WHERE rule_id=$1 AND version=$2 AND state='pending'
-    AND cause<>'candidate' AND NOT(cause=ANY($4::text[])) AND ($3::uuid IS NULL OR id<>$3) LIMIT 1`, [rule.ruleId, rule.version, excludeReviewItemId ?? null, [...operationalReviewCauses]])).rows;
+  const conflicts = options.resolvingItemId ? [] : (await db.query(`SELECT id FROM rule_review_items WHERE rule_id=$1 AND version=$2 AND state='pending'
+    AND cause<>'candidate' AND NOT(cause=ANY($4::text[]))
+    AND (content_hash IS NULL OR content_hash=$3 OR ($5::text IS NOT NULL AND context->>'candidateItemId'=$5)) LIMIT 1`,
+    [rule.ruleId, rule.version, contentHash, [...operationalReviewCauses], options.candidateItemId ?? null])).rows;
   if (conflicts.length) return { ok: false as const, code: "unresolved_finding" };
   return { ok: true as const, check, evidence };
 }

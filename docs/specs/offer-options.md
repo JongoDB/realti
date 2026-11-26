@@ -204,7 +204,7 @@ Output: three plain-text bullets per option maximum, 300 characters each, refere
 
 Reserve both passes in shared beta and production **`offer_options`**, initially **$0**, separate from DOCS and RULES buckets. One pair per result; uncertain billing holds reservation, explicit retry reserves again. Reuse DOCS deadlines, models, ceilings, route and no-retention controls. No training, prompt archive, embedding, feedback, cache or payload traces.
 
-Checked **2026-11-12**: [Claude pricing](https://platform.claude.com/docs/en/about-claude/pricing): Sonnet 5.5 **$2 input, $10 output**, Opus 5.5 **$4 input, $20 output** per million tokens. **$0.277760** reserves a **Sonnet draft and Opus check**, 8k and 4k input respectively, 8,192 output each including thinking. Typical **$0.116**; 20 pairs **$2.32 typical or $5.56 ceilings**. [Gateway ZDR](https://vercel.com/docs/ai-gateway/security-and-compliance/zdr) needs eligible Pro, Enterprise or purchased credits; free credits alone lack eligibility. No key or clearance grants budget or privacy approval.
+Checked **2026-11-12**: [Claude pricing](https://platform.claude.com/docs/en/about-claude/pricing): Sonnet 5.5 **$2 input, $10 output**, Opus 5.5 **$4 input, $20 output** per million tokens. **$0.293760** reserves a **Sonnet draft and Opus check**, 8k input for each stage, 8,192 output each including thinking. Typical **$0.116**; 20 pairs **$2.32 typical or $5.88 ceilings**. [Gateway ZDR](https://vercel.com/docs/ai-gateway/security-and-compliance/zdr) needs eligible Pro, Enterprise or purchased credits; free credits alone lack eligibility. No key or clearance grants budget or privacy approval.
 
 ## Visibility and hand-off (RLT-68)
 

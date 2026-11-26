@@ -112,7 +112,7 @@ describe("docs/specs/state-rules.md: operational AI recovery and initial draftin
     if (!drafted.ok || !drafted.itemId) throw new Error("draft missing");
     expect(await service.closeInitialDrafting(db, actor, { state: "PA", reason: "Completed initial state research." }, { RULES_ADMIN_EMAIL: actor.email })).toEqual({ ok: true });
     const rows = (await db.query("SELECT * FROM rule_review_items WHERE cause='initial_drafting_closed'")).rows;
-    expect(rows).toMatchObject([{ rule_id: "initial.PA", version: 1, state: "resolved", dedupe_key: "initial-closed:PA", context: { state: "PA" }, resolved_by: actorId, resolved_attribution: "recorded", disposition_reason: "Completed initial state research." }]);
+    expect(rows).toMatchObject([{ rule_id: "$initial:PA", version: 1, state: "resolved", dedupe_key: "initial-closed:PA", context: { state: "PA" }, resolved_by: actorId, resolved_attribution: "recorded", disposition_reason: "Completed initial state research." }]);
     expect(await service.closeInitialDrafting(db, actor, { state: "PA", reason: "A repeated submission cannot reopen or rewrite it." }, env)).toEqual({ ok: true });
     expect((await db.query("SELECT * FROM rule_review_items WHERE cause='initial_drafting_closed'")).rows).toEqual(rows);
     expect(await service.draftRule(db, actor, draftInput(candidate("PA.notice.2")), env, fake(candidate("PA.notice.2")))).toMatchObject({ ok: false, code: "allowance_scope" });
