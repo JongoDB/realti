@@ -1,0 +1,1342 @@
+{
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "sourceId": "PA.public.agency-notice",
+      "url": "https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/049/chapter35/s35.336.html",
+      "checkedAtUtc": "2026-11-26T14:57:41.965012Z",
+      "status": 200,
+      "bytes": 41838,
+      "rawSha256": "fad85f34010f674475cbe80b01732e5d6c3cccdee73c536c9a151a66d6091cfb",
+      "contentType": "text/html; charset=utf-8",
+      "snapshotHash": "5e135260f2edcab39ca970306a5ed4e833e3acee259900903463220c413b5b7c",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "49 Pa. Code 35.336(a)",
+        "49 Pa. Code 35.336(c), notice heading"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.written-agreements",
+      "url": "https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/049/chapter35/s35.281.html&d=reduce",
+      "checkedAtUtc": "2026-11-26T14:57:41.965280Z",
+      "status": 200,
+      "bytes": 34725,
+      "rawSha256": "8d93ddbada037c7e01700c35d031fc6dfff455a1c74ee4a5d39ed722f9a221e9",
+      "contentType": "text/html; charset=utf-8",
+      "snapshotHash": "f74e0388637170058d38db89e0b330a174744f153d82c585c6dbdb1a7232f6c7",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "49 Pa. Code 35.281(b)(1)",
+        "49 Pa. Code 35.281(c)"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.agreement-terms",
+      "url": "https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/049/chapter35/s35.331.html",
+      "checkedAtUtc": "2026-11-26T14:57:41.965378Z",
+      "status": 200,
+      "bytes": 36762,
+      "rawSha256": "f82d1bc5b867f3f13b421ba0dba120bb7972486f0efb0f635688275a985432a9",
+      "contentType": "text/html; charset=utf-8",
+      "snapshotHash": "35eb97580e0f2e022a7c8381e464031dee5c820ee26bbe01f722db97c30ea574",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "49 Pa. Code 35.331(a)(4)",
+        "49 Pa. Code 35.331(a)(6)"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.escrow",
+      "url": "https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/049/chapter35/s35.324.html&d=reduce",
+      "checkedAtUtc": "2026-11-26T14:57:41.967148Z",
+      "status": 200,
+      "bytes": 33404,
+      "rawSha256": "6a94e79c4436d31ae56c6f1a26c54a44d39a684af92044d7e864f0cab0a7bc77",
+      "contentType": "text/html; charset=utf-8",
+      "snapshotHash": "00b6509115eef1ec8a5feb1c055c66d5d190fadb6a40518573e44eb51e996e76",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "49 Pa. Code 35.324(a)",
+        "49 Pa. Code 35.324(b)",
+        "49 Pa. Code 35.324(b), after acceptance"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.inspection",
+      "url": "https://www.consumerfinance.gov/owning-a-home/close/schedule-a-home-inspection/",
+      "checkedAtUtc": "2026-11-26T15:02:21.220087Z",
+      "status": 200,
+      "bytes": 149186,
+      "rawSha256": "ee104258392e8313d5032e5fa5e0dcf1b3800567c77a53d5bc499f11fa1379f6",
+      "contentType": "text/html; charset=utf-8",
+      "snapshotHash": "0afc6ea8f4e87bfa702498a144a98078bb57352b02b4bee908a6d2d00865200b",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "What to know: inspection and appraisal",
+        "What to know: inspection results"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.closing-providers",
+      "url": "https://www.consumerfinance.gov/owning-a-home/close/shop-for-title-insurance-and-other-closing-services/",
+      "checkedAtUtc": "2026-11-26T15:02:21.311678Z",
+      "status": 200,
+      "bytes": 151267,
+      "rawSha256": "8e1ac9ab4635f2e7e4e0d6d56d141fed7b7b2968b579e4677f67619438c4e034",
+      "contentType": "text/html; charset=utf-8",
+      "snapshotHash": "a9d58a724308839d76962fccf3e588abe2e8acfba7915a990f8c6b66536fbd80",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "Schedule your closing",
+        "What to know: closing provider"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.lender-requests",
+      "url": "https://www.consumerfinance.gov/owning-a-home/close/submit-documents-and-answer-requests-from-the-lender/",
+      "checkedAtUtc": "2026-11-26T15:02:21.406362Z",
+      "status": 200,
+      "bytes": 149261,
+      "rawSha256": "b633f95f3815096a9f9156d4105dea1350b36d36fce243110f1627da65531236",
+      "contentType": "text/html; charset=utf-8",
+      "snapshotHash": "ddeda50576dc44770f3a59f06f1a592dd8a08942c11f84d46952f2517a871ff2",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "What to do now: Gather your documents"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.disclosure",
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?67&iFrame=true&txtType=HTM&ttl=68",
+      "checkedAtUtc": "2026-11-26T15:07:13.667709Z",
+      "status": 200,
+      "bytes": 2328678,
+      "rawSha256": "7d2cf7c5b36364ae1974035a17d9fc0bcd23150b2a44f44def9b246b35f8a055",
+      "contentType": "text/html;charset=UTF-8",
+      "snapshotHash": "feaabc0a821925e6687e17a7e3d994061b57ee3bb7c895069fd19ce9e3b9afe6",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "68 Pa.C.S. 7303",
+        "68 Pa.C.S. 7303",
+        "68 Pa.C.S. 7313(a)"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.condo-resale",
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?3&iFrame=true&txtType=HTM&ttl=68&div=00.&chpt=034.&sctn=007.&subsctn=000.",
+      "checkedAtUtc": "2026-11-26T15:09:51.068869Z",
+      "status": 200,
+      "bytes": 12347,
+      "rawSha256": "bfb77c37824610a333be7a64d309f46a939a67a3d6a525ecfd0b2acd0d2de3c8",
+      "contentType": "text/html;charset=UTF-8",
+      "snapshotHash": "db22ba08d71c27e6f76ebaf39054c4736fe26460502f6ffe051d76e9f76f40ec",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "68 Pa.C.S. 3407(a)",
+        "68 Pa.C.S. 3407(d)"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.planned-resale",
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?47&iFrame=true&txtType=HTM&ttl=68&div=00.&chpt=054.&sctn=007.&subsctn=000.",
+      "checkedAtUtc": "2026-11-26T15:09:51.232866Z",
+      "status": 200,
+      "bytes": 12350,
+      "rawSha256": "52d7d0230f47ed17e12ff80aa19a3508d7dc329054ec70e279d391400f8c9135",
+      "contentType": "text/html;charset=UTF-8",
+      "snapshotHash": "db22ba08d71c27e6f76ebaf39054c4736fe26460502f6ffe051d76e9f76f40ec",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "68 Pa.C.S. 5407(a)",
+        "68 Pa.C.S. 5407(d)"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.marital-property",
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?27&iFrame=true&txtType=HTM&ttl=23",
+      "checkedAtUtc": "2026-11-26T15:07:47.393656Z",
+      "status": 200,
+      "bytes": 3515521,
+      "rawSha256": "a02def598717238db952554c75d524c0f8508881fa0a5000f7089beb201357c9",
+      "contentType": "text/html;charset=UTF-8",
+      "snapshotHash": "2e4e9a7733cafc3ba2146469943698d6c5679f8459820357bf5d9d9cddec4a27",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "23 Pa.C.S. 3501(a)",
+        "23 Pa.C.S. 3502(a)"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.flood-act74",
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=2026&ActNum=0074.&SessInd=0",
+      "checkedAtUtc": "2026-11-26T14:59:35.537419Z",
+      "status": 200,
+      "bytes": 18215,
+      "rawSha256": "f36b76200fe96cbdc358cce5481c865a62bfa93d72128605052a32d467866a59",
+      "contentType": "text/html;charset=UTF-8",
+      "snapshotHash": "b7e7137f6ab9bbebe94c1fe7eb708dd7a9da94bab03d94a6af26d64b5605ac48",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "Act 74 of 2026, section 3, 68 Pa.C.S. 7305.2(a)",
+        "Act 74 of 2026, section 5"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.homestead",
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?33&iFrame=true&txtType=HTM&ttl=53&div=00.&chpt=085.&sctn=084.&subsctn=000.",
+      "checkedAtUtc": "2026-11-26T15:11:00.555023Z",
+      "status": 200,
+      "bytes": 14414,
+      "rawSha256": "b9848e2f79128954d16d95300bf3bb3ca905ac2ec6aec7cd344e3154d383e0e7",
+      "contentType": "text/html;charset=UTF-8",
+      "snapshotHash": "bc98a2ce4271265c239f10a813a48b60af978e7beb7d736613360c812e5bc83d",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "53 Pa.C.S. 8584(a)",
+        "53 Pa.C.S. 8584(b), general deadline",
+        "53 Pa.C.S. 8584(b), first-class city exception"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.tax-liability",
+      "url": "https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/061/chapter91/s91.111.html&d=reduce",
+      "checkedAtUtc": "2026-11-26T15:02:21.105973Z",
+      "status": 200,
+      "bytes": 33313,
+      "rawSha256": "0c4ab8a94328a6c610e69a3a1d3e83838a82c630bd3d90b68fdcc081980584a5",
+      "contentType": "text/html; charset=utf-8",
+      "snapshotHash": "0fbafb515dff27bf0d92650071d7a056e8e47e90af9d88939b3f0cd0806d7939",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "61 Pa. Code 91.111(b)"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.tax-allocation",
+      "url": "https://www.pa.gov/content/dam/copapwp-pagov/en/revenue/documents/taxlawpoliciesbulletinsnotices/taxbulletins/rtt/documents/rtt_bulletin_2022-01.pdf",
+      "checkedAtUtc": "2026-11-26T15:02:21.106054Z",
+      "status": 200,
+      "bytes": 152877,
+      "rawSha256": "364917ff6ff6fa1656495c0acb6627bfcb99e2a632c5c3206540505519f0ec6d",
+      "contentType": "application/pdf",
+      "snapshotHash": "b99fbe97c34ffa517398877ed23fb5e842e6097744dd69a78a2a4edde56e5561",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "Realty Transfer Tax Bulletin 2022-01, IV.C",
+        "Realty Transfer Tax Bulletin 2022-01, IV.C"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.sales-catalog",
+      "url": "https://data.wprdc.org/en/dataset/real-estate-sales",
+      "checkedAtUtc": "2026-11-26T15:02:21.410908Z",
+      "status": 200,
+      "bytes": 71775,
+      "rawSha256": "55ce196069c195cb6d0835bf6430cf2e9af58fe78f30208fbb1df5a8c07cde4b",
+      "contentType": "text/html; charset=utf-8",
+      "snapshotHash": "ce66c944c9ff575712e919737f0ba546eeee9d1058658307e1a81106f897aced",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "Dataset description"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.eastern-zone",
+      "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title49-vol1/xml/CFR-2025-title49-vol1-sec71-4.xml",
+      "checkedAtUtc": "2026-11-26T15:12:40.353087Z",
+      "status": 200,
+      "bytes": 1220,
+      "rawSha256": "8a0b627abc4c9de8d4415f0b6a67aa8ba9c74a3f3617f37d89a8f08a1ceceb7c",
+      "contentType": "application/xml",
+      "snapshotHash": "9e5fbe7062c6f48b3906dc783246ea0ff1d726e5708303986c04dc362fe64115",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "49 CFR 71.4, operative paragraph, 2025 edition"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.zone-boundary",
+      "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title49-vol1/xml/CFR-2025-title49-vol1-sec71-5.xml",
+      "checkedAtUtc": "2026-11-26T15:12:40.449819Z",
+      "status": 200,
+      "bytes": 6937,
+      "rawSha256": "205a225dc44c0c0eab613a7fdbe1989c7bc0e85a6a44522e7578337e6a9156a4",
+      "contentType": "application/xml",
+      "snapshotHash": "a4b226c946dc32697391232e3c3c9a57a86a92e1117d32306e2b2b21f8e73e6b",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "49 CFR 71.5(b), boundary, 2025 edition"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.state-transfer",
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=1971&SessInd=0&ActNum=0002.",
+      "checkedAtUtc": "2026-11-26T15:18:11.897077Z",
+      "status": 200,
+      "bytes": 5161514,
+      "rawSha256": "4b921f9568b9d157f3c50addfba27a680102a8b0f8d9b15e96e97895775a4078",
+      "contentType": "text/html;charset=UTF-8",
+      "snapshotHash": "57c009b08f3ee534a99e35cfd6413c534c45e73d67372bf668d0a475e9fc4039",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "Tax Reform Code of 1971, section 1102-C, 72 P.S. 8102-C"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.transfer-wording-2014",
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=2013&SessInd=0&ActNum=0052.",
+      "checkedAtUtc": "2026-11-26T15:18:11.214279Z",
+      "status": 200,
+      "bytes": 516142,
+      "rawSha256": "7113181b50db6a2a2e134d4d25b68f9b1a313d160ae8d0b93ef172d4bc78788f",
+      "contentType": "text/html;charset=UTF-8",
+      "snapshotHash": "f082652357bc7b84f9f83b591f801e57f05cfbceb78bdec0f8da56d7a7d70a3d",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "Act 52 of 2013, section 25",
+        "Act 52 of 2013, section 44(1)",
+        "Act 52 of 2013, section 44(1)(ii)",
+        "Act 52 of 2013, approval"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.resale-certificates-2016",
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=2016&SessInd=0&ActNum=0133.",
+      "checkedAtUtc": "2026-11-26T15:18:11.539677Z",
+      "status": 200,
+      "bytes": 29878,
+      "rawSha256": "8072516b684ff92b082b788499e5341755366993978d8f64f215a23cd368ae1f",
+      "contentType": "text/html;charset=UTF-8",
+      "snapshotHash": "7fd65378ac8255b38789c1bff9c390e6ba8de1163b041668a8d8bca3dd799094",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "Act 133 of 2016, section 4",
+        "Act 133 of 2016, approval"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.resale-certificates-2024",
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=2024&SessInd=0&ActNum=0093.",
+      "checkedAtUtc": "2026-11-26T15:18:11.735946Z",
+      "status": 200,
+      "bytes": 14003,
+      "rawSha256": "0bee745ab8d78ac5c613f536e403a4d142789a815f722009ef4c144757a4230b",
+      "contentType": "text/html;charset=UTF-8",
+      "snapshotHash": "87857478b90461a8cbed69a2a5178ee2808387013b21e6db5fd3f379d3fcad0c",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "Act 93 of 2024, section 3"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    },
+    {
+      "sourceId": "PA.public.resale-certificates",
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=2000&SessInd=0&ActNum=0099.",
+      "checkedAtUtc": "2026-11-26T15:20:02.052352Z",
+      "status": 200,
+      "bytes": 27340,
+      "rawSha256": "f83c6f878215527dbc409b5affe892932cfed32d3c9cf37aca2546cdd1fef76d",
+      "contentType": "text/html;charset=UTF-8",
+      "snapshotHash": "21c184010d4a0a4347ac196351c3e7fff65a3c46d3a45e5a42b9a31aeebb8a0d",
+      "extraction": "manual actual-text excerpt",
+      "sections": [
+        "Municipal Code and Ordinance Compliance Act, section 2.1(a)",
+        "Municipal Code and Ordinance Compliance Act, section 2, temporary access certificate"
+      ],
+      "review": "Pending owner rights review and independent checking; raw response hash differs from excerpt snapshot hash."
+    }
+  ],
+  "retrievals": [
+    {
+      "url": "https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/049/chapter35/s35.336.html",
+      "checkedAtUtc": "2026-11-26T14:57:41.965012Z",
+      "status": 200,
+      "bytes": 41838,
+      "rawSha256": "fad85f34010f674475cbe80b01732e5d6c3cccdee73c536c9a151a66d6091cfb",
+      "contentType": "text/html; charset=utf-8",
+      "requestedUrl": "https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/049/chapter35/s35.336.html",
+      "redirects": []
+    },
+    {
+      "url": "https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/049/chapter35/s35.281.html&d=reduce",
+      "checkedAtUtc": "2026-11-26T14:57:41.965280Z",
+      "status": 200,
+      "bytes": 34725,
+      "rawSha256": "8d93ddbada037c7e01700c35d031fc6dfff455a1c74ee4a5d39ed722f9a221e9",
+      "contentType": "text/html; charset=utf-8",
+      "requestedUrl": "https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/049/chapter35/s35.281.html&d=reduce",
+      "redirects": []
+    },
+    {
+      "url": "https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/049/chapter35/s35.331.html",
+      "checkedAtUtc": "2026-11-26T14:57:41.965378Z",
+      "status": 200,
+      "bytes": 36762,
+      "rawSha256": "f82d1bc5b867f3f13b421ba0dba120bb7972486f0efb0f635688275a985432a9",
+      "contentType": "text/html; charset=utf-8",
+      "requestedUrl": "https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/049/chapter35/s35.331.html",
+      "redirects": []
+    },
+    {
+      "url": "https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/049/chapter35/s35.324.html&d=reduce",
+      "checkedAtUtc": "2026-11-26T14:57:41.967148Z",
+      "status": 200,
+      "bytes": 33404,
+      "rawSha256": "6a94e79c4436d31ae56c6f1a26c54a44d39a684af92044d7e864f0cab0a7bc77",
+      "contentType": "text/html; charset=utf-8",
+      "requestedUrl": "https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/049/chapter35/s35.324.html&d=reduce",
+      "redirects": []
+    },
+    {
+      "url": "https://www.legis.state.pa.us/WU01/LI/LI/CT/HTM/53/00.085.084.000..HTM",
+      "checkedAtUtc": "2026-11-26T14:57:42.211237Z",
+      "status": 403,
+      "bytes": 4788,
+      "rawSha256": "a3c6de86e8a648a7d4655e7fd0588ddd3c1602c180d1755e0eb2a6eb2fdfc8ca",
+      "contentType": "text/html; charset=utf-8",
+      "requestedUrl": "https://www.legis.state.pa.us/WU01/LI/LI/CT/HTM/53/00.085.084.000..HTM",
+      "redirects": []
+    },
+    {
+      "url": "https://www.phila.gov/services/payments-assistance-taxes/taxes/property-and-real-estate-taxes/get-real-estate-tax-relief/get-the-homestead-exemption/",
+      "checkedAtUtc": "2026-11-26T14:57:42.213094Z",
+      "status": 403,
+      "bytes": 919,
+      "rawSha256": "46e23dc63d0d1300f056cf7d5e74110130b469ca0d65ac586b3b891421ee0a86",
+      "contentType": "text/html",
+      "requestedUrl": "https://www.phila.gov/services/payments-assistance-taxes/taxes/property-and-real-estate-taxes/get-real-estate-tax-relief/get-the-homestead-exemption/",
+      "redirects": []
+    },
+    {
+      "url": "https://www.phila.gov/media/20251107115558/Philadelphia-Homestead-Exemption-2026-application-English-updated.pdf",
+      "checkedAtUtc": "2026-11-26T14:57:42.214191Z",
+      "status": 403,
+      "bytes": 919,
+      "rawSha256": "174f302c1b99004a09033ae1367672d506f770b43828373b5b3ff3f1fba736e0",
+      "contentType": "text/html",
+      "requestedUrl": "https://www.phila.gov/media/20251107115558/Philadelphia-Homestead-Exemption-2026-application-English-updated.pdf",
+      "redirects": []
+    },
+    {
+      "url": "https://www.transportation.gov/regulations/time-act",
+      "checkedAtUtc": "2026-11-26T14:57:42.222443Z",
+      "status": 403,
+      "bytes": 404,
+      "rawSha256": "613ff213a8c6b32d4a5375292bd057f23f87120145a0a2b1869412943a574fa0",
+      "contentType": "text/html",
+      "requestedUrl": "https://www.transportation.gov/regulations/time-act",
+      "redirects": []
+    },
+    {
+      "url": "https://unblock.federalregister.gov/",
+      "checkedAtUtc": "2026-11-26T14:57:42.360999Z",
+      "status": 200,
+      "bytes": 10596,
+      "rawSha256": "1e2549e8cfd2abfc69aa13077f062913c77e44e54957a9af2c354137c165ad3b",
+      "contentType": "text/html; charset=utf-8",
+      "requestedUrl": "https://www.ecfr.gov/current/title-49/subtitle-A/part-71/section-71.4",
+      "redirects": [
+        {
+          "status": "HTTP/2 302 ",
+          "location": "https://unblock.federalregister.gov"
+        }
+      ]
+    },
+    {
+      "url": "https://www.pacodeandbulletin.gov/Home/Disclaimer",
+      "checkedAtUtc": "2026-11-26T15:00:17.997215Z",
+      "status": 200,
+      "bytes": 14728,
+      "rawSha256": "687a4a5eb1733b5173dc4a6324417549af4ab8744edb14a628ace2998647019a",
+      "contentType": "text/html; charset=utf-8",
+      "requestedUrl": "https://www.pacodeandbulletin.gov/Home/Disclaimer",
+      "redirects": []
+    },
+    {
+      "url": "https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/001/chapter3/s3.44.html",
+      "checkedAtUtc": "2026-11-26T15:02:14.619178Z",
+      "status": 200,
+      "bytes": 33295,
+      "rawSha256": "162ba1dd08f4cec5fe61e29bf27bab09a4688f3e5d138a9c90b9d89122211c28",
+      "contentType": "text/html; charset=utf-8",
+      "requestedUrl": "https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/001/chapter3/s3.44.html",
+      "redirects": []
+    },
+    {
+      "url": "https://www.govinfo.gov/error",
+      "checkedAtUtc": "2026-11-26T15:09:37.203822Z",
+      "status": 200,
+      "bytes": 44172,
+      "rawSha256": "ab214ce9f7a706cc4ee93703502f950222090c2547e47fafd75a299545919743",
+      "contentType": "text/html",
+      "requestedUrl": "https://www.govinfo.gov/content/pkg/CFR-2026-title49-vol1/xml/CFR-2026-title49-vol1-sec71-4.xml",
+      "redirects": [
+        {
+          "status": "HTTP/2 302 ",
+          "location": "https://www.govinfo.gov/error"
+        }
+      ]
+    },
+    {
+      "url": "https://www.govinfo.gov/error",
+      "checkedAtUtc": "2026-11-26T15:09:37.204108Z",
+      "status": 200,
+      "bytes": 44172,
+      "rawSha256": "ab214ce9f7a706cc4ee93703502f950222090c2547e47fafd75a299545919743",
+      "contentType": "text/html",
+      "requestedUrl": "https://www.govinfo.gov/content/pkg/CFR-2026-title49-vol1/pdf/CFR-2026-title49-vol1-sec71-4.pdf",
+      "redirects": [
+        {
+          "status": "HTTP/2 302 ",
+          "location": "https://www.govinfo.gov/error"
+        }
+      ]
+    },
+    {
+      "url": "https://www.govinfo.gov/error",
+      "checkedAtUtc": "2026-11-26T15:10:18.821402Z",
+      "status": 200,
+      "bytes": 44172,
+      "rawSha256": "ab214ce9f7a706cc4ee93703502f950222090c2547e47fafd75a299545919743",
+      "contentType": "text/html",
+      "requestedUrl": "https://www.govinfo.gov/content/pkg/CFR-2026-title49-vol1/xml/CFR-2026-title49-vol1.xml",
+      "redirects": [
+        {
+          "status": "HTTP/2 302 ",
+          "location": "https://www.govinfo.gov/error"
+        }
+      ]
+    },
+    {
+      "url": "https://www.govinfo.gov/app/details/CFR-2026-title49-vol1",
+      "checkedAtUtc": "2026-11-26T15:10:18.821783Z",
+      "status": 500,
+      "bytes": 18494,
+      "rawSha256": "516ef8aeebd4c3e72c3ee0b4e1686b93ffcc998aaf57861e515d7a9214e991c3",
+      "contentType": "text/html;charset=UTF-8",
+      "requestedUrl": "https://www.govinfo.gov/app/details/CFR-2026-title49-vol1",
+      "redirects": []
+    },
+    {
+      "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title49-vol1/xml/CFR-2025-title49-vol1-sec71-4.xml",
+      "checkedAtUtc": "2026-11-26T15:12:40.353087Z",
+      "status": 200,
+      "bytes": 1220,
+      "rawSha256": "8a0b627abc4c9de8d4415f0b6a67aa8ba9c74a3f3617f37d89a8f08a1ceceb7c",
+      "contentType": "application/xml",
+      "requestedUrl": "https://www.govinfo.gov/content/pkg/CFR-2025-title49-vol1/xml/CFR-2025-title49-vol1-sec71-4.xml",
+      "redirects": []
+    },
+    {
+      "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title49-vol1/pdf/CFR-2025-title49-vol1-sec71-4.pdf",
+      "checkedAtUtc": "2026-11-26T15:12:40.353372Z",
+      "status": 200,
+      "bytes": 217701,
+      "rawSha256": "1d435e1f4e736105f624dc533fe31a6cf53f077632d898542cab21b478b66a74",
+      "contentType": "application/pdf",
+      "requestedUrl": "https://www.govinfo.gov/content/pkg/CFR-2025-title49-vol1/pdf/CFR-2025-title49-vol1-sec71-4.pdf",
+      "redirects": []
+    },
+    {
+      "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title49-vol1/xml/CFR-2025-title49-vol1-sec71-5.xml",
+      "checkedAtUtc": "2026-11-26T15:12:40.449819Z",
+      "status": 200,
+      "bytes": 6937,
+      "rawSha256": "205a225dc44c0c0eab613a7fdbe1989c7bc0e85a6a44522e7578337e6a9156a4",
+      "contentType": "application/xml",
+      "requestedUrl": "https://www.govinfo.gov/content/pkg/CFR-2025-title49-vol1/xml/CFR-2025-title49-vol1-sec71-5.xml",
+      "redirects": []
+    },
+    {
+      "url": "https://www.govinfo.gov/content/pkg/CFR-2025-title49-vol1/pdf/CFR-2025-title49-vol1-sec71-5.pdf",
+      "checkedAtUtc": "2026-11-26T15:12:40.504632Z",
+      "status": 200,
+      "bytes": 198815,
+      "rawSha256": "f0c7534ba67114e0a77fa8658265db2ef102adcdcad35611565b6392a007d5fd",
+      "contentType": "application/pdf",
+      "requestedUrl": "https://www.govinfo.gov/content/pkg/CFR-2025-title49-vol1/pdf/CFR-2025-title49-vol1-sec71-5.pdf",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information?ActNum=0074.&SessInd=0&SessYr=2026&plPageNum=0612",
+      "checkedAtUtc": "2026-11-26T14:56:32.014218Z",
+      "status": 200,
+      "bytes": 29747,
+      "rawSha256": "df932bcc54c09416c983d56b4172e535a723365700708f2bef1e27b77853f46c",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/legislation/bills/text/HTM/2025/0/HB1704/PN2385",
+      "checkedAtUtc": "2026-11-26T14:56:32.516167Z",
+      "status": 200,
+      "bytes": 236823,
+      "rawSha256": "47fa30d847bf949bd71e9db33dd4cc4a3aaeee4fd1b5ad8b9e9a4160f1d8c932",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://insurance.pa.gov/",
+      "checkedAtUtc": "2026-11-26T14:56:32.839111Z",
+      "status": 308,
+      "bytes": 0,
+      "rawSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "contentType": null,
+      "redirects": []
+    },
+    {
+      "url": "https://www.insurance.pa.gov/",
+      "checkedAtUtc": "2026-11-26T14:56:32.968964Z",
+      "status": 302,
+      "bytes": 0,
+      "rawSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "contentType": null,
+      "redirects": [
+        {
+          "url": "https://insurance.pa.gov/",
+          "status": 308,
+          "location": "https://www.insurance.pa.gov/"
+        }
+      ]
+    },
+    {
+      "url": "https://www.insurance.pa.gov/Redirect?originalPath=/&originalQuery=",
+      "checkedAtUtc": "2026-11-26T14:56:33.119605Z",
+      "status": 302,
+      "bytes": 6653,
+      "rawSha256": "2fd4b54511e4f60ac37a2848af73ee8285e2980d038f6eadd2a593e7848d66a2",
+      "contentType": "text/html; charset=utf-8",
+      "redirects": [
+        {
+          "url": "https://insurance.pa.gov/",
+          "status": 308,
+          "location": "https://www.insurance.pa.gov/"
+        },
+        {
+          "url": "https://www.insurance.pa.gov/",
+          "status": 302,
+          "location": "https://www.insurance.pa.gov/Redirect?originalPath=/&originalQuery="
+        }
+      ]
+    },
+    {
+      "url": "https://www.pa.gov/en/agencies/insurance.html",
+      "checkedAtUtc": "2026-11-26T14:56:33.211665Z",
+      "status": 301,
+      "bytes": 249,
+      "rawSha256": "b8fc6e922e7a63b2a52bfb59b5d55a7a1f3397aa39d3c66d2b40ea1ddd13235c",
+      "contentType": "text/html; charset=iso-8859-1",
+      "redirects": [
+        {
+          "url": "https://insurance.pa.gov/",
+          "status": 308,
+          "location": "https://www.insurance.pa.gov/"
+        },
+        {
+          "url": "https://www.insurance.pa.gov/",
+          "status": 302,
+          "location": "https://www.insurance.pa.gov/Redirect?originalPath=/&originalQuery="
+        },
+        {
+          "url": "https://www.insurance.pa.gov/Redirect?originalPath=/&originalQuery=",
+          "status": 302,
+          "location": "https://www.pa.gov/en/agencies/insurance.html"
+        }
+      ]
+    },
+    {
+      "url": "https://www.pa.gov/agencies/insurance.html",
+      "checkedAtUtc": "2026-11-26T14:56:33.336189Z",
+      "status": 301,
+      "bytes": 244,
+      "rawSha256": "4ff7800ec1d56469f2307850091f2ede29b505bd0a0a5d25094b89108e3c8f1e",
+      "contentType": "text/html; charset=iso-8859-1",
+      "redirects": [
+        {
+          "url": "https://insurance.pa.gov/",
+          "status": 308,
+          "location": "https://www.insurance.pa.gov/"
+        },
+        {
+          "url": "https://www.insurance.pa.gov/",
+          "status": 302,
+          "location": "https://www.insurance.pa.gov/Redirect?originalPath=/&originalQuery="
+        },
+        {
+          "url": "https://www.insurance.pa.gov/Redirect?originalPath=/&originalQuery=",
+          "status": 302,
+          "location": "https://www.pa.gov/en/agencies/insurance.html"
+        },
+        {
+          "url": "https://www.pa.gov/en/agencies/insurance.html",
+          "status": 301,
+          "location": "https://www.pa.gov/agencies/insurance.html"
+        }
+      ]
+    },
+    {
+      "url": "https://www.pa.gov/agencies/insurance",
+      "checkedAtUtc": "2026-11-26T14:56:33.415314Z",
+      "status": 200,
+      "bytes": 270385,
+      "rawSha256": "4975102fe816d3ee30cf5754af8bf445f2549e4a2c26e88f561c643144e9f0dd",
+      "contentType": "text/html;charset=utf-8",
+      "redirects": [
+        {
+          "url": "https://insurance.pa.gov/",
+          "status": 308,
+          "location": "https://www.insurance.pa.gov/"
+        },
+        {
+          "url": "https://www.insurance.pa.gov/",
+          "status": 302,
+          "location": "https://www.insurance.pa.gov/Redirect?originalPath=/&originalQuery="
+        },
+        {
+          "url": "https://www.insurance.pa.gov/Redirect?originalPath=/&originalQuery=",
+          "status": 302,
+          "location": "https://www.pa.gov/en/agencies/insurance.html"
+        },
+        {
+          "url": "https://www.pa.gov/en/agencies/insurance.html",
+          "status": 301,
+          "location": "https://www.pa.gov/agencies/insurance.html"
+        },
+        {
+          "url": "https://www.pa.gov/agencies/insurance.html",
+          "status": 301,
+          "location": "https://www.pa.gov/agencies/insurance"
+        }
+      ]
+    },
+    {
+      "url": "https://www.pa.gov/agencies/insurance/consumer-help-center/learn-about-insurance/flood-insurance",
+      "checkedAtUtc": "2026-11-26T14:57:22.857370Z",
+      "status": 200,
+      "bytes": 259920,
+      "rawSha256": "f294ef69c06359257da0a61388e37a00b6ff186386fb3fe0875a6aa228c26ce9",
+      "contentType": "text/html;charset=utf-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?txtType=HTM&SessYr=2026&ActNum=0074.&SessInd=0",
+      "checkedAtUtc": "2026-11-26T14:57:23.116104Z",
+      "status": 200,
+      "bytes": 22008,
+      "rawSha256": "32fbc6a472943b5e352059060b4a16eda3b495f5387799df67e3da75830a19c7",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.pa.gov/agencies/insurance/public-hearings-outreach-and-special-projects/flood-insurance-task-force",
+      "checkedAtUtc": "2026-11-26T14:58:36.243254Z",
+      "status": 200,
+      "bytes": 243129,
+      "rawSha256": "17ce4173934345e454f3c5ee4a260b88831e82d332388e3796ce0c441a0c7b27",
+      "contentType": "text/html;charset=utf-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=2026&ActNum=0074.&SessInd=0",
+      "checkedAtUtc": "2026-11-26T14:59:35.537419Z",
+      "status": 200,
+      "bytes": 18215,
+      "rawSha256": "f36b76200fe96cbdc358cce5481c865a62bfa93d72128605052a32d467866a59",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/legal",
+      "checkedAtUtc": "2026-11-26T14:59:35.755884Z",
+      "status": 200,
+      "bytes": 16990,
+      "rawSha256": "017514f9fdab07d69f931fb32585641ec723df1e6dfb7c17e1e4542f504bc52d",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.pa.gov/robots.txt",
+      "checkedAtUtc": "2026-11-26T14:59:35.948604Z",
+      "status": 200,
+      "bytes": 1208,
+      "rawSha256": "6fe25adb562f53ebcd2d74445c21ea46fd8c895c812f20594b9223183a8a7174",
+      "contentType": "text/plain; charset=ISO-8859-1",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes",
+      "checkedAtUtc": "2026-11-26T15:05:22.868161Z",
+      "status": 200,
+      "bytes": 26609,
+      "rawSha256": "4636c7f616e00b0cfd804f54244bcea857a6bcdc8de1da72ec2e8e85ab6c87c9",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?txtType=HTM&ttl=68",
+      "checkedAtUtc": "2026-11-26T15:06:07.267117Z",
+      "status": 200,
+      "bytes": 21737,
+      "rawSha256": "9fb47771217dc318c322c40aa029d5e8c0ccc6deff463ea7f966fc88b9cbd410",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?txtType=HTM&ttl=23",
+      "checkedAtUtc": "2026-11-26T15:06:07.498016Z",
+      "status": 200,
+      "bytes": 21737,
+      "rawSha256": "7bb4e09d60af0c3539f61f614a847f758577778bfe79ccb0a3abb5df76cee908",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?83&iFrame=true&txtType=HTM&ttl=68",
+      "checkedAtUtc": "2026-11-26T15:06:33.628099Z",
+      "status": 200,
+      "bytes": 2328678,
+      "rawSha256": "7d2cf7c5b36364ae1974035a17d9fc0bcd23150b2a44f44def9b246b35f8a055",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?83&iFrame=true&txtType=HTM&ttl=23",
+      "checkedAtUtc": "2026-11-26T15:06:34.255597Z",
+      "status": 200,
+      "bytes": 3515521,
+      "rawSha256": "a02def598717238db952554c75d524c0f8508881fa0a5000f7089beb201357c9",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?67&iFrame=true&txtType=HTM&ttl=68",
+      "checkedAtUtc": "2026-11-26T15:07:13.667709Z",
+      "status": 200,
+      "bytes": 2328678,
+      "rawSha256": "7d2cf7c5b36364ae1974035a17d9fc0bcd23150b2a44f44def9b246b35f8a055",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?67&iFrame=true&txtType=HTM&ttl=23",
+      "checkedAtUtc": "2026-11-26T15:07:14.187426Z",
+      "status": 200,
+      "bytes": 3515521,
+      "rawSha256": "a02def598717238db952554c75d524c0f8508881fa0a5000f7089beb201357c9",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?27&iFrame=true&txtType=HTM&ttl=23",
+      "checkedAtUtc": "2026-11-26T15:07:47.393656Z",
+      "status": 200,
+      "bytes": 3515521,
+      "rawSha256": "a02def598717238db952554c75d524c0f8508881fa0a5000f7089beb201357c9",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?txtType=HTM&ttl=68&div=0&chpt=34&sctn=7&subsctn=0",
+      "checkedAtUtc": "2026-11-26T15:09:23.457566Z",
+      "status": 200,
+      "bytes": 21818,
+      "rawSha256": "3775b6f34eece074e88d1807c628cb2565bfd5c3c5d8bce6e6eece5bac5ef978",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?txtType=HTM&ttl=68&div=0&chpt=54&sctn=7&subsctn=0",
+      "checkedAtUtc": "2026-11-26T15:09:23.678491Z",
+      "status": 200,
+      "bytes": 21819,
+      "rawSha256": "7c718bb3db76084d352650ccec8f96dca97cdcac9495354005338ed51b02f649",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?3&iFrame=true&txtType=HTM&ttl=68&div=00.&chpt=034.&sctn=007.&subsctn=000.",
+      "checkedAtUtc": "2026-11-26T15:09:51.068869Z",
+      "status": 200,
+      "bytes": 12347,
+      "rawSha256": "bfb77c37824610a333be7a64d309f46a939a67a3d6a525ecfd0b2acd0d2de3c8",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?47&iFrame=true&txtType=HTM&ttl=68&div=00.&chpt=054.&sctn=007.&subsctn=000.",
+      "checkedAtUtc": "2026-11-26T15:09:51.232866Z",
+      "status": 200,
+      "bytes": 12350,
+      "rawSha256": "52d7d0230f47ed17e12ff80aa19a3508d7dc329054ec70e279d391400f8c9135",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?txtType=HTM&ttl=53",
+      "checkedAtUtc": "2026-11-26T15:10:18.983133Z",
+      "status": 200,
+      "bytes": 21737,
+      "rawSha256": "76ef45964e513cdf85c86b297543a0e42a79a2e19afef9346621bb1998eb5f43",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?txtType=HTM&ttl=53&div=0&chpt=85&sctn=84&subsctn=0",
+      "checkedAtUtc": "2026-11-26T15:10:43.734924Z",
+      "status": 200,
+      "bytes": 21819,
+      "rawSha256": "a33316836c2c7649d32b04614a54152802dfc020eea8f7a8861f1306ba9e0e29",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/consolidated/view-statute?33&iFrame=true&txtType=HTM&ttl=53&div=00.&chpt=085.&sctn=084.&subsctn=000.",
+      "checkedAtUtc": "2026-11-26T15:11:00.555023Z",
+      "status": 200,
+      "bytes": 14414,
+      "rawSha256": "b9848e2f79128954d16d95300bf3bb3ca905ac2ec6aec7cd344e3154d383e0e7",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=2013&SessInd=0&ActNum=0052.",
+      "checkedAtUtc": "2026-11-26T15:18:11.214279Z",
+      "status": 200,
+      "bytes": 516142,
+      "rawSha256": "7113181b50db6a2a2e134d4d25b68f9b1a313d160ae8d0b93ef172d4bc78788f",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=2016&SessInd=0&ActNum=0133.",
+      "checkedAtUtc": "2026-11-26T15:18:11.539677Z",
+      "status": 200,
+      "bytes": 29878,
+      "rawSha256": "8072516b684ff92b082b788499e5341755366993978d8f64f215a23cd368ae1f",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=2024&SessInd=0&ActNum=0093.",
+      "checkedAtUtc": "2026-11-26T15:18:11.735946Z",
+      "status": 200,
+      "bytes": 14003,
+      "rawSha256": "0bee745ab8d78ac5c613f536e403a4d142789a815f722009ef4c144757a4230b",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=1971&SessInd=0&ActNum=0002.",
+      "checkedAtUtc": "2026-11-26T15:18:11.897077Z",
+      "status": 200,
+      "bytes": 5161514,
+      "rawSha256": "4b921f9568b9d157f3c50addfba27a680102a8b0f8d9b15e96e97895775a4078",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?83&iFrame=true&txtType=HTM&SessYr=2000&SessInd=0&ActNum=0099.",
+      "checkedAtUtc": "2026-11-26T15:20:02.052352Z",
+      "status": 200,
+      "bytes": 27340,
+      "rawSha256": "f83c6f878215527dbc409b5affe892932cfed32d3c9cf37aca2546cdd1fef76d",
+      "contentType": "text/html;charset=UTF-8",
+      "redirects": []
+    },
+    {
+      "url": "https://www.legis.state.pa.us/WU01/LI/LI/CT/HTM/68/00.073..HTM",
+      "checkedAtUtc": "2026-11-26T15:02:20.814768Z",
+      "status": 403,
+      "bytes": 4772,
+      "rawSha256": "2465f25ecc64ecc6e74cd3dd155a30072a960bf489539b8ced45c2a4524e8301",
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "url": "https://www.legis.state.pa.us/WU01/LI/LI/CT/HTM/68/00.034.007.000..HTM",
+      "checkedAtUtc": "2026-11-26T15:02:20.815391Z",
+      "status": 403,
+      "bytes": 4788,
+      "rawSha256": "0e0a3f41b0d11c898cadc4dbf4f7a52647fdc586d4db33ea1c3e1bf1d5713b6c",
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "url": "https://www.legis.state.pa.us/WU01/LI/LI/CT/HTM/68/00.054.007.000..HTM",
+      "checkedAtUtc": "2026-11-26T15:02:20.815554Z",
+      "status": 403,
+      "bytes": 4788,
+      "rawSha256": "ccd80a1380f700f73400202d8c8a5dc862ee5a570e7d6f0d8b7c9eb4a460c065",
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "url": "https://www.legis.state.pa.us/WU01/LI/LI/CT/HTM/23/00.035.001.000..HTM",
+      "checkedAtUtc": "2026-11-26T15:02:20.981540Z",
+      "status": 403,
+      "bytes": 4788,
+      "rawSha256": "0b6b5600b4a00190bce1062fffe49aae5de5fe1fffe2b27edb6743e9bff73daa",
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "url": "https://www.legis.state.pa.us/WU01/LI/LI/CT/HTM/23/00.035.002.000..HTM",
+      "checkedAtUtc": "2026-11-26T15:02:20.984550Z",
+      "status": 403,
+      "bytes": 4788,
+      "rawSha256": "cffac103215de31d95386080da06d60a882c2437cf03395281f8060f8e9402d5",
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "url": "https://www.legis.state.pa.us/WU01/LI/LI/US/HTM/1971/0/0002..HTM",
+      "checkedAtUtc": "2026-11-26T15:02:20.984642Z",
+      "status": 403,
+      "bytes": 4776,
+      "rawSha256": "9505817c269f2cf8884c9a3c05e261194a5e5bb4d8b1392c86ed43f584887180",
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "url": "https://www.legis.state.pa.us/WU01/LI/LI/US/HTM/2013/0/0052..HTM",
+      "checkedAtUtc": "2026-11-26T15:02:21.105878Z",
+      "status": 403,
+      "bytes": 4776,
+      "rawSha256": "00c27ce27dba32647e351c04f552052ae0142b07d2924d8998fb2fbe4174c5af",
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "url": "https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/061/chapter91/s91.111.html&d=reduce",
+      "checkedAtUtc": "2026-11-26T15:02:21.105973Z",
+      "status": 200,
+      "bytes": 33313,
+      "rawSha256": "0c4ab8a94328a6c610e69a3a1d3e83838a82c630bd3d90b68fdcc081980584a5",
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "url": "https://www.pa.gov/content/dam/copapwp-pagov/en/revenue/documents/taxlawpoliciesbulletinsnotices/taxbulletins/rtt/documents/rtt_bulletin_2022-01.pdf",
+      "checkedAtUtc": "2026-11-26T15:02:21.106054Z",
+      "status": 200,
+      "bytes": 152877,
+      "rawSha256": "364917ff6ff6fa1656495c0acb6627bfcb99e2a632c5c3206540505519f0ec6d",
+      "contentType": "application/pdf"
+    },
+    {
+      "url": "https://www.consumerfinance.gov/owning-a-home/close/schedule-a-home-inspection/",
+      "checkedAtUtc": "2026-11-26T15:02:21.220087Z",
+      "status": 200,
+      "bytes": 149186,
+      "rawSha256": "ee104258392e8313d5032e5fa5e0dcf1b3800567c77a53d5bc499f11fa1379f6",
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "url": "https://www.consumerfinance.gov/owning-a-home/close/shop-for-title-insurance-and-other-closing-services/",
+      "checkedAtUtc": "2026-11-26T15:02:21.311678Z",
+      "status": 200,
+      "bytes": 151267,
+      "rawSha256": "8e1ac9ab4635f2e7e4e0d6d56d141fed7b7b2968b579e4677f67619438c4e034",
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "url": "https://www.consumerfinance.gov/owning-a-home/close/submit-documents-and-answer-requests-from-the-lender/",
+      "checkedAtUtc": "2026-11-26T15:02:21.406362Z",
+      "status": 200,
+      "bytes": 149261,
+      "rawSha256": "b633f95f3815096a9f9156d4105dea1350b36d36fce243110f1627da65531236",
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "url": "https://data.wprdc.org/en/dataset/real-estate-sales",
+      "checkedAtUtc": "2026-11-26T15:02:21.410908Z",
+      "status": 200,
+      "bytes": 71775,
+      "rawSha256": "55ce196069c195cb6d0835bf6430cf2e9af58fe78f30208fbb1df5a8c07cde4b",
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "url": "https://www.legis.state.pa.us/WU01/LI/LI/US/HTM/2016/0/0133..HTM",
+      "checkedAtUtc": "2026-11-26T15:02:21.492441Z",
+      "status": 403,
+      "bytes": 4776,
+      "rawSha256": "80a14ff6f053f14a57f4d28a0fd1b41edf67c5d49c9d67dd6bb4a080737f2752",
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "url": "https://www.legis.state.pa.us/WU01/LI/LI/US/HTM/2024/0/0093..HTM",
+      "checkedAtUtc": "2026-11-26T15:02:21.521500Z",
+      "status": 403,
+      "bytes": 4776,
+      "rawSha256": "0fc3bad69295c41af5127b7c85cd50413d334f510ee7f9e355d2bfee80377dd9",
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "url": "https://www.palegis.us/statutes/consolidated",
+      "checkedAtUtc": "2026-11-26T15:02:21.606300Z",
+      "status": 403,
+      "bytes": 2914,
+      "rawSha256": "3d4109729b21216118f08af774b41976abd15bd2405c08ec782ddc152b516e64",
+      "contentType": "text/html"
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?txtType=HTM&SessYr=2000&ActNum=0114.&SessInd=0",
+      "checkedAtUtc": "2026-11-26T15:07:45.549787Z",
+      "status": 403,
+      "bytes": 2914,
+      "rawSha256": "3d4109729b21216118f08af774b41976abd15bd2405c08ec782ddc152b516e64",
+      "contentType": "text/html"
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?txtType=HTM&SessYr=2004&ActNum=0191.&SessInd=0",
+      "checkedAtUtc": "2026-11-26T15:07:45.550435Z",
+      "status": 403,
+      "bytes": 2914,
+      "rawSha256": "3d4109729b21216118f08af774b41976abd15bd2405c08ec782ddc152b516e64",
+      "contentType": "text/html"
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?txtType=HTM&SessYr=2004&ActNum=0189.&SessInd=0",
+      "checkedAtUtc": "2026-11-26T15:07:45.550656Z",
+      "status": 403,
+      "bytes": 2914,
+      "rawSha256": "3d4109729b21216118f08af774b41976abd15bd2405c08ec782ddc152b516e64",
+      "contentType": "text/html"
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?txtType=HTM&SessYr=2013&ActNum=0052.&SessInd=0",
+      "checkedAtUtc": "2026-11-26T15:07:45.710163Z",
+      "status": 403,
+      "bytes": 2914,
+      "rawSha256": "3d4109729b21216118f08af774b41976abd15bd2405c08ec782ddc152b516e64",
+      "contentType": "text/html"
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?txtType=HTM&SessYr=2016&ActNum=0133.&SessInd=0",
+      "checkedAtUtc": "2026-11-26T15:07:45.719570Z",
+      "status": 403,
+      "bytes": 2914,
+      "rawSha256": "3d4109729b21216118f08af774b41976abd15bd2405c08ec782ddc152b516e64",
+      "contentType": "text/html"
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?txtType=HTM&SessYr=2024&ActNum=0093.&SessInd=0",
+      "checkedAtUtc": "2026-11-26T15:07:45.719652Z",
+      "status": 403,
+      "bytes": 2914,
+      "rawSha256": "3d4109729b21216118f08af774b41976abd15bd2405c08ec782ddc152b516e64",
+      "contentType": "text/html"
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information?ActNum=0052.&SessInd=0&SessYr=2013",
+      "checkedAtUtc": "2026-11-26T15:12:22.446243Z",
+      "status": 403,
+      "bytes": 2914,
+      "rawSha256": "3d4109729b21216118f08af774b41976abd15bd2405c08ec782ddc152b516e64",
+      "contentType": "text/html"
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information?ActNum=0114.&SessInd=0&SessYr=2000",
+      "checkedAtUtc": "2026-11-26T15:12:22.447612Z",
+      "status": 403,
+      "bytes": 2914,
+      "rawSha256": "3d4109729b21216118f08af774b41976abd15bd2405c08ec782ddc152b516e64",
+      "contentType": "text/html"
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information?ActNum=0133.&SessInd=0&SessYr=2016",
+      "checkedAtUtc": "2026-11-26T15:12:22.448416Z",
+      "status": 403,
+      "bytes": 2914,
+      "rawSha256": "3d4109729b21216118f08af774b41976abd15bd2405c08ec782ddc152b516e64",
+      "contentType": "text/html"
+    },
+    {
+      "url": "https://www.palegis.us/statutes/unconsolidated/law-information?ActNum=0093.&SessInd=0&SessYr=2024",
+      "checkedAtUtc": "2026-11-26T15:12:22.587486Z",
+      "status": 403,
+      "bytes": 2914,
+      "rawSha256": "3d4109729b21216118f08af774b41976abd15bd2405c08ec782ddc152b516e64",
+      "contentType": "text/html"
+    }
+  ],
+  "gaps": [
+    {
+      "key": "Act74-posting",
+      "reason": "Official Insurance flood-risk page retrieved, but Act 74 posting compliance/date not established. No effective notice date inferred."
+    },
+    {
+      "key": "Philadelphia-homestead",
+      "reason": "Official page and application returned 403. Ask the City of Philadelphia; no December reminder or historical effective date invented."
+    },
+    {
+      "key": "current-CFR",
+      "reason": "2025 official published edition supports geographic inference; 2026 attempts unavailable. Edition is not commencement or current independent verification."
+    },
+    {
+      "key": "local-coverage",
+      "reason": "No household/in-use inventory measured; RLT-42/43 supply actual local components and disclosure coverage."
+    }
+  ],
+  "rights": {
+    "status": "Pending owner review before import",
+    "regulationPermission": "1 Pa. Code 3.44 actual-text consent",
+    "permissionRawSha256": "162ba1dd08f4cec5fe61e29bf27bab09a4688f3e5d138a9c90b9d89122211c28",
+    "footerConflict": "Generic Code footer forbids reproduction for profit; actual-text consent and government-edicts basis were settled by Claude (coordinator), subject to owner reversal.",
+    "decision": "Claude settled these in review on 2026-11-26, under the owner's standing instruction to work autonomously; the owner can reverse them.",
+    "noEditorialNotes": true,
+    "permissionText": "There are no other restrictions on the reproduction of information published under this part, and the Commonwealth hereby consents to a reproduction.",
+    "permissionUrl": "https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/001/chapter3/s3.44.html",
+    "permissionCheckedAtUtc": "2026-11-26T15:02:14.619178Z",
+    "permissionTextSha256": "0d21eb23e0ec8faf4f6435270357bf5c3d27a5873f420c9d2267bb9a45a155c1",
+    "disclaimerUrl": "https://www.pacodeandbulletin.gov/Home/Disclaimer",
+    "disclaimerRawSha256": "687a4a5eb1733b5173dc4a6324417549af4ab8744edb14a628ace2998647019a"
+  },
+  "authorship": {
+    "method": "Manual original candidates; no application drafting/checking/provider calls.",
+    "paidSpendUsd": 0,
+    "draftingEnabled": false,
+    "checkingEnabled": false
+  },
+  "effectiveDateLimits": [
+    {
+      "ruleId": "PA.agency.consumer-notice",
+      "effectiveFrom": "2008-12-15",
+      "basis": "The approved evidence register and retrieved amendment metadata identify the December 15, 2008 wording amendment, with transition through June 15, 2009; not the origin of all agency duties. No source-note text is reproduced."
+    },
+    {
+      "ruleId": "PA.agency.buyer-agreement",
+      "effectiveFrom": "2002-03-30",
+      "basis": "March 30, 2002 amendment effectiveness identified in the approved evidence register and retrieved metadata for 35.281/35.331; not an effective date for an MLS policy or private agreement."
+    },
+    {
+      "ruleId": "PA.contract.review",
+      "effectiveFrom": null,
+      "basis": "Original effective date not established by the retrieved evidence. Explanation only; retrieval does not establish commencement. Owner verification and independent checking remain pending."
+    },
+    {
+      "ruleId": "PA.contract.inspection",
+      "effectiveFrom": null,
+      "basis": "Original effective date not established by the retrieved evidence. Explanation only; retrieval does not establish commencement. Owner verification and independent checking remain pending."
+    },
+    {
+      "ruleId": "PA.contract.inspection-response",
+      "effectiveFrom": null,
+      "basis": "Original effective date not established by the retrieved evidence. Explanation only; retrieval does not establish commencement. Owner verification and independent checking remain pending."
+    },
+    {
+      "ruleId": "PA.contract.mortgage-commitment",
+      "effectiveFrom": null,
+      "basis": "Original effective date not established by the retrieved evidence. Explanation only; retrieval does not establish commencement. Owner verification and independent checking remain pending."
+    },
+    {
+      "ruleId": "PA.contract.appraisal",
+      "effectiveFrom": null,
+      "basis": "Original effective date not established by the retrieved evidence. Explanation only; retrieval does not establish commencement. Owner verification and independent checking remain pending."
+    },
+    {
+      "ruleId": "PA.contract.deposit-delivery",
+      "effectiveFrom": null,
+      "basis": "Original effective date not established by the retrieved evidence. Explanation only; retrieval does not establish commencement. Owner verification and independent checking remain pending."
+    },
+    {
+      "ruleId": "PA.contract.title-order",
+      "effectiveFrom": null,
+      "basis": "Original effective date not established by the retrieved evidence. Explanation only; retrieval does not establish commencement. Owner verification and independent checking remain pending."
+    },
+    {
+      "ruleId": "PA.escrow.verify",
+      "effectiveFrom": "1989-02-25",
+      "basis": "February 25, 1989 effectiveness identified by the approved evidence register and retrieved adoption metadata; no editorial note is reproduced."
+    },
+    {
+      "ruleId": "PA.disclosure.regime",
+      "effectiveFrom": "2001-12-20",
+      "basis": "Chapter 73 commencement December 20, 2001 in the approved evidence register. Act 74 new duties use their separate commencement/posting evidence, not this chapter date."
+    },
+    {
+      "ruleId": "PA.disclosure.review",
+      "effectiveFrom": "2001-12-20",
+      "basis": "Chapter 73 commencement December 20, 2001, approved evidence register; separate amendments and scope still require checking."
+    },
+    {
+      "ruleId": "PA.disclosure.flood-notice",
+      "effectiveFrom": null,
+      "basis": "Act 74 section 5 establishes December 21, 2026 commencement (60 days after October 22). Required official posting date is not on file; effectiveFrom remains unknown. A later checked version needs the later of commencement and evidenced posting. Enactment, generic flood guidance, page modification and form-revision time are not posting proof."
+    },
+    {
+      "ruleId": "PA.disclosure.scope",
+      "effectiveFrom": "2001-12-20",
+      "basis": "Chapter 73 commencement December 20, 2001, approved evidence register; confirm the actual exception and current amendments."
+    },
+    {
+      "ruleId": "PA.condo.resale",
+      "effectiveFrom": "2005-01-29",
+      "basis": "January 29, 2005 effectiveness of the amended cancellation provision in the approved evidence register (Act 191 of 2004 for 3407; Act 189 for 5407). Complete current scope requires owner checking."
+    },
+    {
+      "ruleId": "PA.planned-community.resale",
+      "effectiveFrom": "2005-01-29",
+      "basis": "January 29, 2005 effectiveness of the amended cancellation provision in the approved evidence register (Act 191 of 2004 for 3407; Act 189 for 5407). Complete current scope requires owner checking."
+    },
+    {
+      "ruleId": "PA.settlement.prepare",
+      "effectiveFrom": null,
+      "basis": "Original effective date not established by the retrieved evidence. Explanation only; retrieval does not establish commencement. Owner verification and independent checking remain pending."
+    },
+    {
+      "ruleId": "PA.homestead.ask",
+      "effectiveFrom": null,
+      "basis": "Original effective date not established by the retrieved evidence. Explanation only; retrieval does not establish commencement. Owner verification and independent checking remain pending."
+    },
+    {
+      "ruleId": "PA.homestead.march",
+      "effectiveFrom": null,
+      "basis": "Original effective date not established by the retrieved evidence. Explanation only; retrieval does not establish commencement. Owner verification and independent checking remain pending."
+    },
+    {
+      "ruleId": "PA.homestead.philadelphia",
+      "effectiveFrom": null,
+      "basis": "Philadelphia official page/application unavailable (403); City-selected filing date and effective date not on file. Claude (coordinator) settled keeping this row a gap on 2026-11-26 under the owner's standing instruction; the owner can reverse it. No annual descriptor until evidenced."
+    },
+    {
+      "ruleId": "PA.tax.transfer",
+      "effectiveFrom": "2014-01-01",
+      "basis": "Act 52 of 2013 section 25 amended Tax Reform Code section 1102-C; section 44(1) makes that wording effective January 1, 2014. This is not the date the 1% rate first began and not the regulation's 1988 date."
+    },
+    {
+      "ruleId": "PA.tax.liability",
+      "effectiveFrom": "1988-09-10",
+      "basis": "September 10, 1988 effectiveness applies to regulation 91.111, not the commencement of the 1% rate or every later statutory exclusion."
+    },
+    {
+      "ruleId": "PA.uo.context",
+      "effectiveFrom": "2024-12-01",
+      "basis": "Act 93 of 2024 section 3: 60 days after October 2, 2024, December 1, 2024. Earlier Act 133 framework effective January 2, 2017; current amendment history and local applicability still require checking."
+    },
+    {
+      "ruleId": "PA.property-regime.context",
+      "effectiveFrom": null,
+      "basis": "Original effective date not established by the retrieved evidence. Explanation only; retrieval does not establish commencement. Owner verification and independent checking remain pending."
+    },
+    {
+      "ruleId": "PA.sale-prices.context",
+      "effectiveFrom": null,
+      "basis": "Original effective date not established by the retrieved evidence. Explanation only; retrieval does not establish commencement. Owner verification and independent checking remain pending."
+    }
+  ]
+}
