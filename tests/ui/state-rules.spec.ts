@@ -32,9 +32,11 @@ test.describe("docs/specs/state-rules.md: source administration",() => {
       await page.getByRole("button",{name:"Register source",exact:true}).focus();await page.keyboard.press("Enter");
       await expect(page.getByText("Source registered.",{exact:true})).toBeVisible();
       const item=page.getByRole("listitem").filter({has:page.getByRole("heading",{name:sourceId,exact:true})});
-      await expect(item.getByRole("button",{name:"Ingest source",exact:true})).toBeDisabled();
+      await item.getByRole("link",{name:"View source",exact:true}).click();
+      expect(new URL(page.url()).searchParams.get("sourceId")).toBe(sourceId);
+      await expect(page.getByRole("button",{name:"Ingest source",exact:true})).toBeDisabled();
       const axe=await new AxeBuilder({page}).analyze();
-      expect(axe.violations.filter((v) => ["serious","critical"].includes(v.impact ?? "")).map((v) => ({id:v.id,nodes:v.nodes.map((n) => n.target)}))).toEqual([]);
+      expect(axe.violations.map((v) => ({id:v.id,nodes:v.nodes.map((n) => n.target)}))).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
       await page.screenshot({path:testInfo.outputPath(`admin-${viewport.width}.png`),fullPage:true});
     });
@@ -53,7 +55,7 @@ test.describe("docs/specs/state-rules.md: source administration",() => {
     await getDb().insert(ruleSources).values({sourceId,canonicalUrl:"https://agency.example.gov/law.pdf",publisher:"Synthetic public agency",rights:"public_government",permissionNotes:"Local synthetic settlement fixture.",allowedHost:"agency.example.gov",allowedPath:"/law.pdf",maxPdfPages:50});
     await getDb().insert(ruleJobs).values({id:jobId,jobType:"ingest",idempotencyKey:crypto.randomUUID(),sourceId,state:"uncertain",attempts:1,errorCode:"provider_unavailable",finishedAt:new Date()});
     await getDb().insert(ruleUsage).values({jobId,provider:"firecrawl",budgetBucket:"monthly",period:new Date().toISOString().slice(0,7),reservedCredits:51});
-    await context.addCookies([{...seed.cookies.buyer,url:appOrigin,httpOnly:true,sameSite:"Lax"}]);await page.goto("/admin/state-rules");
+    await context.addCookies([{...seed.cookies.buyer,url:appOrigin,httpOnly:true,sameSite:"Lax"}]);await page.goto(`/admin/state-rules?sourceId=${encodeURIComponent(sourceId)}`);
     const job=page.getByRole("region",{name:"Recent ingestion jobs"}).getByRole("listitem").filter({hasText:sourceId});
     await expect(job.getByRole("button",{name:"Settle",exact:true})).toBeVisible();
     await job.getByLabel("Actual dashboard credits",{exact:true}).fill("0");await job.getByRole("button",{name:"Settle",exact:true}).click();
