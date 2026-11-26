@@ -282,6 +282,16 @@ describe("docs/specs/plan.md · docs/specs/ui-overhaul.md", () => {
       expect(buttonNames(html)).toContain("Switch search, current: Oak Street");
     });
 
+    it("marks the phone People link current only on the members section", async () => {
+      const { searchId } = await seedSearch();
+      for (const [path, current] of [[`/s/${searchId}/members`, true], [`/s/${searchId}/criteria`, false]] as const) {
+        const html = await renderLayout(searchId, undefined, path);
+        const header = elements(html, "header").find(row => row.attrs["data-slot"] === "app-header");
+        const people = elements(header!.html, "a").find(link => link.attrs["aria-label"] === "People");
+        expect(people?.attrs["aria-current"]).toBe(current ? "page" : undefined);
+      }
+    });
+
     it("gives family three tabs and no Offers or Plan", async () => {
       const { mailer, searchId } = await seedSearch();
       const family = await signIn("family@example.com", mailer);

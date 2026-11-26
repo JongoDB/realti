@@ -111,6 +111,10 @@ type Event = { kind: string; command?: string; args?: string[]; env?: Record<str
 const commands = (result: { events: Event[] }) => result.events.filter(event => event.kind === 'run');
 const yaml = createRequire(__filename)('js-yaml') as { loadAll(source: string): unknown[] };
 type Step = Record<string, unknown>;
+function tapId(step: Step) {
+  const tap = step.tapOn;
+  return tap && typeof tap === 'object' && 'id' in tap ? tap.id : undefined;
+}
 function flow(name: string) {
   const [header, steps] = yaml.loadAll(readFileSync(resolve(__dirname, '../smoke', `${name}.yaml`), 'utf8'));
   expect(header).toMatchObject({ appId: 'com.jongodb.realti' });
@@ -236,6 +240,32 @@ describe('docs/specs/native-apps.md — row 100b3 smoke runner', () => {
     expect(shell).toContainEqual({ assertVisible: 'Realti smoke source' });
     expect(shell).toContainEqual({ tapOn: 'Sign out' });
     expect(flow('unreachable')).toContainEqual({ assertVisible: "Couldn't reach Realti" });
+  });
+
+  it('opens Plan through its native tab and People through the header after the Brief back-gesture proof', () => {
+    const shell = flow('shell');
+    const plan = shell.findIndex(step => tapId(step) === 'native-tab-plan');
+    const brief = shell.findIndex(step => tapId(step) === 'native-tab-brief');
+    const gesture = shell.findIndex(step => step.swipe);
+    const people = shell.findIndex(step => step.tapOn === 'People');
+    expect(plan).toBeGreaterThan(0);
+    expect(brief).toBeGreaterThan(plan);
+    expect(gesture).toBeGreaterThan(brief);
+    expect(people).toBeGreaterThan(gesture);
+    expect(shell.slice(plan, brief)).toContainEqual({ assertVisible: { id: 'native-tab-plan', selected: true } });
+    expect(shell.slice(plan, brief)).toContainEqual({ assertVisible: 'Your Plan' });
+    expect(shell.slice(people)).toContainEqual({ extendedWaitUntil: { visible: 'In this search', timeout: 15000 } });
+    expect(shell).toContainEqual({ assertNotVisible: { id: 'native-tab-people' } });
+  });
+
+  it('keeps Plan selected throughout the intake same-fragment smoke regression', () => {
+    const shell = flow('shell');
+    const repeated = shell.find(step => typeof step === 'object' && step.repeat)!.repeat as { times: number; commands: Step[] };
+    expect(repeated.commands).toContainEqual({ assertVisible: { id: 'native-tab-plan', selected: true } });
+    for (const key of ['homes', 'offers', 'add', 'brief']) {
+      expect(repeated.commands).toContainEqual({ assertVisible: { id: `native-tab-${key}`, selected: false } });
+    }
+    expect(repeated.commands).not.toContainEqual({ assertVisible: { id: 'native-tab-people', selected: false } });
   });
 
   it('re-activates after browser dismissal without restarting or clearing the session, separately from the relaunch proof', () => {

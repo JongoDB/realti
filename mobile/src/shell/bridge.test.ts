@@ -23,6 +23,25 @@ describe('docs/specs/native-apps.md', () => {
     expect(read([...nav, { key: 'people', label: 'People', href: `${root}/members`, current: false }])).toBeNull();
   });
 
+  it('drops additive unknown nav keys while retaining fully validated known tabs', () => {
+    const root = '/s/12345678-1234-1234-1234-123456789abc';
+    const homes = { key: 'homes', label: 'Homes', href: root, current: true };
+    const future = { key: 'timeline', label: 'Timeline', href: `${root}/timeline`, current: false, futureMetadata: { enabled: true } };
+    const brief = { key: 'brief', label: 'Brief', href: `${root}/criteria`, current: false };
+    const read = (nav: unknown[], sender = origin) => readPageMessage({ data: JSON.stringify({ version: 1, type: 'chrome', nav }), url: sender }, origin);
+    expect(read([homes, future, brief])).toEqual({ version: 1, type: 'chrome', nav: [homes, brief] });
+    expect(read([future])).toEqual({ version: 1, type: 'chrome', nav: [] });
+    // Count received items, including unsupported ones, before filtering.
+    expect(read([homes, ...Array.from({ length: 5 }, (_, i) => ({ ...future, key: `future${i}` }))])).toBeNull();
+    for (const broken of [{ ...homes, href: '/api/private' }, { ...homes, label: 'x'.repeat(41) }, { ...homes, extra: true }]) {
+      expect(read([broken, future])).toBeNull();
+    }
+    expect(read([homes, future, homes])).toBeNull();
+    expect(read([homes, null])).toBeNull();
+    expect(read([homes, { label: 'Missing key' }])).toBeNull();
+    expect(read([homes, future], 'https://other.test/')).toBeNull();
+  });
+
   it('accepts http only for the configured local server and shares only same-origin https URLs', () => {
     expect(readPageMessage({ data, url: 'http://localhost:3340/' }, 'http://localhost:3340')).not.toBeNull();
     expect(readPageMessage({ data, url: 'http://realti.test/' }, 'http://realti.test')).toBeNull();

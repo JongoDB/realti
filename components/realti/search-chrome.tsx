@@ -38,6 +38,8 @@ export function SearchChrome({
 }) {
   const path = usePathname() ?? "";
   const phoneFrame = !isSubPage(searchId, path);
+  const peopleHref = `/s/${searchId}/members`;
+  const peopleCurrent = path === peopleHref || path.startsWith(`${peopleHref}/`);
   const items = searchNavItems(searchId, path, { offers, offersBadge });
   const nav = phoneFrame ? items : null;
   return (
@@ -53,7 +55,7 @@ export function SearchChrome({
         className="hidden lg:block"
       />
       {phoneFrame ? (
-        <AppHeader user={user} searchId={searchId} allSearches={allSearches} people={people} className="lg:hidden" />
+        <AppHeader user={user} searchId={searchId} allSearches={allSearches} people={people} peopleCurrent={peopleCurrent} className="lg:hidden" />
       ) : null}
       <FramedSearch searchId={searchId} hiddenPhoneChrome={phoneFrame ? null : { user, allSearches, offers, offersBadge, people }}>
         {children}

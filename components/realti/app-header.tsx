@@ -14,12 +14,14 @@ export function AppHeader({
   searchId,
   allSearches = false,
   people = [],
+  peopleCurrent = false,
   className,
 }: {
   user: AccountUser;
   searchId?: string | null;
   allSearches?: boolean;
   people?: readonly PeopleAvatar[];
+  peopleCurrent?: boolean;
   className?: string;
 }) {
   // viewportFit is cover, so in landscape the notch side needs the safe-area inset.
@@ -35,7 +37,7 @@ export function AppHeader({
       <div className="flex items-center gap-1">
         {searchId ? (
           <Button asChild variant="ghost" className="h-11 min-w-11 px-2">
-            <Link href={`/s/${searchId}/members`} aria-label={frameCopy.tabs.people}>
+            <Link href={`/s/${searchId}/members`} aria-label={frameCopy.tabs.people} aria-current={peopleCurrent ? "page" : undefined}>
               {people.length ? (
                 <span aria-hidden="true" className="flex -space-x-1">
                   {people.slice(0, 3).map(person => <Avatar key={person.id} id={person.id} name={person.name} size="sm" className="ring-2 ring-ground" />)}
