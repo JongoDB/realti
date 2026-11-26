@@ -2346,10 +2346,10 @@
       "replacesRuleIds": []
     },
     {
-      "ruleId": "PA.municipality.4210160000.transfer",
+      "ruleId": "PA.municipality.4210160000.transfer-review",
       "version": 1,
-      "statement": "Estimate the Philadelphia municipal transfer-tax component separately from state and school components.",
-      "reason": "Buyer and seller may each be liable for the full tax. The split estimates their allocation; it does not limit the collector's rights. The certified ordinance sets the municipal rate at 3.578% for transactions from July 1, 2025. Title must confirm the separate local taxable base, current amendments, exemptions and agreement. No legal buyer/seller split or local exemption is established by this candidate; equal division is a separately cited customary estimate. The state family attestation cannot waive this line. This municipal levy does not establish a separate school zero.",
+      "statement": "Philadelphia municipal transfer tax: Not on file. Ask your title company.",
+      "reason": "The certified rate-setting ordinance alone does not establish independent enabling power. The actual Sterling Act provision (53 P.S. 15971) was not captured: official public text endpoints returned document-not-found pages. LTEA’s enumerated cities do not include first-class cities. Ask your title company to establish the independent enabling provision, current municipal levy, commencement, allocation and exclusions. This is not an operative tax or a zero. The state family attestation establishes no local waiver, and no additional-school-tax decision is on file.",
       "appliesWhen": {
         "all": []
       },
@@ -2368,69 +2368,30 @@
           "quote": "three and five hundred seventy-eight thousandths percent (3.578%) for the period commencing July 1, 2025 and thereafter."
         },
         {
-          "sourceId": "PA.public.tax-allocation",
-          "snapshotHash": "b99fbe97c34ffa517398877ed23fb5e842e6097744dd69a78a2a4edde56e5561",
+          "sourceId": "PA.public.local-transfer-authority",
+          "snapshotHash": "191b167c89f220eaf426994dd2672b0d3d2ea81babd0f524828eec027e983818",
           "locator": {
-            "section": "Realty Transfer Tax Bulletin 2022-01, IV.C",
+            "section": "LTEA section 301.1(a), enumerated municipal classes",
             "page": null
           },
-          "quote": "divide the obligation to pay the State and Local RTT tax liability equally among themselves."
-        },
-        {
-          "sourceId": "PA.public.tax-allocation",
-          "snapshotHash": "b99fbe97c34ffa517398877ed23fb5e842e6097744dd69a78a2a4edde56e5561",
-          "locator": {
-            "section": "Realty Transfer Tax Bulletin 2022-01, IV.C",
-            "page": null
-          },
-          "quote": "the parties can contractually allocate the State and Local RTT liability amongst themselves as they agree."
+          "quote": "cities of the second class, cities of the second class A, cities of the third class"
         }
       ],
-      "effectiveFrom": "2025-07-01",
+      "effectiveFrom": null,
       "effectiveTo": null,
-      "effectiveDateBasis": "Certified Bill 250211, Philadelphia Code 19-1403(1)(j), physical page 1, establishes July 1, 2025 and thereafter. SECTION 2 on physical page 2 applies to transactions on or after that date. Enactment record and physical page 3 certify June 12 passage and June 13, 2025 mayoral signature. Later amendments remain for owner review.",
-      "effectiveAt": {
-        "eventKey": "events.closingPlanned"
-      },
+      "effectiveDateBasis": "Independent enabling authority and its material effective basis remain Not on file. The certified municipal ordinance is retained as context only; metadata identifying the Sterling Act is not statutory power text.",
+      "effectiveAt": "as_of",
       "lastVerifiedAt": null,
       "status": "AI-drafted",
       "reviewer": null,
-      "authorityKind": "law",
+      "authorityKind": "explanation",
       "topic": "taxes",
       "phase": "closing",
       "askRole": "title",
       "effect": {
-        "kind": "tax",
-        "componentId": "PA.municipality.4210160000.transfer",
-        "taxKind": "transfer",
-        "scope": {
-          "state": "PA",
-          "countySubdivisionGeoid": "4210160000"
-        },
-        "basis": {
-          "fact": "money.localTransferTaxable"
-        },
-        "effectiveDateEvent": "events.closingPlanned",
-        "formula": {
-          "kind": "rate",
-          "numerator": 3578,
-          "denominator": 100000
-        },
-        "roundCents": "half_up",
-        "liability": null,
-        "customarySplit": {
-          "buyerNumerator": 1,
-          "sellerNumerator": 1,
-          "denominator": 2,
-          "remainderTo": "seller"
-        },
-        "negotiatedBuyerBpsFact": "terms.municipalTransferBuyerBps",
-        "exemptions": [],
-        "combination": {
-          "groupId": "PA.transfer",
-          "mode": "add",
-          "replacesComponentIds": []
-        }
+        "kind": "task",
+        "label": "Philadelphia municipal transfer tax: Not on file. Ask your title company.",
+        "requiredDocumentCode": null
       },
       "replacesRuleIds": []
     },
@@ -2981,7 +2942,7 @@
       "ruleId": "PA.municipality.4200361000.transfer-review",
       "version": 1,
       "statement": "Pittsburgh municipal transfer tax: Not on file. Ask your title company.",
-      "reason": "Official municipal and collector sources conflict. No rate has been selected; applicable current enactment and commencement remain Not on file. Confirm actual authority, separately evidenced local taxable base, rate, commencement, allocation and exemptions. Missing data is not zero, and the state family attestation alone establishes no local waiver.",
+      "reason": "The City Finance guidance lists 2% municipal while the Allegheny County collector table lists 3% municipal. Both actual government guidance snapshots are pinned here; neither establishes an operative levy or commencement. Ask your title company to reconcile actual enacted authority, the municipal component, applicable district, commencement, base, allocation and exclusions. Missing data is not zero, and the state family attestation grants no local waiver.",
       "appliesWhen": {
         "in": [
           "terms.stage",
@@ -3022,6 +2983,24 @@
             "page": null
           },
           "quote": "(5) On the transfer of real property, one percent."
+        },
+        {
+          "sourceId": "PA.public.allegheny-transfer-guidance",
+          "snapshotHash": "dbcab15d9160f17ec2ff0a5f093af0761b0866d2593d318daef46bded3a38211",
+          "locator": {
+            "section": "Local Tax Rates, Pittsburgh municipal and district rows",
+            "page": null
+          },
+          "quote": "Pittsburgh, City of 3% Pittsburgh School District 1%"
+        },
+        {
+          "sourceId": "PA.public.pittsburgh-finance-guidance",
+          "snapshotHash": "ab5980edc58b17b69282b11c1d694b8bcb5e73e6a98f11ea2122a312045e699d",
+          "locator": {
+            "section": "Realty Transfer, Tax Rates",
+            "page": null
+          },
+          "quote": "Tax Rates 2% City of Pittsburgh; 1% School District of Pittsburgh; 1% Commonwealth of Pennsylvania"
         }
       ],
       "effectiveFrom": null,
@@ -4253,6 +4232,38 @@
           "pages": [
             1
           ]
+        }
+      ]
+    },
+    {
+      "sourceId": "PA.public.allegheny-transfer-guidance",
+      "url": "https://www.alleghenycounty.us/Services/Property-Assessments-and-Real-Estate/Realty-Transfer-Taxes/Local-Tax-Rates",
+      "publisher": "Allegheny County",
+      "rights": "public_government",
+      "permissionNotes": "Short actual official guidance only, not enacted law or operative taxing authority. Rights pending owner review before import; no private data or editorial source notes.",
+      "synthetic": false,
+      "snapshots": [
+        {
+          "text": "Local Realty Transfer Tax Rates\n\nPittsburgh, City of 3% Baldwin-Whitehall School District ½%\n\nPittsburgh, City of 3% Pittsburgh School District 1%\n",
+          "hash": "dbcab15d9160f17ec2ff0a5f093af0761b0866d2593d318daef46bded3a38211",
+          "retrievedAt": "2026-11-26T16:49:32.931003Z",
+          "pages": []
+        }
+      ]
+    },
+    {
+      "sourceId": "PA.public.pittsburgh-finance-guidance",
+      "url": "https://www.pittsburghpa.gov/City-Government/Finance-Budget/Taxes",
+      "publisher": "City of Pittsburgh",
+      "rights": "public_government",
+      "permissionNotes": "Short actual official guidance only, not enacted law or operative taxing authority. Rights pending owner review before import; no private data or editorial source notes.",
+      "synthetic": false,
+      "snapshots": [
+        {
+          "text": "Realty Transfer\n\nTax Rates 2% City of Pittsburgh; 1% School District of Pittsburgh; 1% Commonwealth of Pennsylvania\n",
+          "hash": "ab5980edc58b17b69282b11c1d694b8bcb5e73e6a98f11ea2122a312045e699d",
+          "retrievedAt": "2026-11-26T16:49:33.297225Z",
+          "pages": []
         }
       ]
     }
@@ -6585,29 +6596,6 @@
           }
         ],
         "reason": "Only the state transfer component, with the specifically title-confirmed statutory family-transfer exclusion, is covered by this row. This supplies no local exemption, zero, recording/excise decision or complete costs."
-      },
-      {
-        "scope": {
-          "state": "PA",
-          "countySubdivisionGeoid": "4210160000"
-        },
-        "taxKind": "transfer",
-        "componentIds": [
-          "PA.municipality.4210160000.transfer"
-        ],
-        "zero": false,
-        "citations": [
-          {
-            "sourceId": "PA.public.philadelphia-transfer",
-            "snapshotHash": "5a138f8d1b24d0c21d5dc9838e8c856c13bab42838916f9cf0ba501cbd931f70",
-            "locator": {
-              "section": "Certified Bill 250211, Philadelphia Code 19-1403(1)(j), new matter",
-              "page": 1
-            },
-            "quote": "three and five hundred seventy-eight thousandths percent (3.578%) for the period commencing July 1, 2025 and thereafter."
-          }
-        ],
-        "reason": "Certified Philadelphia municipal levy only. No separate school zero, local exemption, complete tax/cost coverage or current in-use measurement is asserted."
       }
     ],
     "localTopics": [
@@ -6629,7 +6617,7 @@
     {
       "key": "local_costs",
       "status": "pending",
-      "reason": "Actual in-use municipality/district inventory is unmeasured. State transfer and one certified Philadelphia municipal component are candidates only; school zeros, local dates, bases, exemptions and the Pittsburgh official-source conflict remain unresolved. Empty inventory cannot pass.",
+      "reason": "Actual in-use municipality/district inventory is unmeasured. Only the state transfer component is an operative candidate; Philadelphia enabling power, local dates, bases, exemptions, school zeros and the Pittsburgh official-source conflict remain unresolved. Empty inventory cannot pass.",
       "source": null,
       "reviewer": null,
       "reviewedAt": null

@@ -150,3 +150,67 @@ describe("docs/specs/state-pa.md — exact-locality evidence freshness", () => {
     expect((await read()).complete).toBe(true);
   });
 });
+
+describe("docs/specs/state-pa.md — Census projection privacy allowlist", () => {
+  it("preserves the UUID probe: a malformed unified ID cannot pass through valid split schools", async () => {
+    const { createCoverageReport } = await import("../../scripts/state-rules/coverage-report");
+    const snapshot = completeSnapshot(), row = snapshot.homes[0];
+    const privateId = "57d67be8-2a25-4e88-b2d4-5b5081a25e20";
+    row.id = privateId; row.unifiedSchoolDistrictGeoid = privateId;
+    row.elementarySchoolDistrictGeoid = "4200001"; row.secondarySchoolDistrictGeoid = "4200002";
+    const result = await createCoverageReport({ readSnapshot: async () => snapshot }, { clock: () => now });
+    expect(result).toMatchObject({ counts: { resolved: 0, unresolved: 1 }, tuples: [], complete: false });
+    expect(JSON.stringify(result)).not.toContain(privateId);
+  });
+  it("rejects malformed populated identifiers independently of another valid school path", async () => {
+    const { createCoverageReport } = await import("../../scripts/state-rules/coverage-report");
+    const ids = ["jurisdictionState", "stateFips", "countyFips", "countySubdivisionGeoid", "placeGeoid", "censusTractGeoid", "unifiedSchoolDistrictGeoid", "elementarySchoolDistrictGeoid", "secondarySchoolDistrictGeoid"];
+    const malformed = ["", "user_private_identifier", "abc@example.invalid", "555-0100", "123 Private Street", ...Array.from({ length: 8 }, (_, i) => `abcdef01-2345-${i + 1}678-9abc-0123456789ab`)];
+    for (const field of ids) for (const value of malformed) {
+      const snapshot = completeSnapshot(), row = snapshot.homes[0];
+      row.elementarySchoolDistrictGeoid = "4200001"; row.secondarySchoolDistrictGeoid = "4200002";
+      (row as unknown as Record<string, unknown>)[field] = value;
+      const result = await createCoverageReport({ readSnapshot: async () => snapshot }, { clock: () => now });
+      expect(result.counts.unresolved, field).toBe(1); expect(result.tuples, field).toEqual([]);
+      if (value) expect(JSON.stringify(result), field).not.toContain(value);
+    }
+    const mismatch = completeSnapshot(); mismatch.homes[0].stateFips = "24";
+    expect((await createCoverageReport({ readSnapshot: async () => mismatch }, { clock: () => now })).counts.unresolved).toBe(1);
+  });
+  it("fuzzes every projected label and metadata field without allowing opaque IDs or contact/address strings", async () => {
+    const { createCoverageReport } = await import("../../scripts/state-rules/coverage-report");
+    const hostile = ["user_private_identifier", "usr-private-id", "resource-private-id", "cm1234567890abcdefghijklmnop", "private@example.invalid", "(555) 555-0100", "Jane Doe 555-0100", "123 Private Street", ...Array.from({ length: 8 }, (_, i) => `abcdef01-2345-${i + 1}678-9abc-0123456789ab`)];
+    const fields = ["countyName", "countySubdivisionName", "placeName", "unifiedSchoolDistrictName", "elementarySchoolDistrictName", "secondarySchoolDistrictName", "censusTractName", "countySubdivisionLsadc", "countySubdivisionFuncstat", "placeKind"];
+    for (const field of fields) for (const value of hostile) {
+      const snapshot = completeSnapshot(); snapshot.homes[0].elementarySchoolDistrictGeoid = "4200001"; snapshot.homes[0].secondarySchoolDistrictGeoid = "4200002";
+      (snapshot.homes[0] as unknown as Record<string, unknown>)[field] = value;
+      const result = await createCoverageReport({ readSnapshot: async () => snapshot }, { clock: () => now });
+      expect(JSON.stringify(result), field).not.toContain(value);
+    }
+    for (const field of ["name", "id"] as const) for (const value of hostile) {
+      const snapshot = completeSnapshot(); snapshot.homes[0].jurisdictionLookup!.returnedVintage![field] = value;
+      const result = await createCoverageReport({ readSnapshot: async () => snapshot }, { clock: () => now });
+      expect(JSON.stringify(result), `vintage.${field}`).not.toContain(value);
+    }
+  });
+  it("normalizes parseable resolvedAt values and suppresses labels without a validated identifier", async () => {
+    const { createCoverageReport } = await import("../../scripts/state-rules/coverage-report");
+    const snapshot = completeSnapshot(), row = snapshot.homes[0];
+    row.jurisdictionLookup!.resolvedAt = "Thu, 26 Nov 2026 10:00:00 GMT (Jane Doe 555-0100)";
+    row.placeGeoid = null; row.placeName = "Unrelated Private Place"; row.jurisdictionLookup!.placeStatus = "not_in_place";
+    row.elementarySchoolDistrictGeoid = null; row.elementarySchoolDistrictName = "Unrelated Private School";
+    const result = await createCoverageReport({ readSnapshot: async () => snapshot }, { clock: () => now });
+    expect(result.tuples[0]).toMatchObject({ resolvedAt: "2026-11-26T10:00:00.000Z", placeName: null });
+    expect(JSON.stringify(result)).not.toMatch(/Jane Doe|555-0100|Unrelated Private/);
+  });
+  it("retains strictly formatted public Census labels when their identifiers are valid", async () => {
+    const { createCoverageReport } = await import("../../scripts/state-rules/coverage-report");
+    const snapshot = completeSnapshot(), row = snapshot.homes[0];
+    row.countyName = "Allegheny County"; row.countySubdivisionName = "Pittsburgh city"; row.placeName = "Pittsburgh city";
+    row.unifiedSchoolDistrictName = "Pittsburgh School District"; row.censusTractName = "Census Tract 201.00";
+    expect((await createCoverageReport({ readSnapshot: async () => snapshot }, { clock: () => now })).tuples[0])
+      .toMatchObject({ countyName: "Allegheny County", countySubdivisionName: "Pittsburgh city", placeName: "Pittsburgh city", schoolDistrictName: "Pittsburgh School District", tractName: "Census Tract 201.00", vintage: { name: "Census2020_Current", id: "4" } });
+    row.jurisdictionLookup!.returnedVintage!.name = "Census2020_Census2020";
+    expect((await createCoverageReport({ readSnapshot: async () => snapshot }, { clock: () => now })).tuples[0].vintage?.name).toBe("Census2020_Census2020");
+  });
+});

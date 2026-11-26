@@ -55,29 +55,34 @@ describe("docs/specs/state-pa.md — RLT-42 transfer release with evidenced rate
     expect(calculateTax(pack, effect, facts("ineligible"))).toMatchObject({ amountCents: 400_000, appliedExemption: null });
   });
 
-  it("does not infer a first-time waiver or apply the state family waiver to Philadelphia's separate levy", () => {
-    const pack = load(2), state = tax(pack, "PA.tax.transfer"), city = tax(pack, "PA.municipality.4210160000.transfer");
+  it("does not infer a first-time waiver or let a state waiver establish any unsupported local levy or exemption", () => {
+    const pack = load(2), state = tax(pack, "PA.tax.transfer");
     expect(calculateTax(pack, state, facts())).toMatchObject({ amountCents: 400_000, appliedExemption: null });
     const unknown = calculateTax(pack, state, facts("unknown"));
     expect(unknown).toMatchObject({ amountCents: 400_000, appliedExemption: null });
     expect(unknown.questions.join(" ")).toMatch(/title company/i);
     expect(calculateTax(pack, state, facts("eligible"))).toMatchObject({ amountCents: 0 });
-    expect(calculateTax(pack, city, facts("eligible"))).toMatchObject({ amountCents: 1_431_200, statutoryLiability: null, appliedExemption: null });
-    expect(city).toMatchObject({ basis: { fact: "money.localTransferTaxable" }, formula: { kind: "rate", numerator: 3578, denominator: 100000 },
-      liability: null, negotiatedBuyerBpsFact: "terms.municipalTransferBuyerBps", exemptions: [] });
+    expect(pack.rules.find(rule => rule.ruleId === "PA.municipality.4210160000.transfer")).toBeUndefined();
+    expect(pack.rules.find(rule => rule.ruleId === "PA.municipality.4210160000.transfer-review"))
+      .toMatchObject({ authorityKind: "explanation", effectiveFrom: null, effect: { kind: "task" } });
+    expect(pack.coverage.taxes.some(row => row.scope.countySubdivisionGeoid === "4210160000")).toBe(false);
+    // Explicitly synthetic local component: this is not Philadelphia evidence or an operative release row.
+    const local: Tax = { ...state, componentId: "fixture.synthetic-local", scope: { state: "PA", countySubdivisionGeoid: "4210160000" },
+      basis: { fact: "money.localTransferTaxable" }, formula: { kind: "rate", numerator: 1, denominator: 100 },
+      negotiatedBuyerBpsFact: "terms.municipalTransferBuyerBps", exemptions: [] };
+    expect(calculateTax(pack, local, facts("eligible"))).toMatchObject({ amountCents: 400_000, statutoryLiability: null, appliedExemption: null });
     const input = facts("ineligible"); input["terms.stateTransferBuyerBps"] = { value: 2500, provenance: "household_confirmed", asOf: at.toISOString() };
     expect(calculateTax(pack, state, input)).toMatchObject({ buyerCents: 100_000, sellerCents: 300_000, allocationBasis: "negotiated" });
-    expect(calculateTax(pack, city, input)).toMatchObject({ buyerCents: 715_600, sellerCents: 715_600 });
+    expect(calculateTax(pack, local, input)).toMatchObject({ buyerCents: 200_000, sellerCents: 200_000 });
   });
 
   it("publishes no unsupported local tax or zero and keeps Pittsburgh's two school districts as separate tasks", () => {
     const pack = load(2);
     expect(pack.rules.filter(rule => rule.effect.kind === "tax").map(rule => rule.ruleId).sort())
-      .toEqual(["PA.municipality.4210160000.transfer", "PA.tax.transfer"]);
+      .toEqual(["PA.tax.transfer"]);
     expect(pack.coverage.taxes.map(row => ({ scope: row.scope, components: row.componentIds, zero: row.zero })))
-      .toEqual([{ scope: { state: "PA" }, components: ["PA.state.transfer"], zero: false },
-        { scope: { state: "PA", countySubdivisionGeoid: "4210160000" }, components: ["PA.municipality.4210160000.transfer"], zero: false }]);
-    for (const id of ["PA.municipality.4200361000.transfer-review", "PA.school.unified.4219170.transfer-review", "PA.school.unified.4202970.transfer-review",
+      .toEqual([{ scope: { state: "PA" }, components: ["PA.state.transfer"], zero: false }]);
+    for (const id of ["PA.municipality.4210160000.transfer-review", "PA.municipality.4200361000.transfer-review", "PA.school.unified.4219170.transfer-review", "PA.school.unified.4202970.transfer-review",
       "PA.municipality.4200369584.transfer-review", "PA.school.unified.4221200.transfer-review", "PA.municipality.4204563264.transfer-review",
       "PA.school.unified.4219920.transfer-review", "PA.school.unified.4218990.transfer-review"])
       expect(pack.rules.find(rule => rule.ruleId === id)).toMatchObject({ effect: { kind: "task" }, effectiveFrom: null });
@@ -105,6 +110,54 @@ describe("docs/specs/state-pa.md — RLT-42 transfer release with evidenced rate
       expect(snapshot?.text).toContain(citation.quote);
     }
     expect(JSON.stringify(sidecar)).toMatch(/Pittsburgh[\s\S]*2%[\s\S]*3%|Pittsburgh[\s\S]*3%[\s\S]*2%/);
+  });
+
+  it("Philadelphia remains a cited gap when its independent enabling provision is unavailable", () => {
+    const pack = load(2), sidecar = evidence();
+    const row = pack.rules.find(rule => rule.ruleId === "PA.municipality.4210160000.transfer-review");
+    expect(row).toMatchObject({ scope: { state: "PA", countySubdivisionGeoid: "4210160000" }, authorityKind: "explanation", effectiveFrom: null, effect: { kind: "task" } });
+    expect(row?.reason).toMatch(/enabling|Sterling/i);
+    expect(row?.citations.some(citation => citation.sourceId === "PA.public.philadelphia-transfer")).toBe(true);
+    expect(sidecar.review.authorities).toEqual([]);
+    expect(sidecar.review.agreements).toEqual([]);
+    expect(sidecar.localResearch).toHaveProperty("enablingAuthorityGap");
+  });
+
+  it("Pittsburgh's explanatory conflict pins both actual conflicting government guidance snapshots", () => {
+    const pack = load(2);
+    const row = pack.rules.find(rule => rule.ruleId === "PA.municipality.4200361000.transfer-review")!;
+    expect(row).toMatchObject({ authorityKind: "explanation", effectiveFrom: null, effect: { kind: "task" } });
+    for (const [sourceId, rate] of [["PA.public.allegheny-transfer-guidance", "3%"], ["PA.public.pittsburgh-finance-guidance", "2%"]]) {
+      const citation = row.citations.find(citation => citation.sourceId === sourceId);
+      expect(citation, sourceId).toBeDefined();
+      const snapshot = pack.sources.find(source => source.sourceId === sourceId)?.snapshots.find(snapshot => snapshot.hash === citation?.snapshotHash);
+      expect(snapshot?.text).toContain(rate);
+      expect(snapshot?.text).toContain(citation?.quote);
+    }
+  });
+
+  it("every sidecar UTC receipt uses an explicit Z suffix", () => {
+    const receipts: unknown[] = [];
+    const walk = (value: unknown) => {
+      if (Array.isArray(value)) for (const child of value) walk(child);
+      else if (value && typeof value === "object") for (const [key, child] of Object.entries(value)) {
+        if (key === "checkedAtUtc") receipts.push(child);
+        else walk(child);
+      }
+    };
+    walk(evidence());
+    expect(receipts.length).toBeGreaterThan(0);
+    for (const receipt of receipts) expect(receipt).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/);
+  });
+
+  it("disclosure's two timestamped viewer URLs explicitly document their identical saved response bytes", () => {
+    const sidecar = evidence();
+    const source = sidecar.sources.find((row: { sourceId: string }) => row.sourceId === "PA.public.disclosure");
+    const receipts = ["?67&", "?83&"].map(prefix => sidecar.retrievals.find((row: { url: string }) => row.url.includes(`view-statute${prefix}`) && row.url.endsWith("ttl=68")));
+    for (const receipt of receipts) expect(receipt).toMatchObject({ status: 200, bytes: 2328678, rawSha256: "7d2cf7c5b36364ae1974035a17d9fc0bcd23150b2a44f44def9b246b35f8a055" });
+    expect(source.review).toMatch(/saved.*bodies.*byte.identical/i);
+    expect(source.review).toContain("?67");
+    expect(source.review).toContain("?83");
   });
 
   it("every real-release citation is a short exact excerpt of its unchanged pinned snapshot", () => {

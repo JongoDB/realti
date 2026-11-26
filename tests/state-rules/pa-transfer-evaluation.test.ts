@@ -14,28 +14,29 @@ function facts(extra: Record<string, unknown> = {}): Facts {
 // not record checks, confirmation or readiness for the real candidate.
 function engine() { const p = pack(); return createRuleEngine(p, p.rules.map(rule => ({ ruleId: rule.ruleId, version: rule.version, contentHash: ruleContentHash(rule), result: "pass" as const }))); }
 describe("docs/specs/state-pa.md — real release 2 through the generic engine", () => {
-  it("prices Philadelphia once by subdivision, keeps missing school/zero evidence visible and never claims full cash to close", () => {
+  it("keeps Philadelphia unpriced without independent power evidence and preserves missing school/zero evidence", () => {
     const result = engine().evaluateRules(facts(), "2026-11-26");
-    expect(result.taxes).toMatchObject({ totalCents: 1_831_200, label: "Known costs subtotal" });
-    expect(result.taxes!.lines.map(line => line.componentId).sort()).toEqual(["PA.municipality.4210160000.transfer", "PA.state.transfer"]);
+    expect(result.taxes).toMatchObject({ totalCents: 400_000, label: "Known costs subtotal" });
+    expect(result.taxes!.lines.map(line => line.componentId).sort()).toEqual(["PA.state.transfer"]);
     expect(result.taxes!.gaps.length).toBeGreaterThan(0); expect(result.readiness?.ready).toBe(false);
     expect(result.proposals.some(row => row.rule.ruleId === "PA.school.unified.4218990.transfer-review")).toBe(true);
     expect(result.taxes!.lines.every(line => line.statutoryLiability === null)).toBe(true);
   });
-  it("uses separate bases and preserves local tax when the state family transfer is waived", () => {
+  it("does not infer a local zero when the professionally eligible state family transfer is waived", () => {
     const result = engine().evaluateRules(facts({ "taxAttestations.paStateFamilyTransfer": "eligible", "money.localTransferTaxable": 20_000_000 }), "2026-11-26");
-    expect(result.taxes).toMatchObject({ totalCents: 715_600, label: "Known costs subtotal" });
+    expect(result.taxes).toMatchObject({ totalCents: 0, label: "Known costs subtotal" });
     expect(result.taxes!.lines.find(line => line.componentId === "PA.state.transfer")).toMatchObject({ amountCents: 0, appliedExemption: "paStateFamilyTransfer" });
-    expect(result.taxes!.lines.find(line => line.componentId === "PA.municipality.4210160000.transfer")).toMatchObject({ amountCents: 715_600, appliedExemption: null });
+    expect(result.taxes!.lines).toHaveLength(1); expect(result.taxes!.gaps.length).toBeGreaterThan(0);
+    expect(result.proposals.some(row => row.rule.ruleId === "PA.municipality.4210160000.transfer-review")).toBe(true);
   });
-  it("does not substitute an actual closing, a page date, or a known state base for a missing component input", () => {
+  it("uses only the planned closing for the priced state line and never prices uncaptured local components", () => {
     const missingBase = facts(); delete missingBase["money.localTransferTaxable"];
     const result = engine().evaluateRules(missingBase, "2026-11-26");
-    expect(result.taxes!.lines.find(line => line.componentId === "PA.municipality.4210160000.transfer")).toMatchObject({ amountCents: null });
+    expect(result.taxes!.lines.some(line => line.componentId === "PA.municipality.4210160000.transfer")).toBe(false);
     expect(result.taxes).toMatchObject({ totalCents: 400_000, label: "Known costs subtotal" });
     const missingPlanned = facts({ "events.closing": { on: "2026-12-15", at: null, zone: null } }); delete missingPlanned["events.closingPlanned"];
     const undated = engine().evaluateRules(missingPlanned, "2026-11-26");
-    for (const ruleId of ["PA.tax.transfer", "PA.municipality.4210160000.transfer"]) expect(undated.unknown).toContainEqual(expect.objectContaining({ ruleId, missing: expect.arrayContaining(["events.closingPlanned"]) }));
+    for (const ruleId of ["PA.tax.transfer"]) expect(undated.unknown).toContainEqual(expect.objectContaining({ ruleId, missing: expect.arrayContaining(["events.closingPlanned"]) }));
     expect(undated.proposals.filter(row => row.rule.effect.kind === "tax")).toEqual([]);
     const beforeCity = engine().evaluateRules(facts({ "events.closingPlanned": { on: "2025-06-30", at: null, zone: null } }), "2026-11-26");
     expect(beforeCity.taxes!.lines.map(line => line.componentId)).toEqual(["PA.state.transfer"]);
@@ -47,5 +48,15 @@ describe("docs/specs/state-pa.md — real release 2 through the generic engine",
     expect(schools).toEqual([`PA.school.unified.${district}.transfer-review`]);
     expect(result.proposals.find(row => row.rule.ruleId === `PA.school.unified.${district}.transfer-review`)).toMatchObject({ explanatoryOnly: true });
     expect(result.taxes!.gaps.length).toBeGreaterThan(0); expect(result.readiness?.ready).toBe(false);
+  });
+});
+
+describe("docs/specs/state-pa.md — independent enabling authority is required", () => {
+  it("Philadelphia remains a cited unpriced gap when only its levy and not its enabling authority is captured", () => {
+    const result = engine().evaluateRules(facts(), "2026-11-26");
+    expect(result.taxes!.lines.map(line => line.componentId)).toEqual(["PA.state.transfer"]);
+    expect(result.proposals.find(row => row.rule.ruleId === "PA.municipality.4210160000.transfer-review"))
+      .toMatchObject({ explanatoryOnly: true, rule: { effect: { kind: "task" }, effectiveFrom: null } });
+    expect(result.taxes).toMatchObject({ totalCents: 400_000, label: "Known costs subtotal" });
   });
 });
