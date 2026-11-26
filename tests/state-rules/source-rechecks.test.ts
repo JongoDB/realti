@@ -133,12 +133,21 @@ describe("docs/specs/state-rules.md: internal source rechecks use existing AI ga
     expect((await db.query("SELECT state FROM rule_review_items WHERE cause='source_changed'")).rows).toEqual([{ state: "pending" }, { state: "pending" }, { state: "pending" }]);
   });
 
-  it("does not dispatch an owner draft into a version already allocated to a retarget candidate", async () => {
-    const f = await prepared(), candidate = f.item.candidate;
-    expect(await api.draftRule(db, { userId: actorId, email: "owner@example.invalid" }, {
+  it("allocates retargeting after an existing owner draft without overwriting that draft", async () => {
+    const f = await sourceChangeFixture(db);
+    const candidate: Rule = { ...f.rule, version: 2, status: "AI-drafted", reviewer: null, lastVerifiedAt: null };
+    const ai = new MemoryRuleAI({ candidate, result: "pass", findings: [], path: "anthropic_zdr" });
+    const drafted = await api.draftRule(db, { userId: actorId, email: "owner@example.invalid" }, {
       requestId: crypto.randomUUID(), brief: { ruleId: candidate.ruleId, version: candidate.version, state: candidate.scope.state, topic: candidate.topic, phase: candidate.phase, askRole: candidate.askRole, effectKind: candidate.effect.kind, facts: f.pack.facts },
       selections: [{ sourceId: f.sourceId, snapshotHash: candidate.citations[0].snapshotHash, firstParagraph: 1, lastParagraph: 1 }], budgetBucket: "monthly",
-    }, { ...env, RULES_ADMIN_EMAIL: "owner@example.invalid" }, f.ai)).toMatchObject({ ok: false, code: "version_exists" });
-    expect(f.ai.calls).toEqual([]);
+    }, { ...env, RULES_ADMIN_EMAIL: "owner@example.invalid" }, ai);
+    expect(drafted).toMatchObject({ ok: true });
+    if (!drafted.ok || !drafted.itemId) throw new Error("Owner draft was not persisted");
+    const ownerDraft = (await db.query("SELECT * FROM rule_review_items WHERE id=$1", [drafted.itemId])).rows;
+    expect((await changeSource(db, f)).result.status).toBe("success");
+    expect((await db.query("SELECT * FROM rule_review_items WHERE id=$1", [drafted.itemId])).rows).toEqual(ownerDraft);
+    expect((await db.query("SELECT version,context->>'origin' AS origin FROM rule_review_items WHERE cause='candidate' ORDER BY version")).rows).toEqual([{ version: 2, origin: null }, { version: 3, origin: "recheck" }]);
+    expect((await db.query("SELECT version FROM state_rule_versions")).rows).toEqual([{ version: 1 }]);
+    expect(ai.calls.map(call => call.stage)).toEqual(["draft"]);
   });
 });

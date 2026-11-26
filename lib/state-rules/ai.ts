@@ -174,9 +174,6 @@ async function run(db:RulesConnection,principal:Principal,work:Work,env:Environm
     if(!origin.rows.length)return {ok:false as const,code:"allowance_scope"};
    }
   }
-  // Preserve existing retry/allowance errors before rejecting a distinct draft
-  // whose requested version was allocated to another review candidate.
-  if(work.stage==="draft"&&(await db.query("SELECT id FROM rule_review_items WHERE rule_id=$1 AND version=$2 AND cause='candidate' LIMIT 1",[work.input.brief.ruleId,work.input.brief.version])).rows.length)return {ok:false as const,code:"version_exists"};
   let wire;
   try{wire=work.stage==="draft"?prepareDraftRequest(work.input.brief,sections,1,available.path!):prepareCheckRequest(selected!.rule,sections,available.path!);}
   catch(error){const code=error instanceof AIError?error.code:"invalid_input";await queueFailure(db,work.stage==="draft"?work.input.brief:selected!.rule,code,workHash,work.stage,now);return {ok:false as const,code};}
@@ -213,8 +210,7 @@ async function run(db:RulesConnection,principal:Principal,work:Work,env:Environm
     // Complete quote/source validation uses persisted evidence, not model source objects.
     const evidence=await evidenceForRule(db,candidate,context,new Date());if(!evidence.ok)throw new AIError("invalid_output",metadata);
     await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,38))",[candidate.ruleId]);
-    if((await db.query(`SELECT rule_id FROM state_rule_versions WHERE rule_id=$1 AND version=$2
-     UNION ALL SELECT rule_id FROM rule_review_items WHERE rule_id=$1 AND version=$2 AND cause='candidate' LIMIT 1`,[candidate.ruleId,candidate.version])).rows.length)throw new AIError("invalid_output",metadata);
+    if((await db.query("SELECT rule_id FROM state_rule_versions WHERE rule_id=$1 AND version=$2 LIMIT 1",[candidate.ruleId,candidate.version])).rows.length)throw new AIError("invalid_output",metadata);
 
     itemId=(await db.query<{id:string}>(`INSERT INTO rule_review_items(rule_id,version,cause,dedupe_key,candidate,context,content_hash,evidence_hash,created_at,updated_at)
      VALUES($1,$2,'candidate',$3,$4,$5,$6,$7,$8,$8) RETURNING id`,[candidate.ruleId,candidate.version,`candidate:${workHash}`,JSON.stringify(candidate),JSON.stringify(context),ruleContentHash(candidate),evidence.evidenceHash,now])).rows[0].id;
