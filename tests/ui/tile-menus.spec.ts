@@ -51,7 +51,7 @@ test.describe("docs/specs/search-management.md", () => {
       await page.goto(`/s/${seeded.searchId}`);
       const card = page.getByRole("article", { name: "2210 Brantley Rd", exact: true });
       const more = card.getByRole("button", { name: "More actions for 2210 Brantley Rd" });
-      const expected = ["Open home", "Open in new tab", "Open on Zillow", "Copy address", ...(role === "buyer" ? ["Edit facts", "Select", "Remove home"] : [])];
+      const expected = ["Open home", "Open in new tab", ...(role === "buyer" ? ["View Plan for this home"] : []), "Open on Zillow", "Copy address", ...(role === "buyer" ? ["Edit facts", "Select", "Remove home"] : [])];
 
       await hold(page, card.getByText("$439,900", { exact: true }));
       await page.getByRole("menu").evaluate((element) => Promise.allSettled(element.getAnimations().map((animation) => animation.finished)));
@@ -87,7 +87,7 @@ test.describe("docs/specs/search-management.md", () => {
       await page.keyboard.press("Enter");
       const household = role === "buyer" || role === "partner";
       await expect(page.getByRole("menuitem")).toHaveText([
-        "Open home", "Open in new tab", "Open on Zillow", "Copy address",
+        "Open home", "Open in new tab", ...(role === "family" ? [] : ["View Plan for this home"]), "Open on Zillow", "Copy address",
         ...(household ? ["Edit facts", "Select", "Remove home"] : []),
       ]);
       await expect(page.getByRole("menuitem", { name: "Open in new tab", exact: true })).toHaveAttribute("target", "_blank");
