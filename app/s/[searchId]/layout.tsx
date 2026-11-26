@@ -12,7 +12,7 @@ import { PasskeyOffer } from "@/components/realti/passkey-offer";
 import { SearchChrome } from "@/components/realti/search-chrome";
 import { isFreshSession } from "@/lib/auth";
 import { readRenderMemberState, requireRenderMember } from "@/lib/authz";
-import { countSentIntents } from "@/lib/searches/counts";
+import { readSearchNativeNav } from "@/lib/searches/native-nav";
 import { redirectsHome } from "@/lib/searches/switcher";
 import { personName } from "@/lib/names";
 
@@ -38,14 +38,13 @@ export default async function SearchLayout({
   if (!session || !access?.ok) return <div className="min-h-dvh">{children}</div>;
 
   const shell = isNativeShell((await headers()).get("user-agent"));
-  const role = access.role;
-  const offers = role !== "family";
-  const [searchName, offersBadge, switcher, members] = await Promise.all([
+  const [searchName, navigation, switcher, members] = await Promise.all([
     getRenderSearchName(searchId),
-    role === "realtor" ? countSentIntents(searchId) : undefined,
+    readSearchNativeNav(searchId, access.role),
     listRenderSearchSwitcher(session.user.id),
     listRenderMembers(searchId),
   ]);
+  const { offers, offersBadge } = navigation.options;
   const user = { id: session.user.id, name: session.user.name, email: session.user.email };
   // "/" sends an owner with no other active membership straight to their search (app/page.tsx),
   // so All searches would loop for them. Everyone else gets the list there.

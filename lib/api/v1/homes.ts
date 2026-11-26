@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { apiResponseSchema } from "./common";
+import { navItemsResponseSchema } from "../../native/bridge";
 
 // Path syntax belongs to the commands: malformed UUIDs retain their not_found result.
 export const homesParamsSchema = z.strictObject({ searchId: z.string() });
@@ -87,6 +88,7 @@ export const homesListStateSchema = z.object({
 export const homesListDataSchema = z.object({
   searchId: z.string(),
   searchName: z.string(),
+  nav: navItemsResponseSchema.optional(),
   viewer: personSchema,
   state: homesListStateSchema,
   homes: z.array(homeCardSchema),

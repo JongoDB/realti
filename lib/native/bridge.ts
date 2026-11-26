@@ -16,6 +16,15 @@ export const navItemSchema = z.strictObject({
   badge: z.number().int().positive().optional(),
 });
 export type NavItem = z.infer<typeof navItemSchema>;
+// API responses may add future keys and fields. Keep the page-message schema
+// strict below; only known response items count toward the phone's five slots.
+export const navItemsResponseSchema = z.preprocess(value => {
+  if (!Array.isArray(value)) return value;
+  return value.filter(item => {
+    if (typeof item !== "object" || item === null || !("key" in item) || typeof item.key !== "string") return true;
+    return navItemSchema.shape.key.safeParse(item.key).success;
+  });
+}, z.array(navItemSchema.strip()).max(5).refine(items => new Set(items.map(item => item.key)).size === items.length, "Duplicate navigation key"));
 export const hapticKindSchema = z.enum(["selection", "light", "medium", "success", "error"]);
 export type HapticKind = z.infer<typeof hapticKindSchema>;
 

@@ -10,6 +10,7 @@ import { listHomes } from "../../homes/commands";
 import { groupHomes } from "../../homes/group-list";
 import { getSearchName, listMembers } from "../../members";
 import { personName } from "../../names";
+import { readSearchNativeNav } from "../../searches/native-nav";
 import { homeTileActions } from "../../tile-actions";
 import type { HomesListData } from "./homes";
 
@@ -18,8 +19,9 @@ const roleOrder: Record<Role, number> = { buyer: 0, partner: 1, family: 2, realt
 export async function readHomesList(actorUserId: string | null, searchId: string, query: Record<string, string | string[]>) {
   const access = await requireMember(actorUserId, searchId);
   if (!access.ok) return access;
-  const [listed, searchName, savedBrief, memberRows] = await Promise.all([
+  const [listed, searchName, savedBrief, memberRows, navigation] = await Promise.all([
     listHomes(access.userId, searchId), getSearchName(searchId), readBrief(searchId), listMembers(searchId),
+    readSearchNativeNav(searchId, access.role),
   ]);
   if (!listed.ok) return listed;
   if (searchName == null) return { ok: false as const, code: "not_found" as const };
@@ -47,6 +49,7 @@ export async function readHomesList(actorUserId: string | null, searchId: string
     ok: true as const,
     searchId,
     searchName,
+    nav: navigation.nav,
     viewer: { userId: access.userId, name: members.find(member => member.userId === access.userId)?.name ?? "", role: access.role },
     state,
     homes,
