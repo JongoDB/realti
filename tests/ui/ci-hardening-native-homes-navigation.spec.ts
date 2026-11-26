@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { nativeNavigationScript } from '../../mobile/src/shell/routes';
+import { nativeNavigationScript } from '../../lib/native/routes';
 import { detailCopy } from '../../lib/copy/detail';
 import { appOrigin } from './env.mjs';
 import { seedHousehold } from './session';
