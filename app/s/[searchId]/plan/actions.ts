@@ -16,8 +16,8 @@ async function run(searchId: string, input: unknown, command: "build" | "refresh
       revalidatePath(`/s/${searchId}/plan/intake`);
     }
     return result;
-  } catch {
-    logEvent({ level: "error", msg: "plan generation failed", event: "plan.failed", searchId });
+  } catch (error) {
+    logEvent({ level: "error", msg: "plan generation failed", event: "plan.failed", searchId, error });
     return { ok: false as const, code: "failed" as const };
   }
 }
