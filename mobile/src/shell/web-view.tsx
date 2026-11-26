@@ -13,6 +13,9 @@ import { navigationPolicy, type NavigationRequest } from './navigation-policy';
 import { TabBar } from './tab-bar';
 import { HybridHistory, nativeNavigationScript, nativeRoute, type HistoryPosition, type HybridEntry } from './routes';
 import { nativeHomesCopy } from '../../../lib/copy/native';
+import { buildConfig } from '../config/build';
+import { smokeCspFlushScript, smokeCspScript } from './smoke-csp';
+import { smokeCspRecorder } from './smoke-csp-native';
 
 export type NativePageOptions = {
   path: string;
@@ -46,6 +49,8 @@ function documentPath(value: string) {
   return `${url.pathname}${url.search}`;
 }
 export function ShellWebView({ source, navigation, origin, version, build, login, incoming, unauthorized, recordPage, addPasskey, refreshRequest, retryHandoff, committed, renderNativePage }: Props) {
+  const cspScript = buildConfig.serverOrigin === origin ? smokeCspScript(buildConfig) : undefined;
+  const beforeContent = [cspScript, renderNativePage ? nativeNavigationScript(origin) : undefined].filter(Boolean).join('\n') || undefined;
   const webView = useRef<WebView<unknown>>(null);
   const insets = useSafeAreaInsets();
   const [nav, setNav] = useState<NavItem[] | null>(null);
@@ -83,6 +88,14 @@ export function ShellWebView({ source, navigation, origin, version, build, login
   const pendingWebMode = useRef<'push' | 'replace'>('push');
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
   const lastHistoryHint = useRef<HistoryHint | null>(null);
+  useEffect(() => {
+    if (!cspScript) return;
+    return smokeCspRecorder.registerBarrier(checkpoint => {
+      if (!webView.current || failedLoad.current || download.current !== null || webProcessLost.current) return false;
+      webView.current?.injectJavaScript(smokeCspFlushScript(checkpoint));
+      return true;
+    });
+  }, [cspScript]);
   const updateBackTarget = useCallback(() => {
     const previous = history.current.previousPage();
     setBackTarget(previous && previous.kind !== history.current.current()?.kind ? previous : null);
@@ -374,13 +387,14 @@ export function ShellWebView({ source, navigation, origin, version, build, login
           if (!nativePage && backTarget?.kind === 'native' && start && event.nativeEvent.pageX - start.x >= 80 && Math.abs(event.nativeEvent.pageY - start.y) <= 60) back();
         }}>
       <WebView<unknown> key={webGeneration} ref={webView} testID="realti-web-view" style={{ flex: 1 }} source={webSource}
-        injectedJavaScriptBeforeContentLoaded={renderNativePage ? nativeNavigationScript(origin) : undefined}
+        injectedJavaScriptBeforeContentLoaded={beforeContent}
         originWhitelist={['*']} contentInsetAdjustmentBehavior="never" cacheEnabled={false}
         allowsBackForwardNavigationGestures={!nativePage && backTarget?.kind !== 'native'} pullToRefreshEnabled allowsLinkPreview={false}
         javaScriptCanOpenWindowsAutomatically={false} applicationNameForUserAgent={`RealtiApp/${version} (${build})`}
         onShouldStartLoadWithRequest={request => navigate(request)}
         onOpenWindow={({ nativeEvent }) => { navigate({ url: nativeEvent.targetUrl, newWindow: true }); }}
         onMessage={({ nativeEvent }) => {
+          if (buildConfig.serverOrigin === origin && smokeCspRecorder.capture(nativeEvent)) return;
           const message = readPageMessage(nativeEvent, origin);
           if (!message) return;
           switch (message.type) {

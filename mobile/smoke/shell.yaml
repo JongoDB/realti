@@ -1,8 +1,5 @@
 appId: com.jongodb.realti
 ---
-# Continue from the measured native-home-detail phase, without restarting the app.
-# Center scrolling links before activation so the shell's clipped edges can't receive the tap.
-- runFlow: homes-list.yaml
 # A fresh process must recover the native session from SecureStore without signing in again.
 - stopApp
 - launchApp:
