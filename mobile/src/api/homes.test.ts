@@ -37,6 +37,14 @@ describe('docs/specs/native-apps.md · native homes API client', () => {
     expect(sent.has('origin')).toBe(false);
   });
 
+  it('drops invalid navigation without losing the homes list or blocking the badge-free fallback', async () => {
+    const data = homesFixture();
+    transport.mockResolvedValue(json({ ok: true, data: { ...data, nav: [{ key: 'homes', label: 'Homes', current: true, href: 'https://evil.test/' }] } }));
+    const loaded = await createHomesClient(options).load(root);
+    expect(loaded.nav).toBeUndefined();
+    expect(loaded.homes).toEqual(data.homes);
+  });
+
   it('refreshes the stored cookie on every request and discards caller cookie and Origin headers', async () => {
     transport.mockImplementation(async () => json({ ok: true, data: homesFixture() }));
     const client = createHomesClient({ ...options, headers: { ...headers, cOoKiE: 'stale-private', oRiGiN: origin } });
