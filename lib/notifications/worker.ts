@@ -8,6 +8,7 @@ import { databaseNow, lockMailRuntime, type MailRuntimeSubset } from "../email/m
 import type { DomainTx } from "../plans/commands";
 import { claimNotificationRun, dispatchEnvelope, queueDailyEnvelope, type EnvelopeDependencies } from "./envelopes";
 import { evaluateReminder, readReminderGroup, ReminderScanInterrupted } from "./reminders";
+import { evaluateDigest, DigestScanInterrupted } from "./digest";
 import { notificationScanRange, notificationScanStart, SCAN_COMPLETE, SCAN_WRAP } from "./scan-order";
 
 export type NotificationWorkerDependencies = {
@@ -60,10 +61,12 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
   const canDiscover = () => remaining() > discoveryReserve && enabled();
   const canEvaluate = () => dispatching ? canDispatch() : canDiscover();
   const foundation: EnvelopeDependencies = {
-    transport: deps.transport, now: deps.now, random: deps.random, canDispatch,
+    transport: deps.transport, now: deps.now, random: deps.random, canDispatch, digestLifecycle: true, continueDigestScan: canEvaluate,
     evaluate: async (tx, opportunity) => {
       if (!canEvaluate()) throw new ReminderScanInterrupted();
-      const evaluation = await evaluateReminder(tx, opportunity, await moment(tx));
+      const evaluation = opportunity.kind === "digest"
+        ? await evaluateDigest(tx, opportunity, await moment(tx), canEvaluate)
+        : await evaluateReminder(tx, opportunity, await moment(tx));
       if (!canEvaluate()) throw new ReminderScanInterrupted();
       return evaluation;
     },
@@ -122,7 +125,7 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
         break;
       }
       const page = await getDb().select({ id: preferences.id }).from(preferences)
-        .where(and(eq(preferences.reminders, true), range.atLeast ? gte(preferences.id, range.atLeast) : undefined,
+        .where(and(or(eq(preferences.reminders, true), eq(preferences.digest, true)), range.atLeast ? gte(preferences.id, range.atLeast) : undefined,
           range.after ? gt(preferences.id, range.after) : undefined, range.before ? lt(preferences.id, range.before) : undefined))
         .orderBy(preferences.id).limit(pageSize);
       if (!page.length) {
@@ -139,15 +142,21 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
             const [runtime] = await tx.select().from(runtimeTable).where(eq(runtimeTable.id, 1));
             const now = await moment(tx);
             if (!runtime || !owns(runtime, now) || now.toISOString().slice(0, 10) !== batchOn) return { stale: true as const };
-            return { group: await readReminderGroup(tx, pref.id, now, canDiscover) };
+            const [current] = await tx.select({ searchId: preferences.searchId, userId: preferences.userId, digest: preferences.digest })
+              .from(preferences).where(eq(preferences.id, pref.id));
+            return { group: await readReminderGroup(tx, pref.id, now, canDiscover), current };
           });
           if ("stale" in group) { result.code = "stale"; return result; }
           if (!canDiscover()) break discovery;
-          if (group.group) await queueDailyEnvelope(group.group, foundation);
+          if (group.group || group.current?.digest) await queueDailyEnvelope({
+            searchId: group.group?.searchId ?? group.current!.searchId,
+            userId: group.group?.userId ?? group.current!.userId,
+            batchOn: batchOn!, opportunities: group.group?.opportunities ?? [], includeDigest: true,
+          }, foundation);
           if (!await checkpoint(pref.id)) { result.code = "stale"; return result; }
           cursor = pref.id; result.groups++;
         } catch (error) {
-          if (error instanceof ReminderScanInterrupted) break discovery;
+          if (error instanceof ReminderScanInterrupted || error instanceof DigestScanInterrupted) break discovery;
           throw error;
         }
       }
@@ -205,7 +214,7 @@ export async function runNotificationWorker(deps: NotificationWorkerDependencies
     result.code = completed || (frozenOnly && drained) ? "ok" : "deferred";
     return result;
   } catch (error) {
-    if (!(error instanceof ReminderScanInterrupted)) throw error;
+    if (!(error instanceof ReminderScanInterrupted) && !(error instanceof DigestScanInterrupted)) throw error;
     result.code = "deferred";
     return result;
   } finally {

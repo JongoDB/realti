@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleUser, LayoutGrid, Loader2, LogOut, Settings } from "lucide-react";
+import { Bell, CircleUser, LayoutGrid, Loader2, LogOut, Settings } from "lucide-react";
 import Link from "next/link";
 import { useFormStatus } from "react-dom";
 import { signOutAction } from "@/app/actions/session";
@@ -16,6 +16,7 @@ import {
 import { frameCopy } from "@/lib/copy";
 import { personName } from "@/lib/names";
 import { cn } from "@/lib/utils";
+import { digestCopy } from "@/lib/copy/notifications";
 
 export type AccountUser = { id: string; name?: string | null; email: string };
 
@@ -89,6 +90,12 @@ export function AccountMenu({
             </Link>
           </DropdownMenuItem>
         ) : null}
+        <DropdownMenuItem asChild className={row}>
+          <Link href={searchId ? `/notifications?searchId=${encodeURIComponent(searchId)}#updates` : "/notifications#updates"}>
+            <Bell aria-hidden="true" />
+            {digestCopy.title}
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuItem asChild className={row}>
           <Link href="/account">
             <CircleUser aria-hidden="true" />

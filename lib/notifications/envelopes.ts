@@ -1,6 +1,6 @@
 import { lockSearchFence, searchAvailable } from "../data-rights/guards";
 import { createHash } from "node:crypto";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client";
 import { mailAttempts, notificationDeliveries as deliveries, notificationOpportunities as opportunities, notificationPreferences as preferences, notificationRuntime as runtimeTable, user, type NotificationCounts, type NotificationDigestCounts } from "../db/schema";
@@ -14,19 +14,23 @@ import { logEvent } from "../log";
 import { validDate, type DomainTx } from "../plans/commands";
 import { accessEpochKey, lockNotificationUser, notificationAccess } from "./preferences";
 import { renderEnvelope } from "./template";
+import { captureBarrier } from "./capture";
+import { releaseUnusedDigestItems, markDigestItemsAttempted, settleDigestItems } from "./digest-lifecycle";
 
 type Opportunity = typeof opportunities.$inferSelect;
 type Delivery = typeof deliveries.$inferSelect;
 export type EnvelopeDependencies = {
   // 55b/56 supply authoritative eligibility and current safe digest counts. There
   // is deliberately no permissive default, HTTP endpoint, scan or scheduler.
-  evaluate: (tx: DomainTx, opportunity: Opportunity) => Promise<{ fingerprint: string; digestCounts?: NotificationDigestCounts } | null>;
+  evaluate: (tx: DomainTx, opportunity: Opportunity) => Promise<{ fingerprint: string; digestCounts?: NotificationDigestCounts; earlierCounts?: NotificationDigestCounts; partial?: boolean } | null>;
   transport?: Mailer;
   now?: () => Date;
   random?: () => number;
   // A scheduling budget can defer a committed claim immediately before HTTP.
   // All existing callers omit this and retain the original admission behavior.
   canDispatch?: () => boolean;
+  digestLifecycle?: boolean;
+  continueDigestScan?: () => boolean;
 };
 export type NotificationRun = { token: string; generation: number };
 type Draft = Omit<typeof opportunities.$inferInsert, "id" | "searchId" | "userId" | "state" | "attemptedAt" | "envelopeId">;
@@ -34,6 +38,9 @@ type Draft = Omit<typeof opportunities.$inferInsert, "id" | "searchId" | "userId
 const searchCancellationReason = "ineligible";
 const fingerprint = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const time = (tx: DomainTx, deps: EnvelopeDependencies) => deps.now ? Promise.resolve(deps.now()) : databaseNow(tx);
+// Selection/configuration stay server-only. Shared domain cancellation helpers
+// and ordinary CLI/Playwright fixtures must not eagerly import those modules.
+async function configuredDigestFooter() { return (await import("./footer")).configuredDigestFooter(); }
 const countSchema = z.strictObject({ homes: z.int().min(0), votes: z.int().min(0), comments: z.int().min(0), steps: z.int().min(0), dates: z.int().min(0), warnings: z.int().min(0) });
 
 async function personalAuthorization(tx: DomainTx, searchId: string, userId: string) {
@@ -50,26 +57,35 @@ async function evaluateGroup(tx: DomainTx, rows: Opportunity[], deps: EnvelopeDe
   const counts: NotificationCounts = { threeDays: 0, tomorrow: 0, today: 0, coordinator: 0, warnings: 0 };
   const fingerprints: unknown[] = [];
   for (const row of rows) {
-    if (row.expiresAt <= now || (row.cutoff && row.cutoff <= now) || (row.kind === "reminder" ? !pref.reminders : !pref.digest || !process.env.NOTIFY_POSTAL_ADDRESS?.trim())) continue;
+    if (row.expiresAt <= now || (row.cutoff && row.cutoff <= now) || (row.kind === "reminder" ? !pref.reminders : !pref.digest || !(await configuredDigestFooter()))) continue;
     const evaluation = await deps.evaluate(tx, row);
     if (!evaluation || evaluation.fingerprint !== row.fingerprint) continue;
     if (row.kind === "digest") {
       const parsed = countSchema.safeParse(evaluation.digestCounts);
       if (!parsed.success || !Object.values(parsed.data).some(n => n > 0)) continue;
       counts.digest = parsed.data;
+      if (evaluation.earlierCounts) counts.digestEarlier = countSchema.parse(evaluation.earlierCounts);
+      if (evaluation.partial !== undefined) counts.digestPartial = evaluation.partial;
     } else {
       if (row.lead === 3) counts.threeDays++; else if (row.lead === 1) counts.tomorrow++; else counts.today++;
       if (row.coordinator) counts.coordinator++; if (row.warning) counts.warnings++;
     }
     good.push(row);
-    fingerprints.push([row.id, row.fingerprint, row.dueOn, row.lead, row.zone, row.cutoff, row.expiresAt, row.coordinator, row.warning, evaluation.digestCounts]);
+    const parts: unknown[] = [row.id, row.fingerprint, row.dueOn, row.lead, row.zone, row.cutoff, row.expiresAt, row.coordinator, row.warning, evaluation.digestCounts];
+    if (row.kind === "digest" && (evaluation.earlierCounts || evaluation.partial !== undefined)) parts.push(evaluation.earlierCounts, evaluation.partial);
+    fingerprints.push(parts);
   }
   return { rows: good, counts, fingerprint: fingerprint(fingerprints) };
 }
 
-export async function queueDailyEnvelope(input: { searchId: string; userId: string; batchOn: string; opportunities: Draft[] }, deps: EnvelopeDependencies) {
-  if (!uuidPattern.test(input.searchId) || !validDate(input.batchOn) || !input.opportunities.length) throw new MailFailure("schema");
+export async function queueDailyEnvelope(input: { searchId: string; userId: string; batchOn: string; opportunities: Draft[]; includeDigest?: boolean }, deps: EnvelopeDependencies) {
+  if (!uuidPattern.test(input.searchId) || !validDate(input.batchOn) || (!input.opportunities.length && !input.includeDigest)) throw new MailFailure("schema");
   return getDb().transaction(async tx => {
+    if (input.includeDigest) {
+      await tx.execute(sql`set local lock_timeout='2s'`);
+      await tx.execute(sql`set local statement_timeout='5s'`);
+      await captureBarrier(tx);
+    }
     if (!await lockSearchFence(tx, input.userId, input.searchId)) return null;
     await lockMailRuntime(tx);
     const auth = await personalAuthorization(tx, input.searchId, input.userId);
@@ -77,13 +93,16 @@ export async function queueDailyEnvelope(input: { searchId: string; userId: stri
     const now = await time(tx, deps);
     const [existing] = await tx.select().from(deliveries).where(and(eq(deliveries.searchId, input.searchId), eq(deliveries.userId, input.userId), eq(deliveries.batchOn, input.batchOn)));
     if (existing?.firstAttemptAt || existing?.signingIssuedAt || (existing && !["pending", "skipped"].includes(existing.state))) return existing;
+    const prepared = input.includeDigest && auth.pref.digest && (await configuredDigestFooter())
+      ? await (await import("./digest")).prepareDigestSelection(tx, { preferenceId: auth.pref.id, batchOn: input.batchOn, now, continueScan: deps.continueDigestScan }) : null;
+    const drafts = [...input.opportunities, ...(prepared?.kind === "ready" ? [prepared.opportunity] : [])];
     const selected: Opportunity[] = [];
-    for (const draft of input.opportunities) {
+    for (const draft of drafts) {
       if (!/^[a-f0-9]{64}$/.test(draft.fingerprint)) throw new MailFailure("schema");
       const values = { ...draft, searchId: input.searchId, userId: input.userId };
       await tx.insert(opportunities).values(values).onConflictDoNothing();
       let [row] = await tx.select().from(opportunities).where(and(eq(opportunities.searchId, input.searchId), eq(opportunities.userId, input.userId), draft.kind === "reminder" ? and(eq(opportunities.stepId, draft.stepId!), eq(opportunities.dueOn, draft.dueOn!), eq(opportunities.lead, draft.lead!)) : eq(opportunities.windowEnd, draft.windowEnd!)));
-      if (row && !row.attemptedAt && row.expiresAt > now && (!row.cutoff || row.cutoff > now) && ["pending", "selected"].includes(row.state) && (!row.envelopeId || row.envelopeId === existing?.id)) {
+      if (row && !row.attemptedAt && row.expiresAt > now && (!row.cutoff || row.cutoff > now) && ["pending", "selected"].includes(row.state) && (!row.envelopeId || row.envelopeId === existing?.id || (prepared?.kind === "ready" && row.envelopeId === prepared.replacingEnvelopeId))) {
         // Zone/cutoff/revision changes refresh current evidence, never identity.
         // Attempted and expired tombstones cannot be reset by a later scan.
         [row] = await tx.update(opportunities).set(values).where(and(eq(opportunities.id, row.id), isNull(opportunities.attemptedAt))).returning();
@@ -92,11 +111,17 @@ export async function queueDailyEnvelope(input: { searchId: string; userId: stri
     }
     const previouslySelected = existing ? await tx.select().from(opportunities).where(eq(opportunities.envelopeId, existing.id)).orderBy(opportunities.id) : [];
     const merged = [...new Map([...previouslySelected, ...selected].map(r => [r.id, r])).values()].sort((a, b) => a.id.localeCompare(b.id));
-    const group = await evaluateGroup(tx, merged, deps, now, auth.pref);
+    const selectionDeps: EnvelopeDependencies = prepared?.kind === "ready" ? { ...deps, evaluate: async (inner, row) =>
+      row.kind === "digest" && row.fingerprint === prepared.fingerprint
+        ? { fingerprint: prepared.fingerprint, digestCounts: prepared.digestCounts, earlierCounts: prepared.earlierCounts, partial: prepared.partial }
+        : deps.evaluate(inner, row) } : deps;
+    const group = await evaluateGroup(tx, merged, selectionDeps, now, auth.pref);
     if (!group.rows.length) return null;
     const expiresAt = new Date(Math.min(...group.rows.map(o => Math.min(o.expiresAt.getTime(), o.cutoff?.getTime() ?? Infinity))));
     const values = { counts: group.counts, fingerprint: group.fingerprint, reminders: group.rows.some(o => o.kind === "reminder"), digest: group.rows.some(o => o.kind === "digest"), expiresAt, state: "pending", evaluatedAt: now, reason: null };
     const [envelope] = existing ? await tx.update(deliveries).set(values).where(eq(deliveries.id, existing.id)).returning() : await tx.insert(deliveries).values({ searchId: input.searchId, userId: input.userId, batchOn: input.batchOn, ...values }).returning();
+    if (prepared?.kind === "ready" && group.rows.some(row => row.kind === "digest"))
+      await (await import("./digest")).attachDigestSelection(tx, { prepared, envelopeId: envelope.id, continueScan: deps.continueDigestScan });
     await tx.update(opportunities).set({ envelopeId: envelope.id, state: "selected" }).where(inArray(opportunities.id, group.rows.map(o => o.id)));
     return envelope;
   });
@@ -110,7 +135,7 @@ function senderConfiguration(runtime: Pick<typeof runtimeTable.$inferSelect, "se
   if (!z.email().safeParse(address).success || !z.email().safeParse(process.env.EMAIL_REPLY_TO).success) return null;
   const from = `Realti <${address}>`; const replyTo = process.env.EMAIL_REPLY_TO!;
   const signing = mailKeyring("MAIL_UNSUBSCRIBE_KEY"); mailKeyring("MAIL_HASH_KEY");
-  return { origin, from, replyTo, keyVersion: signing.active, fingerprint: fingerprint([origin, from, replyTo, process.env.NOTIFY_POSTAL_ADDRESS?.trim() ?? null]) };
+  return { origin, from, replyTo, keyVersion: signing.active, fingerprint: fingerprint([origin, from, replyTo, null]) };
 }
 // Pure production-health projection. Preview reads shared runtime health and
 // never calls this local gate. No transport is constructed or contacted here.
@@ -123,6 +148,11 @@ function runOwns(runtime: MailRuntimeSubset, run: NotificationRun, now: Date) {
 }
 export async function claimNotificationRun(deps: EnvelopeDependencies): Promise<NotificationRun | null> {
   return getDb().transaction(async tx => {
+    if (deps.digestLifecycle) {
+      await tx.execute(sql`set local lock_timeout='2s'`);
+      await tx.execute(sql`set local statement_timeout='5s'`);
+      await captureBarrier(tx);
+    }
     const runtime = await lockMailRuntime(tx); const now = await time(tx, deps);
     if (!senderConfiguration(runtime) || (runtime.leaseExpiresAt && runtime.leaseExpiresAt > now)) return null;
     const token = crypto.randomUUID();
@@ -155,6 +185,10 @@ async function skip(tx: DomainTx, envelope: Delivery, reason: string, now: Date,
     const cancelled = cancellation.permanent && (!row.attemptedAt || (cancellation.noProviderAttempt && state === "skipped"));
     await tx.update(opportunities).set(cancelled ? { state: "skipped", envelopeId: null } : row.attemptedAt ? { state } : expired ? { state: "skipped" } : { state: "pending", envelopeId: null }).where(eq(opportunities.id, row.id));
   }
+  if (envelope.digest) {
+    await releaseUnusedDigestItems(tx, envelope.id);
+    await settleDigestItems(tx, envelope.id, state, now);
+  }
   logEvent({ event: state === "unknown" ? "notification.unknown" : state === "failed" ? "notification.failed" : "notification.skipped", msg: "", deliveryId: envelope.id, reason });
   return { state };
 }
@@ -184,6 +218,11 @@ export async function cancelQueuedSearchNotifications(tx: DomainTx, searchId: st
 type Claimed = { state: "claimed"; envelope: Delivery; attemptId: string; claimToken: string; mail: OutboundMail };
 async function claimEnvelope(id: string, run: NotificationRun, deps: EnvelopeDependencies): Promise<Claimed | { state: string }> {
   return getDb().transaction(async tx => {
+    if (deps.digestLifecycle) {
+      await tx.execute(sql`set local lock_timeout='2s'`);
+      await tx.execute(sql`set local statement_timeout='5s'`);
+      await captureBarrier(tx);
+    }
     const [scope] = await tx.select({ searchId: deliveries.searchId, userId: deliveries.userId }).from(deliveries).where(eq(deliveries.id, id));
     const available = scope ? await lockSearchFence(tx, scope.userId, scope.searchId) : false;
     const runtime = await lockMailRuntime(tx); const now = await time(tx, deps);
@@ -207,26 +246,32 @@ async function claimEnvelope(id: string, run: NotificationRun, deps: EnvelopeDep
     if (envelope.attemptCount >= 3) return skip(tx, envelope, "attempt_limit", now);
     if ((envelope.retryAt && envelope.retryAt > now) || (runtime.nextAttemptAt && runtime.nextAttemptAt > now) || (runtime.mailLeaseExpiresAt && runtime.mailLeaseExpiresAt > now)) return { state: "pending" };
     const selected = await tx.select().from(opportunities).where(eq(opportunities.envelopeId, id)).orderBy(opportunities.id);
+    if (!isFrozen && selected.length && selected.every(row => row.kind === "digest") && auth.pref.digest && !(await configuredDigestFooter()))
+      return { state: "pending" };
     const group = await evaluateGroup(tx, selected, deps, now, auth.pref);
     if (!group.rows.length) return skip(tx, envelope, "ineligible", now);
     const hash = activeRecipientHash(auth.email);
-    if (isFrozen && (group.rows.length !== selected.length || group.fingerprint !== envelope.fingerprint || envelope.preferenceRevision !== auth.pref.revision || envelope.userRevision !== auth.state.revision || envelope.senderFingerprint !== config.fingerprint || envelope.recipientHash !== hash.hash || envelope.hashKeyVersion !== hash.version)) return skip(tx, envelope, "ineligible", now);
+    const senderFingerprint = group.rows.some(row => row.kind === "digest")
+      ? fingerprint([config.origin, config.from, config.replyTo, await configuredDigestFooter()]) : config.fingerprint;
+    if (isFrozen && (group.rows.length !== selected.length || group.fingerprint !== envelope.fingerprint || envelope.preferenceRevision !== auth.pref.revision || envelope.userRevision !== auth.state.revision || envelope.senderFingerprint !== senderFingerprint || envelope.recipientHash !== hash.hash || envelope.hashKeyVersion !== hash.version)) return skip(tx, envelope, "ineligible", now);
+    if (!isFrozen && selected.some(row => row.kind === "digest") && !group.rows.some(row => row.kind === "digest"))
+      await releaseUnusedDigestItems(tx, id);
     const attempt = await reserveMailAttempt(tx, { to: auth.email, kind: "notification", userId: envelope.userId, envelopeId: id }, now);
     const claimToken = crypto.randomUUID();
     const first = envelope.firstAttemptAt ?? now;
     const values = { state: "claimed", attemptCount: envelope.attemptCount + 1, firstAttemptAt: first,
       signingIssuedAt: envelope.signingIssuedAt ?? now, signingKeyVersion: envelope.signingKeyVersion ?? config.keyVersion,
-      senderFingerprint: config.fingerprint, recipientHash: hash.hash, hashKeyVersion: hash.version,
+      senderFingerprint, recipientHash: hash.hash, hashKeyVersion: hash.version,
       counts: isFrozen ? envelope.counts : group.counts, fingerprint: group.fingerprint,
       reminders: group.rows.some(o => o.kind === "reminder"), digest: group.rows.some(o => o.kind === "digest"),
       preferenceRevision: auth.pref.revision, userRevision: auth.state.revision, leaseToken: claimToken, leaseExpiresAt: new Date(now.getTime() + 330_000), runtimeGeneration: run.generation };
     const [frozen] = await tx.update(deliveries).set(values).where(eq(deliveries.id, id)).returning();
-    for (const row of selected) await tx.update(opportunities).set(group.rows.some(o => o.id === row.id) ? { attemptedAt: row.attemptedAt ?? now } : { envelopeId: null, state: row.expiresAt <= now ? "skipped" : "pending" }).where(eq(opportunities.id, row.id));
+    for (const row of selected) await tx.update(opportunities).set(group.rows.some(o => o.id === row.id) ? { attemptedAt: row.attemptedAt ?? now } : { envelopeId: null, state: row.expiresAt <= now || (deps.digestLifecycle && row.kind === "digest") ? "skipped" : "pending" }).where(eq(opportunities.id, row.id));
     await tx.update(runtimeTable).set({ nextAttemptAt: new Date(now.getTime() + 1000), mailLeaseToken: claimToken, mailLeaseExpiresAt: frozen.leaseExpiresAt }).where(eq(runtimeTable.id, 1));
     const digest = group.rows.find(o => o.kind === "digest");
     const template = renderEnvelope({ id, searchId: frozen.searchId, preferenceId: auth.pref.id, batchOn: frozen.batchOn,
       evaluatedAt: frozen.evaluatedAt!, issuedAt: frozen.signingIssuedAt!, keyVersion: frozen.signingKeyVersion!, counts: frozen.counts!, reminders: frozen.reminders, digest: frozen.digest,
-      windowStart: digest?.windowStart, windowEnd: digest?.windowEnd, origin: config.origin, postalAddress: process.env.NOTIFY_POSTAL_ADDRESS?.trim() });
+      windowStart: digest?.windowStart, windowEnd: digest?.windowEnd, origin: config.origin, postalAddress: frozen.digest ? (await configuredDigestFooter()) ?? undefined : undefined });
     logEvent({ event: "notification.claim", msg: "", deliveryId: id, runId: run.token, count: group.rows.length });
     return { state: "claimed", envelope: frozen, attemptId: attempt.id, claimToken, mail: { ...template, to: auth.email, from: config.from, replyTo: config.replyTo, kind: "notification" } };
   });
@@ -243,6 +288,11 @@ export async function dispatchEnvelope(id: string, run: NotificationRun, deps: E
     const transport = deps.transport ?? getMailTransport();
     // The final admission commit is the provider handoff boundary. Network stays outside SQL locks.
     const admission = await getDb().transaction(async tx => {
+      if (deps.digestLifecycle) {
+      await tx.execute(sql`set local lock_timeout='2s'`);
+      await tx.execute(sql`set local statement_timeout='5s'`);
+      await captureBarrier(tx);
+    }
       const available = await lockSearchFence(tx, claim.envelope.userId, claim.envelope.searchId);
       const runtime = await lockMailRuntime(tx); const now = await time(tx, deps);
       const [envelope] = await tx.select().from(deliveries).where(eq(deliveries.id, id)).for("update");
@@ -250,7 +300,10 @@ export async function dispatchEnvelope(id: string, run: NotificationRun, deps: E
       if (available && envelope && runOwns(runtime, run, now) && runtime.mailLeaseToken === claim.claimToken
         && envelope.state === "claimed" && envelope.reason !== searchCancellationReason
         && envelope.leaseToken === claim.claimToken && envelope.runtimeGeneration === run.generation
-        && envelope.leaseExpiresAt && envelope.leaseExpiresAt > now && canDispatch) return "admitted";
+        && envelope.leaseExpiresAt && envelope.leaseExpiresAt > now && canDispatch) {
+        if (envelope.digest) await markDigestItemsAttempted(tx, id, now);
+        return "admitted";
+      }
       // This invocation has not handed off HTTP. Release only its still-unused
       // reservation, never a prior or uncertain provider attempt.
       const released = await tx.delete(mailAttempts).where(and(eq(mailAttempts.id, claim.attemptId), eq(mailAttempts.outcome, "reserved"))).returning({ id: mailAttempts.id });
@@ -302,6 +355,7 @@ export async function dispatchEnvelope(id: string, run: NotificationRun, deps: E
     await tx.update(deliveries).set({ state, providerId: receipt?.providerId ?? envelope.providerId, reason: cancelled && failure ? searchCancellationReason : failure?.code ?? (state === "failed" ? "failed" : null), retryAt,
       leaseToken: null, leaseExpiresAt: null }).where(eq(deliveries.id, id));
     if (state !== "pending") await tx.update(opportunities).set({ state }).where(eq(opportunities.envelopeId, id));
+    if (envelope.digest) await settleDigestItems(tx, id, state, now);
     if (runtime.mailLeaseToken === claim.claimToken) await tx.update(runtimeTable).set({ mailLeaseToken: null, mailLeaseExpiresAt: null, nextAttemptAt: new Date(Math.max(runtime.nextAttemptAt?.getTime() ?? 0, now.getTime() + Math.max(1000, failure?.retryAfterMs ?? receipt?.retryAfterMs ?? 0))) }).where(eq(runtimeTable.id, 1));
     const event = state === "accepted" || state === "delivered" ? "notification.accepted" : state === "unknown" ? "notification.unknown" : "notification.failed";
     logEvent({ event, msg: "", deliveryId: id, reason: failure?.code });

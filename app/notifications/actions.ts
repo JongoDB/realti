@@ -4,9 +4,24 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { z } from "zod";
-import { resumeOptionalEmail, savePreferences, stopOptionalEmail } from "@/lib/notifications/preferences";
+import { preferenceInput, resumeOptionalEmail, savePreferences, stopOptionalEmail } from "@/lib/notifications/preferences";
 
 const reminderInput = z.strictObject({ reminders: z.boolean(), copies: z.boolean() });
+
+export async function saveNotificationPreferencesAction(searchId: string, input: unknown) {
+  const session = await getSession();
+  if (!session) return { ok: false as const, code: "unauthenticated" as const };
+  const parsed = preferenceInput.safeParse(input);
+  if (!z.uuid().safeParse(searchId).success || !parsed.success) return { ok: false as const, code: "validation" as const };
+  try {
+    const result = await savePreferences(session.user.id, searchId, parsed.data);
+    if (!result.ok) return { ok: false as const, code: result.code };
+    revalidatePath("/notifications");
+    return { ok: true as const };
+  } catch {
+    return { ok: false as const, code: "failed" as const };
+  }
+}
 
 export async function saveReminderPreferencesAction(searchId: string, input: unknown) {
   const session = await getSession();

@@ -15,7 +15,7 @@ import { withRenderContext } from "@/lib/deals/context";
 import { leaveSearchCopy } from "@/lib/copy/search-management";
 import { LeaveSearch } from "./leave-search";
 import { RenameForm } from "./rename-form";
-import { notificationCopy } from "@/lib/copy/notifications";
+import { digestCopy, notificationCopy } from "@/lib/copy/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +72,7 @@ export default async function SettingsPage({ params, searchParams }: { params: P
           <h2 id="settings-email" className={sectionTitle}>{notificationCopy.preferencesTitle}</h2>
           <div className="mt-3 rounded-card border border-line bg-surface p-[18px]">
             <Link href={`/notifications?searchId=${searchId}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">{notificationCopy.preferencesTitle}</Link>
+            <Link href={`/notifications?searchId=${searchId}#updates`} className="ml-4 inline-flex min-h-11 items-center text-sm font-semibold text-brand underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">{digestCopy.title}</Link>
           </div>
         </section>
         {access.role === "buyer" || access.role === "partner" ? (

@@ -43,7 +43,7 @@ describe('docs/specs/notifications.md: RLT-55 personal preference controls',()=>
       const html=renderToStaticMarkup(await Page({searchParams:Promise.resolve({searchId})}));
       expect(html).toContain('Email reminders for dated steps'); expect(html).toContain('Stop all optional Realti email');
       expect(html).toContain('Email reminders are off. Check your Plan for dates.');
-      expect(html).not.toContain('SEARCH-SECRET'); expect(html).not.toContain('Weekly email digest');
+      expect(html).not.toContain('SEARCH-SECRET'); expect(html).toContain('Weekly email digest');
     });
   });
 });

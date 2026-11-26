@@ -10,11 +10,12 @@ import { runNotificationCapture } from "../../lib/notifications/capture-worker";
 
 describe("docs/specs/notifications.md: Part 2 capture continuity follow-ups", () => {
   beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
     await resetApp();
     vi.stubEnv("VERCEL_ENV", "production"); vi.stubEnv("VERCEL_PROJECT_ID", "prj_capture_followups");
     vi.stubEnv("BETTER_AUTH_URL", "https://realti.example"); vi.stubEnv("NOTIFY_SEND_ENABLED", "false");
   });
-  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllEnvs(); });
   it("isolates a failed preference, baselines later rows, and retries the failed row next invocation", async () => {
     const db = getDb(); const owner = await insertUser("owner-followups@example.invalid");
     const search = await createSearch(owner.id, "PRIVATE-WORKSPACE");

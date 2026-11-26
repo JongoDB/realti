@@ -1446,7 +1446,7 @@ export const notificationPreferences = pgTable("notification_preferences", {
   check("notification_preferences_consent", sql`(not ${t.reminders} or (${t.remindersEnabledAt} is not null and ${t.reminderCopyVersion} is not null)) and (not ${t.digest} or (${t.digestEnabledAt} is not null and ${t.digestCopyVersion} is not null))`)]);
 
 export type NotificationDigestCounts = { homes: number; votes: number; comments: number; steps: number; dates: number; warnings: number };
-export type NotificationCounts = { threeDays: number; tomorrow: number; today: number; coordinator: number; warnings: number; digest?: NotificationDigestCounts };
+export type NotificationCounts = { threeDays: number; tomorrow: number; today: number; coordinator: number; warnings: number; digest?: NotificationDigestCounts; digestEarlier?: NotificationDigestCounts; digestPartial?: boolean };
 export const notificationDeliveries = pgTable("notification_deliveries", {
   id: uuid("id").primaryKey().defaultRandom(),
   searchId: uuid("search_id").notNull().references(() => searches.id, { onDelete: "cascade" }),

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getDb } from "../db/client";
 import { mailAttempts, mailSuppressions, mailWebhookReceipts, notificationDeliveries, notificationOpportunities } from "../db/schema";
 import { logEvent } from "../log";
+import { settleDigestItems } from "../notifications/digest-lifecycle";
 import { activeRecipientHash } from "./keys";
 import { checkMailHashKeys, databaseNow, lockMailRuntime, maintainMail } from "./meter";
 
@@ -42,8 +43,11 @@ export async function projectMailWebhook(eventId: string, raw: unknown) {
       not(inArray(mailAttempts.outcome, negative)), status === "sent" || status === "delayed" ? not(eq(mailAttempts.outcome, "delivered")) : undefined));
     if (status !== "sent" && status !== "delayed") {
       const envelopes = await tx.update(notificationDeliveries).set({ state: status === "delivered" ? "delivered" : "failed", reason: status === "delivered" ? null : status === "suppressed" ? "suppressed_by_provider" : status })
-        .where(and(eq(notificationDeliveries.providerId, event.data.email_id), not(eq(notificationDeliveries.state, "failed")))).returning({ id: notificationDeliveries.id });
-      for (const envelope of envelopes) await tx.update(notificationOpportunities).set({ state: status === "delivered" ? "delivered" : "failed" }).where(eq(notificationOpportunities.envelopeId, envelope.id));
+        .where(and(eq(notificationDeliveries.providerId, event.data.email_id), not(eq(notificationDeliveries.state, "failed")))).returning({ id: notificationDeliveries.id, digest: notificationDeliveries.digest });
+      for (const envelope of envelopes) {
+        await tx.update(notificationOpportunities).set({ state: status === "delivered" ? "delivered" : "failed" }).where(eq(notificationOpportunities.envelopeId, envelope.id));
+        if (envelope.digest) await settleDigestItems(tx, envelope.id, status === "delivered" ? "delivered" : "failed");
+      }
     }
     logEvent({ event: "notification.webhook", msg: "", reason: status, count: 1 });
   });

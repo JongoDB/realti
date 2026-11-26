@@ -1,4 +1,4 @@
-import type { NotificationCounts } from "../db/schema";
+import type { NotificationCounts, NotificationDigestCounts } from "../db/schema";
 import type { OutboundMail } from "../email/mailer";
 import { notificationCopy as copy } from "../copy/notifications";
 import { signUnsubscribe } from "./unsubscribe";
@@ -21,8 +21,24 @@ export function renderEnvelope(input: EnvelopeTemplate): Pick<OutboundMail, "sub
     if (!input.postalAddress || !input.windowStart || !input.windowEnd || !input.counts.digest) throw new Error("Digest footer or bounds unavailable");
     const c = input.counts.digest;
     const labels = { homes: "Homes", votes: "Votes", comments: "Comments", steps: "Plan Steps", dates: "Confirmed dates", warnings: "Rule warnings" };
-    const lines = [`${input.windowStart.toISOString()} to ${input.windowEnd.toISOString()}`, ...Object.entries(labels).flatMap(([key, label]) => c[key as keyof typeof c] ? [`${label}: ${c[key as keyof typeof c]}`] : [])];
+    const earlier = input.counts.digestEarlier;
+    const currentLines: string[] = [];
+    const earlierLines: string[] = [];
+    if (input.counts.digestPartial !== undefined && typeof input.counts.digestPartial !== "boolean") throw new Error("Digest counts unavailable");
+    for (const [key, label] of Object.entries(labels)) {
+      const category = key as keyof NotificationDigestCounts;
+      const total = c[category];
+      const previous = earlier === undefined ? 0 : earlier[category];
+      if (!Number.isSafeInteger(total) || total < 0 || !Number.isSafeInteger(previous) || previous < 0 || previous > total)
+        throw new Error("Digest counts unavailable");
+      const current = total - previous;
+      if (current) currentLines.push(`${label}: ${current}`);
+      if (previous) earlierLines.push(`${label}: ${previous}`);
+    }
+    const lines = [`${input.windowStart.toISOString()} to ${input.windowEnd.toISOString()} (UTC)`,
+      ...(input.counts.digestPartial ? ["Partial first window"] : []), ...currentLines];
     sections.push({ title: "Weekly updates", lines });
+    if (earlierLines.length) sections.push({ title: "Earlier changes not yet reported", lines: earlierLines });
     links.push({ label: "Stop weekly digests for this search", url: link("digest") });
   }
   const fullDate = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(input.batchOn + "T12:00:00Z"));
