@@ -45,6 +45,7 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
   const [selectMode, setSelectMode] = useState(false);
   const [pending, setPending] = useState<Set<string>>(new Set());
   const [removing, setRemoving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState('');
   const [retryAt, setRetryAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
@@ -92,11 +93,18 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
     if (clear) { setError(null); setData(null); }
     await load();
   }, [load]);
+  async function refresh() {
+    if (refreshing) return;
+    const signal = mutation.current.signal;
+    setRefreshing(true);
+    try { await reload(); }
+    finally { if (!signal.aborted) setRefreshing(false); }
+  }
   // A route's new request starts with no previously rendered page or open sheet.
   // Preserve selection across query changes; a different search starts a new selection.
   if (shownPath !== path || seenRefresh !== refreshRequest) {
     setShownPath(path); setSeenRefresh(refreshRequest); setData(null); setError(null); setMenu(null); setConfirmation(null); setNotice('');
-    setPending(new Set()); setRemoving(false);
+    setPending(new Set()); setRemoving(false); setRefreshing(false);
     if (new URL(shownPath, origin).pathname !== pathname) { setSelectMode(false); setSelected(new Set()); }
   }
   useEffect(() => { attemptedDeletes.current.clear(); }, [pathname]);
@@ -175,8 +183,32 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
     } catch (caught) {
       if (signal.aborted) return;
       pendingVotes.current.delete(home.id);
-      setData(current => current && ({ ...current, homes: current.homes.map(row => row.id === home.id ? withVote(row, previous) : row) }));
       const failure = caught instanceof HomesFailure ? caught : new HomesFailure(0, 'unexpected');
+      if (failure.uncertain) {
+        announce(nativeHomesCopy.voteUncertain);
+        try {
+          // The current query can exclude the home after this vote. Read the
+          // unfiltered list to learn its saved state, then refresh this page.
+          const recovered = await client.load(`/s/${data.searchId}`, signal);
+          if (signal.aborted) return;
+          const actual = recovered.homes.find(row => row.id === home.id);
+          if (actual) setData(current => current && ({ ...current, homes: current.homes.map(row => row.id === home.id ? withVote(row, actual.myVote) : row) }));
+          await reload();
+          if (signal.aborted) return;
+          const value = actual?.myVote;
+          announce(!actual ? nativeHomesCopy.voteHomeMissing : value === null ? nativeHomesCopy.noSavedVote
+            : value === 'yes' || value === 'maybe' || value === 'no' ? nativeHomesCopy.savedVote(homeCopy.vote[value]) : nativeHomesCopy.voteUncertain);
+        } catch (caughtRead) {
+          if (signal.aborted) return;
+          const readFailure = caughtRead instanceof HomesFailure ? caughtRead : new HomesFailure(0, 'unexpected');
+          if (readFailure.status === 401) callbacks.current.unauthorized();
+          else setError(readFailure);
+          setRetryAt(readFailure.retryAt); setNow(Date.now());
+          announce(readFailure.status === 429 || readFailure.status === 503 ? rateMessage(readFailure) : nativeHomesCopy.voteUncertain);
+        }
+        return;
+      }
+      setData(current => current && ({ ...current, homes: current.homes.map(row => row.id === home.id ? withVote(row, previous) : row) }));
       if (failure.status === 401) callbacks.current.unauthorized();
       setRetryAt(failure.retryAt); setNow(Date.now());
       announce(failure.status === 429 || failure.status === 503 ? rateMessage(failure) : nativeHomesCopy.voteFailed);
@@ -209,7 +241,7 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
     } finally { if (!signal.aborted) setRemoving(false); }
   }
   if (error) {
-    if (error.status === 404) return <View style={ui.content}><Text accessibilityRole="header" style={ui.heading}>{frameCopy.notFound.title}</Text><Text style={ui.text}>{frameCopy.notFound.body}</Text><ActionButton label={frameCopy.notFound.toSearches} onPress={() => navigate('/', 'replace')} /></View>;
+    if (error.status === 403 || error.status === 404) return <View style={ui.content}><Text accessibilityRole="header" style={ui.heading}>{frameCopy.notFound.title}</Text><Text style={ui.text}>{frameCopy.notFound.body}</Text><ActionButton label={frameCopy.notFound.toSearches} onPress={() => navigate('/', 'replace')} /></View>;
     if (error.status === 429 || error.status === 503) return <View style={ui.content}><Text accessibilityRole="header" style={ui.heading}>{rateMessage(error)}</Text><ActionButton label={nativeHomesCopy.retry} disabled={disabled} onPress={() => void reload(true)} /></View>;
     return <ErrorView kind={failureKind(error)} action={() => void reload(true)} />;
   }
@@ -220,7 +252,7 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
   const managing = data.homes.some(home => home.actions.some(item => item.key === 'select'));
   const rows: ListRow[] = data.groups.length ? data.groups.flatMap(group => [{ key: `group-${group.key}`, title: group.title }, ...group.homeIds.flatMap(id => { const home = data.homes.find(row => row.id === id); return home ? [{ key: `${group.key}-${id}`, home }] : []; })]) : data.homes.map(home => ({ key: home.id, home }));
   return <View style={ui.page} testID="native-homes-list">
-    <FlatList<ListRow> ref={scroll} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload(true)} />} contentContainerStyle={ui.content} accessibilityElementsHidden={menu !== null || confirmation !== null} importantForAccessibility={menu || confirmation ? 'no-hide-descendants' : 'auto'}
+    <FlatList<ListRow> testID="native-homes-scroll" ref={scroll} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />} contentContainerStyle={ui.content} accessibilityElementsHidden={menu !== null || confirmation !== null} importantForAccessibility={menu || confirmation ? 'no-hide-descendants' : 'auto'}
       data={rows} keyExtractor={row => row.key} initialNumToRender={4} maxToRenderPerBatch={4} windowSize={5}
       renderItem={({ item }) => 'home' in item ? renderHome(item.home) : <Text accessibilityRole="header" style={ui.heading}>{item.title}</Text>}
       ListHeaderComponent={<View testID="native-homes-header" style={{ gap: 16 }}>
@@ -240,7 +272,7 @@ export function HomesList({ path, origin, headers, getCookie, navigate, unauthor
         {!data.briefSaved && data.briefChips.length > 0 && <Text style={ui.muted}>{data.viewer.role === 'buyer' ? listCopy.rail.starter : listCopy.rail.starterOther(data.buyerName ?? listCopy.rail.theBuyer)}</Text>}
         <ActionButton label={data.viewer.role === 'buyer' ? data.briefSaved ? listCopy.rail.editBrief : listCopy.rail.reviewBrief : listCopy.rail.seeBrief} onPress={() => navigate(`/s/${data.searchId}/criteria`, 'push')} />
         <Text accessibilityRole="header" style={ui.heading}>{listCopy.rail.label}</Text>
-        {data.householdRail.members.map(member => <Text key={member.userId} style={ui.text}>{member.name} · {(['buyer', 'partner', 'family', 'realtor'] as const).find(role => role === member.role) ? listCopy.rail.role(member.role as 'buyer' | 'partner' | 'family' | 'realtor') : member.role} · {listCopy.rail.toVote(member.toVote)}</Text>)}
+        {data.householdRail.members.map(member => <Text key={member.userId} style={ui.text}>{member.name} · {(['buyer', 'partner', 'family', 'realtor'] as const).find(role => role === member.role) ? listCopy.rail.role(member.role as 'buyer' | 'partner' | 'family' | 'realtor') : nativeHomesCopy.member} · {listCopy.rail.toVote(member.toVote)}</Text>)}
         <ActionButton label={listCopy.rail.people} onPress={() => navigate(`/s/${data.searchId}/members`, 'push')} />
       </View>}
     />
