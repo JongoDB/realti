@@ -1,0 +1,1165 @@
+{
+  "schemaVersion": 1,
+  "state": "PA",
+  "ticket": "RLT-115",
+  "spec": "docs/specs/cash-to-close.md#closed-cost-categories-and-payer-references-rlt-115",
+  "outcome": {
+    "supportedCustomRuleIds": [],
+    "gapCategories": 25,
+    "newStatePackRelease": null,
+    "rulesDataChanged": false,
+    "claim": "The bounded review established no cited PA residential customary payer for these categories; it does not establish that no custom exists elsewhere."
+  },
+  "retrievals": [
+    {
+      "retrievalId": "agency-01",
+      "url": "https://www.pa.gov/robots.txt",
+      "checkedAtUtc": "2026-11-26T23:51:28.298711Z",
+      "status": 200,
+      "method": "GET",
+      "bytes": 1208,
+      "rawSha256": "6fe25adb562f53ebcd2d74445c21ea46fd8c895c812f20594b9223183a8a7174",
+      "contentType": "text/plain; charset=ISO-8859-1",
+      "redirects": [],
+      "automaticRedirects": false,
+      "customUserAgent": false,
+      "robots": {
+        "decision": "policy_retrieval",
+        "url": "https://www.pa.gov/robots.txt",
+        "checkedAtUtc": "2026-11-26T23:51:28.298711Z",
+        "status": 200,
+        "rawSha256": "6fe25adb562f53ebcd2d74445c21ea46fd8c895c812f20594b9223183a8a7174"
+      },
+      "referral": {
+        "kind": "robots_policy",
+        "referrer": null
+      },
+      "purpose": "robots_policy",
+      "rights": "pending owner review",
+      "customaryPayerEvidence": false
+    },
+    {
+      "retrievalId": "agency-02",
+      "url": "https://www.phfa.org/robots.txt",
+      "checkedAtUtc": "2026-11-26T23:51:28.496571Z",
+      "status": 200,
+      "method": "GET",
+      "bytes": 929,
+      "rawSha256": "02eb74baa02a8c74a6bde00eae0ce2202440bfb620d29e0bd0cae5e3e088ff14",
+      "contentType": "text/plain",
+      "redirects": [],
+      "automaticRedirects": false,
+      "customUserAgent": false,
+      "robots": {
+        "decision": "policy_retrieval",
+        "url": "https://www.phfa.org/robots.txt",
+        "checkedAtUtc": "2026-11-26T23:51:28.496571Z",
+        "status": 200,
+        "rawSha256": "02eb74baa02a8c74a6bde00eae0ce2202440bfb620d29e0bd0cae5e3e088ff14"
+      },
+      "referral": {
+        "kind": "robots_policy",
+        "referrer": null
+      },
+      "purpose": "robots_policy",
+      "rights": "pending owner review",
+      "customaryPayerEvidence": false
+    },
+    {
+      "retrievalId": "agency-03",
+      "url": "https://www.phfa.org/programs/purchase/khl.aspx",
+      "checkedAtUtc": "2026-11-26T23:51:57.003922Z",
+      "status": 200,
+      "method": "GET",
+      "bytes": 53605,
+      "rawSha256": "eda48c27b72e0af806e55d8854b8c7fd039c2aa21697531efe4dc942b4b8037a",
+      "contentType": "text/html; charset=utf-8",
+      "redirects": [],
+      "automaticRedirects": false,
+      "customUserAgent": false,
+      "robots": {
+        "decision": "allowed",
+        "url": "https://www.phfa.org/robots.txt",
+        "checkedAtUtc": "2026-11-26T23:51:28.496571Z",
+        "status": 200,
+        "rawSha256": "02eb74baa02a8c74a6bde00eae0ce2202440bfb620d29e0bd0cae5e3e088ff14",
+        "userAgent": "unchanged client default; wildcard rules checked"
+      },
+      "referral": {
+        "kind": "exact_spec_url",
+        "referrer": "docs/specs/cash-to-close.md, Keystone Home Loan row"
+      },
+      "purpose": "program_or_agency_facts_only",
+      "rights": "pending owner review",
+      "customaryPayerEvidence": false
+    },
+    {
+      "retrievalId": "agency-04",
+      "url": "https://www.phfa.org/programs/purchase/",
+      "checkedAtUtc": "2026-11-26T23:51:57.139974Z",
+      "status": 200,
+      "method": "GET",
+      "bytes": 72160,
+      "rawSha256": "5b2d2265bd2daad088b7205d4345cefcf45aba2883b9dad77ae998c2f375431c",
+      "contentType": "text/html; charset=utf-8",
+      "redirects": [],
+      "automaticRedirects": false,
+      "customUserAgent": false,
+      "robots": {
+        "decision": "allowed",
+        "url": "https://www.phfa.org/robots.txt",
+        "checkedAtUtc": "2026-11-26T23:51:28.496571Z",
+        "status": 200,
+        "rawSha256": "02eb74baa02a8c74a6bde00eae0ce2202440bfb620d29e0bd0cae5e3e088ff14",
+        "userAgent": "unchanged client default; wildcard rules checked"
+      },
+      "referral": {
+        "kind": "exact_spec_url",
+        "referrer": "docs/specs/cash-to-close.md, purchase overview link"
+      },
+      "purpose": "program_or_agency_facts_only",
+      "rights": "pending owner review",
+      "customaryPayerEvidence": false
+    },
+    {
+      "retrievalId": "agency-05",
+      "url": "https://www.pa.gov/agencies/insurance",
+      "checkedAtUtc": "2026-11-26T23:52:22.730876Z",
+      "status": 200,
+      "method": "GET",
+      "bytes": 270352,
+      "rawSha256": "c4a22d69ad763b38a6898f0fd8da26048c187253d90c0656f6e095c0d80ca9d4",
+      "contentType": "text/html;charset=utf-8",
+      "redirects": [],
+      "automaticRedirects": false,
+      "customUserAgent": false,
+      "robots": {
+        "decision": "allowed",
+        "url": "https://www.pa.gov/robots.txt",
+        "checkedAtUtc": "2026-11-26T23:51:28.298711Z",
+        "status": 200,
+        "rawSha256": "6fe25adb562f53ebcd2d74445c21ea46fd8c895c812f20594b9223183a8a7174",
+        "userAgent": "unchanged client default; wildcard rules checked"
+      },
+      "referral": {
+        "kind": "authorized_official_agency_landing",
+        "referrer": null
+      },
+      "purpose": "program_or_agency_facts_only",
+      "rights": "pending owner review",
+      "customaryPayerEvidence": false
+    },
+    {
+      "retrievalId": "agency-06",
+      "url": "https://www.phfa.org/homebuyers/",
+      "checkedAtUtc": "2026-11-26T23:52:43.549551Z",
+      "status": 200,
+      "method": "GET",
+      "bytes": 55473,
+      "rawSha256": "f5c17046ea9784e11cc6ccd4ccb2e898917ad5114cc41ad0c684de6d42c4528f",
+      "contentType": "text/html; charset=utf-8",
+      "redirects": [],
+      "automaticRedirects": false,
+      "customUserAgent": false,
+      "robots": {
+        "decision": "allowed",
+        "url": "https://www.phfa.org/robots.txt",
+        "checkedAtUtc": "2026-11-26T23:51:28.496571Z",
+        "status": 200,
+        "rawSha256": "02eb74baa02a8c74a6bde00eae0ce2202440bfb620d29e0bd0cae5e3e088ff14",
+        "userAgent": "unchanged client default; wildcard rules checked"
+      },
+      "referral": {
+        "kind": "literal_official_outlink",
+        "referrer": "https://www.phfa.org/programs/purchase/khl.aspx",
+        "href": "/homebuyers/"
+      },
+      "purpose": "program_or_agency_facts_only",
+      "rights": "pending owner review",
+      "customaryPayerEvidence": false
+    },
+    {
+      "retrievalId": "agency-07",
+      "url": "https://www.pa.gov/agencies/insurance/consumer-help-center/learn-about-insurance/homeowners",
+      "checkedAtUtc": "2026-11-26T23:52:43.687908Z",
+      "status": 200,
+      "method": "GET",
+      "bytes": 234014,
+      "rawSha256": "44dcba3c5eded93731bacb01daad2fdcc68c4c242db1ee820c541a3e5d005d38",
+      "contentType": "text/html;charset=utf-8",
+      "redirects": [],
+      "automaticRedirects": false,
+      "customUserAgent": false,
+      "robots": {
+        "decision": "allowed",
+        "url": "https://www.pa.gov/robots.txt",
+        "checkedAtUtc": "2026-11-26T23:51:28.298711Z",
+        "status": 200,
+        "rawSha256": "6fe25adb562f53ebcd2d74445c21ea46fd8c895c812f20594b9223183a8a7174",
+        "userAgent": "unchanged client default; wildcard rules checked"
+      },
+      "referral": {
+        "kind": "literal_official_outlink",
+        "referrer": "https://www.pa.gov/agencies/insurance",
+        "href": "/agencies/insurance/consumer-help-center/learn-about-insurance/homeowners"
+      },
+      "purpose": "program_or_agency_facts_only",
+      "rights": "pending owner review",
+      "customaryPayerEvidence": false
+    },
+    {
+      "retrievalId": "agency-08",
+      "url": "https://www.pa.gov/agencies/insurance/filing-reporting-requirements/financial-filing-requirements/title-companies-filing",
+      "checkedAtUtc": "2026-11-26T23:54:06.114711Z",
+      "status": 200,
+      "method": "GET",
+      "bytes": 215623,
+      "rawSha256": "fc6d4444a854a72024de79677366c011846f4795847ce053b79e468d59d10701",
+      "contentType": "text/html;charset=utf-8",
+      "redirects": [],
+      "automaticRedirects": false,
+      "customUserAgent": false,
+      "robots": {
+        "decision": "allowed",
+        "url": "https://www.pa.gov/robots.txt",
+        "checkedAtUtc": "2026-11-26T23:51:28.298711Z",
+        "status": 200,
+        "rawSha256": "6fe25adb562f53ebcd2d74445c21ea46fd8c895c812f20594b9223183a8a7174",
+        "userAgent": "unchanged client default; wildcard rules checked"
+      },
+      "referral": {
+        "kind": "literal_official_outlink",
+        "referrer": "https://www.pa.gov/agencies/insurance",
+        "href": "/agencies/insurance/filing-reporting-requirements/financial-filing-requirements/title-companies-filing"
+      },
+      "purpose": "program_or_agency_facts_only",
+      "rights": "pending owner review",
+      "customaryPayerEvidence": false
+    },
+    {
+      "retrievalId": "agency-09",
+      "url": "https://www.pa.gov/content/dam/copapwp-pagov/en/insurance/documents/coverage/homeowners/documents/homeowners%20insurance%20guide.pdf",
+      "checkedAtUtc": "2026-11-26T23:54:06.713492Z",
+      "status": 200,
+      "method": "GET",
+      "bytes": 1312241,
+      "rawSha256": "1d9d6fd068d706c3c68c4740195d2517dad7b7b81309c4b4f24375d62292521c",
+      "contentType": "application/pdf",
+      "redirects": [],
+      "automaticRedirects": false,
+      "customUserAgent": false,
+      "robots": {
+        "decision": "allowed",
+        "url": "https://www.pa.gov/robots.txt",
+        "checkedAtUtc": "2026-11-26T23:51:28.298711Z",
+        "status": 200,
+        "rawSha256": "6fe25adb562f53ebcd2d74445c21ea46fd8c895c812f20594b9223183a8a7174",
+        "userAgent": "unchanged client default; wildcard rules checked"
+      },
+      "referral": {
+        "kind": "literal_official_outlink",
+        "referrer": "https://www.pa.gov/agencies/insurance/consumer-help-center/learn-about-insurance/homeowners",
+        "href": "/content/dam/copapwp-pagov/en/insurance/documents/coverage/homeowners/documents/homeowners%20insurance%20guide.pdf"
+      },
+      "purpose": "program_or_agency_facts_only",
+      "rights": "pending owner review",
+      "customaryPayerEvidence": false
+    },
+    {
+      "retrievalId": "agency-10",
+      "url": "https://www.phfa.org/counseling/hce.aspx",
+      "checkedAtUtc": "2026-11-26T23:54:07.069498Z",
+      "status": 200,
+      "method": "GET",
+      "bytes": 57599,
+      "rawSha256": "0c10891e455b58118705aaefee425e19ba1fc26e00506e2d3f1a952b3a613e83",
+      "contentType": "text/html; charset=utf-8",
+      "redirects": [],
+      "automaticRedirects": false,
+      "customUserAgent": false,
+      "robots": {
+        "decision": "allowed",
+        "url": "https://www.phfa.org/robots.txt",
+        "checkedAtUtc": "2026-11-26T23:51:28.496571Z",
+        "status": 200,
+        "rawSha256": "02eb74baa02a8c74a6bde00eae0ce2202440bfb620d29e0bd0cae5e3e088ff14",
+        "userAgent": "unchanged client default; wildcard rules checked"
+      },
+      "referral": {
+        "kind": "literal_official_outlink",
+        "referrer": "https://www.phfa.org/homebuyers/",
+        "href": "/counseling/hce.aspx"
+      },
+      "purpose": "program_or_agency_facts_only",
+      "rights": "pending owner review",
+      "customaryPayerEvidence": false
+    },
+    {
+      "retrievalId": "county-01",
+      "url": "https://www.alleghenycounty.us/robots.txt",
+      "checkedAtUtc": "2026-11-26T23:51:50.792553Z",
+      "status": 200,
+      "method": "GET",
+      "bytes": 122357,
+      "rawSha256": "b387bbf181ed49e837c1672f4f8d2f453e34fbc61f5d643f50467c1c0f7fda92",
+      "contentType": "text/plain; charset=utf-8",
+      "redirects": [],
+      "automaticRedirects": false,
+      "customUserAgent": false,
+      "robots": {
+        "decision": "policy_retrieval",
+        "url": "https://www.alleghenycounty.us/robots.txt",
+        "checkedAtUtc": "2026-11-26T23:51:50.792553Z",
+        "status": 200,
+        "rawSha256": "b387bbf181ed49e837c1672f4f8d2f453e34fbc61f5d643f50467c1c0f7fda92"
+      },
+      "referral": {
+        "kind": "robots_policy",
+        "referrer": null
+      },
+      "purpose": "robots_policy",
+      "rights": "pending owner review",
+      "customaryPayerEvidence": false
+    },
+    {
+      "retrievalId": "county-02",
+      "url": "https://www.consumerfinance.gov/robots.txt",
+      "checkedAtUtc": "2026-11-26T23:51:51.101950Z",
+      "status": 200,
+      "method": "GET",
+      "bytes": 589,
+      "rawSha256": "82860737089392625ec580d390a73311c4d729799de2e3223fddc97d7e659fe3",
+      "contentType": "text/plain; charset=UTF-8",
+      "redirects": [],
+      "automaticRedirects": false,
+      "customUserAgent": false,
+      "robots": {
+        "decision": "policy_retrieval",
+        "url": "https://www.consumerfinance.gov/robots.txt",
+        "checkedAtUtc": "2026-11-26T23:51:51.101950Z",
+        "status": 200,
+        "rawSha256": "82860737089392625ec580d390a73311c4d729799de2e3223fddc97d7e659fe3"
+      },
+      "referral": {
+        "kind": "robots_policy",
+        "referrer": null
+      },
+      "purpose": "robots_policy",
+      "rights": "pending owner review",
+      "customaryPayerEvidence": false
+    },
+    {
+      "retrievalId": "county-03",
+      "url": "https://www.alleghenycounty.us/Services/Property-Assessments-and-Real-Estate/Recording-Documents/Fee-Schedule",
+      "checkedAtUtc": "2026-11-26T23:53:00.613230Z",
+      "status": 200,
+      "method": "GET",
+      "bytes": 305105,
+      "rawSha256": "be81c9edafaa4dbe5b1481f9b3a97fa0110f2f47500e1704e2c615aa9b81b0a0",
+      "contentType": "text/html; charset=utf-8",
+      "redirects": [],
+      "automaticRedirects": false,
+      "customUserAgent": false,
+      "robots": {
+        "decision": "allowed",
+        "url": "https://www.alleghenycounty.us/robots.txt",
+        "checkedAtUtc": "2026-11-26T23:51:50.792553Z",
+        "status": 200,
+        "rawSha256": "b387bbf181ed49e837c1672f4f8d2f453e34fbc61f5d643f50467c1c0f7fda92",
+        "userAgent": "unchanged client default; wildcard rules checked"
+      },
+      "referral": {
+        "kind": "exact_spec_url",
+        "referrer": "docs/specs/cash-to-close.md"
+      },
+      "purpose": "definitions_only",
+      "rights": "pending owner review",
+      "customaryPayerEvidence": false
+    },
+    {
+      "retrievalId": "county-04",
+      "url": "https://www.consumerfinance.gov/owning-a-home/loan-estimate/",
+      "checkedAtUtc": "2026-11-26T23:53:02.327138Z",
+      "status": 200,
+      "method": "GET",
+      "bytes": 196129,
+      "rawSha256": "cc0618af0d5fc6d7aeff9763aaa815d3101e21e3b673dd0d648ca805f8868c11",
+      "contentType": "text/html; charset=utf-8",
+      "redirects": [],
+      "automaticRedirects": false,
+      "customUserAgent": false,
+      "robots": {
+        "decision": "allowed",
+        "url": "https://www.consumerfinance.gov/robots.txt",
+        "checkedAtUtc": "2026-11-26T23:51:51.101950Z",
+        "status": 200,
+        "rawSha256": "82860737089392625ec580d390a73311c4d729799de2e3223fddc97d7e659fe3",
+        "userAgent": "unchanged client default; wildcard rules checked"
+      },
+      "referral": {
+        "kind": "exact_spec_url",
+        "referrer": "docs/specs/cash-to-close.md"
+      },
+      "purpose": "definitions_only",
+      "rights": "pending owner review",
+      "customaryPayerEvidence": false
+    },
+    {
+      "retrievalId": "county-05",
+      "url": "https://www.consumerfinance.gov/owning-a-home/closing-disclosure/",
+      "checkedAtUtc": "2026-11-26T23:53:03.578998Z",
+      "status": 200,
+      "method": "GET",
+      "bytes": 218737,
+      "rawSha256": "974fb0f15083c4543dc371400727937d84dbf779608e9a089c1914ff602536ff",
+      "contentType": "text/html; charset=utf-8",
+      "redirects": [],
+      "automaticRedirects": false,
+      "customUserAgent": false,
+      "robots": {
+        "decision": "allowed",
+        "url": "https://www.consumerfinance.gov/robots.txt",
+        "checkedAtUtc": "2026-11-26T23:51:51.101950Z",
+        "status": 200,
+        "rawSha256": "82860737089392625ec580d390a73311c4d729799de2e3223fddc97d7e659fe3",
+        "userAgent": "unchanged client default; wildcard rules checked"
+      },
+      "referral": {
+        "kind": "exact_spec_url",
+        "referrer": "docs/specs/cash-to-close.md"
+      },
+      "purpose": "definitions_only",
+      "rights": "pending owner review",
+      "customaryPayerEvidence": false
+    },
+    {
+      "retrievalId": "county-06",
+      "url": "https://www.consumerfinance.gov/owning-a-home/close/shop-for-title-insurance-and-other-closing-services/",
+      "checkedAtUtc": "2026-11-26T23:53:03.952592Z",
+      "status": 200,
+      "method": "GET",
+      "bytes": 151267,
+      "rawSha256": "8e1ac9ab4635f2e7e4e0d6d56d141fed7b7b2968b579e4677f67619438c4e034",
+      "contentType": "text/html; charset=utf-8",
+      "redirects": [],
+      "automaticRedirects": false,
+      "customUserAgent": false,
+      "robots": {
+        "decision": "allowed",
+        "url": "https://www.consumerfinance.gov/robots.txt",
+        "checkedAtUtc": "2026-11-26T23:51:51.101950Z",
+        "status": 200,
+        "rawSha256": "82860737089392625ec580d390a73311c4d729799de2e3223fddc97d7e659fe3",
+        "userAgent": "unchanged client default; wildcard rules checked"
+      },
+      "referral": {
+        "kind": "exact_spec_url",
+        "referrer": "docs/specs/cash-to-close.md"
+      },
+      "purpose": "definitions_only",
+      "rights": "pending owner review",
+      "customaryPayerEvidence": false
+    },
+    {
+      "retrievalId": "county-07",
+      "url": "https://www.consumerfinance.gov/owning-a-home/close/schedule-a-home-inspection/",
+      "checkedAtUtc": "2026-11-26T23:53:04.112088Z",
+      "status": 200,
+      "method": "GET",
+      "bytes": 149186,
+      "rawSha256": "ee104258392e8313d5032e5fa5e0dcf1b3800567c77a53d5bc499f11fa1379f6",
+      "contentType": "text/html; charset=utf-8",
+      "redirects": [],
+      "automaticRedirects": false,
+      "customUserAgent": false,
+      "robots": {
+        "decision": "allowed",
+        "url": "https://www.consumerfinance.gov/robots.txt",
+        "checkedAtUtc": "2026-11-26T23:51:51.101950Z",
+        "status": 200,
+        "rawSha256": "82860737089392625ec580d390a73311c4d729799de2e3223fddc97d7e659fe3",
+        "userAgent": "unchanged client default; wildcard rules checked"
+      },
+      "referral": {
+        "kind": "exact_spec_url",
+        "referrer": "docs/specs/cash-to-close.md"
+      },
+      "purpose": "definitions_only",
+      "rights": "pending owner review",
+      "customaryPayerEvidence": false
+    },
+    {
+      "retrievalId": "title-01",
+      "url": "https://patitleratingbureau.org/robots.txt",
+      "checkedAtUtc": "2026-11-26T23:51:36.212519Z",
+      "status": 200,
+      "method": "GET",
+      "bytes": 37,
+      "rawSha256": "80e0d8cb62c87bc051dc4d1dfd8b589f7b36149f4689d2448613a4b5a931a92c",
+      "contentType": "text/plain",
+      "redirects": [],
+      "automaticRedirects": false,
+      "customUserAgent": false,
+      "robots": {
+        "decision": "policy_retrieval",
+        "url": "https://patitleratingbureau.org/robots.txt",
+        "checkedAtUtc": "2026-11-26T23:51:36.212519Z",
+        "status": 200,
+        "rawSha256": "80e0d8cb62c87bc051dc4d1dfd8b589f7b36149f4689d2448613a4b5a931a92c"
+      },
+      "referral": {
+        "kind": "robots_policy",
+        "referrer": null
+      },
+      "purpose": "robots_policy",
+      "rights": "pending owner review",
+      "customaryPayerEvidence": false
+    },
+    {
+      "retrievalId": "title-02",
+      "url": "https://patitleratingbureau.org/tirbop-rate-manual/",
+      "checkedAtUtc": "2026-11-26T23:51:58.551569Z",
+      "status": 200,
+      "method": "GET",
+      "bytes": 38744,
+      "rawSha256": "be5bb55cef2ce4b70e3604a587cd4be06608a6f1ff01edab6751b90154e281e4",
+      "contentType": "text/html; charset=UTF-8",
+      "redirects": [],
+      "automaticRedirects": false,
+      "customUserAgent": false,
+      "robots": {
+        "decision": "allowed",
+        "url": "https://patitleratingbureau.org/robots.txt",
+        "checkedAtUtc": "2026-11-26T23:51:36.212519Z",
+        "status": 200,
+        "rawSha256": "80e0d8cb62c87bc051dc4d1dfd8b589f7b36149f4689d2448613a4b5a931a92c",
+        "userAgent": "unchanged client default; wildcard rules checked"
+      },
+      "referral": {
+        "kind": "exact_spec_url",
+        "referrer": "docs/specs/cash-to-close.md, PA title scope"
+      },
+      "purpose": "manual_facts_only",
+      "rights": "pending owner review",
+      "customaryPayerEvidence": false
+    },
+    {
+      "retrievalId": "title-03",
+      "url": "https://patitleratingbureau.org/wp-content/uploads/2026/11/TIRBOP-Rate-Manual-FINAL-APPROVED-11-01-26-4932-5924-1403-v1.pdf",
+      "checkedAtUtc": "2026-11-26T23:52:42.021509Z",
+      "status": 200,
+      "method": "GET",
+      "bytes": 498433,
+      "rawSha256": "d11a5572d912ee82e2b5241aecb2e8fc20a29f599ebf7c2ae92ef9f239f4ec0f",
+      "contentType": "application/pdf",
+      "redirects": [],
+      "automaticRedirects": false,
+      "customUserAgent": false,
+      "robots": {
+        "decision": "allowed",
+        "url": "https://patitleratingbureau.org/robots.txt",
+        "checkedAtUtc": "2026-11-26T23:51:36.212519Z",
+        "status": 200,
+        "rawSha256": "80e0d8cb62c87bc051dc4d1dfd8b589f7b36149f4689d2448613a4b5a931a92c",
+        "userAgent": "unchanged client default; wildcard rules checked"
+      },
+      "referral": {
+        "kind": "literal_official_outlink",
+        "referrer": "https://patitleratingbureau.org/tirbop-rate-manual/",
+        "href": "https://patitleratingbureau.org/wp-content/uploads/2026/11/TIRBOP-Rate-Manual-FINAL-APPROVED-11-01-26-4932-5924-1403-v1.pdf",
+        "referrerRawSha256": "be5bb55cef2ce4b70e3604a587cd4be06608a6f1ff01edab6751b90154e281e4"
+      },
+      "purpose": "manual_facts_only",
+      "rights": "pending owner review",
+      "customaryPayerEvidence": false
+    }
+  ],
+  "sourceFindings": [
+    {
+      "findingId": "agency-khl_program_mortgage_insurance",
+      "retrievalId": "agency-03",
+      "locator": {
+        "section": "Keystone Home Loan, mortgage-insurance/downpayment requirements",
+        "page": null
+      },
+      "classification": "program_or_agency_facts_only",
+      "limitation": "This is a PHFA loan-program requirement, not who customarily pays a PA residential closing-cost category statewide.",
+      "customaryPayerEvidence": false,
+      "customEffectiveFrom": null
+    },
+    {
+      "findingId": "agency-program_premium_specific",
+      "retrievalId": "agency-04",
+      "locator": {
+        "section": "HFA Preferred (Lo MI), mortgage-insurance discussion",
+        "page": null
+      },
+      "classification": "program_or_agency_facts_only",
+      "limitation": "No premium amount or customary buyer/seller allocation; no inference for another loan program or statewide practice.",
+      "customaryPayerEvidence": false,
+      "customEffectiveFrom": null
+    },
+    {
+      "findingId": "agency-mortgage_recipient_not_payer_custom",
+      "retrievalId": "agency-06",
+      "locator": {
+        "section": "Homebuyers Start Here, participating lender process",
+        "page": null
+      },
+      "classification": "program_or_agency_facts_only",
+      "limitation": "The mortgage payee is not a customary closing-cost payer. This proves no title, service, prepaid or seller allocation.",
+      "customaryPayerEvidence": false,
+      "customEffectiveFrom": null
+    },
+    {
+      "findingId": "agency-homeowner_lender_requirement",
+      "retrievalId": "agency-07",
+      "locator": {
+        "section": "Do I Need to Buy Homeowners Insurance?",
+        "page": null
+      },
+      "classification": "program_or_agency_facts_only",
+      "limitation": "A lender requirement is not evidence of which party customarily pays a closing premium or how it is allocated.",
+      "customaryPayerEvidence": false,
+      "customEffectiveFrom": null
+    },
+    {
+      "findingId": "agency-title_protection_not_payer",
+      "retrievalId": "agency-09",
+      "locator": {
+        "section": "Other insurance related to purchasing a home, title-insurance paragraph",
+        "page": 12
+      },
+      "classification": "program_or_agency_facts_only",
+      "limitation": "Who is protected is not who pays. No evidence of lender/owner-policy residential custom or bundled-services allocation.",
+      "customaryPayerEvidence": false,
+      "customEffectiveFrom": null
+    },
+    {
+      "findingId": "county-recording-collection",
+      "retrievalId": "county-03",
+      "locator": {
+        "section": "Recording and Copying Fees"
+      },
+      "classification": "definitions_only",
+      "limitation": "A recorder service, recipient or document presenter does not establish the ultimate buyer/seller allocation. No fee schedule amount or payer custom was established.",
+      "customaryPayerEvidence": false,
+      "customEffectiveFrom": null
+    },
+    {
+      "findingId": "cfpb-loan-estimate-definitions",
+      "retrievalId": "county-04",
+      "locator": {
+        "sections": [
+          "Origination Charges",
+          "Services You Cannot Shop For",
+          "Points",
+          "Prepaids",
+          "Calculating Cash to Close"
+        ]
+      },
+      "classification": "definitions_only",
+      "limitation": "National disclosure categories, lender requirements and disclosed borrower figures are not PA residential customary-payer evidence.",
+      "customaryPayerEvidence": false,
+      "customEffectiveFrom": null
+    },
+    {
+      "findingId": "cfpb-closing-disclosure-definitions",
+      "retrievalId": "county-05",
+      "locator": {
+        "sections": [
+          "Prepaids",
+          "Initial Escrow Payment at Closing",
+          "Adjustments for Items Paid by Seller in Advance",
+          "Adjustments for Items Unpaid by Seller"
+        ]
+      },
+      "classification": "definitions_only",
+      "limitation": "Settlement descriptions do not establish a PA proration convention, assumed funding period, reimbursement policy or actual allocation.",
+      "customaryPayerEvidence": false,
+      "customEffectiveFrom": null
+    },
+    {
+      "findingId": "cfpb-title-definitions",
+      "retrievalId": "county-06",
+      "locator": {
+        "section": "Shop for title insurance and other closing services"
+      },
+      "classification": "definitions_only",
+      "limitation": "Coverage protection, lender requirements and service bundling are not evidence of PA residential customary buyer/seller allocation.",
+      "customaryPayerEvidence": false,
+      "customEffectiveFrom": null
+    },
+    {
+      "findingId": "cfpb-inspection-definitions",
+      "retrievalId": "county-07",
+      "locator": {
+        "section": "What to know"
+      },
+      "classification": "definitions_only",
+      "limitation": "The inspection/appraisal distinction and lender appraisal requirement do not establish PA residential customary payer.",
+      "customaryPayerEvidence": false,
+      "customEffectiveFrom": null
+    },
+    {
+      "findingId": "tirbop-amendment_basis",
+      "retrievalId": "title-03",
+      "locator": {
+        "pdfPage": 1,
+        "section": "cover notice"
+      },
+      "classification": "manual_facts_only",
+      "fact": "The cover identifies Pennsylvania Insurance Department approval as amended through November 1, 2026. This establishes the manual amendment label, not a new effective date for each unchanged provision or a customary-payer practice.",
+      "customaryPayerEvidence": false,
+      "customEffectiveFrom": null
+    },
+    {
+      "findingId": "tirbop-procedure_scope",
+      "retrievalId": "title-03",
+      "locator": {
+        "pdfPage": 20,
+        "printedPage": "6",
+        "section": "5.1"
+      },
+      "classification": "manual_facts_only",
+      "fact": "Company or Agent Procedure covers title examination, settlement handling and issuance. Approved Attorney Procedure is a separate route; the approved attorney charge for search, examination and settlement is outside this manual.",
+      "customaryPayerEvidence": false,
+      "customEffectiveFrom": null
+    },
+    {
+      "findingId": "tirbop-included_search_examination",
+      "retrievalId": "title-03",
+      "locator": {
+        "pdfPage": 18,
+        "printedPage": "4",
+        "section": "3.2"
+      },
+      "classification": "manual_facts_only",
+      "fact": "Search and examination are included in the sale/non-sale rate for Company or Agent Procedure; additional searches or certifications can still be required.",
+      "customaryPayerEvidence": false,
+      "customEffectiveFrom": null
+    },
+    {
+      "findingId": "tirbop-not_blanket_bundle",
+      "retrievalId": "title-03",
+      "locator": {
+        "pdfPage": 16,
+        "printedPage": "2",
+        "section": "2.1"
+      },
+      "classification": "manual_facts_only",
+      "fact": "The general charge rule includes first-class mailing and transfer by check, while excluding specified items such as government recording charges, requested bank wires and document preparation beyond the listed commitment, closing statement and policy. A title quote still needs explicit inclusions and add-ons.",
+      "customaryPayerEvidence": false,
+      "customEffectiveFrom": null
+    },
+    {
+      "findingId": "tirbop-payment_timing",
+      "retrievalId": "title-03",
+      "locator": {
+        "pdfPage": 17,
+        "printedPage": "3",
+        "section": "2.6"
+      },
+      "classification": "manual_facts_only",
+      "fact": "The manual prescribes payment timing at closing. It does not thereby establish a buyer/seller customary allocation.",
+      "customaryPayerEvidence": false,
+      "customEffectiveFrom": null
+    },
+    {
+      "findingId": "tirbop-simultaneous_rating",
+      "retrievalId": "title-03",
+      "locator": {
+        "pdfPage": 21,
+        "printedPage": "7",
+        "section": "5.2 C"
+      },
+      "classification": "manual_facts_only",
+      "fact": "Simultaneous owner and loan policies on the same property are treated together for rate calculation; this is not a customary-payer allocation.",
+      "customaryPayerEvidence": false,
+      "customEffectiveFrom": null
+    },
+    {
+      "findingId": "tirbop-procedure_schedules",
+      "retrievalId": "title-03",
+      "locator": {
+        "pdfPage": [
+          38,
+          39
+        ],
+        "printedPage": [
+          "24",
+          "25"
+        ],
+        "section": [
+          "5.50",
+          "5.51"
+        ]
+      },
+      "classification": "manual_facts_only",
+      "fact": "Separate schedules address Company or Agent Procedure sale/non-sale rates and Approved Attorney Procedure. No rates were transcribed and no calculator or charge estimate was produced.",
+      "customaryPayerEvidence": false,
+      "customEffectiveFrom": null
+    },
+    {
+      "findingId": "tirbop-enhanced_residential_coverage",
+      "retrievalId": "title-03",
+      "locator": {
+        "pdfPage": [
+          28,
+          29
+        ],
+        "printedPage": [
+          "14",
+          "15"
+        ],
+        "section": "5.9"
+      },
+      "classification": "manual_facts_only",
+      "fact": "Enhanced residential coverage and its eligibility/rating conditions are separate from the baseline schedule; the selected coverage cannot be inferred from a generic title amount. This is a product/rating condition, not evidence of who customarily pays.",
+      "customaryPayerEvidence": false,
+      "customEffectiveFrom": null
+    }
+  ],
+  "categoryGaps": [
+    {
+      "category": "title_bundle",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "The manual and national definitions explain coverage and bundled services, not a PA residential customary payer for the combined quote.",
+      "reviewedContextRetrievalIds": [
+        "title-03",
+        "county-06"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "owner_title_policy",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "Protection of an owner and optional coverage do not establish who customarily pays in a PA residential sale.",
+      "reviewedContextRetrievalIds": [
+        "title-03",
+        "county-06",
+        "agency-09"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "lender_title_policy",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "A lender or PHFA requiring coverage is a requirement or program fact, not a PA residential customary buyer/seller allocation.",
+      "reviewedContextRetrievalIds": [
+        "title-03",
+        "county-06",
+        "agency-03",
+        "agency-09"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "title_search",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "Search inclusion in some title procedures establishes neither a separate charge nor a customary payer. Verify the selected quote to avoid overlap.",
+      "reviewedContextRetrievalIds": [
+        "title-03",
+        "county-06"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "title_add_ons",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "Additional coverage and service conditions do not establish a customary payer or what a particular quote includes.",
+      "reviewedContextRetrievalIds": [
+        "title-03"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "recording_services",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "A recording office, collecting recipient or document presenter does not establish the ultimate customary buyer/seller allocation.",
+      "reviewedContextRetrievalIds": [
+        "county-03"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "loan_origination",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "National disclosure definitions and program loan requirements do not establish PA residential customary allocation.",
+      "reviewedContextRetrievalIds": [
+        "county-04",
+        "agency-03",
+        "agency-04"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "discount_points",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "The national definition of points is not evidence of a PA residential customary payer, elected points or actual loan terms.",
+      "reviewedContextRetrievalIds": [
+        "county-04"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "appraisal",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "A lender requiring an appraisal does not by itself establish customary buyer/seller allocation in PA.",
+      "reviewedContextRetrievalIds": [
+        "county-04",
+        "county-07"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "other_lender_services",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "Lender-required service categories and program facts do not establish a PA residential customary payer for each actual service.",
+      "reviewedContextRetrievalIds": [
+        "county-04",
+        "agency-03",
+        "agency-04"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "prepaid_property_taxes",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "No reviewed source establishes a PA residential customary allocation or settlement tax period; tax collection or annual liability would not establish that convention.",
+      "reviewedContextRetrievalIds": [
+        "county-05"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "property_tax_adjustments",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "National adjustment descriptions do not establish PA customary proration, reimbursement or household settlement figures.",
+      "reviewedContextRetrievalIds": [
+        "county-05"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "prepaid_homeowners_insurance",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "Lender coverage requirements and insurance definitions do not establish customary closing allocation or a prepaid period.",
+      "reviewedContextRetrievalIds": [
+        "agency-07",
+        "agency-09",
+        "county-04"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "prepaid_interest",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "The national prepaid-interest category does not establish PA residential customary allocation or the household loan period.",
+      "reviewedContextRetrievalIds": [
+        "county-05"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "initial_escrow",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "The national initial-escrow definition establishes no PA customary allocation, assumed months or reserve cushion.",
+      "reviewedContextRetrievalIds": [
+        "county-05"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "association_transfer",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "No reviewed source in this bounded pass establishes an association-specific or statewide residential transfer-charge convention.",
+      "reviewedContextRetrievalIds": [
+        "agency-09",
+        "county-05"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "association_certificate",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "No reviewed source in this bounded pass establishes a residential customary payer for an association certificate or resale package.",
+      "reviewedContextRetrievalIds": [
+        "agency-09",
+        "county-05"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "association_contribution",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "No reviewed source in this bounded pass establishes an association contribution or initiation-charge allocation; property type cannot supply one.",
+      "reviewedContextRetrievalIds": [
+        "agency-09",
+        "county-05"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "association_prorated_dues",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "No reviewed source establishes an association dues-proration convention or period; national settlement adjustments are not PA custom.",
+      "reviewedContextRetrievalIds": [
+        "county-05"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "inspections",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "National inspection guidance does not establish PA customary ultimate allocation; commissioning or requiring an inspection is not sufficient evidence.",
+      "reviewedContextRetrievalIds": [
+        "county-07"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "agent_services",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "Compensation is agreement-specific, including changed practice after 2024. No reviewed PA government source states a residential custom; no PAR, broker material or commission default is used.",
+      "reviewedContextRetrievalIds": [
+        "agency-06",
+        "county-06"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "attorney_services",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "No reviewed source establishes a residential customary payer or a universal attorney requirement; manual procedure charges are not allocation evidence.",
+      "reviewedContextRetrievalIds": [
+        "title-03",
+        "county-06"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "survey",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "No reviewed source establishes a PA residential customary payer or universal survey requirement.",
+      "reviewedContextRetrievalIds": [
+        "county-04",
+        "county-06"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "settlement_services",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "A title or closing-agent service and its possible bundle inclusion do not establish PA residential customary payer.",
+      "reviewedContextRetrievalIds": [
+        "title-03",
+        "county-06"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    },
+    {
+      "category": "other_settlement_costs",
+      "ruleIds": [],
+      "result": "gap",
+      "reason": "No reviewed source establishes a catch-all customary allocation; missing information is neither zero nor evidence that no additional cost exists.",
+      "reviewedContextRetrievalIds": [
+        "county-04",
+        "county-05",
+        "county-06"
+      ],
+      "customEffectiveFrom": null,
+      "followUp": "Customary payer: Not on file · Ask your title company"
+    }
+  ],
+  "unattemptedLinks": [
+    {
+      "url": "https://www.alleghenycounty.us/files/assets/county/v/7/government/property-assessments-and-real-estate/documents/recording-fee-2026.pdf",
+      "referral": "https://www.alleghenycounty.us/Services/Property-Assessments-and-Real-Estate/Recording-Documents/Fee-Schedule",
+      "outcome": "not_requested",
+      "reason": "Published fee-schedule link was observed but not fetched during the bounded pass; its filename establishes neither effectiveness nor payer custom."
+    }
+  ],
+  "rights": {
+    "status": "pending owner review",
+    "scope": "Public retrieval is evidence collection, not permission to ingest, redistribute or import. TIRBOP was inspected for facts only.",
+    "excluded": "No raw response, headers, cookies, policy or endorsement text, full PDF, household data or licensed form text is included.",
+    "quotesPublished": false,
+    "rawHashesAre": "SHA-256 of original response bytes, not normalized RULES snapshot hashes or passing checks."
+  },
+  "limits": {
+    "totalGetRequests": 20,
+    "passes": [
+      {
+        "name": "PA agencies and PHFA",
+        "requests": 10,
+        "maximum": 12
+      },
+      {
+        "name": "County and CFPB definitions",
+        "requests": 7,
+        "maximum": 10
+      },
+      {
+        "name": "TIRBOP facts",
+        "requests": 3,
+        "maximum": 6
+      }
+    ],
+    "networkStopped": true,
+    "retries": 0,
+    "redirectsFollowed": 0,
+    "customUserAgents": false,
+    "providersUsed": false,
+    "productionImports": false,
+    "effectiveBasis": "No customary commencement was established. Retrieval, publication, page-modification and manual amendment dates are not substituted for it."
+  }
+}
