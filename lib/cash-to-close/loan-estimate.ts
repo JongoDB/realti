@@ -1,0 +1,152 @@
+// Internal calculation for already-authorized server input. No user path calls this module until RLT-48 PR2.
+import "server-only";
+import type { CostEntry, EstimateInput } from "./model";
+import type { CostCategoryKey } from "./categories";
+import { ruleFeeGap, type RuleCosts, type RuleCostLine, type RuleReference } from "./rules";
+
+type ExclusionReason = "duplicate_source_item" | "layout_alternative" | "bundled" | "ambiguous_overlap" | "replaced";
+export type CostPrecedence = {
+  costs: CostEntry[];
+  ruleLines: RuleCostLine[];
+  references: RuleReference[];
+  gaps: string[];
+  displayTotals: EstimateInput["displayTotals"];
+  excludedCosts: { cost: CostEntry; reason: ExclusionReason }[];
+  replacements: { costId: string; componentIds: string[]; replacedCostIds: string[]; coveredCategories: CostCategoryKey[]; label: string }[];
+};
+const groupingGap = "Loan Estimate grouping: Not on file · Ask your title company";
+const normalize = (value: string) => value.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+
+export function resolveCostPrecedence(input: EstimateInput, ruleCosts: RuleCosts): CostPrecedence {
+  const costs = structuredClone(input.costs);
+  const excluded = new Map<string, ExclusionReason>();
+  const gaps = [...ruleCosts.gaps];
+  const sourceItems = new Map<string, CostEntry[]>();
+  for (const cost of costs) {
+    const source = cost.sourceRef;
+    if (source.kind !== "loan_estimate" || !source.leSection || !source.leItem) continue;
+    // A different document date cannot silently choose a revision of the same
+    // disclosed item; the caller must select one document before reconciliation.
+    const key = `${normalize(source.leSection)}:${normalize(source.leItem)}`;
+    sourceItems.set(key, [...sourceItems.get(key) ?? [], cost]);
+  }
+  for (const sameItem of sourceItems.values()) if (sameItem.length > 1) {
+    gaps.push("Duplicate Loan Estimate source item · Review the selected document");
+    sameItem.forEach(cost => excluded.set(cost.id, "duplicate_source_item"));
+  }
+  const titleCategories = new Set<CostCategoryKey>(["title_bundle", "owner_title_policy", "lender_title_policy", "title_search", "title_add_ons"]);
+  const hasTitle = costs.some(cost => !excluded.has(cost.id) && titleCategories.has(cost.category));
+  // An independently quoted settlement fee is not necessarily a title bundle.
+  if (hasTitle || input.titleLayout !== undefined) titleCategories.add("settlement_services");
+  const titleCosts = costs.filter(cost => !excluded.has(cost.id) && titleCategories.has(cost.category));
+  if (titleCosts.length) {
+    if (!input.titleLayout || input.titleLayout === "unknown") {
+      gaps.push("Title layout: Not on file · Ask your title company");
+      titleCosts.forEach(cost => excluded.set(cost.id, "ambiguous_overlap"));
+    } else {
+      for (const cost of titleCosts) {
+        const le = cost.sourceRef.kind === "loan_estimate";
+        if ((input.titleLayout === "quote" && le) || (input.titleLayout === "loan_estimate" && !le)) {
+          excluded.set(cost.id, "layout_alternative");
+          continue;
+        }
+        const section = normalize(cost.sourceRef.leSection ?? "");
+        if (le && ((cost.category === "lender_title_policy" && !["b", "c"].includes(section)) || (cost.category === "owner_title_policy" && section !== "h"))) {
+          excluded.set(cost.id, "ambiguous_overlap");
+          gaps.push("Loan Estimate title placement needs review · Ask your title company");
+        }
+      }
+      const coverage = input.titleCoverage;
+      if (!coverage || coverage.policies === "unknown") gaps.push("Title coverage: Not on file · Ask your title company");
+      if (!coverage || [coverage.search, coverage.settlement, coverage.addOns].includes("unknown")) gaps.push("Title add-ons: Not on file · Ask your title company");
+      const bundles = titleCosts.filter(cost => cost.category === "title_bundle" && !excluded.has(cost.id) && !cost.needsConfirmation);
+      if (bundles.length > 1) {
+        gaps.push("Title layout: Not on file · Ask your title company");
+        titleCosts.filter(cost => !excluded.has(cost.id)).forEach(cost => excluded.set(cost.id, "ambiguous_overlap"));
+      }
+      const bundle = bundles.length === 1 ? bundles[0] : undefined;
+      if (bundle) {
+        for (const cost of titleCosts) {
+          if (cost.id === bundle.id || excluded.has(cost.id)) continue;
+          let included: "yes" | "no" | "unknown" = "no";
+          if (cost.category === "title_search") included = coverage?.search ?? "unknown";
+          if (cost.category === "settlement_services") included = coverage?.settlement ?? "unknown";
+          if (cost.category === "title_add_ons") included = coverage?.addOns ?? "unknown";
+          if (cost.category === "owner_title_policy" || cost.category === "lender_title_policy") {
+            included = !coverage || coverage.policies === "unknown" ? "unknown" : coverage.policies === "both" || (coverage.policies === "owner" && cost.category === "owner_title_policy") || (coverage.policies === "lender" && cost.category === "lender_title_policy") ? "yes" : "no";
+          }
+          if (included !== "no") excluded.set(cost.id, included === "yes" ? "bundled" : "ambiguous_overlap");
+        }
+      }
+    }
+  }
+  const government = new Set<CostCategoryKey>(["transfer_taxes", "recordation_taxes", "excise_taxes", "recording_services"]);
+  for (const cost of costs) {
+    if (cost.sourceRef.kind === "loan_estimate" && government.has(cost.category) && normalize(cost.sourceRef.leSection ?? "") !== "e") {
+      excluded.set(cost.id, "ambiguous_overlap");
+      gaps.push("Loan Estimate government-charge placement needs review · Ask your title company");
+    }
+  }
+  const replacements = costs.filter(cost => !excluded.has(cost.id) && !cost.needsConfirmation && (
+    (cost.sourceRef.kind === "loan_estimate" && normalize(cost.sourceRef.leSection ?? "") === "e" && government.has(cost.category)) ||
+    (cost.sourceRef.kind === "provider_quote" && cost.covers && !titleCategories.has(cost.category))
+  )).map(cost => {
+    const le = cost.sourceRef.kind === "loan_estimate";
+    const covers = cost.covers;
+    const unspecified = !covers || (!covers.componentIds.length && !covers.categories.length);
+    const ruleTargets = !le ? [] : ruleCosts.lines.filter(line => unspecified || covers!.componentIds.includes(line.componentId) || covers!.categories.includes(line.category));
+    const costTargets = costs.filter(other => other.id !== cost.id && (le ?
+      (unspecified ? government.has(other.category) && other.sourceRef.kind !== "loan_estimate" : covers!.categories.includes(other.category)) :
+      other.sourceRef.kind === "loan_estimate" && covers!.categories.includes(other.category)));
+    return { cost, ruleTargets, costTargets, coveredCategories: covers?.confirmed ? [...covers.categories] : [], ambiguous: unspecified || !covers!.confirmed, overlap: false };
+  });
+  // A confirmed provider selection replaces its LE group, rather than
+  // competing with it. Keep that group's underlying suppression and gaps.
+  const replacedAggregates = new Set<string>();
+  for (const selected of replacements) {
+    if (selected.cost.sourceRef.kind !== "provider_quote" || selected.ambiguous) continue;
+    for (const aggregate of replacements) {
+      if (aggregate.cost.sourceRef.kind !== "loan_estimate" || !selected.costTargets.some(cost => cost.id === aggregate.cost.id)) continue;
+      selected.ruleTargets = [...new Map([...selected.ruleTargets, ...aggregate.ruleTargets].map(line => [line.id, line])).values()];
+      selected.costTargets = [...new Map([...selected.costTargets, ...aggregate.costTargets].filter(cost => cost.id !== selected.cost.id).map(cost => [cost.id, cost])).values()];
+      selected.coveredCategories = [...new Set([...selected.coveredCategories, ...aggregate.coveredCategories])];
+      selected.ambiguous ||= aggregate.ambiguous;
+      replacedAggregates.add(aggregate.cost.id);
+    }
+  }
+  const activeReplacements = replacements.filter(replacement => !replacedAggregates.has(replacement.cost.id));
+  // Explicitly overlapping aggregates cannot choose each other by array order.
+  for (let i = 0; i < activeReplacements.length; i++) for (let j = i + 1; j < activeReplacements.length; j++) {
+    const a = activeReplacements[i], b = activeReplacements[j];
+    if (a.ruleTargets.some(line => b.ruleTargets.some(other => other.id === line.id)) ||
+      a.costTargets.some(cost => b.costTargets.some(other => other.id === cost.id) || cost.id === b.cost.id) ||
+      b.costTargets.some(cost => cost.id === a.cost.id)) {
+      a.overlap = b.overlap = true;
+    }
+  }
+  const removedRules = new Set<string>();
+  const replacementReferences: CostPrecedence["replacements"] = [];
+  for (const replacement of activeReplacements) {
+    const { cost, ruleTargets, costTargets, coveredCategories, ambiguous, overlap } = replacement;
+    ruleTargets.forEach(line => removedRules.add(line.id));
+    costTargets.forEach(other => { if (!excluded.has(other.id)) excluded.set(other.id, ambiguous || overlap ? "ambiguous_overlap" : "replaced"); });
+    if (overlap) excluded.set(cost.id, "ambiguous_overlap");
+    if (ambiguous || overlap) gaps.push(groupingGap);
+    if (!ambiguous && !overlap) replacementReferences.push({ costId: cost.id, componentIds: ruleTargets.map(line => line.componentId), replacedCostIds: costTargets.map(other => other.id), coveredCategories, label: cost.sourceRef.kind === "loan_estimate" ? "Entered from Loan Estimate · Used instead of the calculated buyer share" : "Entered provider quote · Used instead of the corresponding Loan Estimate group" });
+  }
+  const resolvedFeeGaps = new Set<string>();
+  for (const cost of costs) {
+    if (excluded.has(cost.id) || cost.needsConfirmation || !cost.sourceRef.sourceDate || cost.timing === "unknown" || !cost.ruleBinding) continue;
+    const reference = ruleCosts.references.find(reference => reference.kind === "fee" && reference.ruleId === cost.ruleBinding!.ruleId && reference.version === cost.ruleBinding!.version && reference.monetaryGuidanceAllowed && reference.included);
+    if (reference) resolvedFeeGaps.add(ruleFeeGap(reference.ruleId, reference.version));
+  }
+  return {
+    costs: costs.filter(cost => !excluded.has(cost.id)),
+    ruleLines: structuredClone(ruleCosts.lines).filter(line => !removedRules.has(line.id)),
+    references: structuredClone(ruleCosts.references),
+    gaps: [...new Set(gaps)].filter(gap => !resolvedFeeGaps.has(gap)),
+    displayTotals: structuredClone(input.displayTotals),
+    excludedCosts: costs.filter(cost => excluded.has(cost.id)).map(cost => ({ cost, reason: excluded.get(cost.id)! })),
+    replacements: replacementReferences,
+  };
+}
