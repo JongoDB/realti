@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
+import * as authz from "../../lib/authz";
+import { e2eListingFetch, e2eListings } from "../../app/s/[searchId]/homes/e2e-listing-fetch";
+import * as listingTransports from "../../lib/api/v1/add-home-transports";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -76,6 +79,90 @@ function boundaryProbe(name: string, removeOwnGuard: boolean) {
 }
 
 describe("docs/specs/native-apps.md · RLT-178 Add home API contract", () => {
+
+  it("a bad nested trait reports its full field name", async () => {
+    const f = await apiFixture(), save = (await endpoints()).find(endpoint => endpoint.name === "save")!;
+    for (const key of ["hvac", "hoa"]) {
+      const response = await save.handler(request(f, save, "buyer", JSON.stringify({ url: "https://example.com/invalid-trait", facts: { traits: { [key]: 42 } } })), context(f));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ ok: false, code: "validation", field: `traits.${key}` });
+    }
+  });
+
+  it("selects the first issue with a path across preview save and import", async () => {
+    const f = await apiFixture(), api = await endpoints();
+    for (const endpoint of api.filter(endpoint => endpoint.method === "POST")) {
+      const input = endpoint.name === "import" ? { actor: "PRIVATE", links: 1 }
+        : endpoint.name === "save" ? { actor: "PRIVATE", url: "https://example.com/invalid", facts: { traits: { hoa: 1, hvac: 2 } } }
+        : { actor: "PRIVATE", url: 1 };
+      const response = await endpoint.handler(request(f, endpoint, "buyer", JSON.stringify(input)), context(f));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ ok: false, code: "validation", field: endpoint.name === "import" ? "links" : endpoint.name === "save" ? "traits.hvac" : "url" });
+      const unknownOnly = await endpoint.handler(request(f, endpoint, "buyer", JSON.stringify({ ...payload(endpoint), actor: "PRIVATE" })), context(f));
+      expect(await unknownOnly.json()).toEqual({ ok: false, code: "validation" });
+    }
+  });
+
+  it("returns not_found for malformed route parameters before reading control bodies", async () => {
+    const f = await apiFixture();
+    for (const endpoint of await endpoints()) {
+      for (const target of [{}, { searchId: 42 }, { searchId: f.searchId, actor: "PRIVATE" }, { searchId: "not-a-uuid" }]) {
+        const req = request(f, endpoint, "buyer", endpoint.method === "POST" ? "PRIVATE_UNREAD_BODY" : undefined);
+        const response = await endpoint.handler(req, { params: Promise.resolve(target as { searchId: string }) });
+        expect(response.status, endpoint.name).toBe(404);
+        expect(await response.json()).toEqual({ ok: false, code: "not_found" });
+        expect(req.bodyUsed).toBe(false);
+      }
+    }
+  });
+
+  it("keeps only boundary admission and the final preview recheck", async () => {
+    const f = await apiFixture(), endpoint = (await endpoints()).find(item => item.name === "preview")!;
+    const membership = vi.spyOn(authz, "requireMember");
+    const response = await endpoint.handler(request(f, endpoint, "buyer", JSON.stringify({ url: "https://example.com/no-read" })), context(f));
+    expect(response.status).toBe(200);
+    expect(membership).toHaveBeenCalledTimes(2);
+    for (const call of membership.mock.calls) expect(call.slice(0, 2)).toEqual([f.actors.buyer.userId, f.searchId]);
+  });
+
+  it("keeps boundary admission and command-owned import checks without a middle lookup", async () => {
+    const f = await apiFixture(), endpoint = (await endpoints()).find(item => item.name === "import")!;
+    const membership = vi.spyOn(authz, "requireMember");
+    const response = await endpoint.handler(request(f, endpoint, "buyer", JSON.stringify({ links: "https://example.com/fixture" })), context(f));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, data: { added: 0, already: 1 } });
+    expect(membership).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses the admitted stored search ID for links and preview receipt bindings", async () => {
+    const f = await apiFixture(), upper = { ...f, searchId: f.searchId.toUpperCase() }, api = await endpoints();
+    vi.stubEnv("LISTING_PROVENANCE_ENABLED", "true");
+    vi.spyOn(listingTransports, "listingFetch").mockResolvedValue(e2eListingFetch);
+    const ctx = api.find(item => item.name === "context")!;
+    const contextResponse = await ctx.handler(request(upper, ctx), context(upper));
+    expect(await contextResponse.json()).toMatchObject({ ok: true, data: { searchId: f.searchId, closeHref: `/s/${f.searchId}` } });
+    const preview = api.find(item => item.name === "preview")!;
+    const shown = await preview.handler(request(upper, preview, "buyer", JSON.stringify({ url: e2eListings.read })), context(upper));
+    const shownRaw = await shown.json();
+    expect(shown.status).toBe(200);
+    const signed = JSON.parse(Buffer.from(shownRaw.data.readReceipt.split(".")[0], "base64url").toString());
+    expect(signed.searchId).toBe(f.searchId);
+    const save = api.find(item => item.name === "save")!;
+    const created = await save.handler(request(upper, save, "buyer", JSON.stringify({ url: e2eListings.read, facts: { ...shownRaw.data.facts, traits: shownRaw.data.traits }, readReceipt: shownRaw.data.readReceipt })), context(upper));
+    const saved = await created.json(); expect(created.status).toBe(200);
+    expect(saved.data.href).toBe(`/s/${f.searchId}/homes/${saved.data.homeId}`);
+    const [stored] = await f.db.select().from(homes).where(eq(homes.id, saved.data.homeId));
+    expect(stored.fieldProvenance.price_cents).toBe("listing");
+    const duplicate = await save.handler(request(upper, save, "buyer", JSON.stringify({ url: e2eListings.read })), context(upper));
+    expect(duplicate.status).toBe(409);
+    expect(await duplicate.json()).toEqual({ ok: false, code: "duplicate_home", homeId: saved.data.homeId, href: saved.data.href });
+    const importer = api.find(item => item.name === "import")!;
+    const imported = await importer.handler(request(upper, importer, "buyer", JSON.stringify({ links: e2eListings.read })), context(upper));
+    const raw = await imported.json(); expect(imported.status).toBe(200);
+    expect(raw.data.href).toBe(`/s/${f.searchId}?list=${encodeURIComponent(raw.data.copy)}`);
+  });
+
+
   afterEach(() => {
     vi.restoreAllMocks(); vi.unstubAllEnvs();
     vi.mocked(after).mockClear(); vi.mocked(revalidatePath).mockClear();
@@ -309,8 +396,8 @@ describe("docs/specs/native-apps.md · RLT-178 Add home API contract", () => {
     expect(after).not.toHaveBeenCalled();
   });
 
-  it("keeps save and import deferred-work hosts at the existing 90-second duration", async () => {
+  it("keeps preview save and import hosts at the existing 90-second duration", async () => {
     const api = await endpoints();
-    for (const name of ["save", "import"]) expect(api.find(endpoint => endpoint.name === name)?.maxDuration).toBe(90);
+    for (const name of ["preview", "save", "import"]) expect(api.find(endpoint => endpoint.name === name)?.maxDuration).toBe(90);
   });
 });

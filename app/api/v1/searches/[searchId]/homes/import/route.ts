@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { addHomeImportRequestSchema, addHomeParamsSchema } from "@/lib/api/v1/add-home";
+import { addHomeImportRequestSchema, addHomeParamsSchema, addHomeValidationField } from "@/lib/api/v1/add-home";
 import { admitAddHome } from "@/lib/api/v1/add-home-admission";
 import { importAddHomes } from "@/lib/api/v1/add-home-import";
 import { readApiJson } from "@/lib/api/v1/read-json";
@@ -14,7 +14,7 @@ export async function POST(request: Request, context: Context) {
   let retry: number | undefined;
   const response = await apiRoute(request, async actor => {
     const params = addHomeParamsSchema.safeParse(await context.params);
-    if (!params.success) return { ok: false, code: "validation" } as const;
+    if (!params.success) return { ok: false, code: "not_found" } as const;
     const { searchId } = params.data;
     const access = await admitAddHome(actor, searchId);
     if (!access.ok) return access;
@@ -22,10 +22,10 @@ export async function POST(request: Request, context: Context) {
     if (!body.ok) return { ok: false, code: "validation" } as const;
     const parsed = addHomeImportRequestSchema.safeParse(body.value);
     if (!parsed.success) {
-      const field = parsed.error.issues.find(issue => issue.path.length === 1)?.path[0];
+      const field = addHomeValidationField(parsed.error.issues);
       return { ok: false, code: "validation", ...(typeof field === "string" ? { field } : {}) } as const;
     }
-    const result = await importAddHomes(access.userId, searchId, parsed.data.links, after);
+    const result = await importAddHomes(access, parsed.data.links, after);
     if (!result.ok) return result;
     const { retryAfter, ...data } = result;
     retry = retrySeconds(retryAfter);
