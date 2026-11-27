@@ -17,6 +17,8 @@ import { frameCopy } from "@/lib/copy";
 import { personName } from "@/lib/names";
 import { cn } from "@/lib/utils";
 import { digestCopy } from "@/lib/copy/notifications";
+import { accountCopy } from "@/lib/copy/rest";
+import { appCommit, appVersion } from "@/lib/version";
 
 export type AccountUser = { id: string; name?: string | null; email: string };
 
@@ -106,6 +108,9 @@ export function AccountMenu({
         <form action={signOutAction}>
           <SignOutItem />
         </form>
+        {/* The build version (docs/specs/visible-version.md): a label, not an item, so it is never focused. */}
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="px-3 pt-1.5 pb-2 font-normal">{accountCopy.version(appVersion, appCommit)}</DropdownMenuLabel>
       </DropdownMenuContent>
     </DropdownMenu>
   );

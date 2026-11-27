@@ -63,3 +63,39 @@ test.describe("docs/specs/native-apps.md", () => {
     });
   }
 });
+
+test.describe("docs/specs/visible-version.md", () => {
+  async function label(request: import("@playwright/test").APIRequestContext) {
+    const { appCommit } = await (await request.get("/api/version")).json();
+    return `Realti ${version}${appCommit ? ` · ${appCommit}` : ""}`;
+  }
+
+  for (const width of [390, 1280]) {
+    test(`sign-in shows the build version before sign-in at ${width}px`, async ({ page, request }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const text = await label(request);
+      await page.goto("/login");
+      const line = page.getByText(text, { exact: true });
+      await expect(line).toBeVisible();
+      await expect(page.getByRole("main").getByText(text, { exact: true })).toHaveCount(1);
+      expect(await line.evaluate(el => el.closest("a, button"))).toBeNull();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      if (process.env.RLT188_SCREENSHOTS === "1") await page.screenshot({ path: `/private/tmp/realti-rlt188-login-${width}.png`, fullPage: true });
+    });
+
+    test(`the account menu ends with the build version on a search screen at ${width}px`, async ({ page, context, request }) => {
+      const seeded = await seedAccount();
+      await context.addCookies([{ ...seeded.devices.current, domain: new URL(appOrigin).hostname, path: "/", httpOnly: true, sameSite: "Lax", secure: sessionCookieSecure }]);
+      await page.setViewportSize({ width, height: 844 });
+      const text = await label(request);
+      await page.goto(`/s/${seeded.searchId}`);
+      await page.getByRole("button", { name: /^Your account/ }).filter({ visible: true }).click();
+      const menu = page.getByRole("menu");
+      await expect(menu.getByText(text, { exact: true })).toBeVisible();
+      // It follows Sign out and is not a menu item, so keyboard navigation skips it.
+      await expect(menu.getByRole("menuitem", { name: text })).toHaveCount(0);
+      await expect(menu.getByRole("menuitem").last()).toHaveText(/sign out/i);
+      if (process.env.RLT188_SCREENSHOTS === "1") await page.screenshot({ path: `/private/tmp/realti-rlt188-menu-${width}.png` });
+    });
+  }
+});
