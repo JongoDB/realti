@@ -176,34 +176,61 @@ test.describe("docs/specs/ui-overhaul.md", () => {
     });
   }
 
-  test("keeps Add home unavailable until there's a link or an address", async ({ page }) => {
-    await page.setViewportSize(phone);
-    await openAddHome(page, household.searchId);
-    const needs = page.getByText("Paste a link or enter facts to add a home.");
-    await expect(addButton(page)).toHaveAttribute("aria-disabled", "true");
-    await expect(needs).toBeVisible();
-    // It stays focusable, and neither a click nor Enter submits.
-    await addButton(page).click({ force: true });
-    await addButton(page).focus();
-    await page.keyboard.press("Enter");
-    await expect(addButton(page)).toBeFocused();
-    await expect(page).toHaveURL(new RegExp(`/s/${household.searchId}/homes/new$`));
-    await expect(page.getByRole("alert").filter({ hasText: /\w/ })).toHaveCount(0);
-
-    // By hand, an address is enough to try.
-    await page.getByRole("button", { name: "Enter facts by hand" }).click();
-    await row(page, "Address").click();
-    await page.getByLabel("Street address", { exact: true }).fill("12 Elm St");
-    await page.getByRole("button", { name: "Done" }).click();
-    await expect(addButton(page)).not.toHaveAttribute("aria-disabled", "true");
-    await expect(needs).toHaveCount(0);
-
-    // So is a link, on its own.
-    await page.reload();
-    await linkField(page).fill("https://example.com/listing/ready");
-    await expect(addButton(page)).not.toHaveAttribute("aria-disabled", "true");
-    await expect(needs).toHaveCount(0);
-  });
+  for (const [label, viewport] of [["phone", phone], ["320px-phone", { width: 320, height: 740 }], ["desktop", desktop]] as const) {
+    const name = "an address typed by hand still needs a listing link before Add home";
+    test(label === "phone" ? name : `${name} on ${label}`, async ({ page }) => {
+      const clientErrors: string[] = [];
+      page.on("pageerror", error => clientErrors.push(error.message));
+      page.on("console", message => { if (message.type() === "error") clientErrors.push(message.text()); });
+      await page.setViewportSize(viewport);
+      await openAddHome(page, household.searchId);
+      const needs = page.locator("#add-home-needs");
+      const before = await homesIn(household.searchId);
+      const submissions: string[] = [];
+      page.on("request", request => {
+        if (request.method() === "POST" && request.headers()["next-action"]) submissions.push(request.url());
+      });
+      await expect(addButton(page)).toHaveAttribute("aria-disabled", "true");
+      await expect(needs).toBeVisible();
+      await page.getByRole("button", { name: "Enter facts by hand" }).click();
+      await row(page, "Address").click();
+      await page.getByLabel("Street address", { exact: true }).fill("12 Elm St");
+      await page.getByRole("button", { name: "Done" }).click();
+      await expect(row(page, "Address")).toContainText("12 Elm St");
+      await expect(addButton(page)).toHaveAttribute("aria-disabled", "true");
+      await expect(needs).toHaveText("Add a listing link, even when entering facts by hand.");
+      await expect(addButton(page)).toHaveAttribute("aria-describedby", "add-home-needs");
+      await linkField(page).fill("   ");
+      await expect(addButton(page)).toHaveAttribute("aria-disabled", "true");
+      // aria-disabled stays focusable; neither click nor Enter dispatches a save.
+      await addButton(page).click({ force: true });
+      await addButton(page).focus();
+      await page.keyboard.press("Enter");
+      await expect(addButton(page)).toBeFocused();
+      await expect(page).toHaveURL(new RegExp(`/s/${household.searchId}/homes/new$`));
+      await expect(page.getByRole("alert").filter({ hasText: /\w/ })).toHaveCount(0);
+      expect(submissions).toEqual([]);
+      expect(await homesIn(household.searchId)).toEqual(before);
+      await settled(page);
+      expect(await blockingViolations(page)).toEqual([]);
+      await page.screenshot({ path: test.info().outputPath(`manual-link-required-${label}.png`), fullPage: true });
+      // A safe HTTPS link Realti cannot read still allows the manually typed facts.
+      await linkField(page).fill(`https://example.com/listing/manual-${label}`);
+      await expect(addButton(page)).not.toHaveAttribute("aria-disabled", "true");
+      await expect(needs).toHaveCount(0);
+      await expect(row(page, "Address")).toContainText("12 Elm St");
+      // Clearing that link must make the action unavailable even with an address.
+      await linkField(page).fill("");
+      await expect(addButton(page)).toHaveAttribute("aria-disabled", "true");
+      await expect(needs).toBeVisible();
+      await linkField(page).fill(`https://example.com/listing/manual-${label}`);
+      await addButton(page).click();
+      await expect(page).toHaveURL(new RegExp(`/s/${household.searchId}/homes/[0-9a-f-]+$`));
+      const saved = (await homesIn(household.searchId)).find(home => home.sourceUrl === `https://example.com/listing/manual-${label}`);
+      expect(saved).toMatchObject({ addressLine: "12 Elm St" });
+      expect(clientErrors).toEqual([]);
+    });
+  }
 
   test("editing fact rows keeps what was typed, drops the site tag, and saves it", async ({ page }) => {
     await page.setViewportSize(phone);

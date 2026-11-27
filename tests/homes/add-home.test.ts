@@ -187,7 +187,7 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(add?.attrs.disabled).toBeUndefined();
       const needs = add?.attrs["aria-describedby"] ?? "";
       expect(html).toContain(`id="${needs}"`);
-      expect(text).toContain("Paste a link or enter facts to add a home.");
+      expect(text).toContain("Add a listing link, even when entering facts by hand.");
       expect(text).not.toContain("Check the facts");
       for (const word of ["Import", "Loading", "Fetching"]) expect(html).not.toContain(word);
     });
