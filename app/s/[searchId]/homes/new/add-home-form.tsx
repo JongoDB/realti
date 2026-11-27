@@ -318,9 +318,9 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
   const barError = submitError && !submitError.field ? submitError : null;
   const bulkError = bulkState && !bulkState.ok && bulkState !== bulkDismissed ? errorMessage(bulkState.code) : null;
   const filled = link.length > 0;
-  // Add home waits for something to add: a link, or an address entered by hand. Until then it stays
-  // focusable (aria-disabled, as a pending Button does) and says what it needs.
-  const ready = link.trim() !== "" || facts.values.addressLine.trim() !== "";
+  // A link is required even when facts are entered by hand. Keep the unavailable
+  // button focusable and explain what is missing.
+  const ready = link.trim() !== "";
 
   return (
     <Sheet>
