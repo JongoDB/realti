@@ -106,6 +106,44 @@ export function prepareRelease(target: string, { cwd = process.cwd() }: Options 
   return version;
 }
 
+// The release's CHANGELOG.md section at that commit, refused while either placeholder remains.
+function finishedSection(cwd: string, sha: string, tag: string) {
+  const lines = git(cwd, "show", `${sha}:CHANGELOG.md`).split("\n");
+  const start = lines.findIndex((line) => line.startsWith(`## ${tag} — `));
+  if (start < 0) throw new Error(`CHANGELOG.md needs the ${tag} section.`);
+  const end = lines.findIndex((line, i) => i > start && line.startsWith("## "));
+  const section = lines.slice(start, end < 0 ? undefined : end).join("\n").trim();
+  if (lines[start].trim() === `## ${tag} — ${placeholderTitle}`) throw new Error("Replace the release title placeholder before tagging.");
+  if (section.includes(placeholder)) throw new Error("Replace the What you'll notice placeholder before tagging.");
+  return section;
+}
+
+// Read-only, before the owner deploys (docs/specs/visible-version.md): the commit must be an
+// unreleased, finished release on origin/main, so every production deploy carries a new version.
+// It never contacts production; release:tag checks production after the deploy.
+export function checkRelease(commit: string, { cwd = process.cwd() }: Options = {}) {
+  if (!/^[a-f0-9]{7,40}$/i.test(commit)) throw new Error("Pass the release commit SHA.");
+  let sha: string;
+  try {
+    sha = git(cwd, "rev-parse", "--verify", "--quiet", `${commit}^{commit}`);
+  } catch {
+    throw new Error("Pass the release commit SHA.");
+  }
+  fetchMain(cwd);
+  try {
+    git(cwd, "merge-base", "--is-ancestor", sha, "origin/main");
+  } catch {
+    throw new Error("The release commit is not on origin/main.");
+  }
+  const version = JSON.parse(git(cwd, "show", `${sha}:package.json`)).version;
+  versionParts(version);
+  const tag = `v${version}`;
+  const { local, remote } = tagPresence(cwd, tag);
+  if (local || remote) throw new Error(`${tag} is already released. Run release:prepare for the next version before deploying.`);
+  finishedSection(cwd, sha, tag);
+  return `Deploy ${sha} as ${tag}.`;
+}
+
 export async function tagRelease(commit: string, { cwd = process.cwd(), fetchImpl = fetch }: Options & { fetchImpl?: typeof fetch } = {}) {
   if (!/^[a-f0-9]{7,40}$/i.test(commit)) throw new Error("Pass the deployed commit SHA.");
   const sha = git(cwd, "rev-parse", "--verify", `${commit}^{commit}`);
@@ -119,14 +157,7 @@ export async function tagRelease(commit: string, { cwd = process.cwd(), fetchImp
     || git(cwd, "rev-parse", `refs/tags/${tag}^{commit}`) !== sha))) {
     throw new Error(`${tag} already exists locally or on origin.`);
   }
-  const changelog = git(cwd, "show", `${sha}:CHANGELOG.md`);
-  const lines = changelog.split("\n");
-  const start = lines.findIndex((line) => line.startsWith(`## ${tag} — `));
-  if (start < 0) throw new Error(`CHANGELOG.md needs the ${tag} section.`);
-  const end = lines.findIndex((line, i) => i > start && line.startsWith("## "));
-  const section = lines.slice(start, end < 0 ? undefined : end).join("\n").trim();
-  if (lines[start].trim() === `## ${tag} — ${placeholderTitle}`) throw new Error("Replace the release title placeholder before tagging.");
-  if (section.includes(placeholder)) throw new Error("Replace the What you'll notice placeholder before tagging.");
+  const section = finishedSection(cwd, sha, tag);
   const response = await fetchImpl("https://realti.jondevs.com/api/version", { cache: "no-store", signal: AbortSignal.timeout(15_000) });
   if (!response.ok) throw new Error("Production /api/version is unavailable.");
   const deployed = await response.json();
@@ -147,8 +178,8 @@ export async function tagRelease(commit: string, { cwd = process.cwd(), fetchImp
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const [command, target, ...rest] = process.argv.slice(2);
   void (async () => {
-    if (!target || rest.length || !["prepare", "tag"].includes(command)) throw new Error("Usage: release.ts prepare <patch|minor|X.Y.Z> | tag <sha>");
-    console.log(command === "prepare" ? prepareRelease(target) : await tagRelease(target));
+    if (!target || rest.length || !["prepare", "check", "tag"].includes(command)) throw new Error("Usage: release.ts prepare <patch|minor|X.Y.Z> | check <sha> | tag <sha>");
+    console.log(command === "prepare" ? prepareRelease(target) : command === "check" ? checkRelease(target) : await tagRelease(target));
   })().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : "Release failed.");
     process.exitCode = 1;
