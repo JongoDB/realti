@@ -6,9 +6,11 @@ import { limitResponseHeaders, limitStatus, retrySeconds } from "../../limit-res
 import { authHttpLimit } from "../../limits";
 import { logEvent } from "../../log";
 import { nativeNoStore, nativeRequestGuard } from "../../native/request-guard";
+import { isPgUuid } from "../../data-rights/uuid";
 
-type ApiCommandFailure = { ok: false; code: ErrorCode; field?: string; retryAfter?: number };
+type ApiCommandFailure = { ok: false; code: ErrorCode; field?: string; retryAfter?: number; homeId?: string; href?: string };
 type ApiCommandResult = { ok: true } | ApiCommandFailure;
+type ApiRouteOptions = { duplicateHome?: boolean };
 export type ApiSessionContext = { sessionCreatedAt: Date };
 
 const statusByCode: Record<ErrorCode, number> = {
@@ -65,7 +67,7 @@ const statusByCode: Record<ErrorCode, number> = {
   limit_unavailable: limitStatus("limit_unavailable"),
 };
 
-function failureResponse(failure: ApiCommandFailure): Response {
+function failureResponse(failure: ApiCommandFailure, options: ApiRouteOptions = {}): Response {
   const mappedStatus = Object.hasOwn(statusByCode, failure.code) ? statusByCode[failure.code] : undefined;
   const code = mappedStatus === undefined ? "server_error" : failure.code;
   const field = mappedStatus === undefined ? undefined : failure.field;
@@ -74,12 +76,20 @@ function failureResponse(failure: ApiCommandFailure): Response {
   const headers = limited
     ? limitResponseHeaders(retrySeconds(failure.retryAfter) ?? authHttpLimit.window)
     : nativeNoStore;
+  if (code === "duplicate_home" && options.duplicateHome) {
+    const target = typeof failure.href === "string" ? /^\/s\/([^/]+)\/homes\/([^/]+)$/.exec(failure.href) : null;
+    if (!isPgUuid(failure.homeId) || !target || !isPgUuid(target[1]) || target[2] !== failure.homeId) {
+      return Response.json({ ok: false, code: "server_error" }, { status: 500, headers: nativeNoStore });
+    }
+    return Response.json({ ok: false, code, homeId: failure.homeId, href: failure.href }, { status, headers });
+  }
   return Response.json({ ok: false, code, ...(field === undefined ? {} : { field }) }, { status, headers });
 }
 
 export async function apiRoute<T extends ApiCommandResult>(
   request: Request,
   work: (actorUserId: string | null, context: ApiSessionContext) => T | Promise<T>,
+  options: ApiRouteOptions = {},
 ): Promise<Response> {
   const refused = nativeRequestGuard(request);
   if (refused) return refused;
@@ -87,7 +97,7 @@ export async function apiRoute<T extends ApiCommandResult>(
     const session = await getAuth().api.getSession({ headers: request.headers });
     if (!session) return failureResponse({ ok: false, code: "unauthenticated" });
     const result = await work(session.user.id, { sessionCreatedAt: session.session.createdAt });
-    if (!result.ok) return failureResponse(result);
+    if (!result.ok) return failureResponse(result, options);
     const { ok, ...data } = result;
     void ok;
     return Response.json({ ok: true, data }, { headers: nativeNoStore });

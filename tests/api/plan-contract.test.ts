@@ -95,8 +95,8 @@ function boundaryProbe(name: string, removeOwnGuard: boolean) {
 
 describe("docs/specs/native-apps.md · RLT-175 Plan API contract", () => {
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
-  it("raises nativeApi from 4 to 5 without changing minAppBuild", () => {
-    expect(nativeApi).toBe(5);
+  it("reports the additive nativeApi 6 release without changing minAppBuild", () => {
+    expect(nativeApi).toBe(6);
     expect(minAppBuild).toBe(0);
   });
 

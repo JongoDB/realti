@@ -16,7 +16,7 @@ test.describe("docs/specs/native-apps.md", () => {
     const response = await request.get("/api/version");
     expect(response.status()).toBe(200);
     expect(response.headers()["cache-control"]).toBe("no-store");
-    expect(await response.json()).toEqual({ appVersion: version, appCommit: expect.stringMatching(/^(?:[a-f0-9]{7})?$/), nativeApi: 5, minAppBuild: 0 });
+    expect(await response.json()).toEqual({ appVersion: version, appCommit: expect.stringMatching(/^(?:[a-f0-9]{7})?$/), nativeApi: 6, minAppBuild: 0 });
   });
 
   test("v1 reaches its native request guard through the proxy without browser redirects or CORS", async ({ request }) => {
