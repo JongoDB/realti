@@ -7,7 +7,7 @@ import { postalFromListingUrl } from "../../listings/address-match";
 import type { ExtractedFacts } from "../../listings/extract";
 import { parseListingUrl } from "../../listings/parse-url";
 import { isListingLimitFailure, readForMember } from "../../listings/read-for-member";
-import { admitAddHome, finalAddHomeAdmission } from "./add-home-admission";
+import { finalAddHomeAdmission, type AdmittedAddHome } from "./add-home-admission";
 import { listingFetch } from "./add-home-transports";
 
 const factKeys = ["addressLine", "city", "state", "zip", "priceCents", "beds", "baths", "sqft", "lotSqft", "yearBuilt", "propertyType",
@@ -16,9 +16,8 @@ const traitKeys = ["hvac", "foundation", "garageStalls", "stories", "neighbors",
 const publicFacts = (facts: ExtractedFacts): ExtractedFacts => Object.fromEntries(factKeys.filter(key => Object.hasOwn(facts, key) && facts[key] !== undefined).map(key => [key, facts[key]]));
 const publicTraits = (traits: TraitFacts): TraitFacts => Object.fromEntries(traitKeys.filter(key => Object.hasOwn(traits, key) && traits[key] !== undefined).map(key => [key, traits[key]]));
 
-export async function previewAddHome(actor: string | null, searchId: string, url: string) {
-  const access = await admitAddHome(actor, searchId);
-  if (!access.ok) return access;
+export async function previewAddHome(access: AdmittedAddHome, url: string) {
+  const { searchId } = access;
   const result = await readForMember(access, { kind: "listing", url }, await listingFetch());
   if (!result.ok) return isListingLimitFailure(result) ? result : { ok: false as const, code: result.code, field: "url" };
   const current = await finalAddHomeAdmission(access.userId, searchId, access.role);

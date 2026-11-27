@@ -7,6 +7,14 @@ export const addHomeParamsSchema = z.strictObject({ searchId: z.string() });
 export const addHomePreviewRequestSchema = z.strictObject({ url: z.string() });
 export const addHomeImportRequestSchema = z.strictObject({ links: z.string() });
 
+export function addHomeValidationField(issues: readonly { path: readonly PropertyKey[] }[]): string | undefined {
+  const path = issues.find(issue => issue.path.length > 0)?.path;
+  if (!path) return undefined;
+  // Facts are a wire envelope; trait controls use the same qualified names as
+  // revisedFields, keeping traits.hoa distinct from the dues field.
+  return (path[0] === "facts" && path.length > 1 ? path.slice(1) : path).map(String).join(".");
+}
+
 const text = z.string().nullable().optional();
 const number = z.number().nullable().optional();
 const flag = z.boolean().nullable().optional();
