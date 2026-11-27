@@ -41,7 +41,7 @@ Packages are MIT unless noted, pinned at SDK 58's `bundledNativeModules.json` ve
 
 **The one version** is the root `package.json` `"version"`, `0.2.0` since RLT-137. `mobile/package.json` stays `"0.0.0"` and private; `mobile/app.config.ts` reads the root file. Before 1.0, a minor release carries features and a patch only fixes; the major stays 0 until LAUNCH. A breaking native API change raises `nativeApi` (§ Then native), not the major.
 
-**Tags** are annotated, `vX.Y.Z`, on the commit production runs, made after the owner deploys it. RLT-137 does this for `v0.1.0` (a9b9f79; made on this Mac on 2026-11-14, not yet on `origin`) and `v0.2.0`. From the next release, `release:tag` does it.
+**Tags** are annotated, `vX.Y.Z`, on the commit production runs, made after the deploy. RLT-137 does this for `v0.1.0` (a9b9f79; made on this Mac on 2026-11-14, not yet on `origin`) and `v0.2.0`. From the next release, `release:tag` does it.
 
 **`CHANGELOG.md`** keeps RLT-137's format: `## vX.Y.Z — <title>`, a hand-written "What you'll notice", then `<details>` groups of full commit subjects with linked SHAs, oldest first: Breaking changes (`type!:` or a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer), Features, Fixes (with `perf`), Docs, Tests and chores (the rest), Release preparation.
 
@@ -49,7 +49,7 @@ Packages are MIT unless noted, pinned at SDK 58's `bundledNativeModules.json` ve
 1. Needs a clean tree on `chore/release-vX.Y.Z` cut from an up-to-date `origin/main`, and no `vX.Y.Z` tag locally or on `origin`. The highest reachable release tag must equal the current package version. Otherwise it refuses with “Tag v<current> before preparing v<next>.”, so an untagged release is never repeated in the notes.
 2. Reads `git log <highest reachable v* tag>..HEAD --no-merges`, writes the section with a "What you'll notice" placeholder, runs `npm version X.Y.Z --no-git-tag-version`, and commits only those three files as `chore(release): vX.Y.Z`. On failure it restores those files and their index entries, leaving the tree clean.
 
-**`npm run release:tag -- <sha>`**, after the owner deploys: the SHA must be on `origin/main`, match production's `/api/version` commit and version, and have version X.Y.Z in its `package.json` (`git show`, parsed as JSON), and the section must exist without either the “What you'll notice” placeholder or the generic “release” title. It creates the tag (message `vX.Y.Z` plus the section), pushes only that tag, and refuses if the tag exists. If the push fails it keeps the local tag and prints `git push origin refs/tags/vX.Y.Z`. A rerun gives the same command when that local annotated tag names the checked release commit and is absent on `origin`; it never recreates or moves it. These safeguards were approved in review on 2026-11-14.
+**`npm run release:tag -- <sha>`**, after the deploy: the SHA must be on `origin/main`, match production's `/api/version` commit and version, and have version X.Y.Z in its `package.json` (`git show`, parsed as JSON), and the section must exist without either the “What you'll notice” placeholder or the generic “release” title. It creates the tag (message `vX.Y.Z` plus the section), pushes only that tag, and refuses if the tag exists. If the push fails it keeps the local tag and prints `git push origin refs/tags/vX.Y.Z`. A rerun gives the same command when that local annotated tag names the checked release commit and is absent on `origin`; it never recreates or moves it. These safeguards were approved in review on 2026-11-14.
 
 **At build time,** `next.config.ts` sets `env.REALTI_VERSION` from the root `package.json`, and `env.REALTI_COMMIT` (7 characters) from the first source that has it: the `REALTI_COMMIT` build variable; `build-commit.txt`, which holds `$Format:%H$` and is marked `export-subst` in `.gitattributes`, so the deploy recipe's `git archive` (which has no `.git`) fills it in; then `git rev-parse HEAD`. Otherwise it's empty.
 
@@ -57,10 +57,7 @@ Packages are MIT unless noted, pinned at SDK 58's `bundledNativeModules.json` ve
 
 **Where it shows.** Account ends with a muted line: "Realti 0.3.0 · abc1234", or "Realti 0.3.0" with no commit. In the app, a second line reads "iPhone app 0.3.0 (build 4)", from the User-Agent's `RealtiApp/<version> (<build>)` token.
 
-**Release checklist.** The owner deploys. A release with owner steps, such as migrations, also gets a runbook at `docs/releases/vX.Y.Z.md`, as v0.2.0 has.
-1. Claude runs `release:prepare`, writes "What you'll notice", opens the PR, runs the local full gate, merges after review, and names the release commit (main at the PR's last commit) on the release issue.
-2. The owner approves and applies any migration first (`AGENTS.md` § Database), deploys that commit to beta with the usual recipe (`git archive <sha>`, then `vercel deploy`), checks Account, then deploys it to production and checks `/api/version`.
-3. Claude runs `release:tag -- <sha>`.
+**Release checklist.** Every production deploy is a release. Daisy, the ops agent, deploys after each merged, Checker-passed PR (decided 2026-11-27); coding sessions never deploy. The steps, the deploy command and the pre-deploy `release:check` are in [docs/releases/README.md](../releases/README.md) ([visible-version.md](visible-version.md), RLT-188). A release with owner steps, such as migrations, also gets a runbook at `docs/releases/vX.Y.Z.md`, as v0.2.0 has, and waits for the owner's OK.
 
 To roll back, redeploy the previous tag. Every release deploys the web app, even a `mobile/`-only one, so a tag always names what production ran.
 

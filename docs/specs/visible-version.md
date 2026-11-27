@@ -20,7 +20,7 @@ Today that fails for three reasons:
    live, and nothing catches that before the deploy.
 3. **Production is behind.** `https://realti.jondevs.com/api/version` returned
    404 on 2026-11-27 at 4:38 PM CT. Production runs a build from before PR #49.
-   This spec does not deploy. The owner's next deploy fixes it.
+   This spec does not deploy. The next release deploy fixes it.
 
 ## Observable behavior
 
@@ -41,7 +41,7 @@ the tab bar or the vote bar.
 
 ### Release discipline
 
-**Every production deploy is a release.** The owner deploys production only from
+**Every production deploy is a release.** Production is deployed only from
 a release commit: a commit on `origin/main` whose `package.json` version has no
 tag yet and whose `CHANGELOG.md` has a finished section for that version.
 
@@ -63,23 +63,21 @@ New read-only command, run before the deploy:
 
 `release:prepare` and `release:tag` keep their current behavior.
 
-### Runbook
+### Runbook and who deploys
 
-`docs/releases/README.md` (new) is the short, owner-facing order for every
-production deploy. The checklist in `native-apps.md` § Versioning links to it.
+Jon decided on 2026-11-27 (329a): **Daisy, the ops agent, deploys production
+after each merged, Checker-passed PR**, with a version bump, a `CHANGELOG.md`
+section and a `vX.Y.Z` tag per release. Merging still deploys nothing
+automatically. Coding sessions never deploy. Migrations still need the owner's OK,
+and nobody runs `npm run db:migrate`.
 
-1. Claude cuts `chore/release-vX.Y.Z` from up-to-date `origin/main`, runs
-   `release:prepare`, writes "What you'll notice", and opens the PR. It merges
-   after review. Claude names the release commit on the release issue.
-2. The owner runs `npm run release:check -- <sha>`. If it refuses, stop.
-3. The owner applies any reviewed migration first (`AGENTS.md` § Database), then
-   deploys that commit to beta, then to production.
-4. The owner opens `https://realti.jondevs.com/api/version`, or the sign-in page,
-   and checks the version and short SHA.
-5. `npm run release:tag -- <sha>` tags and pushes `vX.Y.Z`. It refuses until
-   production matches.
-
-Agents do not run step 2 to 5 and do not deploy.
+`docs/releases/README.md` (new) holds the repeatable steps: `release:prepare` on
+`chore/release-vX.Y.Z`, the release PR, `release:check`, `git archive`, the exact
+Vercel CLI commands for beta then production (project `realti`, scope `jongodb`,
+built by Vercel, not `--prebuilt`), the `/api/version` check, then `release:tag`.
+It also says how the version gets in: `REALTI_VERSION` from `package.json`, and
+`REALTI_COMMIT` from `build-commit.txt`, which `git archive` fills through
+`export-subst`. `AGENTS.md` § Deploys and the `native-apps.md` checklist point to it.
 
 ## Decisions
 
@@ -87,18 +85,19 @@ Agents do not run step 2 to 5 and do not deploy.
 |---|---|
 | Sign-in page plus the account menu, not a footer on every screen. | The phone screens already end in a tab bar or a vote bar. A footer there adds clutter and can collide with them. Sign-in shows the version with no sign-in at all. The account menu exists on every signed-in screen, on phone and desktop. |
 | The label is plain text, not a link to `/api/version` or the changelog. | Nothing to tap by mistake. Copying the text is enough for a bug report. |
+| Vercel builds the upload (no `--prebuilt`). | A local build would need production variables on disk; `vercel env pull` and `.env` copies stay forbidden. |
 | `release:check` refuses instead of bumping. | Bumping needs a reviewed PR (`release:prepare`). A deploy-time bump would ship a commit nobody reviewed. |
 | `release:check` does not call production. | It runs before the deploy. `release:tag` already checks production after the deploy. |
-| **Bootstrap: the next owner deploy is `v0.2.0`, from current `main`** (recommended; see Open question A). | `main` already says `0.2.0`, and `v0.2.0` was never deployed or tagged. The old v0.2.0 release commit (7cb7b89, PR before #49) has no `/api/version`, so `release:tag` could never verify it. Shipping current `main` as v0.2.0 makes `release:tag v0.2.0` work, and then `release:prepare` works for v0.3.0 onward. |
+| **Bootstrap: the next deploy is `v0.2.0`, from current `main`** (recommended; see Open question A). | `main` already says `0.2.0`, and `v0.2.0` was never deployed or tagged. The old v0.2.0 release commit (7cb7b89, PR before #49) has no `/api/version`, so `release:tag` could never verify it. Shipping current `main` as v0.2.0 makes `release:tag v0.2.0` work, and then `release:prepare` works for v0.3.0 onward. |
 
 ## Open questions (for Jon or Daisy)
 
-**A. First release after this lands.**
+**A. First release after this lands** (Daisy runs it).
 - **A1 (recommended).** v0.2.0 catch-up from current `main`. Claude opens a
   `chore/release-v0.2.0` PR that rewrites the v0.2.0 CHANGELOG section to cover
   `a9b9f79..<release sha>` (it currently stops at `20beb6e` and says #41 and #42
   belong to v0.3.0), folds in "Unreleased", and updates `docs/releases/v0.2.0.md`
-  to name the new release commit. The owner then deploys it and runs
+  to name the new release commit. Daisy then deploys it and runs
   `release:tag`.
 - **A2.** Deploy the old v0.2.0 commit first. It has no `/api/version`, so it can't
   be tagged by `release:tag` and still shows no version. Not recommended.
@@ -112,7 +111,7 @@ Agents do not run step 2 to 5 and do not deploy.
 
 | PR | Scope | First failing test |
 |---|---|---|
-| **1. Visible version and release:check** (`chore/rlt-188-visible-version`, this spec). | The label in `AuthShell` and `AccountMenu`, `release:check`, `docs/releases/README.md`, the `native-apps.md` checklist link. | `tests/ui/version.spec.ts` "docs/specs/visible-version.md › sign-in shows the build version before sign-in at 390px/1280px" and "the account menu ends with the build version"; `tests/release/check.test.ts` "docs/specs/visible-version.md › release:check refuses a version that is already tagged". |
-| **2. v0.2.0 catch-up release** (after Open question A). | The release PR for A1. No product code. | `release:check` passes on its head; `release:tag` stays untested until the owner deploys. |
+| **1. Visible version and release:check** (`chore/rlt-188-visible-version`, this spec). | The label in `AuthShell` and `AccountMenu`, `release:check`, `docs/releases/README.md`, `AGENTS.md` § Deploys, the `native-apps.md` checklist. | `tests/ui/version.spec.ts` "docs/specs/visible-version.md › sign-in shows the build version before sign-in at 390px/1280px" and "the account menu ends with the build version"; `tests/release/check.test.ts` "docs/specs/visible-version.md › release:check refuses a version that is already tagged". |
+| **2. v0.2.0 catch-up release** (after Open question A). | The release PR for A1. No product code. | `release:check` passes on its head; `release:tag` stays untested until Daisy deploys. |
 
 No schema change and no migration. Nothing here deploys.
