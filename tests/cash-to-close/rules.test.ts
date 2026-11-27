@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createRuleEngine } from "../../lib/state-rules/evaluate";
+import { nonTaxCostCategoryKeys } from "../../lib/cash-to-close/categories";
 import { hashText, ruleContentHash, statePackSchema, type Facts, type Rule } from "../../lib/state-rules/model";
 import { basePack, citation, confirmed, mdPack, period, rule, tax, taxPack } from "../fixtures/state-packs/builders";
 
@@ -13,6 +14,48 @@ function guidance(raw = taxPack(), values = facts()) {
 }
 
 describe("docs/specs/cash-to-close.md — selected RULES monetary DTO consumption", () => {
+  it.each(["unloaded state", "missing state"])("blocks tax completeness for %s while retaining the RULES local gap", async missing => {
+    const values: Facts = missing === "unloaded state" ? { "home.state": confirmed("MD", "census") } : {};
+    const input = guidance(taxPack(), values);
+    expect(input.evaluation.taxes).toBeNull();
+    expect(input.evaluation.gaps.some(gap => gap.ruleId === null && gap.text === "Local rule not on file: ask your title company.")).toBe(true);
+    const { estimateCashToClose } = await import("../../lib/cash-to-close/estimate");
+    const estimate = estimateCashToClose({ calculatedAt: "2026-11-27T12:00:00.000Z", financing: "conventional", downPayment: { mode: "bps", value: 2000 },
+      price: { kind: "entered", amountCents: 40_000_000, basisHash: "a".repeat(64),
+        sourceRef: { kind: "household", sourceDate: "2026-11-27", leSection: null, leItem: null } },
+      costs: [{ id: "00000000-0000-4000-8000-000000000001", category: "settlement_services", label: "Synthetic confirmed settlement fee",
+        lowCents: 150_000, highCents: 150_000, timing: "settlement", basisHash: "a".repeat(64),
+        sourceRef: { kind: "professional_report", providerRole: "title", sourceDate: "2026-11-27", leSection: null, leItem: null } }],
+      notApplicable: nonTaxCostCategoryKeys.filter(category => category !== "settlement_services"),
+      deposits: [], credits: [], noDeposits: true, noCredits: true, noAdditionalCosts: true }, input);
+    expect(estimate.subtotal).toEqual({ lowCents: 8_150_000, highCents: 8_150_000 });
+    expect(estimate.complete).toBe(false);
+    expect(estimate.label).toBe("Known costs subtotal");
+    expect(estimate.settlementFunds).toBeNull();
+    expect(estimate.guidanceGaps).toContain("Local rule not on file: ask your title company.");
+    const { projectRuleCosts } = await import("../../lib/cash-to-close/rules");
+    const result = projectRuleCosts(input);
+    expect(result.lines).toEqual([]);
+    expect(result.references).toEqual([]);
+    expect(result.gaps).toContain("State and local taxes and fees: Not on file · Ask your title company");
+    expect(result.guidanceGaps).toContain("Local rule not on file: ask your title company.");
+  });
+
+  it("denying monetary guidance adds the fixed blocking gap even when real-engine tax coverage is otherwise complete", async () => {
+    const raw = taxPack();
+    for (const scope of [{ state: "PA" }, { state: "PA", countyFips: "42003" }]) for (const taxKind of ["transfer", "recordation", "excise"])
+      raw.coverage.taxes.push({ scope, taxKind, componentIds: "countyFips" in scope || taxKind !== "transfer" ? [] : ["PA.state.transfer"],
+        zero: "countyFips" in scope || taxKind !== "transfer", citations: [citation], reason: "Synthetic exact coverage only" });
+    const input = guidance(raw);
+    expect(input.evaluation.taxes).toMatchObject({ gaps: [], conflicts: [], buyerCents: 200_000 });
+    const { projectRuleCosts } = await import("../../lib/cash-to-close/rules");
+    expect(projectRuleCosts(input).gaps).toEqual([]);
+    const denied = projectRuleCosts({ ...input, monetaryGuidanceAllowed: false });
+    expect(denied.gaps).toEqual(["State and local taxes and fees: Not on file · Ask your title company"]);
+    expect(denied.lines).toEqual([]);
+    expect(denied.references[0]).toMatchObject({ amountCents: null, buyerCents: null, included: false });
+  });
+
   it.each(["eligible", "unknown"] as const)("retains distinct exemption authority and its local liability citation binding when %s", async eligibility => {
     const raw = mdPack(); raw.rules = [raw.rules[0]];
     raw.rules[0].effectiveFrom = "2020-01-01";

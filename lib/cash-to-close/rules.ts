@@ -69,6 +69,7 @@ export function projectRuleCosts(guidance: GuidanceInput): RuleCosts {
   const { evaluation, monetaryGuidanceAllowed: allowed } = guidance;
   if (!evaluation) return { lines: [], references: [], gaps: [unavailable], guidanceGaps: [] };
   const gaps = [...evaluation.taxes?.gaps ?? [], ...evaluation.taxes?.conflicts ?? []];
+  if (evaluation.taxes === null) gaps.push(unavailable);
   const guidanceGaps: string[] = [];
   // Gap IDs identify monetary work; their text is retained rather than parsed.
   const monetaryIds = new Set(guidance.packs.flatMap(pack => pack.rules)

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { EstimateInput, CostEntry } from "../../lib/cash-to-close/model";
+import type { EstimateInput, CostEntry, GuidanceInput } from "../../lib/cash-to-close/model";
 import type { RuleCosts, RuleReference } from "../../lib/cash-to-close/rules";
+
+import { createRuleEngine } from "../../lib/state-rules/evaluate";
+import { ruleContentHash, statePackSchema } from "../../lib/state-rules/model";
+import { nonTaxCostCategoryKeys } from "../../lib/cash-to-close/categories";
+import { citation, confirmed, taxPack } from "../fixtures/state-packs/builders";
 
 const hash = "a".repeat(64);
 const input = (costs: CostEntry[]): EstimateInput => ({
@@ -31,11 +36,35 @@ const projected = (): RuleCosts => ({
   ], references: [taxReference()], gaps: ["Synthetic local coverage is not on file."] ,
 });
 
+function actualEngineCase(): { input: EstimateInput; guidance: GuidanceInput } {
+  // Fictional rate and zero coverage are explicitly synthetic calculator fixtures.
+  const pack = statePackSchema.parse(taxPack());
+  const effect = pack.rules[0].effect;
+  if (effect.kind !== "tax") throw new Error("Expected synthetic tax");
+  effect.formula = { kind: "rate", numerator: 2, denominator: 100 };
+  for (const scope of [{ state: "PA" }, { state: "PA", countyFips: "42003" }]) {
+    for (const taxKind of ["transfer", "recordation", "excise"] as const) {
+      const stateTransfer = !Object.hasOwn(scope, "countyFips") && taxKind === "transfer";
+      pack.coverage.taxes.push({ scope, taxKind, componentIds: stateTransfer ? ["PA.state.transfer"] : [], zero: !stateTransfer, citations: [citation], reason: "Synthetic coverage only" });
+    }
+  }
+  const parsed = statePackSchema.parse(pack);
+  const evaluation = createRuleEngine(parsed, parsed.rules.map(rule => ({ ruleId: rule.ruleId, version: rule.version, contentHash: ruleContentHash(rule), result: "pass" as const }))).evaluateRules({
+    "home.state": confirmed("PA", "census"), "home.countyFips": confirmed("42003", "census"), "home.placeStatus": confirmed("not_in_place", "census"),
+    "household.firstTimeBuyer": confirmed(false), "money.consideration": confirmed(40_000_000, "professional_confirmed"), "events.closing": confirmed({ on: "2026-11-27", at: null, zone: null }),
+  }, "2026-11-27");
+  expect(evaluation.taxes).toMatchObject({ buyerCents: 400_000, gaps: [], conflicts: [] });
+  const settlement = entry("settlement_services", 100_000, { sourceRef: { kind: "professional_report", providerRole: "title", sourceDate: "2026-11-27", leSection: null, leItem: null } });
+  return { input: { ...input([settlement]), price: { kind: "entered", amountCents: 40_000_000, sourceRef: { kind: "household", sourceDate: "2026-11-27", leSection: null, leItem: null }, basisHash: hash },
+    downPayment: { mode: "bps", value: 2000 }, notApplicable: nonTaxCostCategoryKeys.filter(category => category !== "settlement_services"), noAdditionalCosts: true },
+    guidance: { evaluation, packs: [parsed], monetaryGuidanceAllowed: true, payerMap: null } };
+}
+
 describe("docs/specs/cash-to-close.md: Loan Estimate mapping and precedence", () => {
   it("LE aggregates replace rather than duplicate calculated charges.", async () => {
     const transfer = entry("transfer_taxes", 380_000, { covers: { componentIds: ["synthetic.transfer"], categories: [], confirmed: true } });
     const recording = entry("recording_services", 30_000, { covers: { componentIds: ["synthetic.recordation"], categories: ["recording_services"], confirmed: true } });
-    const separateRecording = entry("recording_services", 12_000, { sourceRef: { kind: "provider_quote", sourceDate: "2026-11-27", leSection: null, leItem: null } });
+    const separateRecording = entry("recording_services", 12_000, { sourceRef: { kind: "provider_quote", providerRole: "title", sourceDate: "2026-11-27", leSection: null, leItem: null } });
     const before = projected();
     const original = structuredClone(before);
     const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
@@ -71,7 +100,7 @@ describe("docs/specs/cash-to-close.md: Loan Estimate mapping and precedence", ()
   it.each(["B", "C"])("keeps lender title in LE %s and owner title in H without a simultaneous-issue premium adjustment", async section => {
     const lender = entry("lender_title_policy", 180_000, { sourceRef: { kind: "loan_estimate", sourceDate: "2026-11-27", leSection: section, leItem: "Lender policy" } });
     const owner = entry("owner_title_policy", 50_000, { sourceRef: { kind: "loan_estimate", sourceDate: "2026-11-27", leSection: "H", leItem: "Owner policy" } });
-    const alternative = entry("title_bundle", 190_000, { sourceRef: { kind: "provider_quote", sourceDate: "2026-11-27", leSection: null, leItem: null } });
+    const alternative = entry("title_bundle", 190_000, { sourceRef: { kind: "provider_quote", providerRole: "title", sourceDate: "2026-11-27", leSection: null, leItem: null } });
     const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
     const result = resolveCostPrecedence({ ...input([lender, owner, alternative]), titleLayout: "loan_estimate", titleCoverage: { policies: "both", search: "no", settlement: "no", addOns: "no" } }, projected());
     expect(result.costs).toEqual([lender, owner]);
@@ -79,7 +108,7 @@ describe("docs/specs/cash-to-close.md: Loan Estimate mapping and precedence", ()
   });
 
   it("chooses a quote layout without adding alternate LE premiums or separately entered included services", async () => {
-    const quote = entry("title_bundle", 200_000, { sourceRef: { kind: "provider_quote", sourceDate: "2026-11-27", leSection: null, leItem: null } });
+    const quote = entry("title_bundle", 200_000, { sourceRef: { kind: "provider_quote", providerRole: "title", sourceDate: "2026-11-27", leSection: null, leItem: null } });
     const lender = entry("lender_title_policy", 180_000, { sourceRef: { kind: "loan_estimate", sourceDate: "2026-11-27", leSection: "B", leItem: "Lender policy" } });
     const search = entry("title_search", 20_000, { sourceRef: quote.sourceRef });
     const settlement = entry("settlement_services", 30_000, { sourceRef: quote.sourceRef });
@@ -90,7 +119,7 @@ describe("docs/specs/cash-to-close.md: Loan Estimate mapping and precedence", ()
   });
 
   it("excludes unknown mixed title layouts without dropping unrelated disclosed costs", async () => {
-    const quote = entry("title_bundle", 200_000, { sourceRef: { kind: "provider_quote", sourceDate: "2026-11-27", leSection: null, leItem: null } });
+    const quote = entry("title_bundle", 200_000, { sourceRef: { kind: "provider_quote", providerRole: "title", sourceDate: "2026-11-27", leSection: null, leItem: null } });
     const owner = entry("owner_title_policy", 50_000, { sourceRef: { kind: "loan_estimate", sourceDate: "2026-11-27", leSection: "H", leItem: "Owner policy" } });
     const appraisal = entry("appraisal", 60_000, { sourceRef: { kind: "loan_estimate", sourceDate: "2026-11-27", leSection: "B", leItem: "Appraisal" } });
     const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
@@ -100,7 +129,7 @@ describe("docs/specs/cash-to-close.md: Loan Estimate mapping and precedence", ()
   });
 
   it("keeps a selected title quote incomplete when service inclusions are unknown", async () => {
-    const quote = entry("title_bundle", 200_000, { sourceRef: { kind: "provider_quote", sourceDate: "2026-11-27", leSection: null, leItem: null } });
+    const quote = entry("title_bundle", 200_000, { sourceRef: { kind: "provider_quote", providerRole: "title", sourceDate: "2026-11-27", leSection: null, leItem: null } });
     const search = entry("title_search", 20_000, { sourceRef: quote.sourceRef });
     const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
     const result = resolveCostPrecedence({ ...input([quote, search]), titleLayout: "quote", titleCoverage: { policies: "unknown", search: "unknown", settlement: "unknown", addOns: "unknown" } }, projected());
@@ -120,7 +149,7 @@ describe("docs/specs/cash-to-close.md: Loan Estimate mapping and precedence", ()
 
   it("uses an explicit provider replacement instead of a non-title LE group", async () => {
     const le = entry("loan_origination", 80_000, { sourceRef: { kind: "loan_estimate", sourceDate: "2026-11-27", leSection: "A", leItem: "Origination" } });
-    const quote = entry("loan_origination", 70_000, { sourceRef: { kind: "provider_quote", sourceDate: "2026-11-27", leSection: null, leItem: null }, covers: { componentIds: [], categories: ["loan_origination"], confirmed: true } });
+    const quote = entry("loan_origination", 70_000, { sourceRef: { kind: "provider_quote", providerRole: "title", sourceDate: "2026-11-27", leSection: null, leItem: null }, covers: { componentIds: [], categories: ["loan_origination"], confirmed: true } });
     const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
     const result = resolveCostPrecedence(input([le, quote]), projected());
     expect(result.costs).toEqual([quote]);
@@ -167,7 +196,7 @@ describe("docs/specs/cash-to-close.md: Loan Estimate mapping and precedence", ()
   it("clears only the exact eligible bound fee allocation gap and preserves its price-credit evidence", async () => {
     const { ruleFeeGap } = await import("../../lib/cash-to-close/rules");
     const reference: RuleReference = { ...taxReference(), kind: "fee", ruleId: "ZZ.price-credit", componentId: null, taxKind: null, fee: { amountCents: 20_000, recipient: "seller", refundable: "conditional", creditedAtClosing: "yes", paymentPeriodRuleId: null } };
-    const cost = entry("other_settlement_costs", 10_000, { sourceRef: { kind: "provider_quote", sourceDate: "2026-11-27", leSection: null, leItem: null }, ruleBinding: { ruleId: reference.ruleId, version: 1 }, timing: "already_paid", creditConfirmation: { role: "title", confirmedOn: "2026-11-27", notAlreadyIncluded: true } });
+    const cost = entry("other_settlement_costs", 10_000, { sourceRef: { kind: "provider_quote", providerRole: "title", sourceDate: "2026-11-27", leSection: null, leItem: null }, ruleBinding: { ruleId: reference.ruleId, version: 1 }, timing: "already_paid", creditConfirmation: { role: "title", confirmedOn: "2026-11-27", notAlreadyIncluded: true } });
     const guidance: RuleCosts = { lines: [], references: [reference], gaps: [ruleFeeGap(reference.ruleId, 1), ruleFeeGap("ZZ.unbound", 1), "Synthetic source warning"] };
     const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
     const result = resolveCostPrecedence(input([cost]), guidance);
@@ -179,7 +208,7 @@ describe("docs/specs/cash-to-close.md: Loan Estimate mapping and precedence", ()
   it.each(["wrong version", "needs confirmation", "unknown timing", "unknown source date", "denied reference"])("keeps fee allocation unresolved with %s", async fault => {
     const { ruleFeeGap } = await import("../../lib/cash-to-close/rules");
     const reference: RuleReference = { ...taxReference(), kind: "fee", ruleId: "ZZ.price-credit", componentId: null, taxKind: null, fee: { amountCents: 20_000, recipient: "seller", refundable: "conditional", creditedAtClosing: "yes", paymentPeriodRuleId: null } };
-    const cost = entry("other_settlement_costs", 10_000, { sourceRef: { kind: "provider_quote", sourceDate: fault === "unknown source date" ? null : "2026-11-27", leSection: null, leItem: null }, ruleBinding: { ruleId: reference.ruleId, version: fault === "wrong version" ? 2 : 1 }, needsConfirmation: fault === "needs confirmation", timing: fault === "unknown timing" ? "unknown" : "settlement" });
+    const cost = entry("other_settlement_costs", 10_000, { sourceRef: { kind: "provider_quote", providerRole: "title", sourceDate: fault === "unknown source date" ? null : "2026-11-27", leSection: null, leItem: null }, ruleBinding: { ruleId: reference.ruleId, version: fault === "wrong version" ? 2 : 1 }, needsConfirmation: fault === "needs confirmation", timing: fault === "unknown timing" ? "unknown" : "settlement" });
     if (fault === "denied reference") reference.monetaryGuidanceAllowed = false;
     const gap = ruleFeeGap(reference.ruleId, 1);
     const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
@@ -193,8 +222,8 @@ describe("docs/specs/cash-to-close.md: Loan Estimate mapping and precedence", ()
   });
 
   it("does not add two unselected alternative title bundles", async () => {
-    const first = entry("title_bundle", 200_000, { sourceRef: { kind: "provider_quote", sourceDate: "2026-11-27", leSection: null, leItem: null } });
-    const second = entry("title_bundle", 210_000, { sourceRef: { kind: "provider_quote", sourceDate: "2026-11-26", leSection: null, leItem: null } });
+    const first = entry("title_bundle", 200_000, { sourceRef: { kind: "provider_quote", providerRole: "title", sourceDate: "2026-11-27", leSection: null, leItem: null } });
+    const second = entry("title_bundle", 210_000, { sourceRef: { kind: "provider_quote", providerRole: "title", sourceDate: "2026-11-26", leSection: null, leItem: null } });
     const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
     const result = resolveCostPrecedence({ ...input([first, second]), titleLayout: "quote", titleCoverage: { policies: "both", search: "yes", settlement: "yes", addOns: "yes" } }, projected());
     expect(result.costs).toEqual([]);
@@ -205,7 +234,7 @@ describe("docs/specs/cash-to-close.md: Loan Estimate mapping and precedence", ()
   it.each(["recording_services", "transfer_taxes"] as const)("an explicitly selected provider quote replaces the LE %s aggregate and inherits its covered components", async category => {
     const componentId = category === "recording_services" ? "synthetic.recordation" : "synthetic.transfer";
     const aggregate = entry(category, 38_000, { covers: { componentIds: [componentId], categories: [category], confirmed: true } });
-    const quote = entry(category, 35_000, { sourceRef: { kind: "provider_quote", sourceDate: "2026-11-27", leSection: null, leItem: null }, covers: { componentIds: [], categories: [category], confirmed: true } });
+    const quote = entry(category, 35_000, { sourceRef: { kind: "provider_quote", providerRole: "title", sourceDate: "2026-11-27", leSection: null, leItem: null }, covers: { componentIds: [], categories: [category], confirmed: true } });
     const guidance = projected(), original = structuredClone(guidance);
     const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
     for (const selected of [[aggregate, quote], [quote, aggregate]]) {
@@ -213,7 +242,7 @@ describe("docs/specs/cash-to-close.md: Loan Estimate mapping and precedence", ()
       expect(result.costs).toEqual([quote]);
       expect(result.ruleLines.map(line => line.componentId)).toEqual(category === "recording_services" ? ["synthetic.transfer", "synthetic.excise"] : ["synthetic.recordation", "synthetic.excise"]);
       expect(result.excludedCosts).toContainEqual({ cost: aggregate, reason: "replaced" });
-      expect(result.replacements).toContainEqual({ costId: quote.id, componentIds: [componentId], replacedCostIds: [aggregate.id], coveredCategories: [category], label: "Entered provider quote · Used instead of the corresponding Loan Estimate group" });
+      expect(result.replacements).toContainEqual({ costId: quote.id, componentIds: [componentId], replacedCostIds: [aggregate.id], coveredCategories: [category], calculatedBuyerShare: { lowCents: category === "recording_services" ? 20_000 : 400_000, highCents: category === "recording_services" ? 20_000 : 400_000 }, difference: { lowCents: category === "recording_services" ? 15_000 : -365_000, highCents: category === "recording_services" ? 15_000 : -365_000 }, label: "Entered provider quote · Used instead of the corresponding Loan Estimate group" });
       expect(result.references).toEqual(original.references);
       expect(result.gaps).toEqual(original.gaps);
       expect(guidance).toEqual(original);
@@ -222,7 +251,7 @@ describe("docs/specs/cash-to-close.md: Loan Estimate mapping and precedence", ()
 
   it("retains explicit covered categories inherited from the replaced LE group", async () => {
     const aggregate = entry("recording_services", 38_000, { covers: { componentIds: ["synthetic.recordation"], categories: ["recording_services", "recordation_taxes"], confirmed: true } });
-    const quote = entry("recording_services", 35_000, { sourceRef: { kind: "provider_quote", sourceDate: "2026-11-27", leSection: null, leItem: null }, covers: { componentIds: [], categories: ["recording_services"], confirmed: true } });
+    const quote = entry("recording_services", 35_000, { sourceRef: { kind: "provider_quote", providerRole: "title", sourceDate: "2026-11-27", leSection: null, leItem: null }, covers: { componentIds: [], categories: ["recording_services"], confirmed: true } });
     const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
     const result = resolveCostPrecedence(input([aggregate, quote]), projected());
     expect(result.replacements[0].coveredCategories).toEqual(["recording_services", "recordation_taxes"]);
@@ -230,7 +259,7 @@ describe("docs/specs/cash-to-close.md: Loan Estimate mapping and precedence", ()
 
   it("keeps the grouping gap when an explicitly replaced LE group has unconfirmed component coverage", async () => {
     const aggregate = entry("recording_services", 38_000, { covers: { componentIds: ["synthetic.recordation"], categories: ["recording_services"], confirmed: false } });
-    const quote = entry("recording_services", 35_000, { sourceRef: { kind: "provider_quote", sourceDate: "2026-11-27", leSection: null, leItem: null }, covers: { componentIds: [], categories: ["recording_services"], confirmed: true } });
+    const quote = entry("recording_services", 35_000, { sourceRef: { kind: "provider_quote", providerRole: "title", sourceDate: "2026-11-27", leSection: null, leItem: null }, covers: { componentIds: [], categories: ["recording_services"], confirmed: true } });
     const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
     const result = resolveCostPrecedence(input([aggregate, quote]), projected());
     expect(result.costs).toEqual([quote]);
@@ -241,7 +270,7 @@ describe("docs/specs/cash-to-close.md: Loan Estimate mapping and precedence", ()
 
   it("keeps an unconfirmed provider selection ambiguous rather than choosing its quote", async () => {
     const aggregate = entry("recording_services", 38_000, { covers: { componentIds: ["synthetic.recordation"], categories: ["recording_services"], confirmed: true } });
-    const quote = entry("recording_services", 35_000, { sourceRef: { kind: "provider_quote", sourceDate: "2026-11-27", leSection: null, leItem: null }, covers: { componentIds: [], categories: ["recording_services"], confirmed: false } });
+    const quote = entry("recording_services", 35_000, { sourceRef: { kind: "provider_quote", providerRole: "title", sourceDate: "2026-11-27", leSection: null, leItem: null }, covers: { componentIds: [], categories: ["recording_services"], confirmed: false } });
     const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
     const result = resolveCostPrecedence(input([aggregate, quote]), projected());
     expect(result.costs).toEqual([]);
@@ -251,7 +280,7 @@ describe("docs/specs/cash-to-close.md: Loan Estimate mapping and precedence", ()
 
   it("does not select between competing confirmed provider quotes for one LE aggregate", async () => {
     const aggregate = entry("recording_services", 38_000, { covers: { componentIds: ["synthetic.recordation"], categories: ["recording_services"], confirmed: true } });
-    const first = entry("recording_services", 35_000, { sourceRef: { kind: "provider_quote", sourceDate: "2026-11-27", leSection: null, leItem: null }, covers: { componentIds: [], categories: ["recording_services"], confirmed: true } });
+    const first = entry("recording_services", 35_000, { sourceRef: { kind: "provider_quote", providerRole: "title", sourceDate: "2026-11-27", leSection: null, leItem: null }, covers: { componentIds: [], categories: ["recording_services"], confirmed: true } });
     const second = { ...first, id: crypto.randomUUID(), lowCents: 34_000, highCents: 34_000 };
     const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
     const result = resolveCostPrecedence(input([aggregate, first, second]), projected());
@@ -269,6 +298,139 @@ describe("docs/specs/cash-to-close.md: Loan Estimate mapping and precedence", ()
     expect(result.excludedCosts).toContainEqual({ cost: misplaced, reason: "ambiguous_overlap" });
     expect(result.gaps).toContain("Loan Estimate government-charge placement needs review · Ask your title company");
     expect(result.references).toEqual(guidance.references);
+  });
+
+  it.each(["provider_quote", "professional_report"] as const)("an explicitly bound %s tax replaces the actual RULES buyer contribution instead of adding it twice", async kind => {
+    const fixture = actualEngineCase();
+    const tax = entry("transfer_taxes", 400_000, { sourceRef: { kind, providerRole: "title", sourceDate: "2026-11-27", leSection: null, leItem: null }, covers: { componentIds: ["PA.state.transfer"], categories: [], confirmed: true } });
+    const { projectRuleCosts } = await import("../../lib/cash-to-close/rules");
+    const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
+    const result = resolveCostPrecedence({ ...fixture.input, costs: [...fixture.input.costs, tax] }, projectRuleCosts(fixture.guidance));
+    expect(result.ruleLines).toEqual([]);
+    expect(result.costs).toContainEqual(tax);
+    expect(result.references[0].buyerCents).toBe(400_000);
+    const { estimateCashToClose } = await import("../../lib/cash-to-close/estimate");
+    expect(estimateCashToClose({ ...fixture.input, costs: [...fixture.input.costs, tax] }, fixture.guidance).subtotal).toEqual({ lowCents: 8_500_000, highCents: 8_500_000 });
+  });
+
+  it("a household tax claim cannot override or double-count actual RULES buyer costs", async () => {
+    const fixture = actualEngineCase();
+    const tax = entry("transfer_taxes", 400_000, { sourceRef: { kind: "household", sourceDate: "2026-11-27", leSection: null, leItem: null }, covers: { componentIds: ["PA.state.transfer"], categories: ["transfer_taxes"], confirmed: true } });
+    const { estimateCashToClose } = await import("../../lib/cash-to-close/estimate");
+    const result = estimateCashToClose({ ...fixture.input, costs: [...fixture.input.costs, tax] }, fixture.guidance);
+    expect(result.complete).toBe(false);
+    expect(result.subtotal).toEqual({ lowCents: 8_500_000, highCents: 8_500_000 });
+    expect(result.costs).not.toContainEqual(tax);
+    expect(result.ruleLines).toHaveLength(1);
+  });
+
+  it.each(["absent component", "unrelated category"])("an LE tax aggregate with %s cannot claim a replacement without a real RULES target", async fault => {
+    const fixture = actualEngineCase();
+    const tax = entry("transfer_taxes", 400_000, { covers: { componentIds: fault === "absent component" ? ["PA.local.missing"] : [], categories: fault === "unrelated category" ? ["recording_services"] : [], confirmed: true } });
+    const { projectRuleCosts } = await import("../../lib/cash-to-close/rules");
+    const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
+    const result = resolveCostPrecedence({ ...fixture.input, costs: [...fixture.input.costs, tax] }, projectRuleCosts(fixture.guidance));
+    expect(result.costs).not.toContainEqual(tax);
+    expect(result.ruleLines).toHaveLength(1);
+    expect(result.gaps).toContain("Loan Estimate grouping: Not on file · Ask your title company");
+    expect(result.replacements).toEqual([]);
+  });
+
+  it("supports an exact current tax rule binding without requiring invented component coverage", async () => {
+    const fixture = actualEngineCase();
+    const tax = entry("transfer_taxes", 400_000, { sourceRef: { kind: "professional_report", providerRole: "title", sourceDate: "2026-11-27", leSection: null, leItem: null }, ruleBinding: { ruleId: "PA.state.tax", version: 1 } });
+    const { projectRuleCosts } = await import("../../lib/cash-to-close/rules");
+    const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
+    const result = resolveCostPrecedence(input([tax]), projectRuleCosts(fixture.guidance));
+    expect(result.costs).toEqual([tax]);
+    expect(result.ruleLines).toEqual([]);
+    expect(result.gaps).not.toContain("Loan Estimate grouping: Not on file · Ask your title company");
+  });
+
+  it("a trusted attorney service grouping excludes the separately entered survey instead of adding it twice", async () => {
+    const fixture = actualEngineCase();
+    const attorney = entry("attorney_services", 150_000, { sourceRef: { kind: "provider_quote", providerRole: "attorney", sourceDate: "2026-11-27", leSection: null, leItem: null }, covers: { componentIds: [], categories: ["survey"], confirmed: true } });
+    const survey = entry("survey", 40_000, { sourceRef: { kind: "professional_report", providerRole: "title", sourceDate: "2026-11-27", leSection: null, leItem: null } });
+    const { projectRuleCosts } = await import("../../lib/cash-to-close/rules");
+    const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
+    const result = resolveCostPrecedence({ ...fixture.input, costs: [...fixture.input.costs, attorney, survey] }, projectRuleCosts(fixture.guidance));
+    expect(result.costs).toContainEqual(attorney);
+    expect(result.costs).not.toContainEqual(survey);
+    expect(result.trustedCoveredCategories).toContainEqual({ category: "survey", costIds: [attorney.id] });
+  });
+
+  it("household covers cannot grant trusted coverage of any category", async () => {
+    const fixture = actualEngineCase();
+    const household = entry("settlement_services", 100_000, { sourceRef: { kind: "household", sourceDate: "2026-11-27", leSection: null, leItem: null }, covers: { componentIds: [], categories: [...nonTaxCostCategoryKeys], confirmed: true } });
+    const { projectRuleCosts } = await import("../../lib/cash-to-close/rules");
+    const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
+    const result = resolveCostPrecedence(input([household]), projectRuleCosts(fixture.guidance));
+    expect(result.trustedCoveredCategories).toEqual([]);
+    expect(result.costs).not.toContainEqual(household);
+    expect(result.gaps.length).toBeGreaterThan(0);
+  });
+
+  it.each(["needs confirmation", "unknown date", "unknown timing", "untrusted provider role"])("an ordinary grouping with %s cannot suppress a separately known cost or satisfy coverage", async fault => {
+    const fixture = actualEngineCase();
+    const grouping = entry("attorney_services", 150_000, { needsConfirmation: fault === "needs confirmation", timing: fault === "unknown timing" ? "unknown" : "settlement",
+      sourceRef: { kind: "provider_quote", providerRole: fault === "untrusted provider role" ? "agent" : "attorney", sourceDate: fault === "unknown date" ? null : "2026-11-27", leSection: null, leItem: null }, covers: { componentIds: [], categories: ["survey"], confirmed: true } });
+    const survey = entry("survey", 40_000, { sourceRef: { kind: "professional_report", providerRole: "title", sourceDate: "2026-11-27", leSection: null, leItem: null } });
+    const { projectRuleCosts } = await import("../../lib/cash-to-close/rules");
+    const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
+    const result = resolveCostPrecedence(input([grouping, survey]), projectRuleCosts(fixture.guidance));
+    expect(result.costs).toEqual([survey]);
+    expect(result.trustedCoveredCategories).toEqual([]);
+    expect(result.replacements).toEqual([]);
+  });
+
+  it("an explicit zero LE tax value retains the real RULES share and negative difference as references", async () => {
+    const fixture = actualEngineCase();
+    const zero = entry("transfer_taxes", 0, { covers: { componentIds: ["PA.state.transfer"], categories: [], confirmed: true } });
+    const { projectRuleCosts } = await import("../../lib/cash-to-close/rules");
+    const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
+    const result = resolveCostPrecedence(input([zero]), projectRuleCosts(fixture.guidance));
+    expect(result.costs).toEqual([zero]);
+    expect(result.ruleLines).toEqual([]);
+    expect(result.references[0].buyerCents).toBe(400_000);
+    expect(result.replacements[0]).toMatchObject({ calculatedBuyerShare: { lowCents: 400_000, highCents: 400_000 }, difference: { lowCents: -400_000, highCents: -400_000 } });
+  });
+
+  it("unspecified LE government coverage excludes potentially duplicated entered government charges", async () => {
+    const fixture = actualEngineCase();
+    const aggregate = entry("transfer_taxes", 300_000);
+    const recording = entry("recording_services", 20_000, { sourceRef: { kind: "provider_quote", providerRole: "title", sourceDate: "2026-11-27", leSection: null, leItem: null } });
+    const { projectRuleCosts } = await import("../../lib/cash-to-close/rules");
+    const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
+    const result = resolveCostPrecedence({ ...fixture.input, costs: [...fixture.input.costs, aggregate, recording] }, projectRuleCosts(fixture.guidance));
+    expect(result.costs).toContainEqual(aggregate);
+    expect(result.costs).not.toContainEqual(recording);
+    expect(result.ruleLines).toEqual([]);
+    expect(result.gaps).toContain("Loan Estimate grouping: Not on file · Ask your title company");
+    expect(result.trustedCoveredCategories).toEqual([]);
+  });
+
+  it.each([false, true])("bundle inclusions follow the actual lender/search answers (%s), not a blanket assumption", async included => {
+    const fixture = actualEngineCase();
+    const sourceRef = { kind: "provider_quote" as const, providerRole: "title" as const, sourceDate: "2026-11-27", leSection: null, leItem: null };
+    const bundle = entry("title_bundle", 150_000, { sourceRef });
+    const lender = entry("lender_title_policy", 50_000, { sourceRef });
+    const search = entry("title_search", 20_000, { sourceRef });
+    const { projectRuleCosts } = await import("../../lib/cash-to-close/rules");
+    const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
+    const result = resolveCostPrecedence({ ...fixture.input, costs: [...fixture.input.costs, bundle, lender, search], titleLayout: "quote", titleCoverage: { policies: included ? "both" : "owner", search: included ? "yes" : "no", settlement: "no", addOns: "no" } }, projectRuleCosts(fixture.guidance));
+    expect(result.costs).toEqual(included ? [...fixture.input.costs, bundle] : [...fixture.input.costs, bundle, lender, search]);
+    expect(result.trustedCoveredCategories.map(row => row.category).sort()).toEqual(included ? ["lender_title_policy", "owner_title_policy", "title_search"] : ["owner_title_policy"]);
+  });
+
+  it.each(["missing item", "missing date", "unknown timing", "needs confirmation"])("an LE replacement with %s cannot suppress a usable RULES contribution", async fault => {
+    const fixture = actualEngineCase();
+    const invalid = entry("transfer_taxes", 300_000, { needsConfirmation: fault === "needs confirmation", timing: fault === "unknown timing" ? "unknown" : "settlement", sourceRef: { kind: "loan_estimate", sourceDate: fault === "missing date" ? null : "2026-11-27", leSection: "E", leItem: fault === "missing item" ? null : "Transfer taxes" } });
+    const { projectRuleCosts } = await import("../../lib/cash-to-close/rules");
+    const { resolveCostPrecedence } = await import("../../lib/cash-to-close/loan-estimate");
+    const guidance = projectRuleCosts(fixture.guidance), result = resolveCostPrecedence(input([invalid]), guidance);
+    expect(result.ruleLines).toEqual(guidance.lines);
+    expect(result.replacements).toEqual([]);
+    expect(result.trustedCoveredCategories).toEqual([]);
   });
 
 });

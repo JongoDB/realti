@@ -112,6 +112,8 @@ describe("docs/specs/cash-to-close.md — RLT-48 PR1 estimator", () => {
       citations: [citation],
     });
     expect(result.label).not.toBe("Estimated cash to close");
+    expect(Object.keys(result.customaryPayers)).toHaveLength(25);
+    for (const payer of Object.values(result.customaryPayers)) expect(payer).toEqual({ rules: [], gap: "Customary payer: Not on file · Ask your title company" });
   });
   it("Settlement funds exclude paid costs and duplicate credits.", async () => {
     const { estimateCashToClose } = await import("@/lib/cash-to-close/estimate");
@@ -316,8 +318,10 @@ describe("docs/specs/cash-to-close.md — RLT-48 PR1 estimator", () => {
       "events.closing": confirmed({ on: "2026-11-27", at: null, zone: null }),
     }, "2026-11-27");
     expect(evaluation.taxes?.lines[0].buyerCents).toBe(Number.MAX_SAFE_INTEGER);
-    expect(() => estimateCashToClose(input, { ...guidance, evaluation, packs: [checked] }))
-      .toThrow("Estimate arithmetic exceeds the supported range");
+    const result = estimateCashToClose(input, { ...guidance, evaluation, packs: [checked] });
+    expect(result.complete).toBe(false);
+    expect(result.subtotal).toBeNull();
+    expect(result.gaps).toContain("Settlement costs exceed the supported range · Ask your title company");
   });
 
   it("a known exclusive title bundle accounts for included services without invented child charges", async () => {
@@ -383,4 +387,68 @@ describe("docs/specs/cash-to-close.md — RLT-48 PR1 estimator", () => {
     expect(result.excludedCosts).toEqual(expect.arrayContaining([expect.objectContaining({ reason: "not_applicable" })]));
   });
 
+});
+
+
+describe("docs/specs/cash-to-close.md — independent money review regressions", () => {
+  it("an explicitly bound reported tax replaces tax guidance without asking for a fee allocation", async () => {
+    const { estimateCashToClose } = await import("@/lib/cash-to-close/estimate");
+    const { input, guidance } = workedCase();
+    const tax: EstimateInput["costs"][number] = { id: "00000000-0000-4000-8000-000000000006", category: "transfer_taxes",
+      label: "Synthetic confirmed tax", lowCents: 400_000, highCents: 400_000, timing: "settlement", sourceRef: sourceRef("title"),
+      basisHash: "a".repeat(64), ruleBinding: { ruleId: "PA.state.tax", version: 1 } };
+    const result = estimateCashToClose({ ...input, costs: [...input.costs, tax] }, guidance);
+    expect(result.subtotal).toEqual({ lowCents: 8_500_000, highCents: 8_500_000 });
+    expect(result.complete).toBe(true);
+    expect(result.gaps).toEqual([]);
+    expect(result.ruleLines).toEqual([]);
+    expect(result.confirmedDeductions).toEqual({ depositCents: 0, creditCents: 0 });
+  });
+
+  it("an otherwise safe RULES contribution overflowing the settlement sum becomes an unsummed gap", async () => {
+    const { estimateCashToClose } = await import("@/lib/cash-to-close/estimate");
+    const { input, guidance } = workedCase();
+    const pack = structuredClone(guidance.packs[0]);
+    const effect = pack.rules[0].effect;
+    if (effect.kind !== "tax") throw new Error("Synthetic tax required");
+    effect.formula = { kind: "rate", numerator: 1, denominator: 1 };
+    effect.customarySplit = { buyerNumerator: 1, sellerNumerator: 0, denominator: 1, remainderTo: "buyer" };
+    const checked = statePackSchema.parse(pack);
+    const evaluation = createRuleEngine(checked, checked.rules.map(rule => ({ ruleId: rule.ruleId, version: rule.version,
+      contentHash: ruleContentHash(rule), result: "pass" as const }))).evaluateRules({
+      "home.state": confirmed("PA", "census"), "home.countyFips": confirmed("42003", "census"),
+      "home.placeStatus": confirmed("not_in_place", "census"), "household.firstTimeBuyer": confirmed(false),
+      "money.consideration": confirmed(Number.MAX_SAFE_INTEGER - 1000, "professional_confirmed"),
+      "events.closing": confirmed({ on: "2026-11-27", at: null, zone: null }),
+    }, "2026-11-27");
+    expect(evaluation.taxes).toMatchObject({ buyerCents: Number.MAX_SAFE_INTEGER - 1000, gaps: [], conflicts: [] });
+    const result = estimateCashToClose(input, { ...guidance, packs: [checked], evaluation });
+    expect(result.complete).toBe(false);
+    expect(result.subtotal).toBeNull();
+    expect(result.settlementFunds).toBeNull();
+    expect(result.gaps).toContain("Settlement costs exceed the supported range · Ask your title company");
+  });
+
+  it("a priced category contradicting Not applicable remains a conflict", async () => {
+    const { estimateCashToClose } = await import("@/lib/cash-to-close/estimate");
+    const { input, guidance } = workedCase();
+    const result = estimateCashToClose({ ...input, notApplicable: [...input.notApplicable, "settlement_services"] }, guidance);
+    expect(result.subtotal).toEqual({ lowCents: 8_500_000, highCents: 8_500_000 });
+    expect(result.complete).toBe(false);
+    expect(result.settlementFunds).toBeNull();
+    expect(result.gaps).toContain("settlement_services: Confirm Not applicable and the entered cost");
+  });
+
+  it("household covers cannot turn unpriced categories into complete guidance", async () => {
+    const { estimateCashToClose } = await import("@/lib/cash-to-close/estimate");
+    const { input, guidance } = workedCase();
+    const cost = { ...input.costs[0], sourceRef: { ...input.costs[0].sourceRef, kind: "household" as const },
+      covers: { componentIds: [], categories: [...nonTaxCostCategoryKeys], confirmed: true } };
+    const result = estimateCashToClose({ ...input, costs: [cost], notApplicable: [] }, guidance);
+    expect(result.subtotal).toEqual({ lowCents: 8_400_000, highCents: 8_400_000 });
+    expect(result.complete).toBe(false);
+    expect(result.settlementFunds).toBeNull();
+    expect(result.includedIn).toEqual([]);
+    expect(result.gaps).toContain("survey: Not on file");
+  });
 });

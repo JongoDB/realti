@@ -11,11 +11,17 @@ export type CostPrecedence = {
   references: RuleReference[];
   gaps: string[];
   displayTotals: EstimateInput["displayTotals"];
+  trustedCoveredCategories: { category: CostCategoryKey; costIds: string[] }[];
   excludedCosts: { cost: CostEntry; reason: ExclusionReason }[];
-  replacements: { costId: string; componentIds: string[]; replacedCostIds: string[]; coveredCategories: CostCategoryKey[]; label: string }[];
+  replacements: { costId: string; componentIds: string[]; replacedCostIds: string[]; coveredCategories: CostCategoryKey[]; calculatedBuyerShare: { lowCents: number; highCents: number } | null; difference: { lowCents: number; highCents: number } | null; label: string }[];
 };
 const groupingGap = "Loan Estimate grouping: Not on file · Ask your title company";
 const normalize = (value: string) => value.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+const groupingTrusted = (cost: CostEntry) => !cost.needsConfirmation && cost.timing !== "unknown" && cost.sourceRef.sourceDate !== null && (
+  cost.sourceRef.kind === "loan_estimate" ? Boolean(cost.sourceRef.leSection?.trim() && cost.sourceRef.leItem?.trim()) :
+    ["provider_quote", "professional_report"].includes(cost.sourceRef.kind) && ["title", "attorney"].includes(cost.sourceRef.providerRole ?? "")
+);
+
 
 export function resolveCostPrecedence(input: EstimateInput, ruleCosts: RuleCosts): CostPrecedence {
   const costs = structuredClone(input.costs);
@@ -33,6 +39,12 @@ export function resolveCostPrecedence(input: EstimateInput, ruleCosts: RuleCosts
   for (const sameItem of sourceItems.values()) if (sameItem.length > 1) {
     gaps.push("Duplicate Loan Estimate source item · Review the selected document");
     sameItem.forEach(cost => excluded.set(cost.id, "duplicate_source_item"));
+  }
+  for (const cost of costs) {
+    if ((cost.covers || cost.category === "title_bundle") && !groupingTrusted(cost)) {
+      excluded.set(cost.id, "ambiguous_overlap");
+      gaps.push("Cost grouping needs title company or attorney confirmation");
+    }
   }
   const titleCategories = new Set<CostCategoryKey>(["title_bundle", "owner_title_policy", "lender_title_policy", "title_search", "title_add_ons"]);
   const hasTitle = costs.some(cost => !excluded.has(cost.id) && titleCategories.has(cost.category));
@@ -85,20 +97,45 @@ export function resolveCostPrecedence(input: EstimateInput, ruleCosts: RuleCosts
     if (cost.sourceRef.kind === "loan_estimate" && government.has(cost.category) && normalize(cost.sourceRef.leSection ?? "") !== "e") {
       excluded.set(cost.id, "ambiguous_overlap");
       gaps.push("Loan Estimate government-charge placement needs review · Ask your title company");
+    } else if (cost.sourceRef.kind === "loan_estimate" && government.has(cost.category) && !groupingTrusted(cost)) {
+      excluded.set(cost.id, "ambiguous_overlap");
+      gaps.push(groupingGap);
+    }
+  }
+  const boundTaxTargets = new Map<string, RuleCostLine[]>();
+  for (const cost of costs) {
+    if (excluded.has(cost.id) || !government.has(cost.category) || cost.category === "recording_services" || cost.sourceRef.kind === "loan_estimate") continue;
+    const selectedAggregates = cost.covers?.confirmed ? costs.filter(aggregate => !excluded.has(aggregate.id) && aggregate.sourceRef.kind === "loan_estimate" && normalize(aggregate.sourceRef.leSection ?? "") === "e" && cost.covers!.categories.includes(aggregate.category) && aggregate.covers?.confirmed) : [];
+    const targets = ruleCosts.lines.filter(line =>
+      (cost.covers?.confirmed && cost.covers.componentIds.includes(line.componentId)) ||
+      (cost.ruleBinding?.ruleId === line.ruleId && cost.ruleBinding.version === line.version) ||
+      selectedAggregates.some(aggregate => aggregate.covers!.componentIds.includes(line.componentId) || aggregate.covers!.categories.includes(line.category)));
+    if (!groupingTrusted(cost) || !targets.length) {
+      excluded.set(cost.id, "ambiguous_overlap");
+      gaps.push("Tax amount overlaps calculated guidance · Ask your title company");
+    } else boundTaxTargets.set(cost.id, targets);
+  }
+  for (const cost of costs) {
+    const covers = cost.covers;
+    if (excluded.has(cost.id) || cost.sourceRef.kind !== "loan_estimate" || cost.category === "recording_services" || !government.has(cost.category) || !covers?.confirmed || (!covers.componentIds.length && !covers.categories.length)) continue;
+    if (!ruleCosts.lines.some(line => covers.componentIds.includes(line.componentId) || covers.categories.includes(line.category))) {
+      excluded.set(cost.id, "ambiguous_overlap");
+      gaps.push(groupingGap);
     }
   }
   const replacements = costs.filter(cost => !excluded.has(cost.id) && !cost.needsConfirmation && (
     (cost.sourceRef.kind === "loan_estimate" && normalize(cost.sourceRef.leSection ?? "") === "e" && government.has(cost.category)) ||
-    (cost.sourceRef.kind === "provider_quote" && cost.covers && !titleCategories.has(cost.category))
+    (["provider_quote", "professional_report"].includes(cost.sourceRef.kind) && cost.covers && !titleCategories.has(cost.category)) || boundTaxTargets.has(cost.id)
   )).map(cost => {
     const le = cost.sourceRef.kind === "loan_estimate";
     const covers = cost.covers;
     const unspecified = !covers || (!covers.componentIds.length && !covers.categories.length);
-    const ruleTargets = !le ? [] : ruleCosts.lines.filter(line => unspecified || covers!.componentIds.includes(line.componentId) || covers!.categories.includes(line.category));
+    const boundWithoutCovers = !le && boundTaxTargets.has(cost.id) && !covers;
+    const ruleTargets = !le ? boundTaxTargets.get(cost.id) ?? [] : ruleCosts.lines.filter(line => unspecified || covers!.componentIds.includes(line.componentId) || covers!.categories.includes(line.category));
     const costTargets = costs.filter(other => other.id !== cost.id && (le ?
       (unspecified ? government.has(other.category) && other.sourceRef.kind !== "loan_estimate" : covers!.categories.includes(other.category)) :
-      other.sourceRef.kind === "loan_estimate" && covers!.categories.includes(other.category)));
-    return { cost, ruleTargets, costTargets, coveredCategories: covers?.confirmed ? [...covers.categories] : [], ambiguous: unspecified || !covers!.confirmed, overlap: false };
+      Boolean(covers?.categories.includes(other.category))));
+    return { cost, ruleTargets, costTargets, coveredCategories: covers?.confirmed ? [...covers.categories] : [], ambiguous: !boundWithoutCovers && (unspecified || !covers!.confirmed), overlap: false };
   });
   // A confirmed provider selection replaces its LE group, rather than
   // competing with it. Keep that group's underlying suppression and gaps.
@@ -132,7 +169,39 @@ export function resolveCostPrecedence(input: EstimateInput, ruleCosts: RuleCosts
     costTargets.forEach(other => { if (!excluded.has(other.id)) excluded.set(other.id, ambiguous || overlap ? "ambiguous_overlap" : "replaced"); });
     if (overlap) excluded.set(cost.id, "ambiguous_overlap");
     if (ambiguous || overlap) gaps.push(groupingGap);
-    if (!ambiguous && !overlap) replacementReferences.push({ costId: cost.id, componentIds: ruleTargets.map(line => line.componentId), replacedCostIds: costTargets.map(other => other.id), coveredCategories, label: cost.sourceRef.kind === "loan_estimate" ? "Entered from Loan Estimate · Used instead of the calculated buyer share" : "Entered provider quote · Used instead of the corresponding Loan Estimate group" });
+    if (!ambiguous && !overlap) {
+      let calculatedBuyerShare: { lowCents: number; highCents: number } | null = null;
+      let difference: { lowCents: number; highCents: number } | null = null;
+      if (ruleTargets.length) {
+        const low = ruleTargets.reduce((sum, line) => sum + BigInt(line.lowCents), 0n);
+        const high = ruleTargets.reduce((sum, line) => sum + BigInt(line.highCents), 0n);
+        const differenceLow = BigInt(cost.lowCents) - high, differenceHigh = BigInt(cost.highCents) - low;
+        const safe = (value: bigint) => value <= BigInt(Number.MAX_SAFE_INTEGER) && value >= -BigInt(Number.MAX_SAFE_INTEGER);
+        if ([low, high, differenceLow, differenceHigh].every(safe)) {
+          calculatedBuyerShare = { lowCents: Number(low), highCents: Number(high) };
+          difference = { lowCents: Number(differenceLow), highCents: Number(differenceHigh) };
+        } else gaps.push("Calculated buyer-share comparison needs review · Ask your title company");
+      }
+      replacementReferences.push({ costId: cost.id, componentIds: ruleTargets.map(line => line.componentId), replacedCostIds: costTargets.map(other => other.id), coveredCategories, calculatedBuyerShare, difference, label: cost.sourceRef.kind === "loan_estimate" ? "Entered from Loan Estimate · Used instead of the calculated buyer share" : costTargets.some(other => other.sourceRef.kind === "loan_estimate") ? "Entered provider quote · Used instead of the corresponding Loan Estimate group" : "Entered provider grouping · Includes the identified service categories" });
+    }
+  }
+  const coveredBy = new Map<CostCategoryKey, Set<string>>();
+  const cover = (category: CostCategoryKey, costId: string) => {
+    const ids = coveredBy.get(category) ?? new Set<string>();
+    ids.add(costId); coveredBy.set(category, ids);
+  };
+  for (const replacement of activeReplacements) {
+    if (excluded.has(replacement.cost.id) || replacement.ambiguous || replacement.overlap || !groupingTrusted(replacement.cost)) continue;
+    for (const category of replacement.coveredCategories) cover(category, replacement.cost.id);
+  }
+  for (const cost of costs) {
+    if (excluded.has(cost.id) || cost.category !== "title_bundle" || !groupingTrusted(cost) || !input.titleCoverage) continue;
+    const coverage = input.titleCoverage;
+    if (coverage.policies === "both" || coverage.policies === "owner") cover("owner_title_policy", cost.id);
+    if (coverage.policies === "both" || coverage.policies === "lender") cover("lender_title_policy", cost.id);
+    if (coverage.search === "yes") cover("title_search", cost.id);
+    if (coverage.settlement === "yes") cover("settlement_services", cost.id);
+    if (coverage.addOns === "yes") cover("title_add_ons", cost.id);
   }
   const resolvedFeeGaps = new Set<string>();
   for (const cost of costs) {
@@ -146,6 +215,7 @@ export function resolveCostPrecedence(input: EstimateInput, ruleCosts: RuleCosts
     references: structuredClone(ruleCosts.references),
     gaps: [...new Set(gaps)].filter(gap => !resolvedFeeGaps.has(gap)),
     displayTotals: structuredClone(input.displayTotals),
+    trustedCoveredCategories: [...coveredBy].map(([category, ids]) => ({ category, costIds: [...ids] })),
     excludedCosts: costs.filter(cost => excluded.has(cost.id)).map(cost => ({ cost, reason: excluded.get(cost.id)! })),
     replacements: replacementReferences,
   };

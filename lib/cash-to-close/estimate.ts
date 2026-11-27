@@ -48,6 +48,7 @@ export function estimateCashToClose(raw: EstimateInput, guidance: GuidanceInput)
   if (price && !sourceItemKnown(price.sourceRef)) gaps.push("Price source item: Not on file");
   const safelyPriced = resolved.costs.filter(cost => !cost.needsConfirmation && sourceItemKnown(cost.sourceRef) && !(input.financing === "cash" && borrowingOnly.has(cost.category)));
   for (const cost of resolved.costs) {
+    if (input.notApplicable.includes(cost.category)) gaps.push(`${cost.category}: Confirm Not applicable and the entered cost`);
     if (cost.needsConfirmation) gaps.push(`${cost.label}: Needs confirmation`);
     if (!sourceItemKnown(cost.sourceRef)) gaps.push(`${cost.label}: Loan Estimate section and item: Not on file`);
     if (cost.sourceRef.sourceDate === null) gaps.push(`${cost.label}: As-of date: Not on file`);
@@ -59,31 +60,34 @@ export function estimateCashToClose(raw: EstimateInput, guidance: GuidanceInput)
     const ids = coveredBy.get(category) ?? new Set<string>();
     ids.add(costId); coveredBy.set(category, ids);
   };
-  for (const cost of safelyPriced) {
-    if (cost.covers?.confirmed) for (const category of cost.covers.categories) cover(category, cost.id);
-    if (cost.category !== "title_bundle" || !input.titleCoverage) continue;
-    const coverage = input.titleCoverage;
-    if (coverage.policies === "both" || coverage.policies === "owner") cover("owner_title_policy", cost.id);
-    if (coverage.policies === "both" || coverage.policies === "lender") cover("lender_title_policy", cost.id);
-    if (coverage.search === "yes") cover("title_search", cost.id);
-    if (coverage.settlement === "yes") cover("settlement_services", cost.id);
-    if (coverage.addOns === "yes") cover("title_add_ons", cost.id);
-  }
-  for (const replacement of resolved.replacements) {
-    if (!safelyPriced.some(cost => cost.id === replacement.costId)) continue;
-    for (const category of replacement.coveredCategories) cover(category, replacement.costId);
+  for (const inclusion of resolved.trustedCoveredCategories) {
+    for (const costId of inclusion.costIds) {
+      if (safelyPriced.some(cost => cost.id === costId)) cover(inclusion.category, costId);
+    }
   }
   for (const category of nonTaxCostCategoryKeys) {
     if (input.financing === "cash" && borrowingOnly.has(category)) continue;
     if (!input.notApplicable.includes(category) && !coveredBy.has(category) && !safelyPriced.some(cost => cost.category === category)) gaps.push(`${category}: Not on file`);
   }
   const settlement = [...safelyPriced.filter(cost => cost.timing === "settlement"), ...resolved.ruleLines.filter(line => line.timing === "settlement")];
-  const subtotal = add([...funding, ...settlement.map(line => ({ lowCents: line.lowCents, highCents: line.highCents }))]);
+  let subtotal: CentRange | null;
+  try {
+    subtotal = add([...funding, ...settlement.map(line => ({ lowCents: line.lowCents, highCents: line.highCents }))]);
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== "Estimate arithmetic exceeds the supported range") throw error;
+    subtotal = null;
+    gaps.push("Settlement costs exceed the supported range · Ask your title company");
+  }
   if (!input.noCredits && !input.credits.length) gaps.push("Credits: Not on file · Ask your lender or title company");
   if (!input.noAdditionalCosts) gaps.push("Other settlement costs: Not on file · Ask your title company");
   const paidFeePriceCredits: { costId: string; ruleId: string; version: number; amountCents: number }[] = [];
   for (const cost of resolved.costs) {
     if (!cost.ruleBinding) {
+      if (cost.creditConfirmation) gaps.push("Price credit lacks a current rule fee binding · Ask your title company");
+      continue;
+    }
+    const tax = resolved.references.find(row => row.kind === "tax" && row.ruleId === cost.ruleBinding!.ruleId && row.version === cost.ruleBinding!.version);
+    if (tax && resolved.replacements.some(row => row.costId === cost.id && row.componentIds.includes(tax.componentId ?? ""))) {
       if (cost.creditConfirmation) gaps.push("Price credit lacks a current rule fee binding · Ask your title company");
       continue;
     }
@@ -136,7 +140,7 @@ export function estimateCashToClose(raw: EstimateInput, guidance: GuidanceInput)
   const creditCents = checked(confirmedCredits.reduce((sum, payment) => sum + BigInt(payment.amountCents), 0n));
   const uniqueGaps = [...new Set(gaps)];
   const reconciled = uniqueGaps.length === 0 && subtotal !== null;
-  const settlementFunds = reconciled ? {
+  const settlementFunds = reconciled && subtotal !== null ? {
     lowCents: checked(BigInt(subtotal.lowCents) - BigInt(depositCents) - BigInt(creditCents)),
     highCents: checked(BigInt(subtotal.highCents) - BigInt(depositCents) - BigInt(creditCents)),
   } : null;
