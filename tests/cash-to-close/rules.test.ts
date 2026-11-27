@@ -153,12 +153,45 @@ describe("docs/specs/cash-to-close.md — selected RULES monetary DTO consumptio
     const other = projectRuleCosts(guidance(local, { ...facts(), "home.countySubdivisionGeoid": confirmed("4200300002", "census") }));
     expect(other.lines.map(line => line.lowCents)).toEqual([200_000]);
 
+    // Entirely synthetic arithmetic/geography controls, not published PA rates or authority.
+    const syntheticCity = structuredClone(local);
+    (syntheticCity.rules[1].effect as Extract<Rule["effect"], { kind: "tax" }>).formula = { kind: "rate", numerator: 3578, denominator: 100000 };
+    const cityFacts = { ...facts(), "home.countySubdivisionGeoid": confirmed("4200300001", "census") };
+    const city = projectRuleCosts(guidance(syntheticCity, cityFacts));
+    expect(city.lines.map(line => line.lowCents)).toEqual([200_000, 715_600]);
+    expect(city.lines.reduce((sum, line) => sum + line.lowCents, 0)).toBe(915_600);
+    for (const [district, numerator] of [["4200001", 1], ["4200002", 3]] as const) {
+      const scope = { state: "PA", schoolDistrictGeoid: district };
+      syntheticCity.rules.push(rule(`PA.synthetic.school.${district}`, tax(`PA.synthetic.school.${district}`, {
+        scope, formula: { kind: "rate", numerator, denominator: 1000 } }),
+      { scope, topic: "taxes", askRole: "title", effectiveAt: { eventKey: "events.closing" } }));
+    }
+    for (const [district, schoolCents] of [["4200001", 20_000], ["4200002", 60_000]] as const) {
+      const result = projectRuleCosts(guidance(syntheticCity, { ...cityFacts, "home.schoolDistrictGeoid": confirmed(district, "census") }));
+      expect(result.lines.map(line => line.lowCents)).toEqual([200_000, 715_600, schoolCents]);
+      expect(result.lines.filter(line => line.componentId.startsWith("PA.synthetic.school.")))
+        .toMatchObject([{ componentId: `PA.synthetic.school.${district}`, lowCents: schoolCents }]);
+    }
+    for (const missing of ["money.consideration", "events.closing"] as const) {
+      const values = facts(); delete values[missing];
+      const result = projectRuleCosts(guidance(taxPack(), values));
+      expect(result.lines).toEqual([]);
+      expect(result.references.every(reference => reference.amountCents === null && reference.buyerCents === null)).toBe(true);
+      expect(result.gaps.length).toBeGreaterThan(0);
+    }
+    const nonplace = taxPack();
+    const placeScope = { state: "PA", placeGeoid: "4200001" };
+    nonplace.rules.push(rule("PA.synthetic.incorporated-city", tax("PA.synthetic.incorporated-city", { scope: placeScope }),
+      { scope: placeScope, topic: "taxes", askRole: "title", effectiveAt: { eventKey: "events.closing" } }));
+    expect(projectRuleCosts(guidance(nonplace)).lines).toMatchObject([{ componentId: "PA.state.transfer", lowCents: 200_000 }]);
+
     const conflict = taxPack();
     for (const suffix of ["first", "second"]) conflict.rules.push(rule(`PA.synthetic.${suffix}`, tax(`PA.synthetic.${suffix}`, {
       combination: { groupId: "PA.transfer", mode: "replace", replacesComponentIds: ["PA.state.transfer"] } }),
     { topic: "taxes", askRole: "title", effectiveAt: { eventKey: "events.closing" } }));
     const conflicted = projectRuleCosts(guidance(conflict));
     expect(conflicted.lines).toEqual([]);
+    expect(conflicted.references.every(reference => reference.amountCents === null && reference.buyerCents === null)).toBe(true);
     expect(conflicted.gaps).toContain("Not on file: ask your title company to resolve ambiguous components or replacement conflicts.");
   });
 
