@@ -12,6 +12,7 @@ import { memberships, searches, user } from "../../lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { addHomeContextResponseSchema, addHomePreviewResponseSchema } from "../../lib/api/v1/add-home";
 import * as logger from "../../lib/log";
+import * as listingExtract from "../../lib/listings/extract";
 
 type Handler = (request: Request, context: { params: Promise<{ searchId: string }> }) => Promise<Response>;
 type Fixture = Awaited<ReturnType<typeof apiFixture>>;
@@ -67,6 +68,29 @@ describe("docs/specs/native-apps.md — Add home preview and context", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.has("access-control-allow-origin")).toBe(false);
     expect(logs).not.toHaveBeenCalled();
+  });
+
+  it("projects exact nested facts and traits before client parsing even when extraction adds private fields", async () => {
+    const f = await apiFixture();
+    localListing();
+    const extracted = {
+      matched: true,
+      facts: { addressLine: "2210 Brantley Rd", beds: 3, rawJsonLd: { privateCanary: "PRIVATE_FACT_EXTRACTION_CANARY" } },
+      traits: { fenced: false, rawProviderMetadata: "PRIVATE_TRAIT_EXTRACTION_CANARY" },
+      uncertain: [], missing: [], imageUrl: null, photoUrls: [],
+    };
+    vi.spyOn(listingExtract, "extractListing").mockReturnValueOnce(extracted);
+    const { preview } = await routes();
+    const response = await preview(request(f, "/preview", { url: e2eListings.read }), params(f));
+    const raw = await response.json();
+    expect(response.status).toBe(200);
+    // These inspect the raw wire result, before a client schema can hide extras.
+    expect(Object.keys(raw.data.facts).sort()).toEqual(["addressLine", "beds"]);
+    expect(Object.keys(raw.data.traits).sort()).toEqual(["fenced"]);
+    expect(raw.data.facts).toEqual({ addressLine: "2210 Brantley Rd", beds: 3 });
+    expect(raw.data.traits).toEqual({ fenced: false });
+    expect(JSON.stringify(raw)).not.toMatch(/rawJsonLd|rawProviderMetadata|privateCanary|PRIVATE_FACT_EXTRACTION_CANARY|PRIVATE_TRAIT_EXTRACTION_CANARY/);
+    addHomePreviewResponseSchema.parse(raw);
   });
 
   it("returns all four roles' passive visibility names without user records, surnames or email fallbacks", async () => {
@@ -172,18 +196,24 @@ describe("docs/specs/native-apps.md — Add home preview and context", () => {
     expect(await previewLedger(f)).toEqual(before);
   });
 
-  it.each(["role", "removed", "fence"] as const)("rejects a %s change after recorded listing I/O before returning facts or receipt", async change => {
+  it.each((["read", "blocked", "different"] as const).flatMap(page =>
+    (["role", "removed", "fence"] as const).map(change => ({ page, change })),
+  ))("rejects a $change change after recorded $page listing I/O before returning facts or receipt", async ({ page, change }) => {
     const f = await apiFixture();
     localListing();
-    vi.spyOn(transports, "listingFetch").mockResolvedValue(async (...args) => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async (...args) => {
       const response = await e2eListingFetch(...args);
       if (change === "fence") await f.db.update(searches).set({ deletionRequestId: crypto.randomUUID() }).where(eq(searches.id, f.searchId));
       else await f.db.update(memberships).set(change === "role" ? { role: "family" } : { removedAt: new Date() }).where(and(eq(memberships.searchId, f.searchId), eq(memberships.userId, f.actors.buyer.userId)));
       return response;
     });
-    const { preview } = await routes(), response = await preview(request(f, "/preview", { url: e2eListings.read }), params(f));
+    vi.spyOn(transports, "listingFetch").mockResolvedValue(fetch);
+    const { preview } = await routes(), response = await preview(request(f, "/preview", { url: e2eListings[page] }), params(f));
     expect(response.status).toBe(404);
-    expect(await response.json()).toEqual({ ok: false, code: "not_found" });
+    const raw = await response.json();
+    expect(raw).toEqual({ ok: false, code: "not_found" });
+    expect(JSON.stringify(raw)).not.toMatch(/readReceipt|"facts"|"traits"|"data"/);
+    expect(fetch).toHaveBeenCalledOnce();
     expect((await f.db.execute(sql`select count(*)::int as n from request_limit_events where scope='listing_read'`)).rows[0].n).toBe(1);
   });
 
