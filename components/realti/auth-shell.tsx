@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { Wordmark } from "@/components/realti/wordmark";
+import { accountCopy } from "@/lib/copy/rest";
+import { appCommit, appVersion } from "@/lib/version";
 import { cn } from "@/lib/utils";
 
 // The frame for pages outside a search: sign in and the invite page (docs/specs/ui-overhaul.md
@@ -32,6 +34,8 @@ export function AuthShell({
           )}
         >
           {children}
+          {/* The build version, before sign-in (docs/specs/visible-version.md). */}
+          <p className="mt-auto pt-6 text-sm text-muted tabular-nums lg:mt-10">{accountCopy.version(appVersion, appCommit)}</p>
         </main>
       </div>
       {art ? <div className="hidden p-4 pl-0 lg:block">{art}</div> : null}

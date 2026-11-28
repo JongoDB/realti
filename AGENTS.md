@@ -42,7 +42,7 @@ Production and the beta share one Neon database, and it has no drizzle migration
 
 ## Deploys
 
-Vercel is not linked to GitHub, so merging to `main` deploys nothing. The owner deploys production by hand. Never deploy production yourself.
+Vercel is not linked to GitHub, so merging to `main` still deploys nothing automatically. Daisy, the ops agent, deploys production after each merged, Checker-passed PR, bumping the version, updating `CHANGELOG.md` and tagging `vX.Y.Z` ([docs/releases/README.md](docs/releases/README.md)). Coding sessions never deploy themselves.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

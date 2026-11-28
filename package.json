@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "release:prepare": "tsx scripts/release.ts prepare",
+    "release:check": "tsx scripts/release.ts check",
     "release:tag": "tsx scripts/release.ts tag",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
