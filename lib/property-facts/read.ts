@@ -31,7 +31,7 @@ function factValue(fact: PropertyFact): string | null {
       if (!mineProgram) return null;
       return fact.value.mappedUndergroundMining || fact.value.coalPossiblyMined ? copy.mine(mineProgram.coverageCents, mineProgram.annualPremiumCents) : copy.mineEmpty;
     case "flood.sfha": return fact.value ? copy.yes : copy.no;
-    case "water.supply": return fact.value === "likely_public" ? copy.publicWater : copy.privateWell;
+    case "water.supply": return fact.value.outcome === "likely_public" ? copy.publicWaterSystems(fact.value.systems.map(system => `${system.name} (${system.pwsid})`)) : copy.privateWell;
     case "parcel.area": return copy.areaValue(fact.value.parcelSqft, fact.value.buildingSqft) || null;
     case "parcel.assessment": return copy.assessment(fact.value.valueCents, fact.value.type);
     case "parcel.tax": return copy.tax(fact.value.annualCents, fact.value.year);

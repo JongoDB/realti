@@ -74,6 +74,15 @@ export const floodRecordSchema = z.strictObject({
   panels: z.array(z.strictObject({ panelId: z.string().min(1).max(30), effectiveDate: z.iso.date().nullable() })).max(100),
 });
 export type FloodRecord = z.infer<typeof floodRecordSchema>;
+// EPA CWS systems behind "Likely public water"; a well has none (docs/specs/property-facts.md).
+export const waterSystemSchema = z.strictObject({
+  pwsid: z.string().regex(/^[A-Z0-9]{3,15}$/), name: recordText, providerType: recordText.nullable(),
+  modelMethod: recordText.nullable(), createdDate: recordDate,
+});
+export const waterSupplySchema = z.strictObject({
+  outcome: z.enum(["likely_public", "likely_private_well"]), systems: z.array(waterSystemSchema).max(20),
+}).refine(value => (value.outcome === "likely_public") === (value.systems.length > 0), "systems");
+export type WaterSupply = z.infer<typeof waterSupplySchema>;
 export function floodPeriod(record: FloodRecord): string | null {
   const dates = new Set(record.panels.map(panel => panel.effectiveDate));
   return dates.size === 1 ? [...dates][0] : null;
@@ -85,7 +94,7 @@ const values = {
   "wildfire.burnProbability": makeFact("wildfire.burnProbability", nonnegative.max(1)),
   "radon.zone": makeFact("radon.zone", z.union([z.literal(1), z.literal(2), z.literal(3)])),
   "noise.map": makeFact("noise.map", text),
-  "water.supply": makeFact("water.supply", z.enum(["likely_public", "likely_private_well"])),
+  "water.supply": makeFact("water.supply", waterSupplySchema),
   // Provider structured schemas arrive with their adapters. No untyped payload today.
   "internet.providers": makeFact("internet.providers", z.never()),
   "cell.providers": makeFact("cell.providers", z.never()),
