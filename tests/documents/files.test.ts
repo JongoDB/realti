@@ -115,17 +115,32 @@ describe("docs/specs/documents.md", () => {
     expect(await createDocument(f.people.buyer, f.search.id, { type: "buyer_agreement", title: "Faked", contentSha256: "a".repeat(64) })).toEqual({ ok: false, code: "validation" });
   });
 
-  it("an abandoned upload stops holding capacity once its window passes, and a Plan holds at most 5 pending", async () => {
+  it("only an upload that never got a token is released by time; issued tokens hold until confirmed absent", async () => {
     const big = 20 * 1024 * 1024;
+    const ledger = async () => (await f.db.select().from(documentStorageReservations)).length;
     for (let n = 0; n < 5; n++) expect(await prepareDocumentUpload(f.people.buyer, f.search.id, { ...confirmed, declaredSize: big })).toMatchObject({ ok: true });
     expect(await prepareDocumentUpload(f.people.buyer, f.search.id, confirmed)).toEqual({ ok: false, code: "plan_uploads_pending" });
-    // Ten minutes later nothing was sent: the five intents expire and release their bytes and slots.
+    // Ten minutes pass and none got a token: nothing can have been written, so all five are released.
     await f.db.update(documentUploads).set({ createdAt: new Date(Date.now() - 11 * 60 * 1000) });
     for (let n = 0; n < 5; n++) expect(await prepareDocumentUpload(f.people.buyer, f.search.id, { ...confirmed, declaredSize: big })).toMatchObject({ ok: true });
-    // An issued token holds its reservation until it expires.
-    await f.db.update(documentUploads).set({ state: "token_issued", tokenExpiresAt: new Date(Date.now() + 5 * 60 * 1000) }).where(eq(documentUploads.state, "prepared"));
-    expect(await prepareDocumentUpload(f.people.buyer, f.search.id, confirmed)).toEqual({ ok: false, code: "plan_uploads_pending" });
-    await f.db.update(documentUploads).set({ tokenExpiresAt: new Date(Date.now() - 1000) }).where(eq(documentUploads.state, "token_issued"));
-    expect(await prepareDocumentUpload(f.people.buyer, f.search.id, confirmed)).toMatchObject({ ok: true });
+    expect(await ledger()).toBe(10);
+    // Tokens issued long ago, never confirmed: the bytes may exist, so they keep holding capacity
+    // (5 × 20 MiB + 20 MiB more would pass 128 MiB) and the uploader can't start more.
+    await f.db.update(documentUploads).set({ state: "token_issued", tokenIssuedAt: new Date(Date.now() - 60 * 60 * 1000), tokenExpiresAt: new Date(Date.now() - 50 * 60 * 1000) })
+      .where(eq(documentUploads.state, "prepared"));
+    expect(await prepareDocumentUpload(f.people.buyer, f.search.id, confirmed)).toEqual({ ok: false, code: "uploads_unconfirmed" });
+    expect(await prepareDocumentUpload(f.people.partner, f.search.id, { ...confirmed, declaredSize: 2 * big })).toMatchObject({ ok: false });
+    expect(await prepareDocumentUpload(f.people.partner, f.search.id, { ...confirmed, declaredSize: big - 1 })).toMatchObject({ ok: false, code: "plan_storage_full" });
   });
+
+  it("the 30-day operations budget counts every upload that got a token, whatever happened next", async () => {
+    const { docsCaps } = await import("../../lib/documents/caps");
+    // Fill the budget with uploads that got tokens and then failed: they still used operations.
+    const plan = (await f.db.select().from(documentUploads)).length;
+    expect(plan).toBe(0);
+    const rows = Array.from({ length: docsCaps.advancedOps }, () => ({ id: crypto.randomUUID(), operation: "upload", mutationId: crypto.randomUUID(), storageBytes: 0, advancedOps: 1, outcome: "failed" }));
+    await f.db.insert(documentStorageReservations).values(rows);
+    expect(await prepareDocumentUpload(f.people.buyer, f.search.id, confirmed)).toEqual({ ok: false, code: "file_service_unavailable" });
+  });
+
 });

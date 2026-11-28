@@ -29,7 +29,7 @@ const prepareInput = z.strictObject({
 
 export type PrepareResult =
   | { ok: true; documentId: string; uploadId: string; pathname: string; declaredSize: number }
-  | { ok: false; code: "unauthenticated" | "not_found" | "forbidden" | "validation" | "uploads_off" | "file_too_large" | "plan_documents_full" | "plan_storage_full" | "plan_uploads_pending" | "file_service_unavailable" };
+  | { ok: false; code: "unauthenticated" | "not_found" | "forbidden" | "validation" | "uploads_off" | "file_too_large" | "plan_documents_full" | "plan_storage_full" | "plan_uploads_pending" | "uploads_unconfirmed" | "file_service_unavailable" };
 
 // Buyer and partner create the Document placeholder, the intent and the storage reservation
 // together under the Plan lock. The path carries no name, address or hash.
@@ -42,7 +42,7 @@ export async function prepareDocumentUpload(actor: string | null, searchId: stri
   return withContext(actor, searchId, dealId, async (tx, ctx) => {
     if (!isHousehold(ctx.role)) return denied("forbidden");
     if (dealId && !ctx.deal) return denied("not_found");
-    const refused = await checkUploadCaps(tx, ctx.plan.id, declaredSize);
+    const refused = await checkUploadCaps(tx, ctx.plan.id, ctx.actor, declaredSize);
     if (refused) return { ok: false as const, code: refused };
     const documentId = crypto.randomUUID(), uploadId = crypto.randomUUID();
     const pathname = `documents/${documentId}/${uploadId}.pdf`;
