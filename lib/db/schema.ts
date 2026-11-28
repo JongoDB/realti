@@ -1832,3 +1832,19 @@ export const ruleCorrections = pgTable("rule_corrections", {
   index("rule_corrections_submitter_idx").on(t.submitterId, t.createdAt),
   check("rule_corrections_valid", sql`${t.revision}>0 AND (${t.submitterAttribution}='erased' OR (${t.submitterRole} IS NOT NULL AND ${t.field} IS NOT NULL)) AND ${t.submitterRole} IN ('realtor','agent','attorney','owner') AND ${t.category} IN ('wording','applicability','deadline','tax_or_fee','source_or_status') AND ${t.state} IN ('pending','resolved','dismissed') AND ${t.submitterAttribution} IN ('recorded','erased','not_recorded') AND ${t.resolvedAttribution} IN ('recorded','erased','not_recorded')`),
 ]);
+
+// docs/specs/listing-feed.md § Pre-beta mitigations (RLT-82a): one row per listing site Realti reads.
+// Absent rows deny until enabled; the migration seeds all three enabled. Read-off stops page reads;
+// display-off (enforced in 82a-2) also masks automated facts and media.
+export const listingSiteControls = pgTable("listing_site_controls", {
+  siteKey: text("site_key").primaryKey(),
+  readEnabled: boolean("read_enabled").notNull().default(false),
+  displayEnabled: boolean("display_enabled").notNull().default(false),
+  revision: integer("revision").notNull().default(1),
+  reason: text("reason"),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+}, table => [
+  check("listing_site_controls_site_chk", sql`${table.siteKey} in ('zillow', 'redfin', 'realtor')`),
+  check("listing_site_controls_revision_chk", sql`${table.revision} >= 1`),
+  check("listing_site_controls_reason_chk", sql`${table.reason} is null or char_length(${table.reason}) <= 200`),
+]);

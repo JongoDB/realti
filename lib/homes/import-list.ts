@@ -138,13 +138,16 @@ function fromRead(read: ReadListingResult) {
   if (!read.ok) return { ...none, skip: true };
   if (!read.fetched) return { ...none, skip: false };
   const unread = typeof read.notice === "string" && read.notice.includes("did not return the page");
+  // Any notice means no page was used and the address came from the link: a refused page, or a
+  // site whose read switch is off (docs/specs/listing-feed.md § Pre-beta mitigations).
+  const linkOnly = typeof read.notice === "string";
   return {
     facts: factsFromExtract(read.facts, read.traits),
     imageUrl: read.imageUrl,
-    // A refused page whose address came from the link has no gallery, so the home stays a
-    // Get listing photos candidate (docs/specs/listing-gallery.md § Store).
-    photoUrls: unread ? undefined : read.photoUrls,
-    fromLink: unread,
+    // Such a home has no gallery, so it stays a Get listing photos candidate
+    // (docs/specs/listing-gallery.md § Store).
+    photoUrls: linkOnly ? undefined : read.photoUrls,
+    fromLink: linkOnly,
     unread,
     skip: false,
   };

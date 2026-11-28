@@ -2,7 +2,8 @@ const sites = ["zillow.com", "redfin.com", "realtor.com"] as const;
 
 export type FetchListingResult =
   | { ok: true; html: string; finalUrl: string }
-  | { ok: false; reason: "not_allowed" | "unavailable" | "blocked"; finalUrl?: string };
+  // site_off: the site's read switch is off (docs/specs/listing-feed.md § Pre-beta mitigations).
+  | { ok: false; reason: "not_allowed" | "unavailable" | "blocked" | "site_off"; finalUrl?: string };
 
 function bareHost(hostname: string) {
   return hostname.toLowerCase().replace(/\.$/, "").replace(/^\[|\]$/g, "");

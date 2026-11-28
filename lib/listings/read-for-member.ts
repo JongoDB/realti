@@ -3,6 +3,7 @@ import { reserveListingRead, type ListingLimitFailure } from "../rate-limits";
 import { allowedListingUrl, listingSite, type FetchListingResult } from "./fetch-listing";
 import { parseListingUrl } from "./parse-url";
 import { readListing, type ReadListingResult } from "./read-listing";
+import { siteKeyForUrl, siteReadAllowed } from "./site-controls";
 
 export type MemberListingReadResult = ReadListingResult | ListingLimitFailure;
 export type MemberContainerReadResult = FetchListingResult | ListingLimitFailure;
@@ -32,9 +33,15 @@ export async function readForMember(
       ? readListing(request.url, { ok: false, reason: "not_allowed" })
       : { ok: false, reason: "not_allowed" };
   }
+  // The site's switch is checked first: a policy denial makes no request and costs no read unit.
+  const site = siteKeyForUrl(request.url);
+  const siteOff = { ok: false as const, reason: "site_off" as const };
+  if (!site || !await siteReadAllowed(site)) return request.kind === "container" ? siteOff : readListing(request.url, siteOff);
   const reservation = await reserveListingRead(member.userId);
   if (!reservation.ok) return reservation;
-  const page = await fetchListingPage(request.url.trim(), fetchImpl, timeoutMs);
+  const fetched = await fetchListingPage(request.url.trim(), fetchImpl, timeoutMs);
+  // Checked again before the page is used, so a switch turned off mid-read discards it.
+  const page = await siteReadAllowed(site) ? fetched : siteOff;
   return request.kind === "container" ? page : readListing(request.url, page);
 }
 
