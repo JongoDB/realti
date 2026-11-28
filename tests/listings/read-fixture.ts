@@ -11,6 +11,7 @@ vi.mock("../../lib/rate-limits", async importOriginal => ({
 vi.mock("../../lib/listings/site-controls", async importOriginal => ({
   ...await importOriginal<typeof import("../../lib/listings/site-controls")>(),
   siteReadAllowed: async () => true,
+  siteDisplayAllowed: async () => true,
 }));
 
 const member = { userId: "listing-fixture" };
