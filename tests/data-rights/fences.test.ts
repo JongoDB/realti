@@ -93,7 +93,7 @@ describe("docs/specs/data-rights.md: transaction and CORE fences", () => {
   beforeEach(resetApp);
   afterEach(() => vi.restoreAllMocks());
 
-  it.each(["rename", "leave", "home", "vote", "criterion", "brief", "offer"])("a fence committed after %s preflight denies the mutation", async kind => {
+  it.each(["rename", "leave", "home", "vote", "brief", "offer"])("a fence committed after %s preflight denies the mutation", async kind => {
     const f = await commandFixture();
     const original = f.db.transaction.bind(f.db);
     vi.spyOn(f.db, "transaction").mockImplementationOnce(async (work, config) => {
@@ -105,10 +105,6 @@ describe("docs/specs/data-rights.md: transaction and CORE fences", () => {
     if (kind === "leave") expect(await leaveSearch(f.people.partner, f.search.id)).toEqual(denied);
     if (kind === "home") expect(await saveHome(f.people.buyer, f.search.id, { url: "https://example.com/another-home" })).toEqual(denied);
     if (kind === "vote") expect(await setVote(f.people.buyer, f.search.id, f.home.id, { vote: "yes" })).toEqual(denied);
-    if (kind === "criterion") {
-      const { createCriterion } = await import("../../lib/criteria/commands");
-      expect(await createCriterion(f.people.buyer, f.search.id, { polarity: "must_have", field: "price", operator: "lte", value: { value: 100000 } })).toEqual(denied);
-    }
     if (kind === "brief") {
       const { saveBrief } = await import("../../lib/brief/commands");
       expect(await saveBrief(f.people.buyer, f.search.id, {})).toEqual(denied);
@@ -175,10 +171,9 @@ describe("docs/specs/data-rights.md: transaction and CORE fences", () => {
     expect(await f.db.select().from(mailAttempts)).toHaveLength(0);
   });
 
-  it("private direct helpers expose neither brief nor criteria, offer or listing-photo candidates while suspended", async () => {
+  it("private direct helpers expose neither brief, offer or listing-photo candidates while suspended", async () => {
     const f = await commandFixture();
     const { readBrief } = await import("../../lib/brief/commands");
-    const { readCriteria } = await import("../../lib/criteria/commands");
     const { readHomeOffers } = await import("../../lib/offers/read");
     const { homesMissingListingPhotos } = await import("../../lib/homes/listing-photos");
     const { readHomeFacts } = await import("../../lib/property-facts/read");
@@ -187,7 +182,6 @@ describe("docs/specs/data-rights.md: transaction and CORE fences", () => {
     const { readPlanHistory } = await import("../../lib/plans/history");
     await fence(f.db, f.search.id);
     expect(await readBrief(f.search.id)).toBeNull();
-    expect(await readCriteria(f.search.id)).toEqual([]);
     expect(await readHomeOffers(f.home.id, f.search.id, "buyer")).toEqual({ offerIntent: null, offerHistory: [], openStatus: null });
     expect(await homesMissingListingPhotos(f.search.id)).toEqual([]);
     for (const result of [await readHomeFacts(f.people.buyer, f.search.id, f.home.id), await readIntakeView(f.people.buyer, f.search.id), await readPlanPreview(f.people.buyer, f.search.id), await readPlanHistory(f.people.buyer, f.search.id)]) expect(result).toEqual({ ok: false, code: "not_found" });

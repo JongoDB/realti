@@ -3,7 +3,7 @@
 import type { Role } from "../authz";
 import { describeBrief } from "../brief/format";
 import type { BuyerBrief } from "../brief/model";
-import { propertyPhrase, statusPhrase } from "../criteria/format";
+import { propertyPhrase, statusPhrase } from "../homes/phrases";
 import type { VoteValue } from "../homes/collaborate";
 import { formatMoney } from "../money";
 import type { ListingLimitFailure } from "../rate-limits";

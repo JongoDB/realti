@@ -1,9 +1,8 @@
-import { propertyPhrase, statusPhrase } from "../criteria/format";
+import { propertyPhrase, statusPhrase } from "./phrases";
 import { formatMoney } from "../money";
 import { nyCalendarDate } from "./group-list";
 
 export type HomeNarrowing = {
-  match?: string;
   myVote?: string;
   status?: string;
   minBeds?: number;
@@ -30,7 +29,6 @@ export type FilterableHome = {
   beds: number | null;
   baths: number | null;
   priceCents: number | null;
-  matchOverall: string;
   myVote: "yes" | "maybe" | "no" | null;
   addedByUserId: string;
   addedByName: string;
@@ -45,7 +43,6 @@ export type FilterView = {
   propertyType: string;
   site: string;
   myVote: string;
-  match: string;
   minBeds: string;
   minBaths: string;
   maxPrice: string;
@@ -80,13 +77,11 @@ export function liveDollarsToCents(raw: string): number | null {
 }
 
 export function matchesHomeFilters(home: FilterableHome, filters: HomeNarrowing): boolean {
-  const match = filters.match ?? "any";
   const myVote = filters.myVote ?? "any";
   const status = filters.status ?? "any";
   const addedBy = filters.addedBy ?? "any";
   const propertyType = filters.propertyType ?? "any";
   const site = filters.site ?? "any";
-  if (match !== "any" && home.matchOverall !== match) return false;
   if (myVote === "unvoted" && home.myVote) return false;
   if (myVote !== "any" && myVote !== "unvoted" && home.myVote !== myVote) return false;
   if (status === "not_entered" && home.status != null) return false;
@@ -128,8 +123,7 @@ export function matchesHomeFilters(home: FilterableHome, filters: HomeNarrowing)
 
 export function filtersAreActive(filters: HomeNarrowing): boolean {
   return Boolean(
-    (filters.match && filters.match !== "any") ||
-      (filters.myVote && filters.myVote !== "any") ||
+    (filters.myVote && filters.myVote !== "any") ||
       (filters.status && filters.status !== "any") ||
       (filters.addedBy && filters.addedBy !== "any") ||
       (filters.propertyType && filters.propertyType !== "any") ||
@@ -155,7 +149,6 @@ export function filterView(
     propertyType: filters.propertyType ?? "any",
     site: filters.site ?? "any",
     myVote: filters.myVote ?? "any",
-    match: filters.match ?? "any",
     minBeds: raw.minBeds || (filters.minBeds != null ? String(filters.minBeds) : ""),
     minBaths: raw.minBaths || (filters.minBaths != null ? String(filters.minBaths) : ""),
     maxPrice: raw.maxPrice || (filters.maxPriceCents != null ? String(filters.maxPriceCents / 100) : ""),

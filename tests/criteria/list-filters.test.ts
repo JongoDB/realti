@@ -1,22 +1,17 @@
 import { eq, sql } from "drizzle-orm";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createCriterionAction } from "../../app/s/[searchId]/criteria/actions";
-import CriteriaPage from "../../app/s/[searchId]/criteria/page";
 import HomeDetailPage from "../../app/s/[searchId]/homes/[homeId]/page";
 import SearchPage from "../../app/s/[searchId]/page";
-import { clearVoteLabel, criteriaEmpty } from "../../lib/copy";
+import { clearVoteLabel } from "../../lib/copy";
 import { detailCopy } from "../../lib/copy/detail";
-import { createCriterion } from "../../lib/criteria/commands";
-import { errorMessage } from "../../lib/errors";
 import { getDb } from "../../lib/db/client";
-import { homes, memberships } from "../../lib/db/schema";
-import { listHomes, saveHome, type HomeFactsInput } from "../../lib/homes/commands";
+import { criteria, homes, memberships } from "../../lib/db/schema";
+import { getHome, listHomes, saveHome, type HomeFactsInput } from "../../lib/homes/commands";
 import type { MemoryMailer } from "../../lib/email/memory-mailer";
 import { createSearch } from "../../lib/searches/create-search";
 import { insertUser, resetApp } from "../helpers/db";
-import { buttonNames, elements, links, textContent } from "../helpers/html";
-import { redirectPath } from "../helpers/redirect";
+import { elements, links, textContent } from "../helpers/html";
 import { signIn } from "../helpers/session";
 
 describe("docs/specs/shared-search.md", () => {
@@ -55,8 +50,14 @@ describe("docs/specs/shared-search.md", () => {
     return saved.homeId;
   }
 
+  // RLT-33 Step A keeps the table but removes every writer: insert leftover rows directly.
+  let legacyPosition = 0;
+  async function legacyRule(rule: { polarity: string; field: string; operator: string; value: { value: number } }) {
+    await getDb().insert(criteria).values({ searchId, ...rule, position: legacyPosition++, createdByUserId: buyerId });
+    return { ok: true as const };
+  }
+
   async function ids(filters?: {
-    match?: string;
     myVote?: string;
     status?: string;
     minBeds?: number;
@@ -136,49 +137,12 @@ describe("docs/specs/shared-search.md", () => {
     const both = await ids({ maxPriceCents: 90000000, minBeds: 3 });
     expect(both).toEqual([hasPrice]);
 
-    expect(await listHomes(buyerId, searchId, { match: "nope" })).toEqual({ ok: false, code: "validation" });
     expect(await listHomes(buyerId, searchId, { status: "leased" })).toEqual({ ok: false, code: "validation" });
     expect(await listHomes(buyerId, searchId, { myVote: "loved" })).toEqual({ ok: false, code: "validation" });
 
-    const before = await listHomes(buyerId, searchId, { match: "unevaluated" });
-    expect(before.ok).toBe(true);
-    if (!before.ok) return;
-    expect(before.homes.map((home) => home.id)).toEqual([failPrice, unsure, hasPrice, nullPrice]);
-    expect(before.homes.every((home) => home.matchOverall === "unevaluated")).toBe(true);
-    expect(before.homes.every((home) => home.firstFailLabel === null)).toBe(true);
-
-    const created = await createCriterion(buyerId, searchId, {
-      polarity: "must_have",
-      field: "price",
-      operator: "lte",
-      value: { value: 90000000 },
-    });
-    expect(created.ok).toBe(true);
-    const beds = await createCriterion(buyerId, searchId, {
-      polarity: "must_have",
-      field: "beds",
-      operator: "gte",
-      value: { value: 5 },
-    });
-    expect(beds.ok).toBe(true);
-
-    const scored = await listHomes(buyerId, searchId);
-    expect(scored.ok).toBe(true);
-    if (!scored.ok) return;
-    const byId = new Map(scored.homes.map((home) => [home.id, home]));
-    expect(byId.get(hasPrice)?.matchOverall).toBe("fail");
-    expect(byId.get(hasPrice)?.firstFailLabel).toBe("Must have: beds ≥ 5");
-    expect(byId.get(nullPrice)?.matchOverall).toBe("unknown");
-    expect(byId.get(nullPrice)?.firstFailLabel).toBeNull();
-    expect(byId.get(unsure)?.matchOverall).toBe("fail");
-    expect(byId.get(unsure)?.firstFailLabel).toBe("Must have: beds ≥ 5");
-    expect(byId.get(failPrice)?.matchOverall).toBe("fail");
-    expect(byId.get(failPrice)?.firstFailLabel).toBe("Must have: price ≤ $900,000");
-
-    expect(await ids({ match: "fail" })).toEqual([failPrice, unsure, hasPrice]);
-    expect(await ids({ match: "pass" })).toEqual([]);
-    expect(await ids({ match: "unknown" })).toEqual([nullPrice]);
-    expect(await ids({ match: "unevaluated" })).toEqual([]);
+    // RLT-33: a leftover legacy row changes neither the order nor what the list reports.
+    await legacyRule({ polarity: "must_have", field: "beds", operator: "gte", value: { value: 5 } });
+    expect(await ids()).toEqual([failPrice, unsure, hasPrice, nullPrice]);
   });
 
   it("shows match text, criteria summary, and filter chips on the list", async () => {
@@ -223,7 +187,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(unevaluated).not.toContain(clearVoteLabel);
     expect(unevaluated).not.toContain("Meets criteria");
     expect(
-      await createCriterion(buyerId, searchId, {
+      await legacyRule({
         polarity: "must_have",
         field: "beds",
         operator: "gte",
@@ -231,7 +195,7 @@ describe("docs/specs/shared-search.md", () => {
       }),
     ).toMatchObject({ ok: true });
     expect(
-      await createCriterion(buyerId, searchId, {
+      await legacyRule({
         polarity: "must_have",
         field: "baths",
         operator: "gte",
@@ -239,7 +203,7 @@ describe("docs/specs/shared-search.md", () => {
       }),
     ).toMatchObject({ ok: true });
     expect(
-      await createCriterion(buyerId, searchId, {
+      await legacyRule({
         polarity: "must_have",
         field: "sqft",
         operator: "gte",
@@ -270,7 +234,7 @@ describe("docs/specs/shared-search.md", () => {
     expect(three).toContain(`/s/${searchId}/homes/${missing}`);
 
     expect(
-      await createCriterion(buyerId, searchId, {
+      await legacyRule({
         polarity: "must_have",
         field: "year_built",
         operator: "gte",
@@ -395,103 +359,19 @@ describe("docs/specs/shared-search.md", () => {
     expect(votedList).not.toContain("Status active");
   });
 
-  it("counts pass, fail, and unknown on the criteria page", async () => {
-    await signIn("buyer@example.com", mailer);
-    const empty = renderToStaticMarkup(
-      await CriteriaPage({
-        params: Promise.resolve({ searchId }),
-        searchParams: Promise.resolve({}),
-      }),
-    );
-    // With no legacy rows the brief page shows no Older rules card (docs/specs/ui-overhaul.md § Brief).
-    expect(criteriaEmpty).toBe("No must-haves or must-nots yet.");
-    expect(textContent(empty)).not.toContain("Older rules");
-    expect(empty).not.toMatch(/\d pass/);
-    expect(empty).not.toMatch(/\d fail/);
-    expect(empty).not.toMatch(/\d unknown/);
-    expect(empty).not.toContain("unevaluated");
-    expect(buttonNames(empty)).toContain("Save brief");
-    expect(empty).toContain("max-w-[1280px]");
-
-    const cap = renderToStaticMarkup(
-      await CriteriaPage({
-        params: Promise.resolve({ searchId }),
-        searchParams: Promise.resolve({ error: "criterion_cap", field: "criterion" }),
-      }),
-    );
-    // The code is read but never shown; its sentence is (docs/specs/ui-overhaul.md § Forms).
-    expect(textContent(cap)).toContain(errorMessage("criterion_cap"));
-    expect(textContent(cap)).not.toContain("criterion_cap");
-
-    await add("pass", { priceCents: 90000000 });
-    await add("fail", { priceCents: 90000001 });
-    await add("unknown", { priceCents: null });
-    const created = await createCriterion(buyerId, searchId, {
-      polarity: "must_have",
-      field: "price",
-      operator: "lte",
-      value: { value: 90000000 },
+  it("maps stored money to numbers", async () => {
+    const saved = await saveHome(buyerId, searchId, {
+      url: "https://example.com/listing/money",
+      facts: { priceCents: 90000000, hoaMonthlyCents: 10000000000 },
     });
-    expect(created.ok).toBe(true);
-
-    const html = renderToStaticMarkup(
-      await CriteriaPage({
-        params: Promise.resolve({ searchId }),
-        searchParams: Promise.resolve({}),
-      }),
-    );
-    expect(textContent(html)).toContain("Older rules");
-    expect(textContent(html)).toContain("Must have: price ≤ $900,000");
-    expect(textContent(html)).toContain("1 pass, 1 fail, 1 unknown");
-    expect(html).not.toContain("unevaluated");
-    expect(html).not.toContain(criteriaEmpty);
-    expect(buttonNames(html)).toContain("Delete Must have: price ≤ $900,000");
-
-    const invalid = new FormData();
-    invalid.set("searchId", searchId);
-    invalid.set("polarity", "must_have");
-    invalid.set("field", "beds");
-    invalid.set("operator", "between");
-    invalid.set("min", "1");
-    invalid.set("max", "3");
-    expect(await redirectPath(() => createCriterionAction(invalid))).toBe(
-      `/s/${searchId}/criteria?error=validation&field=criterion`,
-    );
-
-    const price = new FormData();
-    price.set("searchId", searchId);
-    price.set("polarity", "must_have");
-    price.set("field", "hoa_monthly");
-    price.set("operator", "eq");
-    price.set("value", "0");
-    expect(await redirectPath(() => createCriterionAction(price))).toBe(`/s/${searchId}/criteria`);
-
-    const beds = new FormData();
-    beds.set("searchId", searchId);
-    beds.set("polarity", "must_not");
-    beds.set("field", "beds");
-    beds.set("operator", "gte");
-    beds.set("value", "3");
-    expect(await redirectPath(() => createCriterionAction(beds))).toBe(`/s/${searchId}/criteria`);
-
-    const { listCriteria } = await import("../../lib/criteria/commands");
-    const listed = await listCriteria(buyerId, searchId);
-    expect(listed.ok).toBe(true);
-    if (!listed.ok) return;
-    expect(listed.criteria.find((item) => item.field === "hoa_monthly")?.value).toEqual({ value: 0 });
-    expect(listed.criteria.find((item) => item.field === "beds")?.value).toEqual({ value: 3 });
-
-    await signIn("partner@example.com", mailer);
-    const partnerHtml = renderToStaticMarkup(
-      await CriteriaPage({
-        params: Promise.resolve({ searchId }),
-        searchParams: Promise.resolve({}),
-      }),
-    );
-    expect(textContent(partnerHtml)).toContain("Must have: price ≤ $900,000");
-    expect(textContent(partnerHtml)).toContain("1 pass, 1 fail, 1 unknown");
-    expect(buttonNames(partnerHtml)).not.toContain("Save brief");
-    expect(buttonNames(partnerHtml).filter((name) => name.startsWith("Delete"))).toEqual([]);
-    expect(partnerHtml).not.toContain("unevaluated");
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    const loaded = await getHome(buyerId, searchId, saved.homeId);
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    expect(loaded.home.facts.priceCents).toBe(90000000);
+    expect(typeof loaded.home.facts.priceCents).toBe("number");
+    expect(loaded.home.facts.hoaMonthlyCents).toBe(10000000000);
+    expect(typeof loaded.home.facts.hoaMonthlyCents).toBe("number");
   });
 });

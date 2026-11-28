@@ -9,15 +9,10 @@ import { readBrief } from "@/lib/brief/commands";
 import { effectiveBrief } from "@/lib/brief/model";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
 import { briefCopy } from "@/lib/copy/brief";
-import { listCriteria } from "@/lib/criteria/commands";
 import { listMembers } from "@/lib/members";
 import { personName } from "@/lib/names";
-import { OlderRules } from "./older-rules";
 
 export const dynamic = "force-dynamic";
-
-// The legacy criteria actions still redirect here with ?error=; only their own codes are read.
-const criterionErrors = new Set(["validation", "criterion_cap", "forbidden"]);
 
 async function buyerFirstName(searchId: string) {
   const buyer = (await listMembers(searchId)).find((member) => member.role === "buyer");
@@ -28,10 +23,9 @@ async function buyerFirstName(searchId: string) {
 // partner, family, and realtor read it as sentences.
 export default async function CriteriaPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ searchId: string }>;
-  searchParams: Promise<{ error?: string; field?: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { searchId } = await params;
   const session = await getSession();
@@ -42,11 +36,6 @@ export default async function CriteriaPage({
   }
   const access = await requireMember(session.user.id, searchId);
   if (!access.ok) notFound();
-  const listed = await listCriteria(session.user.id, searchId);
-  if (!listed.ok) notFound();
-  const query = await searchParams;
-  const error =
-    query.field === "criterion" && query.error && criterionErrors.has(query.error) ? query.error : null;
   const buyer = access.role === "buyer";
   const stored = await readBrief(searchId);
   const brief = effectiveBrief(stored);
@@ -72,20 +61,6 @@ export default async function CriteriaPage({
         ) : (
           <BriefReadOnly brief={brief} />
         )}
-        {listed.criteria.length > 0 || error ? (
-          <OlderRules
-            searchId={searchId}
-            rules={listed.criteria.map((criterion) => ({
-              id: criterion.id,
-              label: criterion.label,
-              pass: criterion.pass,
-              fail: criterion.fail,
-              unknown: criterion.unknown,
-            }))}
-            canDelete={buyer}
-            error={error}
-          />
-        ) : null}
       </div>
     </main>
   );

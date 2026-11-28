@@ -39,7 +39,6 @@ function home(id: string, patch: Partial<ListHome>): ListHome {
     beds: 3,
     baths: 2,
     priceCents: 40_000_000,
-    matchOverall: "unevaluated",
     myVote: null,
     addedByUserId: bea.userId,
     addedByName: "Bea",

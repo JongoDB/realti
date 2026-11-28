@@ -23,7 +23,6 @@ import {
 import { planEventNames, type Intake, type PlanEventName, type PlanEventPayload } from "../plans/model";
 import type { Lookup } from "../jurisdictions/model";
 import type { BuyerBrief, TraitFacts } from "../brief/model";
-import type { CriterionValue } from "../criteria/fields";
 
 // NOTIFY's JSON columns contain typed references/counts only, never mail bodies.
 export type NotificationAccessEpoch = {
@@ -395,6 +394,15 @@ export const photos = pgTable(
     check("photos_size_chk", sql`${table.byteSize} between 1 and 4000000`),
   ],
 );
+
+// RLT-33 Step A retired every reader and writer; the table stays until the guarded drop
+// (docs/specs/ci-hardening.md § RLT-33). Its stored value shapes, kept for the declaration only.
+type CriterionValue =
+  | { value: number }
+  | { value: string }
+  | { value: boolean }
+  | { min: number; max: number }
+  | { values: string[] };
 
 export const criteria = pgTable(
   "criteria",

@@ -6,7 +6,7 @@ import { acrePhrase, acresNumber } from "../brief/format";
 import type { BuyerBrief, TraitFacts } from "../brief/model";
 import { propertyTypeValues } from "../brief/model";
 import type { BriefHome, BriefRule, BriefScore } from "../brief/score";
-import { propertyPhrase, statusPhrase } from "../criteria/format";
+import { propertyPhrase, statusPhrase } from "./phrases";
 import { formatMoney } from "../money";
 import type { VoteValue } from "./collaborate";
 import { lotAcresText, statNumber } from "./stats";
