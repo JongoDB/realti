@@ -70,9 +70,9 @@ test.describe("docs/specs/visible-version.md", () => {
     return `Realti ${version}${appCommit ? ` · ${appCommit}` : ""}`;
   }
 
-  for (const width of [390, 1280]) {
-    test(`sign-in shows the build version before sign-in at ${width}px`, async ({ page, request }) => {
-      await page.setViewportSize({ width, height: 844 });
+  for (const [width, height] of [[390, 844], [1280, 844], [844, 390]] as const) {
+    test(`sign-in shows the build version before sign-in at ${width}x${height}`, async ({ page, request }) => {
+      await page.setViewportSize({ width, height });
       const text = await label(request);
       await page.goto("/login");
       const line = page.getByText(text, { exact: true });
@@ -80,8 +80,11 @@ test.describe("docs/specs/visible-version.md", () => {
       await expect(page.getByRole("main").getByText(text, { exact: true })).toHaveCount(1);
       expect(await line.evaluate(el => el.closest("a, button"))).toBeNull();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-      if (process.env.RLT188_SCREENSHOTS === "1") await page.screenshot({ path: `/private/tmp/realti-rlt188-login-${width}.png`, fullPage: true });
+      if (process.env.RLT188_SCREENSHOTS === "1") await page.screenshot({ path: `/private/tmp/realti-rlt188-login-${width}x${height}.png`, fullPage: true });
     });
+  }
+
+  for (const width of [390, 1280]) {
 
     test(`the account menu ends with the build version on a search screen at ${width}px`, async ({ page, context, request }) => {
       const seeded = await seedAccount();
