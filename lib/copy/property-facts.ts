@@ -65,6 +65,7 @@ export const propertyFactsEngineCopy = {
   rateVerified: (date: string) => `Rate verified ${date}`,
   yes: "Yes", no: "No",
   publicWater: "Likely public water", privateWell: "Likely private well",
+  publicWaterSystems: (systems: string[]) => `Likely public water: ${systems.join("; ")}`,
   censusPublisher: "US Census Geocoder",
   schoolLabels: { unified: "Unified school district", elementary: "Elementary school district", secondary: "Secondary school district", missing: "School district", reportCard: "Official state report card" },
   reportCard: (site: string) => `Find this district on ${site}`,

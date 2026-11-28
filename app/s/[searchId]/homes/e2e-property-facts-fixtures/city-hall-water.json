@@ -1,0 +1,18 @@
+{
+  "source": "https://services.arcgis.com/cJ9YHowT8TU7DUyn/arcgis/rest/services/Water_System_Boundaries/FeatureServer/0",
+  "recordedAt": "2026-11-28",
+  "terms": "EPA Community Water System Service Area Boundaries, published under MIT terms (EPA ArcGIS item 80c6912ef14f46e480f5afd807767b4b); notice retained. City Hall public point.",
+  "response": {
+    "features": [
+      {
+        "attributes": {
+          "PWSID": "PA1510001",
+          "PWS_Name": "PHILADELPHIA WATER DEPARTMENT",
+          "Data_Provider_Type": "State Agency",
+          "Model_Method": "",
+          "Original_Data_Created_Date": "2003-01-01"
+        }
+      }
+    ]
+  }
+}

@@ -108,6 +108,19 @@ test.describe("docs/specs/property-facts.md — RLT-54", () => {
     expect(await panel.innerText()).not.toMatch(/ALR_VRA|EAL_VALB|RISK_SCORE|SOVI|RESL/);
   });
 
+  test("RLT-51a City Hall water lists the mapped community system with the service-area caveat", async ({ page }) => {
+    const { path } = await openFamily(page, true);
+    await page.goto(path);
+    const panel = page.getByRole("region", { name: "Property facts", exact: true });
+    const water = panel.locator("dl > div").filter({ has: page.getByText("Water supply", { exact: true }) });
+    await expect(water).toContainText("Likely public water: PHILADELPHIA WATER DEPARTMENT (PA1510001)");
+    await expect(water).toContainText("Estimated from mapped service areas. Boundaries may be modeled or incomplete; an unmapped public system may serve this home.");
+    await expect(water).toContainText("Confirm with the utility or seller.");
+    await expect(water).toContainText("As of 2003-01-01");
+    await expect(water.getByRole("link", { name: /^Source:/ })).toBeVisible();
+    expect(await water.innerText()).not.toMatch(/sewer|septic|population|connections/i);
+  });
+
   test("family sees all national groups and gaps with per-row source, vintage, checked date and follow-up", async ({ page }) => {
     const { path } = await openFamily(page);
     await page.goto(path);

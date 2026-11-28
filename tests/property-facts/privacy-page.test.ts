@@ -50,7 +50,7 @@ describe("docs/specs/property-facts.md — actual page privacy boundary", () => 
       modeled: source.id !== flood.id, retrievedAt: checkedAt,
     });
     const safeWaterFacts: SourceResult["facts"] = {
-      "water.supply": { key: "water.supply", value: "likely_public", provenance: provenance(water) },
+      "water.supply": { key: "water.supply", value: { outcome: "likely_public", systems: [{ pwsid: "PA1510001", name: "Public water system", providerType: null, modelMethod: null, createdDate: null }] }, provenance: provenance(water) },
     };
     const adapterRecords = hostileRecords("ADAPTER");
     const storedRecords = hostileRecords("STORED");
