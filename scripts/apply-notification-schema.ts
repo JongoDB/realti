@@ -49,4 +49,7 @@ export async function applyNotificationSchema(db: SqlConnection, apply = false) 
     return { applied: !before.length, migration: notificationMigration };
   });
 }
-await cli(import.meta.url, sqlText, applyNotificationSchema);
+// No top-level await: 0024's script imports this module, and tsx loads that
+// import as CommonJS, which cannot contain one. A rejection still ends the
+// process with exit 1, exactly as the awaited form did.
+void cli(import.meta.url, sqlText, applyNotificationSchema);
