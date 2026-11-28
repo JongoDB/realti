@@ -1,15 +1,5 @@
 # Changelog
 
-## Unreleased — transactional home facts (RLT-32)
-
-Edit facts submits only intended changes, so stale forms preserve unrelated
-scalar and trait edits. Fresh verified listing values keep their source while
-typed values receive user attribution; existing history is not relabeled.
-
-No schema change. The owner deploys compatible code with tagging off, retires
-and drains older writers, then enables `LISTING_PROVENANCE_ENABLED`. Follow the
-[RLT-32 rollout and compatible rollback notes](docs/releases/rlt-32.md).
-
 ## v0.2.0 — production catch-up release
 
 ### What you'll notice
@@ -17,18 +7,40 @@ and drains older writers, then enables `LISTING_PROVENANCE_ENABLED`. Follow the
 - Saved homes gain Census jurisdictions and school districts, with official report-card links in PA, MD and NC. Elsewhere, the follow-up says “Ask the school district”. Missing data stays explicit.
 - Property facts add sourced flood-map, modeled building-loss, county wildfire and radon information, plus PA mining and Philadelphia assessment, permit and violation records where available.
 - Buyers and partners can open **Search settings → About your purchase** to save purchase answers, including what is still unknown.
+- **Your Plan** is a new page in the navigation for buyers and partners. Build or refresh the Plan, review proposed changes before they replace anything, confirm dates and complete Steps. Steps explain buyer agreements and how agents are paid, with questions to ask your agent; Pennsylvania assistance Steps show PHFA program references. Agents see a read-only preview; family members don't see the Plan.
+- You can own up to five searches, start another from the list or the header menu, and switch between them. People who don't own a search can leave it from Search settings.
+- Search cards, home cards and People rows have one menu: press and hold, right-click, or use the **More** button. You can select several homes and remove them together; homes with offer history stay.
+- **Edit facts** saves only what you changed, so an older open form no longer overwrites someone else's edits. Values you type are marked as yours; existing history is not relabeled.
+- **Add home** needs a listing link, including when you type the facts yourself.
+- The version appears on the sign-in page and at the end of the account menu.
+- Pages load with fewer database reads. Sign-in codes and listing reads have shared limits; when you hit one, Realti says how long to wait.
 - “Realtor” now shows as “Agent” or “buyer's agent”. Access checks are more consistent; existing homes, photos, votes, comments and offers remain available.
 
-This release also lays the storage and command foundations for Plans, household
-Step completion and reviewed state rules. The full Plan screen, independently
-checked production state packs, scheduled reminders, document vault and licensed
-feeds are later work. RLT-118 / PR #41 and RLT-28 / PR #42 belong to v0.3.0.
+**Built but off until the owner turns it on.** Reminder and weekly digest
+emails send nothing until sending is enabled in production. Search deletion
+(seven-day grace with Undo) is not offered until it is enabled. AI rule
+drafting, live public-source checks and error monitoring stay off. The
+Pennsylvania statewide guidance is AI-drafted and waits for owner review; no
+state is marked ready. The iPhone app's server support ships here; the app
+itself goes to internal TestFlight testers separately.
+
+**Before deploying:** migrations 0011–0024 must be installed (runbook § 2),
+and both environments need the new `MAIL_HASH_KEY` and `MAIL_UNSUBSCRIBE_KEY`,
+or the build fails (runbook § 4). Listing attribution then follows the
+[RLT-32 rollout](docs/releases/rlt-32.md): deploy with
+`LISTING_PROVENANCE_ENABLED=false`, retire older writers, then enable it.
 
 Owner deployment is pending. See the [release runbook](docs/releases/v0.2.0.md).
-The conventional-commit inventory below covers every commit in
-`a9b9f79..20beb6ee20dcd609329e68ffbe9818e2a3dde185` (the release base), in
-chronological order within each group. Release preparation commits are listed
-separately in the final group. No changelog dependency is used.
+This release is current `main` (spec decision A1 in
+[visible version](docs/specs/visible-version.md)); the original cut at
+`20beb6e` was never deployed. Two conventional-commit inventories follow, in
+chronological order within each group: the original cut
+`a9b9f79..20beb6ee20dcd609329e68ffbe9818e2a3dde185`, unchanged, then
+`20beb6e..dd48f1ff86366b01360597d707582a6f9252e587` (370 commits). Commits
+merged after `dd48f1f` are listed by subject under Release preparation. No
+changelog dependency is used.
+
+**Original cut, `a9b9f79..20beb6e`:**
 
 <details>
 <summary>Features (27 commits)</summary>
@@ -282,13 +294,410 @@ separately in the final group. No changelog dependency is used.
 - chore: ignore Playwright reports in lint (RLT-109) ([9a2e01a](https://github.com/JongoDB/realti/commit/9a2e01a55fa88e01f4ae185841abe321f4b0b99d))
 - test: update wildfire fixtures for source dependencies (RLT-109) ([20beb6e](https://github.com/JongoDB/realti/commit/20beb6ee20dcd609329e68ffbe9818e2a3dde185))
 
-Release preparation:
-
-- chore: release v0.2.0 runbook and changelog (RLT-137) — this PR: version, owner runbook, offline schema-preview helper with fake-runner tests, and changelog.
-- fix: reject pooled release URLs and discover helper tests (RLT-137) — fixed diagnostics, exact command checks and ordinary Vitest discovery.
-- docs: make owner release commands explicit (RLT-137) — direct connection entry, archive deployments, inspection/rollback commands, merge order and PostgreSQL rehearsal evidence.
+The original cut's release preparation (PR #45, RLT-137) merged after `20beb6e`, so its commits are listed in the second inventory.
 
 </details>
+
+**Since the original cut, `20beb6e..dd48f1f`:**
+
+<details>
+<summary>Features (63 commits)</summary>
+
+- feat: add metered email delivery foundations (RLT-118) ([c70f52e](https://github.com/JongoDB/realti/commit/c70f52e51640c77582d56a9afecc4b6e9885a381))
+- feat: prepare and verify versioned releases (RLT-141) ([4ed7e55](https://github.com/JongoDB/realti/commit/4ed7e55868f737017023d8fc84c5b63fce97d9f4))
+- feat: expose build version in API and Account (RLT-141) ([a4807f5](https://github.com/JongoDB/realti/commit/a4807f5523c1a0773ad0ad3162268d13d91b0bdd))
+- feat: create and switch several owned searches (RLT-134b) ([1142a7c](https://github.com/JongoDB/realti/commit/1142a7cc2f88b6f48629aaff7d39290e31b8ee05))
+- feat: let non-owners leave a search (RLT-139) ([b3398ca](https://github.com/JongoDB/realti/commit/b3398ca2623ea9012c83d2712cdcfa9114398b73))
+- feat: add shared tile menus and hold gestures (RLT-136) ([0ef3045](https://github.com/JongoDB/realti/commit/0ef304568252727eb5993293237d9bce2fcce9ed))
+- feat: add Leave search to tile menus (RLT-136) ([3354103](https://github.com/JongoDB/realti/commit/33541036358098cbb686962560f7014b047e7ae0))
+- feat: validate build and runtime configuration (RLT-28) ([e56e071](https://github.com/JongoDB/realti/commit/e56e07177b930d689ce3fa167e5e840ea0f17e00))
+- feat: validate metered mail keyrings before deployment (RLT-28) ([0e3e644](https://github.com/JongoDB/realti/commit/0e3e6440e7be71a9eac60151adbb28b0b19612e3))
+- feat: remove homes in one locked transaction with deferred photo cleanup (RLT-135) ([984946d](https://github.com/JongoDB/realti/commit/984946d84eb4fe3c20bb8c920350400d5ee7a505))
+- feat: select home cards and confirm batch removal (RLT-135) ([a922cce](https://github.com/JongoDB/realti/commit/a922ccecf112530751e99757d4a57470db428816))
+- feat(native): add guarded sign-in and session handoff (RLT-142) ([92c3c81](https://github.com/JongoDB/realti/commit/92c3c81515270e146d2b59215cbf3809e890b259))
+- feat(native): validate optional Apple team configuration ([c2c2e56](https://github.com/JongoDB/realti/commit/c2c2e5685f6aa31dd4d629fdcad91ecbc55c719d))
+- feat(native): add iPhone web shell bridge (RLT-143) ([da8d04d](https://github.com/JongoDB/realti/commit/da8d04df3f27d048ab1305527bd24eb3362fad8b))
+- feat: capture private errors without a Sentry SDK (RLT-106) ([2d7e3e9](https://github.com/JongoDB/realti/commit/2d7e3e99a8c07976259444aab29856379508174f))
+- feat(mobile): scaffold Expo app and secure navigation policy ([29f28da](https://github.com/JongoDB/realti/commit/29f28da9848c907bbc03d7e412dc224c394649ae))
+- feat(mobile): add native sign-in and session handoff shell ([ab37324](https://github.com/JongoDB/realti/commit/ab37324b5f1000a1688af680991350055cecbe17))
+- feat: implement RLT-140 search deletion scheduling and erasure ([d2f6328](https://github.com/JongoDB/realti/commit/d2f63287c8a6253e7da4484375944304e72574d0))
+- feat(mobile): add native chrome and recovery for RLT-154 ([ee0e059](https://github.com/JongoDB/realti/commit/ee0e059c4e7693e38da5639165554716db3d41ed))
+- feat: enforce Plan Step lifecycle and replay guards ([1307386](https://github.com/JongoDB/realti/commit/130738609b92ddecd37c2efec9d94f068efba4ba))
+- feat: synchronize Plan date proposals with durable refresh receipts ([1b8dbcc](https://github.com/JongoDB/realti/commit/1b8dbcc5431596027b3067c73257287cc52757bd))
+- feat: confirm exact-pin Plan dates and retain manual provenance ([e701eca](https://github.com/JongoDB/realti/commit/e701eca1b78cc378639ca23d1b1492449de25197))
+- feat: review Plan replacements and date-only changes ([0f2b457](https://github.com/JongoDB/realti/commit/0f2b4579e8f5dfbc95256a58c4f0dde6bab471d2))
+- feat: add guarded rate limit storage schema (RLT-30) ([790d2d2](https://github.com/JongoDB/realti/commit/790d2d26468746cf31dfb16ed2245b22619de22e))
+- feat: persist auth and member listing read limits (RLT-30) ([c6dfa25](https://github.com/JongoDB/realti/commit/c6dfa25332bb11b9e61c746c18948da2a2fd8c97))
+- feat(mobile): guard the iOS release workflow with release checks ([2067653](https://github.com/JongoDB/realti/commit/2067653c7364d5f17dc68f58c1cf9f578ff748be))
+- feat(mobile): generate opaque iPhone icon and splash assets ([bd13aed](https://github.com/JongoDB/realti/commit/bd13aed911da15ce1dbe9a97c3ed1aa75eec8988))
+- feat(mobile): isolate simulator smoke behind a local TLS proxy ([8a773d6](https://github.com/JongoDB/realti/commit/8a773d61794a3cd1ea398315921c05f65ddb1487))
+- feat: verify listing provenance with bound read receipts (RLT-32) ([425c830](https://github.com/JongoDB/realti/commit/425c83073a967597b4946f42736e6690d918553b))
+- feat(api): add typed native homes list votes and removal ([5120cb3](https://github.com/JongoDB/realti/commit/5120cb3cc170c878be4690ac43daf8ef42ce6fd5))
+- feat(plan): add Plan navigation across web and native shells ([a5e6d4a](https://github.com/JongoDB/realti/commit/a5e6d4a6ab7f157a41174bcedb729d02b98897f3))
+- feat(plan): project read-only Plan screens and source evidence ([ca4c379](https://github.com/JongoDB/realti/commit/ca4c379a0c7fed72220e0d647815c0ed62e9a57b))
+- feat(plan): connect previews, review, dates and completion ([ad6c9b0](https://github.com/JongoDB/realti/commit/ad6c9b0009f58ddfb97737e30f04a8f062d3fc40))
+- feat(plan): explain buyer agreements and copy agent questions ([7cb229f](https://github.com/JongoDB/realti/commit/7cb229f21f5b1941097287d27ff12a2b58440d0b))
+- feat(rules): add review checks and immutable status storage ([824efd9](https://github.com/JongoDB/realti/commit/824efd9c0fd59f37c58b900c6563381f437d7dc4))
+- feat(rules): add bounded AI drafting and owner review ([18ae949](https://github.com/JongoDB/realti/commit/18ae9499fbef82b1f30e1530607d15106f1b46f5))
+- feat(rules): require checked coverage for declared local topics ([4844b68](https://github.com/JongoDB/realti/commit/4844b68c5337754f62af058b5b155faa91f7b621))
+- feat(notifications): deliver bounded per-step email reminders ([811a3a1](https://github.com/JongoDB/realti/commit/811a3a154ef3eeabf9f844225c5a8ede8b3065f6))
+- feat(api): share authoritative homes navigation with native clients ([fd69fa4](https://github.com/JongoDB/realti/commit/fd69fa49ba113422f4634114a34aeaaa9e24d124))
+- feat(mobile): add native homes cards actions and voting ([a2eb9b6](https://github.com/JongoDB/realti/commit/a2eb9b6a44faa8b934c4a0c62fdc4bc6237725d8))
+- feat(mobile): route homes natively without a backing document ([77a102e](https://github.com/JongoDB/realti/commit/77a102ee337f40b8af3191783d62890f09f54141))
+- feat(api): expose native search switcher visibility ([41cc28f](https://github.com/JongoDB/realti/commit/41cc28f3a648778f6fd1a2029c626d02fe654f07))
+- feat(notify): add RLT-56 capture schema and continuity protocol ([763d8ec](https://github.com/JongoDB/realti/commit/763d8ecd4160cf537db0a7fda6211b5863f86d3e))
+- feat(notify): capture domain changes atomically for RLT-56 ([1b9bc72](https://github.com/JongoDB/realti/commit/1b9bc7254750577c3b4792af57ba9c817bae3ed7))
+- feat(rules): invalidate changed sources and queue guarded rechecks ([9230d15](https://github.com/JongoDB/realti/commit/9230d15d9f0a9a155f5badc050ec12aebd02dd24))
+- feat(rules): show source and rule diffs with persistent freshness warnings ([57170eb](https://github.com/JongoDB/realti/commit/57170eb2a73851b43659e3242b65747aa886be60))
+- feat(rules): schedule bounded hourly source checks with Vercel Cron ([47e47e1](https://github.com/JongoDB/realti/commit/47e47e1fe0dff0929389e042838c9a4a5dcc614d))
+- feat(notify): add weekly digest and guarded updates ([51bdd06](https://github.com/JongoDB/realti/commit/51bdd062c52e1604f9714b712fbffa19511ead05))
+- feat(rules): keep pending reference sources outside check scheduling ([050cf50](https://github.com/JongoDB/realti/commit/050cf500c8853477e713ffe16cf4d7d1cbf1342b))
+- feat(plan): publish reviewed PHFA assistance references ([472e2d6](https://github.com/JongoDB/realti/commit/472e2d691b0902e44de8f754a49f4d5696e0a861))
+- feat(rlt-41): author Pennsylvania statewide pack candidate ([cff360d](https://github.com/JongoDB/realti/commit/cff360dda89fdbb75aa25c2c1e8ae003fc7e42bb))
+- feat(api): expose role-safe search switcher commands ([2df1279](https://github.com/JongoDB/realti/commit/2df1279297e31e0c26b38d804ddd8e3d32ea4a05))
+- feat(state-rules): add private read-only coverage report ([d14a09f](https://github.com/JongoDB/realti/commit/d14a09ff5338ba8c9b89e1e57dadebf4927cff34))
+- feat(state-rules): add cited Pennsylvania transfer tax coverage ([a326d8a](https://github.com/JongoDB/realti/commit/a326d8a323665f8f69094bb50c8bacae3665ec88))
+- feat(api): add role-safe home detail endpoints ([eca5a41](https://github.com/JongoDB/realti/commit/eca5a4199ff44ba65884c4b3029c0450af5f155c))
+- feat(rules): explain shared local coverage gaps in Plan ([81f2093](https://github.com/JongoDB/realti/commit/81f20933fab0339801ed880c92ce639ee948dbb8))
+- feat(rules): add Pennsylvania resale certificate context and gaps ([3e871ad](https://github.com/JongoDB/realti/commit/3e871ad076a7624a932debb1ececebeff650486f))
+- feat(rules): verify explicitly cited computed commencement dates ([51c737b](https://github.com/JongoDB/realti/commit/51c737b4ba84f979326082ba95c4cbb1b55f206e))
+- feat(api): expose passive Plan views and guarded Step commands ([c603dee](https://github.com/JongoDB/realti/commit/c603dee3ed56dbfa6360254e618535482eccb783))
+- feat(cost): add strict payer references and explicit PA gaps ([5e85d2b](https://github.com/JongoDB/realti/commit/5e85d2b4fa773567e03aa479d6c9d65e1955ce1f))
+- feat(api): add RLT-178 listing preview save and import ([b64e5a9](https://github.com/JongoDB/realti/commit/b64e5a9d589185a44ffe39d58919e68850ee6eb8))
+- feat(release): refuse deploying an already-released version (RLT-188) ([000378d](https://github.com/JongoDB/realti/commit/000378d963ab1e121c165868601dee3e5a00ed00))
+- feat(ui): show the build version on sign-in and in the account menu (RLT-188) ([3f61bb0](https://github.com/JongoDB/realti/commit/3f61bb0ff12a6839b08e2b7019afc2e6804cb643))
+
+</details>
+
+<details>
+<summary>Fixes (161 commits)</summary>
+
+- fix: reject pooled release URLs and discover helper tests (RLT-137) ([60a5bca](https://github.com/JongoDB/realti/commit/60a5bca5fa9fd6242682c9566c0158834e2491c6))
+- fix: show native app build and isolate release fixtures (RLT-141) ([cbdba9c](https://github.com/JongoDB/realti/commit/cbdba9c015396d0f256917983342412173d7eba5))
+- fix: enforce release boundaries and recover safely (RLT-141) ([cd8113a](https://github.com/JongoDB/realti/commit/cd8113a0fdd297d126c37332a767e89b8208c1f1))
+- fix: restore release files independently of index locks (RLT-141) ([237de44](https://github.com/JongoDB/realti/commit/237de44d0a624f099e9a6c68048f16e1b7009002))
+- fix: include search schema in release previews (RLT-134b) ([147fd08](https://github.com/JongoDB/realti/commit/147fd08663a5e999d6703acfcc9b2570402104c7))
+- fix: preserve server validation of search names ([4c34acf](https://github.com/JongoDB/realti/commit/4c34acf406cbaf98ca9c6966899492169eacc66c))
+- fix: regenerate search owner schema after email foundations ([fb5e6e6](https://github.com/JongoDB/realti/commit/fb5e6e645f3e62b3623bbdcb68894f534e628da3))
+- fix: retire participants in membership cleanup fallback (RLT-139) ([2080b22](https://github.com/JongoDB/realti/commit/2080b2240e8ea6400d7723352a792a45504ec829))
+- fix: keep leave confirmation pending through navigation (RLT-139) ([fa3dac0](https://github.com/JongoDB/realti/commit/fa3dac0f5309f0c5569020c519c625902c00861f))
+- fix: preserve stored postal address menu behavior (RLT-136) ([e4bc57a](https://github.com/JongoDB/realti/commit/e4bc57ab14ad59f8fba751dcd8f05979c377af58))
+- fix: require a fresh press to choose a tile action (RLT-136) ([ead9ee4](https://github.com/JongoDB/realti/commit/ead9ee45d00c3bb567cb2ef8cb31c5cc5aff1f5a))
+- fix: preserve focus when holding and switching tile menus (RLT-136) ([e7552b9](https://github.com/JongoDB/realti/commit/e7552b9d5e1e1ba35e028cff71e624038928357d))
+- fix: close tile menus before the next card click (RLT-136) ([70f0cba](https://github.com/JongoDB/realti/commit/70f0cbaee39ff230fd4b715672631181f8ba3430))
+- fix: restore tile focus and modal dismissal (RLT-136) ([8edb314](https://github.com/JongoDB/realti/commit/8edb314ad4a55c68ebf720d5049afea8031e48a1))
+- fix: batch tile Leave warnings without writes (RLT-136) ([72e9864](https://github.com/JongoDB/realti/commit/72e98640d17a43e8d58cbafc709e9217a4681ee6))
+- perf: deduplicate render reads and bound page batches ([e4a1a11](https://github.com/JongoDB/realti/commit/e4a1a115364a4041c8039cb0477544f118bf50c5))
+- fix: close configuration and local adapter validation gaps (RLT-28) ([dc590f6](https://github.com/JongoDB/realti/commit/dc590f6400eab072dc239a5134c57fbb54d55482))
+- fix: validate configuration in tools outside Next (RLT-28) ([42030c1](https://github.com/JongoDB/realti/commit/42030c1b0f1894fe7a48c32a8a4724351e8adf35))
+- fix: enforce deployed and local E2E configuration guards (RLT-28) ([3e5fa1a](https://github.com/JongoDB/realti/commit/3e5fa1a3ed612f966d4f211e60c9246278c2d28c))
+- fix: apply configuration checks at photo and admin boundaries (RLT-28) ([89c290d](https://github.com/JongoDB/realti/commit/89c290d82223eff7d623b5b7c069bb069dc15800))
+- fix: isolate Playwright runner across Node versions (RLT-28) ([b74eef5](https://github.com/JongoDB/realti/commit/b74eef5c146e544baaa796d963cd4f5af8fd9d20))
+- fix: compile mail fixtures only in local E2E builds (RLT-28) ([cf7881d](https://github.com/JongoDB/realti/commit/cf7881dbfc7c174e3792006acfead5f8a86dddae))
+- fix: support plain Node owner configuration preflight (RLT-28) ([6eb512c](https://github.com/JongoDB/realti/commit/6eb512ce651b59414d2c5f3ecb1b0c88e891c722))
+- fix: integrate versioning and optional RULES configuration (RLT-28) ([60c9aa9](https://github.com/JongoDB/realti/commit/60c9aa9f7d2a782ecd8b9f03f84247ed495dc984))
+- fix: preserve list search focus while selecting homes (RLT-135) ([468f15f](https://github.com/JongoDB/realti/commit/468f15f5576413ebf03fc773ec8e3475518a11e4))
+- fix: bound stalled photo cleanup before route timeout (RLT-135) ([b85965b](https://github.com/JongoDB/realti/commit/b85965bf78484346dd4199d1b6c0dc70a1661474))
+- fix: log sanitized batch removal failures (RLT-135) ([580814e](https://github.com/JongoDB/realti/commit/580814ea46ccf58c40d76f7d8fa71d58f7295624))
+- fix: refine home selection layout and keyboard behavior (RLT-135) ([bcee01f](https://github.com/JongoDB/realti/commit/bcee01f8912e5035824edd2ba2eabb3ac260a0b6))
+- fix: integrate selection with shared tile menus (RLT-135) ([2e06a7e](https://github.com/JongoDB/realti/commit/2e06a7e8d2b0b7e39a3251d44474e6d1ef6b5e90))
+- fix(native): guard every auth redirect and cap handoff cookies ([575e0e3](https://github.com/JongoDB/realti/commit/575e0e37d1386b23f652cae7803aef1013f596ff))
+- fix(native): preserve haptics with shared tile menus ([e7c1c54](https://github.com/JongoDB/realti/commit/e7c1c54c9a5fd5cf43e0ebf1fdd1bd1a61ff5fa4))
+- fix(native): retain section tabs on settings and plan pages ([bc6b57f](https://github.com/JongoDB/realti/commit/bc6b57f2c2cedc4d8a35719b8dae437b4151ed56))
+- fix(native): bound bridge payloads and canonicalize share URLs ([19a9048](https://github.com/JongoDB/realti/commit/19a90483b218df7c29a750193c159ee97f8d9042))
+- fix(native): fall back to browser passkey registration without bridge ([e38c714](https://github.com/JongoDB/realti/commit/e38c7140744e9c086ff9ca7b473b37379c0665ce))
+- fix(native): hide native tabs while selecting homes ([4f314cd](https://github.com/JongoDB/realti/commit/4f314cd8d423f23ead2f7a1f65e66bfb899b1343))
+- fix(native): clear invalid chrome and match search identifier rules ([00d04c3](https://github.com/JongoDB/realti/commit/00d04c3356b038745e296cf85ae7c7480abb6d3f))
+- fix(native): restrict injected navigation to page paths ([c20cbbe](https://github.com/JongoDB/realti/commit/c20cbbe8f33c4413b7402bc5d79a4890e374e112))
+- fix(native): keep browser capability probes out of shell controls ([a4814a7](https://github.com/JongoDB/realti/commit/a4814a7f750a50f4cc22476a90d857273101d33a))
+- perf(native): skip parsing unchanged chrome attributes ([a6d9031](https://github.com/JongoDB/realti/commit/a6d903159a3a62f93b4e1eb5924bb33b79afa7a3))
+- fix(native): share prerelease-aware app User-Agent parsing ([1b64f75](https://github.com/JongoDB/realti/commit/1b64f7576cd90e45a9bb4d8052b91a3809f6e855))
+- fix(native): reject malformed share URLs without throwing ([38f1c93](https://github.com/JongoDB/realti/commit/38f1c93d48902a9cfbedc2ea4a3cf48c5dc5b40f))
+- fix: harden private capture after review (RLT-106) ([42432e8](https://github.com/JongoDB/realti/commit/42432e8978489b12e7af9940aa184cfbea097389))
+- fix: reject coerced private diagnostic fields (RLT-106) ([c69bae4](https://github.com/JongoDB/realti/commit/c69bae485eb5660b4bf89d5423c5f6f71a362043))
+- fix(observability): prevent IP inference and preserve safe diagnostics ([6f68bfd](https://github.com/JongoDB/realti/commit/6f68bfddbde35154f9c9465004a1d2dccacf843b))
+- fix(mobile): enforce compatibility and handle warm auth transitions ([8ce589d](https://github.com/JongoDB/realti/commit/8ce589df2c10eba16c359abbbcebc7cab8dae4ea))
+- fix(mobile): address Expo build and native navigation review findings ([96a60b7](https://github.com/JongoDB/realti/commit/96a60b79affcc5777afa3cfe90e2633940ee1f31))
+- fix: preserve deletion locators and resume bounded erasure safely ([9c7ad43](https://github.com/JongoDB/realti/commit/9c7ad4390e769bf4ed9f8ec1253b068b07e6ba11))
+- fix: cancel scoped queued mail when search deletion is scheduled ([c38c245](https://github.com/JongoDB/realti/commit/c38c245b2e0c1571826af02d19c3d43f321c36a2))
+- fix: preserve deletion intent across replay and retries ([0f7c94f](https://github.com/JongoDB/realti/commit/0f7c94f60ccacc0e6ffae18d3f18fd8ded4d6156))
+- fix: keep deletion quarantines visible across worker runs ([095cc18](https://github.com/JongoDB/realti/commit/095cc18526a03995ea983cfa4d007cbdb2575c57))
+- fix: reject replay verification while fresh quarantine remains ([c335aa3](https://github.com/JongoDB/realti/commit/c335aa3367acea2aa67fb9f1ca5c264bc816a757))
+- fix: restore stderr logging and preserve fixed error codes (RLT-153) ([e35e47f](https://github.com/JongoDB/realti/commit/e35e47f6854b592dd3a4e36101b30e7577a8694a))
+- fix: preserve Better Auth APIError body codes (RLT-153) ([939f2a1](https://github.com/JongoDB/realti/commit/939f2a1458ce80a7503efd7bf9ebae9d962d7b9d))
+- fix(mobile): preserve the root navigator while offline ([eb89734](https://github.com/JongoDB/realti/commit/eb89734beacbda559470e8f2089ec4919e780e25))
+- fix(mobile): reconcile session errors and native navigation contracts ([f5d5995](https://github.com/JongoDB/realti/commit/f5d59957166b7b22f853921314052c1d88cdbcd1))
+- fix(mobile): preserve long links and coalesce authentication recovery ([0b26a29](https://github.com/JongoDB/realti/commit/0b26a29e7fb1b05b1c4714679bb95fc765b64677))
+- fix(mobile): keep Add home centered for every role ([bec67f5](https://github.com/JongoDB/realti/commit/bec67f5bbd14d36b51d21ab917116ff2918a3d84))
+- fix(mobile): address native chrome review findings ([2836b73](https://github.com/JongoDB/realti/commit/2836b731dd21f5e8d360049a88fd527ca469bf46))
+- fix(mobile): isolate handoff commits and restore downloaded pages ([89e010d](https://github.com/JongoDB/realti/commit/89e010db9b0cd2572cf510b86d48c3e875ad1bf6))
+- fix(mobile): match WebKit same-document fragment loads ([c7a333d](https://github.com/JongoDB/realti/commit/c7a333d3b6c9f190f3ee8cdec8e70934cb1fc097))
+- fix(mobile): keep passkey confirmation haptics silent ([8b55a54](https://github.com/JongoDB/realti/commit/8b55a54e2962c212004cc49d70a83c7855ca9efa))
+- fix(mobile): recover downloads before the first page is ready ([9a6bc43](https://github.com/JongoDB/realti/commit/9a6bc4302ef99b3b0a87fc5370c88892bf4c8193))
+- fix(mobile): refresh only for new requests on each shell ([722cc6a](https://github.com/JongoDB/realti/commit/722cc6acaea7d063b2e2956cb2a1f35ed9646d54))
+- fix: address deletion restore and retry follow-ups (RLT-156) ([2c10171](https://github.com/JongoDB/realti/commit/2c1017117a395035d647f8c23a5b8b66d656ecaa))
+- fix: report unchecked erasure quarantine counts as unknown ([9b8bdf4](https://github.com/JongoDB/realti/commit/9b8bdf4a40bd6dc5b7c2e4e6510ea2f1073000ff))
+- fix: restart quarantined erasures with a cleared cursor ([cc6d78e](https://github.com/JongoDB/realti/commit/cc6d78e8aa55eadfbb8fe23b00c26d6bf99396c2))
+- fix: share callback path validation across web and native (RLT-155) ([d8d1cb9](https://github.com/JongoDB/realti/commit/d8d1cb9bdc73dd9825608d44bf37142d172c41ba))
+- fix: apply static security headers and migrate to proxy (RLT-29) ([861c083](https://github.com/JongoDB/realti/commit/861c083b6f6f040db13d4211cc5fcc548e4b3b76))
+- fix: preserve image CSP and document framework redirect boundaries (RLT-29) ([55441c4](https://github.com/JongoDB/realti/commit/55441c4a3fac0e4045c44ec342ae6a1c7f10c4c2))
+- fix: offer returned Plan requirements and resolve successor conflicts ([64ba334](https://github.com/JongoDB/realti/commit/64ba334cf73a47c128af5b8cc70131b91a3a4a72))
+- fix: avoid Plan date churn and count proposal refreshes separately ([0156ab2](https://github.com/JongoDB/realti/commit/0156ab230faf0b6682a05f32a8c2ceae20cdeea5))
+- fix: preserve Plan decisions across ordinary successor work ([fd32d28](https://github.com/JongoDB/realti/commit/fd32d280482d7dc59c8c30779fe823b8698d2ce5))
+- fix: preserve silent delivery and harden limiter follow-ups (RLT-30) ([d6d82ff](https://github.com/JongoDB/realti/commit/d6d82ff9d04517901d36a55a510b2ce1b8faf8b9))
+- fix(mobile): protect release artifacts and bound processing helpers ([ac6635a](https://github.com/JongoDB/realti/commit/ac6635a3673038068d6e7533be22057009fc22c2))
+- fix(mobile): enable local E2E fixture loaders for the smoke server ([a460ed1](https://github.com/JongoDB/realti/commit/a460ed180dae41860b4e659a56ddc851be7de2e0))
+- fix(mobile): keep Maestro screenshots inside run evidence ([8bd377a](https://github.com/JongoDB/realti/commit/8bd377aded792194a8229e28d432ad0e04602fb8))
+- fix(mobile): use guarded ad-hoc signing for simulator smoke ([63d456b](https://github.com/JongoDB/realti/commit/63d456bf370ce075d25477dc47d5e4433e117b77))
+- fix(mobile): validate effective simulator SDK and profile selectors ([438c1c9](https://github.com/JongoDB/realti/commit/438c1c90bcc0baac7beaad89ebd448b7f5aa11a8))
+- fix(mobile): inspect simulator Mach-O entitlements and prove session recovery ([1e36e18](https://github.com/JongoDB/realti/commit/1e36e183f75c3820b881e6d2b23dff08430b28b0))
+- fix(mobile): target native form inputs in simulator smoke ([f923dbd](https://github.com/JongoDB/realti/commit/f923dbdcb57a8e4db4557586c1f23249d5165a6b))
+- fix(mobile): submit the smoke email request once ([d62cb63](https://github.com/JongoDB/realti/commit/d62cb63008d3f12b990deadb2abc36b0174415cd))
+- fix(mobile): exclude configured ports from TLS upstream allocation ([2ad2357](https://github.com/JongoDB/realti/commit/2ad2357d0dd1d05bf18931117bf602d737f11293))
+- fix(mobile): preserve native tab semantics in the simulator smoke ([a00ecbf](https://github.com/JongoDB/realti/commit/a00ecbf135540cb42db3510ca793d3e5ca6850aa))
+- fix(mobile): recover interrupted smoke runs and bound release helpers ([f697abf](https://github.com/JongoDB/realti/commit/f697abf1163c76b566e5969ad63f4a6f702254fd))
+- fix: merge home patches under the scoped row lock (RLT-32) ([ffb1007](https://github.com/JongoDB/realti/commit/ffb1007b4b345343f529ab337bacb26eb3ee9fe4))
+- fix: submit sparse fact edits and retain read origin intent (RLT-32) ([819dda0](https://github.com/JongoDB/realti/commit/819dda026e87a6c505a447f36729930380eeabe4))
+- fix: allow receipt helpers in local Node fixture tools (RLT-32) ([1374a7d](https://github.com/JongoDB/realti/commit/1374a7df63563687ec53e486d2e1831cbdc5ee1c))
+- fix: retain verified origins across partial listing reads (RLT-32) ([44a8334](https://github.com/JongoDB/realti/commit/44a833452e02b36dbbbe71f28f6cbae18e23f544))
+- fix(api): retain sanitized failure diagnostics ([ccde315](https://github.com/JongoDB/realti/commit/ccde3157a3e202405848a8d746ea44b74d59f1f1))
+- fix(api): preserve additive v1 compatibility and request refusals ([0d6354d](https://github.com/JongoDB/realti/commit/0d6354d246c476b31969d71ee015761fe9499575))
+- fix(homes): map check failures after transactional rollback ([206cb74](https://github.com/JongoDB/realti/commit/206cb74c7acb2c71b70e1232df17b70a72adab76))
+- fix(homes): classify update check failures by SQLSTATE only ([642a2b5](https://github.com/JongoDB/realti/commit/642a2b5787dd9fdd22a04b75fcad332c9c074275))
+- fix(plan): offer confirmation for eligible retained dates ([92c73b1](https://github.com/JongoDB/realti/commit/92c73b1021046f3f8b1ae8584c7ec38c5b69dd12))
+- fix(plan): preserve ordering and historical source evidence ([3a142f5](https://github.com/JongoDB/realti/commit/3a142f595f9aa98df89a3fe89ae9ef2efdda2467))
+- fix(native): retain supported tabs and highlight People ([e435cd7](https://github.com/JongoDB/realti/commit/e435cd7c310214c6140f1d5018bc207fdc0e110a))
+- fix(plan): complete guarded guidance and resilient action feedback ([b86c402](https://github.com/JongoDB/realti/commit/b86c4029265817b1bd235235b388872c3a0d350b))
+- fix(api): expose the additive Plan home action ([89e4ffa](https://github.com/JongoDB/realti/commit/89e4ffab0777ebede423e73b32312535046627d2))
+- fix(plan): scope agreement prompts to the household audience ([5ec9af3](https://github.com/JongoDB/realti/commit/5ec9af382fe2e795e6400e047d472c2581933219))
+- fix(rules): preserve erasure and preflight integration ([c39bb98](https://github.com/JongoDB/realti/commit/c39bb98c5028da1359e3fe797297f2f6b052b1de))
+- fix(rules): address review recovery and erasure follow-ups ([2a78fec](https://github.com/JongoDB/realti/commit/2a78fec3c37c7a49be10728c6ca0b9a0ae0342d9))
+- fix(rules): isolate candidate findings and compose account erasure ([665cb7a](https://github.com/JongoDB/realti/commit/665cb7afcbfcf6f0cbea2b0cccf7ef5f0ed6dd0d))
+- fix(notifications): resume bounded reminder scans before dispatch ([8e7e174](https://github.com/JongoDB/realti/commit/8e7e174446f4c031f927f0ccba74914ecc80f912))
+- fix(notifications): batch authorized reminder eligibility reads ([2668f24](https://github.com/JongoDB/realti/commit/2668f24a3de714df2c9a149701917dac33e158cd))
+- fix(notifications): align reminder notices and consent feedback ([77d25c7](https://github.com/JongoDB/realti/commit/77d25c7bf662e6ad0c46bf5e19b74bf635c22982))
+- fix(notifications): describe the bounded reminder preference window ([315db0c](https://github.com/JongoDB/realti/commit/315db0cb6a01f5b17b3b10e1eaf21dc1d19223f9))
+- fix(notifications): retry frozen mail and rotate daily scans ([89811ff](https://github.com/JongoDB/realti/commit/89811ffb20359301e38b86668f78f558cf564e33))
+- fix(mobile): preserve pending votes and bound homes resources ([fa2d08d](https://github.com/JongoDB/realti/commit/fa2d08d3cd319f20a7dd57c470511b315992c4bc))
+- fix(mobile): keep filter sheet actions reachable above the keyboard ([6b6da01](https://github.com/JongoDB/realti/commit/6b6da01c19b0442b45451d608a5d618b016ad019))
+- fix(native): preserve root test isolation and boundary proofs ([be862b3](https://github.com/JongoDB/realti/commit/be862b3c246a3ae5dfe02e14b2616fbb48614421))
+- fix(mobile): tolerate invalid chrome and align release fixtures ([430ed2b](https://github.com/JongoDB/realti/commit/430ed2b8e0aca3d90b3a77c0b0b583e527bb5277))
+- fix(mobile): share card labels and reconcile uncertain votes ([624039b](https://github.com/JongoDB/realti/commit/624039b7fc240ed6e73b4cf3e2657199e17a5ca6))
+- fix(mobile): restore native boundaries on back navigation ([81afd6b](https://github.com/JongoDB/realti/commit/81afd6b6979021a79da7ca44805a9f0fb87cd07f))
+- fix(mobile): ignore stale web document callbacks ([daf9d01](https://github.com/JongoDB/realti/commit/daf9d011e4b7651cff0bad66e5118f213444a51c))
+- fix(mobile): retain homes with uncertain vote outcomes ([cefa47c](https://github.com/JongoDB/realti/commit/cefa47c212c63b25d7ad398d89d14d2cdff92022))
+- fix(mobile): preserve native boundaries through page history ([16335bb](https://github.com/JongoDB/realti/commit/16335bba5cd9f5046af64cc6b07524475e245136))
+- fix(mobile): keep the retained web document mounted ([2c04e73](https://github.com/JongoDB/realti/commit/2c04e73131e0b6495c4c1ffd98190ba01b00d48f))
+- fix(notify): bound capture lease ownership reads ([a92aa6c](https://github.com/JongoDB/realti/commit/a92aa6c3ddd3c8d88b21d55afc9343b8e09baff5))
+- fix(notify): make capture progress and retention independent ([6a3e863](https://github.com/JongoDB/realti/commit/6a3e86332ee9c1dad4a6ba879c6931071a359824))
+- fix(rules): preserve independent annual checks and permanent retry fences ([7e26540](https://github.com/JongoDB/realti/commit/7e265404438f64f307ca53f0973debd3038fa336))
+- fix(rules): roll annual obligations forward without losing overdue audits ([a35de3e](https://github.com/JongoDB/realti/commit/a35de3ee42b6b7381a3e5dfbaeb7f5d747d49e00))
+- fix(rules): preserve independent owner redrafts alongside rechecks ([0096994](https://github.com/JongoDB/realti/commit/00969942d0793d130118270753d80c999efc4c45))
+- fix(rules): retry temporary source failures and reserve recheck versions ([f309683](https://github.com/JongoDB/realti/commit/f309683cf7fbea022ba1d254129aa48159a0b2e3))
+- fix(rules): derive freshness from retrieval and import windows ([2877391](https://github.com/JongoDB/realti/commit/28773917e1dc8478aa2e165f1ab9727ea24c114d))
+- fix(rules): report cron failures safely and accept disabled runs ([03ebc37](https://github.com/JongoDB/realti/commit/03ebc37ee36011cb85eec5cc892e605b740c1dc2))
+- fix(rules): retry overdue sources on bounded daily and weekly backoff ([de93197](https://github.com/JongoDB/realti/commit/de93197c2c1b057196f8ae1a9d6a16f202a32d97))
+- fix(rules): stop permanent registry failures before reservation ([496d81b](https://github.com/JongoDB/realti/commit/496d81b96aa0e54e86d4ec180024ab3095527eea))
+- fix(rules): bound review overviews and load evidence on demand ([cc66f04](https://github.com/JongoDB/realti/commit/cc66f044156680d6f6abb0a8400b491546013436))
+- fix(rules): load draft and source activity details on selection ([bde1d7a](https://github.com/JongoDB/realti/commit/bde1d7a11b0c0d3ed949c061d987781012482ad4))
+- fix(rules): distinguish recrawl failures and verify robots absence ([cdf0191](https://github.com/JongoDB/realti/commit/cdf01915e6ef7f5476aef5db79f285e2b5eb34a8))
+- fix(rules): retain global recovery and bound source retry failures ([06ea818](https://github.com/JongoDB/realti/commit/06ea8187f8c838e62740a1e66531c536b86eba1a))
+- fix(rules): keep old unsettled reservations actionable ([c150a94](https://github.com/JongoDB/realti/commit/c150a94e0d98120c6d96ea02a317f70a09ddef51))
+- fix(rules): defer provider outages and keep inventory moving ([a7ff885](https://github.com/JongoDB/realti/commit/a7ff885369b4366b6ab9bf745145f4b0fdf9e268))
+- fix(mobile): preserve normal errors during uncertain votes ([8eb3968](https://github.com/JongoDB/realti/commit/8eb39684dc31def7539d761c571d933607bf3da1))
+- fix(mobile): preserve native history through sheets and recovery ([16f9bee](https://github.com/JongoDB/realti/commit/16f9bee9b7dc5d36262c4ba9ca9d2d52bc6bea7a))
+- fix(mobile): recover long page URLs without bridge size limits ([721a3bc](https://github.com/JongoDB/realti/commit/721a3bcdbcd66b11931e06f6612b0f584fbadf01))
+- fix(notify): isolate capture rows and preserve daily work ([e2ca5eb](https://github.com/JongoDB/realti/commit/e2ca5eb2e8be93cd3bb831ed46a9505b059c9668))
+- fix(notify): preserve dispatch on access budget expiry ([102adf6](https://github.com/JongoDB/realti/commit/102adf6e044d95df0aba09c5c6bb6d24407e297d))
+- fix(notify): isolate digest failures and narrow mail locking ([9afc162](https://github.com/JongoDB/realti/commit/9afc1627890e8dafbfdd34baf7f7393b4bf52ce7))
+- fix(notify): retry failed claims without consuming digest keys ([2cea832](https://github.com/JongoDB/realti/commit/2cea832159d390d5d54afb1abe460c848b35e424))
+- fix(notify): contain scope chooser at narrow zoomed widths ([f72c68e](https://github.com/JongoDB/realti/commit/f72c68e785939cb87f895346e4bd91ac66c3a805))
+- fix(rules): preserve CLI imports and pending-rights safety checks ([f13eaf2](https://github.com/JongoDB/realti/commit/f13eaf2f94febd085de5bc01d326917ca325bf30))
+- fix(native): avoid rendering homes in create search actions ([9e54561](https://github.com/JongoDB/realti/commit/9e54561db7ce82038d20e489f59caed18b7024c1))
+- fix(rlt-41): record Codex provenance and bounded evidence sources ([d9a4b88](https://github.com/JongoDB/realti/commit/d9a4b880196be290c38c4207e67bd7ad5b7ea87e))
+- fix(rlt-41): establish March filing basis and guard posting evidence ([5576fa2](https://github.com/JongoDB/realti/commit/5576fa2d6a6747a0e3740434812ed9d3e95bbe3f))
+- fix(assistance): harden catalog safety and streamline references ([702203e](https://github.com/JongoDB/realti/commit/702203e1784cd68012ce5d029ba39796d8ec1998))
+- fix(api): accept empty Next streams for bodyless mutations ([b5e5ded](https://github.com/JongoDB/realti/commit/b5e5ded610d69ab16b97c6e5ef07887a474268df))
+- fix(state-rules): require exact local coverage evidence ([bdfb428](https://github.com/JongoDB/realti/commit/bdfb428f9374a7ea7e676b8ba4467e0bed945a4b))
+- fix(state-rules): close transfer coverage review gaps ([47f3628](https://github.com/JongoDB/realti/commit/47f3628aca68e5537b13e80888aaf5d0130ecbcc))
+- fix(api): preserve home facts scheduling handoff ([d7d9c27](https://github.com/JongoDB/realti/commit/d7d9c27aec7a5fc881968c310421a11ab9198e98))
+- fix(rules): bind resale evidence and disclose computed-date gate ([0654147](https://github.com/JongoDB/realti/commit/06541475727a9edb2395e76d6f1ce3be8e35aaf9))
+- fix(rules): retain tax causes across replacement conflicts ([3604be9](https://github.com/JongoDB/realti/commit/3604be93339abe1986550ffc634173bc2b05c653))
+- fix(rules): keep coverage labels presentation only ([143a194](https://github.com/JongoDB/realti/commit/143a19460d0daa01b2b057b20a2565683f13534f))
+- fix: reopen only shown pages after iPhone downloads (RLT-157) ([40f3ef5](https://github.com/JongoDB/realti/commit/40f3ef57d93c0cf6762ffd148112161d6d24b106))
+- fix: recognize the smoke control with the native URL runtime ([2e725f1](https://github.com/JongoDB/realti/commit/2e725f1e5689387254cf5223eb0e861fcd8f41dd))
+- fix(api): retain explicit no-home Plan handoffs ([a1d338c](https://github.com/JongoDB/realti/commit/a1d338c35dbd251b703d712cc0c0fd0f88ff689d))
+- fix(api): sanitize Plan labels and absent phases ([9183dfe](https://github.com/JongoDB/realti/commit/9183dfecf5dd9b64a2d969c72617c35551d02cc8))
+- fix(ui): require a link before adding a home ([ca09fc2](https://github.com/JongoDB/realti/commit/ca09fc290b7957337e344030780a02d88993699a))
+- fix(api): align Add home validation and admission ([932473f](https://github.com/JongoDB/realti/commit/932473f84b4955d04fb53077ed2634e44b57ee6b))
+- fix(ui): keep the account menu above the phone tab bar (RLT-188) ([fb4d526](https://github.com/JongoDB/realti/commit/fb4d526dec62605e2e01dd913ae7ec8b0415a094))
+- fix(ui): measure the tab bar inside the open menu content (RLT-188) ([8758191](https://github.com/JongoDB/realti/commit/8758191e1087eb2da6ebf9262da5014feab589fd))
+- fix(ui): leave the version out of the account menu on short screens and re-measure the tab bar (RLT-188) ([31f3657](https://github.com/JongoDB/realti/commit/31f3657f5e7b707a97ea7c7bb3b34557675353e3))
+
+</details>
+
+<details>
+<summary>Docs (35 commits)</summary>
+
+- docs: make owner release commands explicit (RLT-137) ([b232197](https://github.com/JongoDB/realti/commit/b232197fd2de526814e623146b909120e1241bd2))
+- docs: add search management spec (RLT-133) ([80e375f](https://github.com/JongoDB/realti/commit/80e375fd3a96325c81c588be69480f5037f43ff5))
+- docs: apply review fixes to search management spec (RLT-133) ([9d597da](https://github.com/JongoDB/realti/commit/9d597da525bf336a15660d1331a2da6eb3071dbb))
+- docs: add interim restore rule and batched blob cleanup (RLT-133) ([c473e24](https://github.com/JongoDB/realti/commit/c473e24efd31ea37f939051e737d77483c7afc8c))
+- docs: spec versioned releases and the iPhone app (RLT-25) ([550eac3](https://github.com/JongoDB/realti/commit/550eac34f43dec8a875a0db58a0db5ca5c988b33))
+- docs: refuse non-relative auth callbacks so links can't leak a session (RLT-25) ([8b4d464](https://github.com/JongoDB/realti/commit/8b4d464c3496ea5aae4aabe4318d609704949510))
+- docs: harden the web view, bridge, native routes and Keychain (RLT-25) ([7aa3017](https://github.com/JongoDB/realti/commit/7aa301785c629d9c8447c26ea0af0e51432aaa98))
+- docs: complete the privacy inventory and add the app icon (RLT-25) ([4c05dd0](https://github.com/JongoDB/realti/commit/4c05dd0ce3e961fc9d836e97bfc2d8d4b9f359fb))
+- docs: align versioning with RLT-137 and split the PR plan (RLT-25) ([765c4b0](https://github.com/JongoDB/realti/commit/765c4b0423a4e4cb80037f2902e722618459df36))
+- docs: trim the native apps spec under 40 KB (RLT-25) ([8e598bb](https://github.com/JongoDB/realti/commit/8e598bb19dbd8f7805237ed29f521bcb65e1aaa5))
+- docs: link the merged search management spec (RLT-25) ([b59b54b](https://github.com/JongoDB/realti/commit/b59b54be4b68ba38467e3409423a372006985197))
+- docs: preserve the published v0.2.0 runbook ([8e6ba89](https://github.com/JongoDB/realti/commit/8e6ba8986ec85f9cbb71bbb31b6a606fa361fd96))
+- docs: specify private deployment preflight and review decisions (RLT-28) ([1a78015](https://github.com/JongoDB/realti/commit/1a780157a74300e041634da0aab6cfa49eb135b0))
+- docs: link owner preflight in a disposable directory (RLT-28) ([d9c4fab](https://github.com/JongoDB/realti/commit/d9c4fab8a9559badb7a628ec0dd9f53f09a9c9d2))
+- docs: require matching mail keyrings before deployment (RLT-28) ([66a14c7](https://github.com/JongoDB/realti/commit/66a14c750c769d2065353f624fdb2712235dfad0))
+- docs: correct the local gate review attribution ([bb5f369](https://github.com/JongoDB/realti/commit/bb5f369490e75500dd895e96d57049ac86220990))
+- docs(native): settle v1 mutations and server failure statuses ([36c3624](https://github.com/JongoDB/realti/commit/36c36242530f667ac2443523d3b9528625bec434))
+- docs(notifications): define daily rotation and frozen early retries ([7bb54bb](https://github.com/JongoDB/realti/commit/7bb54bb0bd6cbee58d669380c8dd82a7a6c553b0))
+- docs(native): specify switcher API and screen contracts ([fb74372](https://github.com/JongoDB/realti/commit/fb743729009abc680c87de970b3c0d2566536870))
+- docs(native): settle switcher freshness and refusal contract ([eb53180](https://github.com/JongoDB/realti/commit/eb53180d93ee229bed8c931581070491008640aa))
+- docs(native): specify home detail API and screen contracts ([897acf8](https://github.com/JongoDB/realti/commit/897acf842c15f62266194e0be5783d9ba8852be0))
+- docs(native): add explicit home facts check command ([a25c136](https://github.com/JongoDB/realti/commit/a25c136a220e4ecc157ee037ae1d95da4b10a756))
+- docs(native): specify home detail scheduling follow-ups ([45b841c](https://github.com/JongoDB/realti/commit/45b841c8b4356ddf5673ace09136a88372948496))
+- docs(rules): specify explicit computed commencement evidence ([17dd244](https://github.com/JongoDB/realti/commit/17dd2444a6c52fe161f1570bf7217dbe415e3d58))
+- docs(rules): defer PA metadata until counting authority is captured ([f1f4552](https://github.com/JongoDB/realti/commit/f1f4552f50972884a7ab2365d770f82f6241095d))
+- docs(native): specify passive Plan API and screen contract ([9471c10](https://github.com/JongoDB/realti/commit/9471c10004843fd99b1c399c48d2e4c5a7d68ba4))
+- docs(native): clarify Plan date consent and completion inputs ([650f41c](https://github.com/JongoDB/realti/commit/650f41c11abe1d00da8d6392a846f83690b9ca03))
+- docs(native): preserve absent phase on manual Plan work ([ca8a31d](https://github.com/JongoDB/realti/commit/ca8a31d1aa9d2909b89d7f2b921e9c99e4a7de61))
+- docs(cost): define closed payer categories and explicit gaps ([c8c9dd3](https://github.com/JongoDB/realti/commit/c8c9dd3b2f33c084fd501fa51184bb0e1e541fb2))
+- docs(api): specify RLT-178 Add home endpoints ([f9c54f9](https://github.com/JongoDB/realti/commit/f9c54f9bd3bc19686bc7b61ae87918071e6755c1))
+- docs(api): record RLT-178 spec approval ([62f5c28](https://github.com/JongoDB/realti/commit/62f5c2860291dbf9e2130b4dc1409ab4575d13e3))
+- docs(ui): require a link before Add home ([6f4a809](https://github.com/JongoDB/realti/commit/6f4a809fdd04adcc8997a1843dad26c523d43e58))
+- docs(api): clarify Add home follow-up contracts ([2fc2f35](https://github.com/JongoDB/realti/commit/2fc2f356e8ecec363cda7041348e0a3dc2809f5a))
+- docs(spec): visible version and release check (RLT-188) ([a22e146](https://github.com/JongoDB/realti/commit/a22e1463090abab6f49d6fbbfb3055cddbedc50c))
+- docs(release): Daisy deploys each merged PR as a versioned release (RLT-188) ([a458ba2](https://github.com/JongoDB/realti/commit/a458ba2fe5ac1d34b9bc7c151318d3e50a423f4c))
+
+</details>
+
+<details>
+<summary>Tests and chores (111 commits)</summary>
+
+- chore: release v0.2.0 runbook and changelog (RLT-137) ([7cb7b89](https://github.com/JongoDB/realti/commit/7cb7b8997cc493d2ff2d9bac37b250416414413f))
+- test: specify release changelog generation (RLT-141) ([2ffe389](https://github.com/JongoDB/realti/commit/2ffe38956b3eb502192eb50fa0c8abdae33624ab))
+- test: pin reviewed release safeguards (RLT-141) ([7631dfc](https://github.com/JongoDB/realti/commit/7631dfc1edc1da0131452e732a15a86d5ecd89d0))
+- test: specify several owned searches (RLT-134b) ([c81cddc](https://github.com/JongoDB/realti/commit/c81cddcd0053ab8175167ed286b8c955d1178600))
+- test: refine search browser assertions and keep generated types local ([fbdbd6b](https://github.com/JongoDB/realti/commit/fbdbd6bdfd3af3b342ffafd409f4070f55254113))
+- test: cover private-use opt-out and menu focus semantics ([225dc51](https://github.com/JongoDB/realti/commit/225dc513b9cccb98755829ac4ad5ef6cfae85249))
+- test: audit modal menus and capture settled screenshots ([59a2d41](https://github.com/JongoDB/realti/commit/59a2d41143a0b97d11f2b7132bdd7ae63d6cfe09))
+- test: verify search list after client navigation ([23bba6b](https://github.com/JongoDB/realti/commit/23bba6bf44c208e135959078b59c297e7e552be7))
+- test: verify search leave flow and redirect feedback (RLT-139) ([635c4e1](https://github.com/JongoDB/realti/commit/635c4e1ba4df4534efbe9a3a23320b8b516a48d3))
+- test: specify tile menu entry points (RLT-136) ([7166bd2](https://github.com/JongoDB/realti/commit/7166bd21cbdc94f37042f755159ed53c85009865))
+- test: cover tile menu review regressions (RLT-136) ([33daaf1](https://github.com/JongoDB/realti/commit/33daaf135a2eafcdaded53a9a790fedf8c695a58))
+- test: prove tile menus restore page interaction (RLT-136) ([0da1c1c](https://github.com/JongoDB/realti/commit/0da1c1cfc59ea56429df3c63a43732f9c9bc5cf6))
+- test: require Leave search in tile menus (RLT-136) ([8b85bf7](https://github.com/JongoDB/realti/commit/8b85bf7af5b8fa7656a791d547d28700d7752dbb))
+- test: require one read-only participation batch (RLT-136) ([6e6f9ab](https://github.com/JongoDB/realti/commit/6e6f9ab59118bf999d7972bfa09967427767995e))
+- test: measure parent request reads for RLT-31 ([540e834](https://github.com/JongoDB/realti/commit/540e834151d7003ac488066c92608c03584d576d))
+- test: verify role policies within a real Next render ([c997ad2](https://github.com/JongoDB/realti/commit/c997ad20a0ee174452c2411b3164a997ce1f9cf5))
+- test: allocate an isolated loopback query counter port ([80033b7](https://github.com/JongoDB/realti/commit/80033b724cd4e4aff8ea3c845efeb53293309d61))
+- test: constrain fixture listeners to the shared service range ([48b6183](https://github.com/JongoDB/realti/commit/48b6183e948096e41799907af75378ce4b00118c))
+- test: pin batch counts and bounded upload totals ([3d489d7](https://github.com/JongoDB/realti/commit/3d489d792e0e53f81eb0db0bd0694cfdc54ef539))
+- chore: expose artifact checks and clarify render authorization ([61c28d4](https://github.com/JongoDB/realti/commit/61c28d4cece8e59c61e3eec4f20a228519611cee))
+- test: seed version page cookies in both runtime modes ([d4f2a13](https://github.com/JongoDB/realti/commit/d4f2a1316b64595df2cdd120acaa058105ddde8d))
+- test: cover search ID normalization and committed creation logs ([fc6c771](https://github.com/JongoDB/realti/commit/fc6c77194ace17cdfb50448ab06ca31bdb793776))
+- chore: complete RLT-134b follow-ups ([1ccce64](https://github.com/JongoDB/realti/commit/1ccce6449bb320224467d9b1ac79cea7980e46e8))
+- test: define configuration validation contract (RLT-28) ([38a4aae](https://github.com/JongoDB/realti/commit/38a4aae687a08295aed9f36eed0770133d4aa10b))
+- test: preserve local fixtures with metered mail (RLT-28) ([8ba1934](https://github.com/JongoDB/realti/commit/8ba19345361244d17f0ddda7bcfb516bbc1652ef))
+- test: verify the documented configuration preflight (RLT-28) ([fa9b2ed](https://github.com/JongoDB/realti/commit/fa9b2edb83e6bda222e9ab1e3053042c887d770c))
+- test: assert successful local memory sign-in delivery (RLT-28) ([8665352](https://github.com/JongoDB/realti/commit/86653528ee7bbfca10739fae28d12b82d4a59009))
+- test: preserve deployed config and query fixture boundaries (RLT-28) ([d26861d](https://github.com/JongoDB/realti/commit/d26861da8f775fd7c1b42e95571b53a20717e223))
+- test: specify partial batch home removal (RLT-135) ([69bf4b2](https://github.com/JongoDB/realti/commit/69bf4b24a664b715e14579057061f9b7ebf9f179))
+- test(native): expose unsafe auth callbacks (RLT-142) ([c766ae5](https://github.com/JongoDB/realti/commit/c766ae5358cb6e09218a732f981a3f3c2612dd04))
+- chore(native): keep dependency diff focused and fix test types ([f00d5fa](https://github.com/JongoDB/realti/commit/f00d5fa346059242b55d066dbefdb36436ba5271))
+- test(native): expect API version one in browser gate ([4120c8c](https://github.com/JongoDB/realti/commit/4120c8cd79b0fb709f6b780e27955c31dadbc6be))
+- chore: checkpoint RLT-106 draft blocked by SDK licenses ([6a6e321](https://github.com/JongoDB/realti/commit/6a6e321f301dccdfcc71606ba3a61c312bf17f1a))
+- test: use production session cookie flags in capture proof (RLT-106) ([9ad302f](https://github.com/JongoDB/realti/commit/9ad302f991a7d35da5c616b3ac4d4f042069b054))
+- test(observability): make synthetic production proof a merge gate ([4032edc](https://github.com/JongoDB/realti/commit/4032edc79155f026f608f232fdaf7bdeee1c0c3c))
+- test: define RLT-140 search deletion lifecycle and races ([4e0d6e4](https://github.com/JongoDB/realti/commit/4e0d6e454176ef007142c9b6db3144bae643b92a))
+- test: isolate local Node children from system CA loading (RLT-152) ([34ad5e0](https://github.com/JongoDB/realti/commit/34ad5e02bbf8e418b0749acc0c603f3425e2d465))
+- test: observe restored stderr in failure regressions (RLT-153) ([d14aeb4](https://github.com/JongoDB/realti/commit/d14aeb4a456fb33434b8b9f6939e78a0c0c433b1))
+- test: restore both-stream privacy and rollback assertions (RLT-153) ([e76663e](https://github.com/JongoDB/realti/commit/e76663e64093edab09d0215be142a3bd5984b7d2))
+- test: clarify log streams and narrow Playwright environment (RLT-152) ([c39d9d4](https://github.com/JongoDB/realti/commit/c39d9d4c8dc9f34c51317df980b80d00569e8b81))
+- test: cover rebased inventory logs and caller overrides (RLT-152) ([f959c2d](https://github.com/JongoDB/realti/commit/f959c2da2411b48c27075bce1bcbc96645163b39))
+- test(native): exercise supported encoded search navigation ([e32c7aa](https://github.com/JongoDB/realti/commit/e32c7aaecc77f032d6c0a4a83b52ff99884228a9))
+- test: type the deletion dialog UUID stub precisely ([993fcab](https://github.com/JongoDB/realti/commit/993fcabcbbbed1f8828a868a438977d694c48854))
+- test: guard literal Vitest loaders against app imports (RLT-155) ([67ecf69](https://github.com/JongoDB/realti/commit/67ecf6973040b78c15291ab764fade0e329a52c5))
+- test: make root import guard race-safe and enforce web boundary (RLT-155) ([54de5b6](https://github.com/JongoDB/realti/commit/54de5b6c1e8535dd820e20e6ae4cc7b9aaada8f0))
+- test: block dynamic web imports of app modules (RLT-155) ([e3ebe6d](https://github.com/JongoDB/realti/commit/e3ebe6d36d106eae1de598e3c5b7bda9f3aaf97d))
+- test: enforce web boundary for literal template imports (RLT-155) ([caba036](https://github.com/JongoDB/realti/commit/caba036da1e49ea2ac416d47b763c5df50e8c511))
+- test: define production header and CSP regression coverage (RLT-29) ([eeddcdd](https://github.com/JongoDB/realti/commit/eeddcdd7d4c154019655f0890693f98e81f25326))
+- test: isolate the 429 header probe from other sign-ins (RLT-29) ([86a32d2](https://github.com/JongoDB/realti/commit/86a32d26bb0227ba34b9fed9166cb521a0347d04))
+- test: cover Plan review preservation and archive guards (RLT-110) ([8428e4e](https://github.com/JongoDB/realti/commit/8428e4e8d93fcee1bb9e9f80204f77ee55cbddea))
+- refactor: share authoritative Plan proposal context ([1a60695](https://github.com/JongoDB/realti/commit/1a6069515d2884f20080caca101ea2be8249848e))
+- test: verify Plan change races on PostgreSQL ([acc286b](https://github.com/JongoDB/realti/commit/acc286bf340475771a36cf2be67c2bbdad39d6c4))
+- test: bind historical Plan confirmations to their source ([5c1c429](https://github.com/JongoDB/realti/commit/5c1c429b127a1cc77fe7abc1de5aeaa039743ac6))
+- test: capture both Plan diagnostic streams ([19168b4](https://github.com/JongoDB/realti/commit/19168b4f79c7d4b185e9743eef7ee89fe12ddd8a))
+- test: cover stable Plan decisions and Earlier proposal choices ([9730e0a](https://github.com/JongoDB/realti/commit/9730e0a9853a0c5759d06b89395550469ed7255e))
+- test: bound adversarial stack parsing by work instead of time ([0029442](https://github.com/JongoDB/realti/commit/002944236a7e7ccbfd67142363b554fe6d00cefd))
+- test: initialize polling clocks from a controlled pause point ([c0275bd](https://github.com/JongoDB/realti/commit/c0275bd574976266b6da3027cba90fa61e83e07f))
+- test: assert explicit capped email feedback (RLT-30) ([b451510](https://github.com/JongoDB/realti/commit/b451510cc176ddb0a406a134efe1ba5b9963f9a0))
+- test: require typed feedback from the locked email cap (RLT-30) ([d64cd03](https://github.com/JongoDB/realti/commit/d64cd03184874f13f9f80888a6c9e38d2b99e038))
+- test: expect singular retry copy in native auth fixtures (RLT-30) ([487f930](https://github.com/JongoDB/realti/commit/487f930f152d52ed54a02e5259d3acf5ff49ec4c))
+- test(mobile): add unsigned iOS Release smoke and Maestro flows ([6221866](https://github.com/JongoDB/realti/commit/6221866b3cac547bbbd09ab45d0d34bfceb47ddb))
+- chore(mobile): tidy release test imports ([6daf55f](https://github.com/JongoDB/realti/commit/6daf55fa675a9b37aa6e0c3b318db5e5bf9eddf1))
+- test(mobile): preserve intake tab state through repeated fragment links ([0395555](https://github.com/JongoDB/realti/commit/03955556f90817f40999079ecec3f147cdb4de78))
+- test(native): include TLS harness guards in the root gate ([51ab0ec](https://github.com/JongoDB/realti/commit/51ab0ec7674494e9ff307232356dc0a03b45537f))
+- test(mobile): allow the initial intake scroll to settle under load ([37ccf91](https://github.com/JongoDB/realti/commit/37ccf919a21a4eecee2a4ace83e4feb92dd192d8))
+- test(mobile): foreground the running app after browser dismissal ([cc7bea6](https://github.com/JongoDB/realti/commit/cc7bea683f16b9005dac88644556c51800172809))
+- test(homes): park RLT-162 review follow-ups ([5570222](https://github.com/JongoDB/realti/commit/557022296b7d3fbf5b976ae502f2b9342bc086dd))
+- test(homes): isolate receipt boundary subprocess environment ([e3955a4](https://github.com/JongoDB/realti/commit/e3955a417efabced1ecb4c7a278444fa64fff67e))
+- test(plan): include Plan in existing home menu expectations ([1fa7e3c](https://github.com/JongoDB/realti/commit/1fa7e3ccac3510041fe982aff4429dee6b517e47))
+- test(plan): define buyer agreement guidance and role boundaries ([6657479](https://github.com/JongoDB/realti/commit/6657479ce22e0037b75399f4c048c7afa036b46d))
+- test(rules): preserve legacy pack hashes and local coverage JSON ([df046d6](https://github.com/JongoDB/realti/commit/df046d6ac8ab8c8d034c5f617a15c41a2e33de25))
+- test(plan): preserve local gap metadata and legacy generation hashes ([60c3f86](https://github.com/JongoDB/realti/commit/60c3f8645dc2ef32516ab9c93a37aabb0f82a89d))
+- test(notifications): record first reminder regression ([b71bd4f](https://github.com/JongoDB/realti/commit/b71bd4f261ba0e935002cf554816c4558b5b2eb5))
+- test(notifications): scope reminder error assertions to main ([afb5458](https://github.com/JongoDB/realti/commit/afb54580c1d02841d24aead8d2e5be66f9a9540f))
+- test(mobile): prove native homes actions and request budget ([240b3e2](https://github.com/JongoDB/realti/commit/240b3e254c0dbf21859d986d7a9d5529f477bc22))
+- test(ui): await the undo commit before reload ([5cf8a75](https://github.com/JongoDB/realti/commit/5cf8a758b2f17faadf3ec5930feae1fca5f37319))
+- test(ui): wait for all detail mutations before reload ([bbadf8c](https://github.com/JongoDB/realti/commit/bbadf8cb5a798512384ef384b8e78dc3b301a2e4))
+- test(mobile): prove the smoke scroll reset makes no requests ([31d414f](https://github.com/JongoDB/realti/commit/31d414f18226ffd45c6c1bcb7f7f956e20df3f6c))
+- test(mobile): follow the split detail smoke phases ([a4a2b5b](https://github.com/JongoDB/realti/commit/a4a2b5b3acb6e047e2a77ce1ebc870a48c15fd68))
+- test(mobile): open settings from the visible web header ([4f62e97](https://github.com/JongoDB/realti/commit/4f62e97e5908163e408eef0c7811a701b01e6903))
+- test(rules): prove scheduler and admin ingestion races on Postgres ([016700c](https://github.com/JongoDB/realti/commit/016700c0e8fd29942ca38f3f11513cc9828b341c))
+- test(rules): isolate ingestion fixture clocks across rolling windows ([673a1bb](https://github.com/JongoDB/realti/commit/673a1bb82957f4e7303c4063344efd4a59318bcd))
+- test(rules): keep freshness checks aligned with selected detail reads ([37878aa](https://github.com/JongoDB/realti/commit/37878aabc6138fb5cb5b616b528eebb1ebc0c4ee))
+- test(rules): use retrieval dates for overdue status fixtures ([4a9e6ad](https://github.com/JongoDB/realti/commit/4a9e6ad8b4b5aab09d19caa5da6f2707b2681531))
+- test(rules): prove bounded owner payloads and selected evidence flows ([eeb7437](https://github.com/JongoDB/realti/commit/eeb7437a5f21db452c3e5933606ce3293e406ee1))
+- test(rules): type the recrawl cohort fixture index ([0df363b](https://github.com/JongoDB/realti/commit/0df363b0c8be4a06d10e9b762bb20eb02992aea4))
+- test(rules): verify overview reservation recovery in the browser ([f1d2c35](https://github.com/JongoDB/realti/commit/f1d2c35349b63b2aa182cb8de4ef176ad649d52e))
+- test(notifications): pin capture-worker clock before fixture creation ([b32fa50](https://github.com/JongoDB/realti/commit/b32fa50088d2a86184841eb76c79004965b285bb))
+- test(concurrency): keep notification race clock after real consent timestamps ([6a24416](https://github.com/JongoDB/realti/commit/6a24416b0496f9df42b82a8bfcfe5106cce4d669))
+- test(mobile): center smoke taps within clipped scroll views ([b8b0c26](https://github.com/JongoDB/realti/commit/b8b0c263e5e396899fb79915058584edb752051c))
+- test(mobile): opt into load wait after simulator build ([af38f44](https://github.com/JongoDB/realti/commit/af38f4430789e319bfe6f17e5b29b6e3d3002f6c))
+- test(notify): pin access clocks and assert group recovery ([0172b0d](https://github.com/JongoDB/realti/commit/0172b0d24256eb9fb1da7a829a9abe5f5787854e))
+- test(concurrency): use database clock for deletion actors ([f85859f](https://github.com/JongoDB/realti/commit/f85859f620e770bee596020ba5e7025b9be5ae6f))
+- test(native): seed secure cookies by domain in production ([fa70fe6](https://github.com/JongoDB/realti/commit/fa70fe64c2070b9552c7debeccc78161622dcc9b))
+- test(native): preserve browser removal refetch budget ([f35893d](https://github.com/JongoDB/realti/commit/f35893d78e9a98533f184462349b83f0a452ca90))
+- test: pin search deletion freshness to database time (RLT-161) ([14bbb93](https://github.com/JongoDB/realti/commit/14bbb9341e09cc01a753370e835302c8b53e3695))
+- test: serialize users on reserved PostgreSQL fixture clients ([86ec89e](https://github.com/JongoDB/realti/commit/86ec89e93818a90694a44ac93ceda2c11913ff8c))
+- test(api): type the local import-boundary environment ([eba9406](https://github.com/JongoDB/realti/commit/eba94060dd297d381d1de18977ef6b2f2ad96225))
+- test(state-rules): verify owner coverage CLI privacy ([ea14833](https://github.com/JongoDB/realti/commit/ea14833e3497ec8ccf7740b53fd0b610d27242b3))
+- test(api): align strict vote schema with optional notes ([90300d5](https://github.com/JongoDB/realti/commit/90300d5f7f12752dd00f185b69f4c645805ab3d0))
+- test(plan): cover Pennsylvania local Ask flows in browser ([19efb3d](https://github.com/JongoDB/realti/commit/19efb3dd30bc58725c95b9e7b0ad6080350dbc0c))
+- test(rules): isolate recrawl fixtures and page source navigation ([5952e0c](https://github.com/JongoDB/realti/commit/5952e0ca230454abbd98db7744f11e84248fa449))
+- test: record native smoke CSP violations with acknowledged delivery (RLT-160) ([ade098c](https://github.com/JongoDB/realti/commit/ade098c80cf7e0c8e7dafa4a4a3a0d1acedf8b6d))
+- test: supply the local collector port in simulator signing fixtures ([4ea6a1d](https://github.com/JongoDB/realti/commit/4ea6a1d911e81f15be48ad2d184c025c44375a80))
+- test: pin remote smoke gating and native URL guards ([7c137d5](https://github.com/JongoDB/realti/commit/7c137d529b75ac331dcf8b5e909bfcbdd90eba09))
+- test: acknowledge the first iOS smoke control confirmation ([5e6dbe7](https://github.com/JongoDB/realti/commit/5e6dbe7b4802e76ad4106c1976018f5af7f888e4))
+- test(api): reset sign-in dispatches between Plan races ([30d77d2](https://github.com/JongoDB/realti/commit/30d77d28609ee7501f4b9114a34105eb0a73736a))
+- test(native): align version assertions with Plan API ([4403da6](https://github.com/JongoDB/realti/commit/4403da654165c5f87cf259844e6123009d32c6c5))
+- test(api): pin preview allowlist and fallback admission ([e9735ff](https://github.com/JongoDB/realti/commit/e9735ff883aacbc9297890d7e4ece8f42db14041))
+- chore: restore generated next-env.d.ts ([4724b70](https://github.com/JongoDB/realti/commit/4724b70ea5d0b4d966422347c024fa2be96abba0))
+- test(ui): cover sign-in at 844x390 (RLT-188) ([a3eba22](https://github.com/JongoDB/realti/commit/a3eba22b774e21bfb395eee07a33021620751ba1))
+
+</details>
+
+Release preparation (merged after `dd48f1f`):
+
+- PR #100, RLT-137: read-only schema inventory, the 13-script schema runbook, and the 0024 preview/apply loader fix.
+- This PR, RLT-188: catch-up release notes and the refreshed environment checklist.
 
 ## v0.1.0
 
