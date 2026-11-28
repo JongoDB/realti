@@ -71,6 +71,7 @@ function SearchCardLink({ card }: { card: SearchCard }) {
             imageUrl={card.home.imageUrl}
             source={card.home.source}
             street={card.home.street}
+            photosHidden={card.home.photosHidden}
             className="aspect-[16/10] w-full"
           />
         ) : (

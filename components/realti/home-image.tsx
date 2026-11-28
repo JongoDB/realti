@@ -18,6 +18,8 @@ export type HomeImageProps = {
   className?: string;
   // "Image via <site>" on the listing image. Off where the page credits it elsewhere.
   showCredit?: boolean;
+  // Listing photos exist but their site's display is off: say so instead of "No photo yet."
+  photosHidden?: boolean;
   // Where the viewer can add a photo right here (the home page's Add photos for buyer and
   // partner), the placeholder asks them to. A list card has no such control.
   canAddPhoto?: boolean;
@@ -43,6 +45,11 @@ export function HouseGlyph({ className }: { className?: string }) {
   );
 }
 
+function placeholderLine({ hidden, site, canAddPhoto }: { hidden: boolean; site: string | null; canAddPhoto: boolean }) {
+  const first = hidden && site ? homeCopy.photosHidden(site) : homeCopy.noPhoto;
+  return canAddPhoto ? `${first} ${homeCopy.addPhoto}` : first;
+}
+
 // A home's cover (docs/specs/listing-gallery.md § Decisions): the listing's first photo, else the
 // household's first uploaded photo, else a placeholder with the street. A plain <img>, never
 // next/image, so Realti doesn't re-host the listing site's photo. An image that fails to load falls
@@ -56,6 +63,7 @@ export function HomeImage({
   className,
   showCredit = true,
   canAddPhoto = false,
+  photosHidden = false,
   children,
 }: HomeImageProps) {
   const [failed, setFailed] = useState<readonly string[]>([]);
@@ -92,8 +100,8 @@ export function HomeImage({
               {street}
             </span>
           ) : null}
-          <span className="mt-1 text-[13px] @max-3xs:hidden">
-            {canAddPhoto ? `${homeCopy.noPhoto} ${homeCopy.addPhoto}` : homeCopy.noPhoto}
+          <span className="mt-1 text-[13px] text-pretty @max-3xs:hidden">
+            {placeholderLine({ hidden: photosHidden && site != null, site, canAddPhoto })}
           </span>
         </div>
       )}

@@ -227,6 +227,7 @@ export default async function HomeDetailPage({
           sourceUrl={home.sourceUrl}
           slides={slides}
           canManage={can.editFacts}
+          photosHidden={home.listingPhotosHidden}
           canRemove={canRemove}
           openLabel={openLabel}
           openHref={home.canonicalUrl}

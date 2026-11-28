@@ -37,7 +37,7 @@ import {
 } from "./collaborate";
 import { readHomeOffers, type OfferIntentView } from "../offers/read";
 import { listingDisplayOff } from "../listings/site-controls";
-import { listingImageUrl, listingPhotoUrls, mapHomeFacts, userProvenance } from "./dto";
+import { listingImageUrl, listingPhotosHidden, listingPhotoUrls, mapHomeFacts, userProvenance } from "./dto";
 import { cardPhotoCap, listingPhotos, type UploadedPhoto } from "./gallery";
 import { listingSources } from "./listing-photos";
 
@@ -120,6 +120,8 @@ export type HomeDetail = {
   imageUrl: string | null;
   // The listing's photos in site order (docs/specs/listing-gallery.md); the first is imageUrl.
   listingPhotoUrls: string[];
+  // Stored listing photos hidden because their site's display is off (RLT-82a-2).
+  listingPhotosHidden: boolean;
   jurisdictions: Jurisdictions;
   facts: {
     addressLine: string | null;
@@ -200,6 +202,8 @@ export type HomeListItem = {
   // cards), and how many the home has.
   listingPhotoUrls: string[];
   listingPhotoCount: number;
+  // Stored listing photos hidden because their site's display is off (RLT-82a-2).
+  listingPhotosHidden: boolean;
   // A listing-site home whose gallery was never read: what Get listing photos tries.
   missingListingPhotos: boolean;
   // The household's uploads that fit on the card after the listing photos (12 in all), and how many
@@ -880,6 +884,7 @@ export async function getHome(actorUserId: string | null, searchId: string, home
     displayHost: displayHostFor(row.source as Source, row.canonicalUrl),
     imageUrl: listingImageUrl(row, displayOff),
     listingPhotoUrls: listingPhotoUrls(row, displayOff),
+    listingPhotosHidden: listingPhotosHidden(row, displayOff),
     facts,
     jurisdictions: currentJurisdictions(row),
     traits,
@@ -1008,6 +1013,7 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
       displayHost: displayHostFor(row.source as Source, row.canonicalUrl),
       imageUrl,
       listingPhotoUrls: gallery.slice(0, cardPhotoCap),
+      listingPhotosHidden: listingPhotosHidden(row, displayOff),
       listingPhotoCount: gallery.length,
       missingListingPhotos: row.listingPhotoUrls == null && readSources.includes(row.source),
       uploadedPhotos,

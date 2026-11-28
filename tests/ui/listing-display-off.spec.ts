@@ -59,5 +59,35 @@ test.describe("docs/specs/listing-feed.md", () => {
 
       expect(requested.filter(url => new URL(url).hostname.endsWith("zillowstatic.com"))).toEqual([]);
     });
+
+    // Darlene, #112: hidden photos aren't "No photo yet." Brantley has Zillow photos and no uploads;
+    // Old Mill (Realtor.com) truly has none.
+    test(`Zillow display off: a home whose photos are hidden says so; one with none still says No photo yet (${size})`, async ({ page, context }, testInfo) => {
+      const rich = await seedRichHousehold();
+      await setZillowDisplay(false);
+      await record(page);
+      await page.setViewportSize(viewport);
+      await signInAs(context, rich.cookies.buyer);
+
+      await page.goto(`/s/${rich.searchId}`);
+      await page.waitForLoadState("networkidle");
+      const brantley = page.getByRole("article").filter({ hasText: "2210 Brantley Rd" });
+      await expect(brantley.getByText("Realti isn't showing Zillow photos right now.", { exact: true })).toBeVisible();
+      await expect(brantley.getByText("No photo yet.")).toHaveCount(0);
+      const mill = page.getByRole("article").filter({ hasText: "907 Old Mill Ct" });
+      await expect(mill.getByText("No photo yet.", { exact: true })).toBeVisible();
+      await brantley.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: testInfo.outputPath(`photos-hidden-list-${size}.png`) });
+
+      await page.goto(`/s/${rich.searchId}/homes/${rich.homes.brantley}`);
+      await page.waitForLoadState("networkidle");
+      await expect(page.getByText("Realti isn't showing Zillow photos right now. Add a photo you took.", { exact: true }).filter({ visible: true })).toBeVisible();
+      await expect(page.getByText(/No photos? yet/).filter({ visible: true })).toHaveCount(0);
+      await page.screenshot({ path: testInfo.outputPath(`photos-hidden-home-${size}.png`) });
+
+      await page.goto(`/s/${rich.searchId}/homes/${rich.homes.mill}`);
+      await page.waitForLoadState("networkidle");
+      await expect(page.getByText("No photo yet. Add a photo you took.", { exact: true }).filter({ visible: true })).toBeVisible();
+    });
   }
 });

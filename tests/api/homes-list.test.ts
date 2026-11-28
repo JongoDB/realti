@@ -142,7 +142,10 @@ describe("docs/specs/native-apps.md", () => {
       expect(body.data.homes).toHaveLength(1);
       const home = body.data.homes[0];
       const { actions, formattedAddress, ...card } = home;
-      expect(card).toEqual(command.homes[0]);
+      // listingPhotosHidden (RLT-82a-2) is web-only until a nativeApi bump.
+      const { listingPhotosHidden, ...webCard } = command.homes[0];
+      expect(listingPhotosHidden).toBe(false);
+      expect(card).toEqual(webCard);
       expect(formattedAddress).toBe("12 Fixture Street, Boston, MA 02108");
       expect(home.id).toBe(saved.homeId);
       expect(home.actions.find((action) => action.key === "plan")?.href).toBe(

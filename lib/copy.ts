@@ -87,6 +87,8 @@ export const homeCopy = {
   seeAllPhotosOf: (count: number, street: string) => `See all ${count} photos of ${street}`,
   // Realti doesn't record whether a home's link was ever read, so the placeholder says only this.
   noPhoto: "No photo yet.",
+  // Listing photos exist but their site's display is off (docs/specs/listing-feed.md, RLT-82a-2).
+  photosHidden: (site: string) => `Realti isn't showing ${site} photos right now.`,
   // Only where the viewer can add one (the home page's Add photos), for buyer and partner.
   addPhoto: "Add a photo you took.",
   priceNotEntered: "Price not entered",

@@ -33,7 +33,10 @@ export async function readHomesList(actorUserId: string | null, searchId: string
   const briefActive = describeBrief(brief).required.length > 0;
   const state = parseListState(query);
   const shown = visibleHomes(listed.homes, state, briefActive);
-  const homes = shown.map(home => {
+  // listingPhotosHidden (RLT-82a-2) is web-only for now: the native shape changes only with a nativeApi bump.
+  const homes = shown.map(item => {
+    const home: Omit<typeof item, "listingPhotosHidden"> & { listingPhotosHidden?: boolean } = { ...item };
+    delete home.listingPhotosHidden;
     const formattedAddress = formatPostalAddress(home);
     const href = `/s/${searchId}/homes/${home.id}`;
     const links = { open: href, "open-new-tab": href, plan: `/s/${searchId}/plan?homeId=${home.id}`, listing: home.canonicalUrl, edit: `${href}/edit` };

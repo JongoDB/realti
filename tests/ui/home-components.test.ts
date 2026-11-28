@@ -109,6 +109,17 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(textContent(household)).toContain("No photo yet. Add a photo you took.");
     });
 
+    // Darlene, #112: listing photos hidden by the display switch aren't missing.
+    it("says the site's photos aren't shown when they're hidden, and keeps No photo yet otherwise", () => {
+      const hidden = textContent(render(createElement(HomeImage, { source: "zillow", street: "2210 Brantley Rd", photosHidden: true })));
+      expect(hidden).toContain("Realti isn't showing Zillow photos right now.");
+      expect(hidden).not.toContain("No photo yet.");
+      const hero = textContent(render(createElement(HomeImage, { source: "zillow", street: "x", photosHidden: true, canAddPhoto: true })));
+      expect(hero).toContain("Realti isn't showing Zillow photos right now. Add a photo you took.");
+      // A home from another site has no site name to show, so it stays No photo yet.
+      expect(textContent(render(createElement(HomeImage, { source: "other", street: "x", photosHidden: true })))).toContain("No photo yet.");
+    });
+
     it("lays overlays over the image and passes its class through", () => {
       const html = render(
         createElement(

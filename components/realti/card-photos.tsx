@@ -78,6 +78,8 @@ export type CardPhotosProps = {
   priority?: boolean;
   // Changes when the list re-sorts or filters, which puts the strip back on the cover.
   resetKey?: string;
+  // Listing photos exist but their site's display is off (RLT-82a-2).
+  photosHidden?: boolean;
   className?: string;
   // Overlays over the photo, such as the status pill. They let swipes through.
   children?: ReactNode;
@@ -88,7 +90,7 @@ export type CardPhotosProps = {
 // changes the photo and a vertical drag scrolls the page; a tap opens the home. Hover-capable
 // pointers get previous and next buttons, which also show while the card holds keyboard focus. The
 // strip is one tab stop, and the Left and Right keys step through it.
-export function CardPhotos({ slides, total, street, source, href, onOpen, priority = false, resetKey, className, children }: CardPhotosProps) {
+export function CardPhotos({ slides, total, street, source, href, onOpen, priority = false, resetKey, photosHidden = false, className, children }: CardPhotosProps) {
   const { failed, fail } = useFailedPhotos();
   const shown = slides.filter((slide) => !failed.includes(slide.id));
   // Photos left in the gallery: a failed one is gone for this page view.
@@ -111,7 +113,7 @@ export function CardPhotos({ slides, total, street, source, href, onOpen, priori
 
   if (shown.length === 0) {
     return (
-      <HomeImage source={source} street={street} className={className}>
+      <HomeImage source={source} street={street} photosHidden={photosHidden} className={className}>
         {children}
       </HomeImage>
     );

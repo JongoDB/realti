@@ -50,7 +50,8 @@ export async function readSearchesList(actorUserId: string | null, left = false)
       homeCount: card.homeCount, sharedBy: card.buyer ? displayName(card.buyer.name) ?? "the buyer" : null,
       realtorName: card.realtors.map(person => displayName(person.name)).filter((name): name is string => name !== null)
         .sort((a, b) => a.localeCompare(b))[0] ?? noRealtor,
-      onDeal: card.onDeal, home: card.home, actions: actionsFor(row.searchId, row.role),
+      // photosHidden (RLT-82a-2) is web-only until a nativeApi bump.
+      onDeal: card.onDeal, home: card.home && { street: card.home.street, source: card.home.source, imageUrl: card.home.imageUrl, cover: card.home.cover }, actions: actionsFor(row.searchId, row.role),
       ...(row.role === "family" ? {} : { sentIntentCount: card.sentIntentCount }) });
   }
   const admitted = new Set(rows.map(row => row.searchId));
