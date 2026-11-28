@@ -106,27 +106,54 @@ test.describe("docs/specs/visible-version.md", () => {
     });
   }
 
-  test("the account menu stays above the phone tab bar in landscape at 844x390", async ({ page, context, request }) => {
+  // Opens the account menu on Homes, after its open animation, without scrolling it.
+  async function openMenu(page: import("@playwright/test").Page, context: import("@playwright/test").BrowserContext, width: number, height: number) {
     const seeded = await seedAccount();
     await context.addCookies([{ ...seeded.devices.current, domain: new URL(appOrigin).hostname, path: "/", httpOnly: true, sameSite: "Lax", secure: sessionCookieSecure }]);
-    await page.setViewportSize({ width: 844, height: 390 });
-    const text = await label(request);
+    await page.setViewportSize({ width, height });
     await page.goto(`/s/${seeded.searchId}`);
-    const bar = page.locator('[data-slot="tab-bar"]');
-    await expect(bar).toBeVisible();
     await page.getByRole("button", { name: /^Your account/ }).filter({ visible: true }).click();
     const menu = page.getByRole("menu");
     await expect(menu).toBeVisible();
-    // Wait out the open animation before measuring.
     await expect.poll(async () => menu.evaluate(el => getComputedStyle(el).opacity)).toBe("1");
-    const menuBox = (await menu.boundingBox())!, barBox = (await bar.boundingBox())!;
-    expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(barBox.y);
-    // The menu scrolls within the space left, so its last row is still reachable.
-    const line = menu.getByText(text, { exact: true });
-    await line.scrollIntoViewIfNeeded();
-    await expect(line).toBeInViewport();
-    const lineBox = (await line.boundingBox())!;
-    expect(lineBox.y + lineBox.height).toBeLessThanOrEqual(barBox.y);
-    if (process.env.RLT188_SCREENSHOTS === "1") await page.screenshot({ path: `/private/tmp/realti-rlt188-menu-844x390.png` });
+    return menu;
+  }
+
+  async function bottomOf(locator: import("@playwright/test").Locator) {
+    const box = (await locator.boundingBox())!;
+    return box.y + box.height;
+  }
+
+  for (const [width, height] of [[390, 844], [1280, 844]] as const) {
+    test(`the account menu shows the whole version row on open, unscrolled, at ${width}x${height}`, async ({ page, context, request }) => {
+      const text = await label(request);
+      const menu = await openMenu(page, context, width, height);
+      const line = menu.getByText(text, { exact: true });
+      await expect(line).toBeVisible();
+      expect(await menu.evaluate(el => el.scrollTop)).toBe(0);
+      expect(await bottomOf(line)).toBeLessThanOrEqual(await bottomOf(menu));
+    });
+  }
+
+  for (const [width, height] of [[844, 390], [667, 375]] as const) {
+    test(`the account menu leaves the version out and stays above the tab bar at ${width}x${height}`, async ({ page, context, request }) => {
+      const text = await label(request);
+      const menu = await openMenu(page, context, width, height);
+      const bar = page.locator('[data-slot="tab-bar"]');
+      await expect(bar).toBeVisible();
+      // Absent, not clipped: a short landscape screen has no room for it (Account still shows it).
+      await expect(menu.getByText(text, { exact: true })).toBeHidden();
+      expect(await bottomOf(menu)).toBeLessThanOrEqual((await bar.boundingBox())!.y);
+      if (process.env.RLT188_SCREENSHOTS === "1") await page.screenshot({ path: `/private/tmp/realti-rlt188-menu-${width}x${height}.png` });
+    });
+  }
+
+  test("the open account menu keeps clear of the tab bar after the window shrinks from desktop to landscape phone", async ({ page, context }) => {
+    // At 1280 there is no tab bar; at 844x390 there is, so the menu must measure again.
+    const menu = await openMenu(page, context, 1280, 844);
+    await page.setViewportSize({ width: 844, height: 390 });
+    const bar = page.locator('[data-slot="tab-bar"]');
+    await expect(menu).toBeVisible();
+    await expect.poll(async () => (await bottomOf(menu)) <= (await bar.boundingBox())!.y).toBe(true);
   });
 });

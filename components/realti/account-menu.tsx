@@ -2,7 +2,7 @@
 
 import { Bell, CircleUser, LayoutGrid, Loader2, LogOut, Settings } from "lucide-react";
 import Link from "next/link";
-import { useState, type ComponentProps } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { useFormStatus } from "react-dom";
 import { signOutAction } from "@/app/actions/session";
 import { Avatar } from "@/components/ui/avatar";
@@ -38,9 +38,21 @@ function bottomPadding() {
   return height ? Math.max(edge, Math.ceil(window.innerHeight - top) + edge) : edge;
 }
 
-// Radix mounts the content only while the menu is open, so this measures at each open.
+// Radix mounts the content only while the menu is open, so this measures at each open, then again
+// whenever the window or the tab bar changes size while it stays open (the bar appears below lg).
 function MenuContent(props: Omit<ComponentProps<typeof DropdownMenuContent>, "collisionPadding">) {
-  const [bottom] = useState(bottomPadding);
+  const [bottom, setBottom] = useState(bottomPadding);
+  useEffect(() => {
+    const measure = () => setBottom(bottomPadding());
+    window.addEventListener("resize", measure);
+    const bar = document.querySelector('[data-slot="tab-bar"]');
+    const observer = bar && typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    if (bar) observer?.observe(bar);
+    return () => {
+      window.removeEventListener("resize", measure);
+      observer?.disconnect();
+    };
+  }, []);
   return <DropdownMenuContent collisionPadding={{ top: edge, right: edge, left: edge, bottom }} {...props} />;
 }
 
@@ -128,8 +140,9 @@ export function AccountMenu({
           <SignOutItem />
         </form>
         {/* The build version (docs/specs/visible-version.md): a label, not an item, so it is never focused. */}
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel className="px-3 pt-1.5 pb-2 font-normal tabular-nums">{accountCopy.version(appVersion, appCommit)}</DropdownMenuLabel>
+        {/* A short landscape screen has no room for it below Sign out; Account and sign-in still show it. */}
+        <DropdownMenuSeparator className="[@media(max-height:499px)]:hidden" />
+        <DropdownMenuLabel className="px-3 pt-1.5 pb-2 font-normal tabular-nums [@media(max-height:499px)]:hidden">{accountCopy.version(appVersion, appCommit)}</DropdownMenuLabel>
       </MenuContent>
     </DropdownMenu>
   );

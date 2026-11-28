@@ -33,11 +33,12 @@ small and muted (`text-sm text-muted`), and it is never a link or a button.
 | Place | Who sees it | Viewports |
 |---|---|---|
 | **Sign-in and other pre-sign-in pages** (`/login`, `/invite/*`, `/app/sign-in`: everything inside `AuthShell`). The last line of the page column, under the form. | Anyone, before sign-in | Phone and desktop |
-| **Account menu** (the avatar menu in the phone header, the desktop nav and the site header). The last row, under Sign out and a separator. Not focusable, not a menu item, so arrow keys skip it. | Every signed-in user on every everyday screen (Homes, Brief, Offers, Plan, the switcher, Account), one tap away | Phone and desktop |
+| **Account menu** (the avatar menu in the phone header, the desktop nav and the site header). The last row, under Sign out and a separator. Not focusable, not a menu item, so arrow keys skip it. | Every signed-in user on every everyday screen (Homes, Brief, Offers, Plan, the switcher, Account), one tap away | Phone and desktop. Left out (with its separator) when the viewport is under 500px tall, such as a phone in landscape: there the menu would clip it. Account and sign-in still show it. |
 | **Account** (unchanged). The last line, followed by the iPhone app line in the app. | Signed-in user | Phone and desktop |
 
 The label never causes horizontal scrolling at 390px and never covers the form,
-the tab bar or the vote bar.
+the tab bar or the vote bar. The open account menu keeps clear of the phone tab bar
+and measures it again when the window or the bar changes size.
 
 ### Release discipline
 
