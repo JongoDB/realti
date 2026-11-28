@@ -2,6 +2,7 @@
 
 import { Bell, CircleUser, LayoutGrid, Loader2, LogOut, Settings } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import { useFormStatus } from "react-dom";
 import { signOutAction } from "@/app/actions/session";
 import { Avatar } from "@/components/ui/avatar";
@@ -24,6 +25,17 @@ export type AccountUser = { id: string; name?: string | null; email: string };
 
 // Menu rows are 44px tall so every one is a full touch target on phone.
 const row = "h-11";
+const edge = 8;
+
+// The space the phone tab bar takes at the bottom of the viewport, so the menu ends above it
+// (docs/specs/visible-version.md). The bar is fixed, and hidden on desktop, in the iPhone app and
+// while selecting homes; then the menu only keeps clear of the viewport edge.
+function bottomPadding() {
+  const bar = document.querySelector<HTMLElement>('[data-slot="tab-bar"]');
+  if (!bar || getComputedStyle(bar).display === "none") return edge;
+  const { top, height } = bar.getBoundingClientRect();
+  return height ? Math.max(edge, Math.ceil(window.innerHeight - top) + edge) : edge;
+}
 
 function SignOutItem() {
   const { pending } = useFormStatus();
@@ -57,8 +69,9 @@ export function AccountMenu({
   className?: string;
 }) {
   const name = user.name?.trim() || null;
+  const [bottom, setBottom] = useState(edge);
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={(open) => { if (open) setBottom(bottomPadding()); }}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
@@ -71,7 +84,7 @@ export function AccountMenu({
           <Avatar name={name ?? user.email} id={user.id} size="md" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" collisionPadding={8} className="w-64">
+      <DropdownMenuContent align="end" collisionPadding={{ top: edge, right: edge, left: edge, bottom }} className="w-64">
         <DropdownMenuLabel className="flex flex-col gap-0.5 px-3 pt-2.5 pb-2">
           {name ? <span className="truncate text-[15px] font-semibold text-ink">{name}</span> : null}
           <span className="truncate text-sm text-muted">{user.email}</span>
@@ -110,7 +123,7 @@ export function AccountMenu({
         </form>
         {/* The build version (docs/specs/visible-version.md): a label, not an item, so it is never focused. */}
         <DropdownMenuSeparator />
-        <DropdownMenuLabel className="px-3 pt-1.5 pb-2 font-normal">{accountCopy.version(appVersion, appCommit)}</DropdownMenuLabel>
+        <DropdownMenuLabel className="px-3 pt-1.5 pb-2 font-normal tabular-nums">{accountCopy.version(appVersion, appCommit)}</DropdownMenuLabel>
       </DropdownMenuContent>
     </DropdownMenu>
   );

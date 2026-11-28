@@ -84,7 +84,7 @@ export default async function AccountPage() {
 
             <DeviceList devices={rows} />
           </div>
-          <p className="mt-7 text-sm text-muted">{accountCopy.version(appVersion, appCommit)}</p>
+          <p className="mt-7 text-sm text-muted tabular-nums">{accountCopy.version(appVersion, appCommit)}</p>
           {nativeApp && <p className="text-sm text-muted">{accountCopy.appVersion(nativeApp.version, nativeApp.build)}</p>}
         </div>
       </main>

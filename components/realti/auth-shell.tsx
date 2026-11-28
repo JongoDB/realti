@@ -35,7 +35,7 @@ export function AuthShell({
         >
           {children}
           {/* The build version, before sign-in (docs/specs/visible-version.md). */}
-          <p className="mt-auto pt-10 text-sm text-muted lg:mt-10">{accountCopy.version(appVersion, appCommit)}</p>
+          <p className="mt-auto pt-6 text-sm text-muted tabular-nums lg:mt-10">{accountCopy.version(appVersion, appCommit)}</p>
         </main>
       </div>
       {art ? <div className="hidden p-4 pl-0 lg:block">{art}</div> : null}

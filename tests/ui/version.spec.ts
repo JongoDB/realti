@@ -95,7 +95,35 @@ test.describe("docs/specs/visible-version.md", () => {
       // It follows Sign out and is not a menu item, so keyboard navigation skips it.
       await expect(menu.getByRole("menuitem", { name: text })).toHaveCount(0);
       await expect(menu.getByRole("menuitem").last()).toHaveText(/sign out/i);
-      if (process.env.RLT188_SCREENSHOTS === "1") await page.screenshot({ path: `/private/tmp/realti-rlt188-menu-${width}.png` });
+      if (process.env.RLT188_SCREENSHOTS === "1") {
+        await page.waitForLoadState("networkidle");
+        await expect.poll(async () => menu.evaluate(el => getComputedStyle(el).opacity)).toBe("1");
+        await page.screenshot({ path: `/private/tmp/realti-rlt188-menu-${width}.png` });
+      }
     });
   }
+
+  test("the account menu stays above the phone tab bar in landscape at 844x390", async ({ page, context, request }) => {
+    const seeded = await seedAccount();
+    await context.addCookies([{ ...seeded.devices.current, domain: new URL(appOrigin).hostname, path: "/", httpOnly: true, sameSite: "Lax", secure: sessionCookieSecure }]);
+    await page.setViewportSize({ width: 844, height: 390 });
+    const text = await label(request);
+    await page.goto(`/s/${seeded.searchId}`);
+    const bar = page.locator('[data-slot="tab-bar"]');
+    await expect(bar).toBeVisible();
+    await page.getByRole("button", { name: /^Your account/ }).filter({ visible: true }).click();
+    const menu = page.getByRole("menu");
+    await expect(menu).toBeVisible();
+    // Wait out the open animation before measuring.
+    await expect.poll(async () => menu.evaluate(el => getComputedStyle(el).opacity)).toBe("1");
+    const menuBox = (await menu.boundingBox())!, barBox = (await bar.boundingBox())!;
+    expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(barBox.y);
+    // The menu scrolls within the space left, so its last row is still reachable.
+    const line = menu.getByText(text, { exact: true });
+    await line.scrollIntoViewIfNeeded();
+    await expect(line).toBeInViewport();
+    const lineBox = (await line.boundingBox())!;
+    expect(lineBox.y + lineBox.height).toBeLessThanOrEqual(barBox.y);
+    if (process.env.RLT188_SCREENSHOTS === "1") await page.screenshot({ path: `/private/tmp/realti-rlt188-menu-844x390.png` });
+  });
 });
