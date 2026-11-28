@@ -7,7 +7,7 @@ import { lockSearchFence } from "../data-rights/guards";
 import { currentMember, denied, uuidPattern, withContext } from "../deals/context";
 import { getEnv } from "../env-runtime";
 import { isHousehold } from "../roles";
-import { checkUploadCaps, docsCaps } from "./caps";
+import { allUnconfirmedBytes, checkUploadCaps, docsCaps, lockDocsStorage, unconfirmedBytes, uploaderUnconfirmedTokens } from "./caps";
 
 // docs/specs/documents.md § Upload and refusal › Direct upload and verification, steps 1–3
 // (RLT-60a-1). Bytes go from the browser straight to the private store with a one-path token;
@@ -66,7 +66,7 @@ function readPayload(value: string | null | undefined) {
 
 export type TokenDecision =
   | { ok: true; options: { allowedContentTypes: ["application/pdf"]; maximumSizeInBytes: number; validUntil: number; addRandomSuffix: false; allowOverwrite: false; tokenPayload: string } }
-  | { ok: false; code: "unauthenticated" | "not_found" | "validation" | "multipart_refused" | "uploads_off" };
+  | { ok: false; code: "unauthenticated" | "not_found" | "validation" | "multipart_refused" | "uploads_off" | "uploads_unconfirmed" | "file_service_unavailable" };
 
 // onBeforeGenerateToken for POST /api/documents/upload. The signed-in uploader gets one token for
 // the exact path of a fresh, unexpired intent, while still a buyer or partner of a live search.
@@ -93,9 +93,17 @@ export async function authorizeDocumentToken(actor: string | null, pathname: str
     if (!await lockSearchFence(tx, actor, searchId)) return { ok: false as const, code: "not_found" as const };
     const member = await currentMember(tx, searchId, actor);
     if (member?.role !== "buyer" && member?.role !== "partner") return { ok: false as const, code: "not_found" as const };
+    // Enforced where the token is issued, under the same lock as reservations: the person's
+    // unconfirmed tokens, and everyone's unconfirmed bytes, stay bounded until the reconciler runs.
+    await lockDocsStorage(tx);
+    const held = await tx.execute(sql`select count(*)::int as n from document_uploads u where u.uploader_user_id = ${actor} and u.state = 'token_issued'`);
+    if (Number((held.rows[0] as { n?: unknown } | undefined)?.n ?? 0) >= uploaderUnconfirmedTokens) return { ok: false as const, code: "uploads_unconfirmed" as const };
+    if (await unconfirmedBytes(tx) + intent.declaredSize > allUnconfirmedBytes) return { ok: false as const, code: "file_service_unavailable" as const };
     const now = new Date(), validUntil = now.getTime() + tokenWindowMs;
     await tx.update(documentUploads).set({ state: "token_issued", tokenIssuedAt: now, tokenExpiresAt: new Date(validUntil) })
       .where(and(eq(documentUploads.id, intent.id), eq(documentUploads.state, "prepared")));
+    await tx.update(documentStorageReservations).set({ tokenIssuedAt: now })
+      .where(and(eq(documentStorageReservations.mutationId, intent.id), eq(documentStorageReservations.operation, "upload")));
     return { ok: true as const, options: {
       allowedContentTypes: ["application/pdf"] as ["application/pdf"], maximumSizeInBytes: intent.declaredSize, validUntil,
       addRandomSuffix: false as const, allowOverwrite: false as const, tokenPayload: JSON.stringify({ uploadId: intent.id }),

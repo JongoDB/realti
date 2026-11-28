@@ -24,43 +24,57 @@ export type CapRefusal = "plan_documents_full" | "plan_storage_full" | "plan_upl
 // Pending uploads one Plan may hold at once.
 export const planPendingUploads = 5;
 // Tokens one person may hold that were issued but never confirmed by the provider's callback,
-// across all Plans. Each holds its reservation until the reconciler (60a-3) confirms the bytes are
-// absent, so this bounds what one account can tie up.
+// across all Plans, counting fresh prepared intents that could still become tokens.
 export const uploaderUnconfirmedTokens = 3;
+// Bytes all issued-but-unconfirmed tokens together may hold, across everyone. They stay reserved
+// until the reconciler (60a-3) checks the store, so this keeps most of the 256 MiB for real uploads.
+export const allUnconfirmedBytes = 64 * mib;
 
-// A reservation stops holding capacity only when no bytes can exist for it:
-//  - an upload intent that never got a token, once its 10-minute window has passed (without a
-//    token nothing can be written);
-//  - or a reservation settled as released or failed.
-// Once a token was issued, bytes may arrive even after the token's window, and the completion
-// callback may never come. Those reservations keep counting until a reconciler that checks the
-// store confirms absence and releases them (60a-3).
-const neverTokened = sql`(r.operation = 'upload' and exists (select 1 from document_uploads u
-    where u.id = r.mutation_id and u.state = 'prepared' and u.token_issued_at is null))`;
-const holdsBytes = sql`(r.outcome not in ('released','failed') and not (${neverTokened} and exists (
-    select 1 from document_uploads u where u.id = r.mutation_id and u.created_at <= now() - interval '10 minutes')))`;
-// The operations budget counts every reservation that could have reached the provider: all of
-// them except upload intents that never got a token.
-const usedOperation = sql`(not ${neverTokened})`;
+// The decision reads the ledger row only, never the deletable intent: a reservation that never got
+// a token (token_issued_at null) is released 10 minutes after it was made, because without a token
+// nothing can be written. Once a token was issued, bytes may arrive even after its window and the
+// callback may never come, so the reservation counts until a store-checking reconciler releases it.
+const neverTokenedExpired = sql`(r.operation = 'upload' and r.token_issued_at is null and r.created_at <= now() - interval '10 minutes')`;
+const holdsBytes = sql`(r.outcome not in ('released','failed') and not ${neverTokenedExpired})`;
+// The operations budget counts every reservation except uploads that never got a token.
+const usedOperation = sql`(not (r.operation = 'upload' and r.token_issued_at is null))`;
+// Tokens issued but not yet confirmed by the callback (intent erased or still token_issued).
+const unconfirmed = sql`(r.operation = 'upload' and r.token_issued_at is not null and r.outcome = 'reserved'
+    and not exists (select 1 from document_uploads u where u.id = r.mutation_id and u.state in ('uploaded','checking','available','rejected')))`;
 const pendingUpload = sql`((u.state = 'prepared' and u.created_at > now() - interval '10 minutes') or (u.state = 'token_issued' and u.token_expires_at > now()))`;
 
-// Run inside the Plan-first transaction. One advisory lock serializes every DOCS reservation, so
-// two requests can't both fit under the same remaining bytes or operations.
-export async function checkUploadCaps(tx: DomainTx, planId: string, uploaderId: string, declaredSize: number): Promise<CapRefusal | null> {
+export async function lockDocsStorage(tx: DomainTx) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('realti-docs-storage'))`);
+}
+
+// How many intents a person holds that are, or can still become, unconfirmed tokens.
+export async function uploaderOpenTokens(tx: DomainTx, uploaderId: string): Promise<number> {
+  const rows = await tx.execute(sql`select count(*)::int as n from document_uploads u where u.uploader_user_id = ${uploaderId}
+    and (u.state = 'token_issued' or (u.state = 'prepared' and u.created_at > now() - interval '10 minutes'))`);
+  return Number((rows.rows[0] as { n?: unknown } | undefined)?.n ?? 0);
+}
+
+export async function unconfirmedBytes(tx: DomainTx): Promise<number> {
+  const rows = await tx.execute(sql`select coalesce(sum(r.storage_bytes), 0)::bigint as n from document_storage_reservations r where ${unconfirmed}`);
+  return Number((rows.rows[0] as { n?: unknown } | undefined)?.n ?? 0);
+}
+
+// Run inside the Plan-first transaction. One advisory lock serializes every DOCS reservation and
+// token issue, so two requests can't both fit under the same remaining bytes or operations.
+export async function checkUploadCaps(tx: DomainTx, planId: string, uploaderId: string, declaredSize: number): Promise<CapRefusal | null> {
+  await lockDocsStorage(tx);
   const rows = await tx.execute(sql`select
       (select count(*) from documents d where d.plan_id = ${planId}::uuid and d.deleted_at is null and not exists (
          select 1 from document_uploads u where u.document_id = d.id and u.state = 'prepared' and u.token_issued_at is null
            and u.created_at <= now() - interval '10 minutes'))::int as plan_documents,
       (select count(*) from document_uploads u where u.plan_id = ${planId}::uuid and ${pendingUpload})::int as plan_pending,
-      (select count(*) from document_uploads u where u.uploader_user_id = ${uploaderId} and u.state = 'token_issued')::int as unconfirmed,
       (select coalesce(sum(r.storage_bytes), 0) from document_storage_reservations r where r.plan_id = ${planId}::uuid and ${holdsBytes})::bigint as plan_bytes,
       (select coalesce(sum(r.storage_bytes), 0) from document_storage_reservations r where ${holdsBytes})::bigint as all_bytes,
       (select coalesce(sum(r.advanced_ops), 0) from document_storage_reservations r
          where r.created_at > now() - make_interval(days => ${docsCaps.windowDays}) and ${usedOperation})::int as advanced_ops`);
   const row = rows.rows[0] as Record<string, unknown> | undefined;
   const value = (key: string) => Number(row?.[key] ?? 0);
-  if (value("unconfirmed") >= uploaderUnconfirmedTokens) return "uploads_unconfirmed";
+  if (await uploaderOpenTokens(tx, uploaderId) >= uploaderUnconfirmedTokens) return "uploads_unconfirmed";
   if (value("plan_pending") >= planPendingUploads) return "plan_uploads_pending";
   if (value("plan_documents") >= docsCaps.planDocuments) return "plan_documents_full";
   if (value("plan_bytes") + declaredSize > docsCaps.planObjectBytes) return "plan_storage_full";

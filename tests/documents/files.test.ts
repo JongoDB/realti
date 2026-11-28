@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { documentObjects, documentStorageReservations, documentUploads, documents } from "../../lib/db/schema";
 import { createDocument } from "../../lib/documents/commands";
@@ -118,19 +118,29 @@ describe("docs/specs/documents.md", () => {
   it("only an upload that never got a token is released by time; issued tokens hold until confirmed absent", async () => {
     const big = 20 * 1024 * 1024;
     const ledger = async () => (await f.db.select().from(documentStorageReservations)).length;
-    for (let n = 0; n < 5; n++) expect(await prepareDocumentUpload(f.people.buyer, f.search.id, { ...confirmed, declaredSize: big })).toMatchObject({ ok: true });
-    expect(await prepareDocumentUpload(f.people.buyer, f.search.id, confirmed)).toEqual({ ok: false, code: "plan_uploads_pending" });
+    // Buyer 3 and partner 2 (each person holds at most 3 open intents).
+    const five = async () => { for (const who of [f.people.buyer, f.people.buyer, f.people.buyer, f.people.partner, f.people.partner]) expect(await prepareDocumentUpload(who, f.search.id, { ...confirmed, declaredSize: big })).toMatchObject({ ok: true }); };
+    await five();
+    expect(await prepareDocumentUpload(f.people.partner, f.search.id, confirmed)).toEqual({ ok: false, code: "plan_uploads_pending" });
     // Ten minutes pass and none got a token: nothing can have been written, so all five are released.
     await f.db.update(documentUploads).set({ createdAt: new Date(Date.now() - 11 * 60 * 1000) });
-    for (let n = 0; n < 5; n++) expect(await prepareDocumentUpload(f.people.buyer, f.search.id, { ...confirmed, declaredSize: big })).toMatchObject({ ok: true });
+    await f.db.update(documentStorageReservations).set({ createdAt: new Date(Date.now() - 11 * 60 * 1000) });
+    await five();
+    // (The released first round is closed out, as the reconciler will do, so only the new five move on.)
+    await f.db.update(documentUploads).set({ state: "expired" }).where(sql`created_at <= now() - interval '10 minutes'`);
     expect(await ledger()).toBe(10);
     // Tokens issued long ago, never confirmed: the bytes may exist, so they keep holding capacity
     // (5 × 20 MiB + 20 MiB more would pass 128 MiB) and the uploader can't start more.
-    await f.db.update(documentUploads).set({ state: "token_issued", tokenIssuedAt: new Date(Date.now() - 60 * 60 * 1000), tokenExpiresAt: new Date(Date.now() - 50 * 60 * 1000) })
+    const issuedAt = new Date(Date.now() - 60 * 60 * 1000);
+    await f.db.update(documentUploads).set({ state: "token_issued", tokenIssuedAt: issuedAt, tokenExpiresAt: new Date(Date.now() - 50 * 60 * 1000) })
       .where(eq(documentUploads.state, "prepared"));
+    await f.db.update(documentStorageReservations).set({ tokenIssuedAt: issuedAt, createdAt: issuedAt }).where(eq(documentStorageReservations.outcome, "reserved"));
+    // Deleting the intents (as search erasure does) doesn't release them: the token state is on the ledger.
+    await f.db.update(documentStorageReservations).set({ mutationId: sql`gen_random_uuid()` }).where(eq(documentStorageReservations.outcome, "reserved"));
     expect(await prepareDocumentUpload(f.people.buyer, f.search.id, confirmed)).toEqual({ ok: false, code: "uploads_unconfirmed" });
-    expect(await prepareDocumentUpload(f.people.partner, f.search.id, { ...confirmed, declaredSize: 2 * big })).toMatchObject({ ok: false });
-    expect(await prepareDocumentUpload(f.people.partner, f.search.id, { ...confirmed, declaredSize: big - 1 })).toMatchObject({ ok: false, code: "plan_storage_full" });
+    // The family's other buyer-side member (partner) has 2 unconfirmed: one more fits their limit,
+    // but 5 × 20 MiB held + 20 MiB more would pass the Plan's 128 MiB.
+    expect(await prepareDocumentUpload(f.people.partner, f.search.id, { ...confirmed, declaredSize: big })).toEqual({ ok: false, code: "plan_storage_full" });
   });
 
   it("the 30-day operations budget counts every upload that got a token, whatever happened next", async () => {
@@ -138,9 +148,32 @@ describe("docs/specs/documents.md", () => {
     // Fill the budget with uploads that got tokens and then failed: they still used operations.
     const plan = (await f.db.select().from(documentUploads)).length;
     expect(plan).toBe(0);
-    const rows = Array.from({ length: docsCaps.advancedOps }, () => ({ id: crypto.randomUUID(), operation: "upload", mutationId: crypto.randomUUID(), storageBytes: 0, advancedOps: 1, outcome: "failed" }));
+    const rows = Array.from({ length: docsCaps.advancedOps }, () => ({ id: crypto.randomUUID(), operation: "upload", mutationId: crypto.randomUUID(), storageBytes: 0, advancedOps: 1, outcome: "failed", tokenIssuedAt: new Date() }));
     await f.db.insert(documentStorageReservations).values(rows);
     expect(await prepareDocumentUpload(f.people.buyer, f.search.id, confirmed)).toEqual({ ok: false, code: "file_service_unavailable" });
   });
 
+  it("the per-person and global unconfirmed limits are enforced where the token is issued", async () => {
+    const { allUnconfirmedBytes } = await import("../../lib/documents/caps");
+    const prepared = [];
+    for (let n = 0; n < 3; n++) {
+      const p = await prepareDocumentUpload(f.people.buyer, f.search.id, confirmed);
+      if (!p.ok) throw new Error(p.code);
+      prepared.push(p);
+    }
+    // Three fresh intents already count: a fourth can't even be prepared.
+    expect(await prepareDocumentUpload(f.people.buyer, f.search.id, confirmed)).toEqual({ ok: false, code: "uploads_unconfirmed" });
+    for (const p of prepared) expect(await authorizeDocumentToken(f.people.buyer, p.pathname, JSON.stringify({ uploadId: p.uploadId }), false)).toMatchObject({ ok: true });
+    // A fourth intent made behind the prepare check still can't get a token.
+    await f.db.update(documentUploads).set({ uploaderUserId: f.people.partner }).where(eq(documentUploads.id, prepared[0].uploadId));
+    const extra = await prepareDocumentUpload(f.people.buyer, f.search.id, confirmed);
+    if (!extra.ok) throw new Error(extra.code);
+    await f.db.update(documentUploads).set({ uploaderUserId: f.people.buyer }).where(eq(documentUploads.id, prepared[0].uploadId));
+    expect(await authorizeDocumentToken(f.people.buyer, extra.pathname, JSON.stringify({ uploadId: extra.uploadId }), false)).toEqual({ ok: false, code: "uploads_unconfirmed" });
+    // Everyone's unconfirmed bytes together are capped.
+    await f.db.insert(documentStorageReservations).values({ id: crypto.randomUUID(), operation: "upload", mutationId: crypto.randomUUID(), storageBytes: allUnconfirmedBytes, advancedOps: 1, outcome: "reserved", tokenIssuedAt: new Date() });
+    const partner = await prepareDocumentUpload(f.people.partner, f.search.id, confirmed);
+    if (!partner.ok) throw new Error(partner.code);
+    expect(await authorizeDocumentToken(f.people.partner, partner.pathname, JSON.stringify({ uploadId: partner.uploadId }), false)).toEqual({ ok: false, code: "file_service_unavailable" });
+  });
 });

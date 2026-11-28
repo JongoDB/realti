@@ -1,5 +1,5 @@
 {
-  "id": "6f736722-c7ea-49be-8892-c82c9a58a81a",
+  "id": "52740832-587e-4530-90ab-65afb281e4c3",
   "prevId": "28c333c0-fef1-43f1-86aa-13a38139cd61",
   "version": "7",
   "dialect": "postgresql",
@@ -1876,6 +1876,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "token_issued_at": {
+          "name": "token_issued_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "outcome": {
           "name": "outcome",

@@ -42,6 +42,7 @@ CREATE TABLE "document_storage_reservations" (
 	"origin_transfer_bytes" bigint DEFAULT 0 NOT NULL,
 	"simple_ops" integer DEFAULT 0 NOT NULL,
 	"advanced_ops" integer DEFAULT 0 NOT NULL,
+	"token_issued_at" timestamp with time zone,
 	"outcome" text NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"settled_at" timestamp with time zone,

@@ -20,7 +20,7 @@ const maxControlBytes = 16 * 1024;
 class TokenRefused extends Error {
   constructor(readonly code: string) { super(code); }
 }
-const statusFor: Record<string, number> = { unauthenticated: 401, not_found: 404, validation: 400, multipart_refused: 400, uploads_off: 409, forbidden: 403 };
+const statusFor: Record<string, number> = { unauthenticated: 401, not_found: 404, validation: 400, multipart_refused: 400, uploads_off: 409, forbidden: 403, uploads_unconfirmed: 429, file_service_unavailable: 503 };
 
 function sameOrigin(request: Request, configured: string) {
   const origin = request.headers.get("origin");

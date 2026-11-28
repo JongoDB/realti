@@ -329,6 +329,15 @@
     },
     {
       "table_name": "document_storage_reservations",
+      "column_name": "token_issued_at",
+      "type": "timestamp with time zone",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_storage_reservations",
       "column_name": "outcome",
       "type": "text",
       "required": true,

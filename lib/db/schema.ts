@@ -1920,6 +1920,9 @@ export const documentStorageReservations = pgTable("document_storage_reservation
   originTransferBytes: bigint("origin_transfer_bytes", { mode: "number" }).notNull().default(0),
   simpleOps: integer("simple_ops").notNull().default(0),
   advancedOps: integer("advanced_ops").notNull().default(0),
+  // Set when an upload's one token is issued. Kept on the ledger row itself, so the "never got a
+  // token" decision survives the intent's erasure.
+  tokenIssuedAt: timestamp("token_issued_at", { withTimezone: true, mode: "date" }),
   outcome: text("outcome").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
   settledAt: timestamp("settled_at", { withTimezone: true, mode: "date" }),
