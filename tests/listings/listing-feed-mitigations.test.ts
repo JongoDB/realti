@@ -2,7 +2,9 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "../../lib/db/client";
 import { homes, listingSiteControls } from "../../lib/db/schema";
+import { getHome, listHomes, updateHome } from "../../lib/homes/commands";
 import { importHomes } from "../../lib/homes/import-list";
+import { loadSearchCards } from "../../app/searches/cards";
 import { refreshListingPhotos } from "../../lib/homes/listing-photos";
 import { readForMember } from "../../lib/listings/read-for-member";
 import { siteOffMessage } from "../../lib/listings/site-controls";
@@ -19,6 +21,12 @@ vi.mock("../../lib/rate-limits", async importOriginal => ({
 const zillow = (n: number) => `https://www.zillow.com/homedetails/${n}-Main-St-Austin-TX-78701/${n}_zpid/`;
 const redfin = "https://www.redfin.com/TX/Austin/9-Oak-St-78701/home/123456";
 const page = `<html><head><title>1 Main St, Austin, TX 78701 | Zillow</title></head><body>$400,000 3 bd 2 ba</body></html>`;
+
+async function setDisplay(site: "zillow" | "redfin" | "realtor", on: boolean) {
+  await getDb().update(listingSiteControls).set({ displayEnabled: on, revision: sql`${listingSiteControls.revision} + 1`, updatedAt: new Date() })
+    .where(eq(listingSiteControls.siteKey, site));
+}
+const zillowPhoto = (n: number) => `https://photos.zillowstatic.com/fp/c0ffee${"0".repeat(18)}${n.toString(16).padStart(8, "0")}-cc_ft_1536.jpg`;
 
 async function setRead(site: "zillow" | "redfin" | "realtor", on: boolean) {
   await getDb().update(listingSiteControls).set({ readEnabled: on, revision: sql`${listingSiteControls.revision} + 1`, updatedAt: new Date() })
@@ -37,7 +45,7 @@ describe("docs/specs/listing-feed.md", () => {
     budget.reserve.mockReset().mockResolvedValue({ ok: true });
   });
   afterEach(async () => {
-    for (const site of ["zillow", "redfin", "realtor"] as const) await setRead(site, true);
+    for (const site of ["zillow", "redfin", "realtor"] as const) { await setRead(site, true); await setDisplay(site, true); }
   });
 
   it("Disabled site makes no request; uncovered candidates retain CI admission", async () => {
@@ -111,5 +119,78 @@ describe("docs/specs/listing-feed.md", () => {
     expect(result).not.toHaveProperty("limit");
     expect(transport).toHaveBeenCalledTimes(1);
     expect(budget.reserve).toHaveBeenCalledTimes(1);
+  });
+
+  it("Display-off hides the site's listing photos everywhere and keeps household uploads", async () => {
+    await importHomes(member.userId, searchId, `${zillow(11)}\n${redfin}`, vi.fn<typeof fetch>(async () => new Response("", { status: 403 })));
+    const saved = await getDb().select().from(homes).where(eq(homes.searchId, searchId));
+    const z = saved.find(row => row.source === "zillow")!;
+    await getDb().update(homes).set({ imageUrl: zillowPhoto(1), listingPhotoUrls: [zillowPhoto(1), zillowPhoto(2)] }).where(eq(homes.id, z.id));
+
+    const shown = await getHome(member.userId, searchId, z.id);
+    if (!shown.ok) throw new Error(shown.code);
+    expect(shown.home.imageUrl).toBe(zillowPhoto(1));
+    expect(shown.home.listingPhotoUrls).toHaveLength(2);
+
+    await setDisplay("zillow", false);
+    const hidden = await getHome(member.userId, searchId, z.id);
+    if (!hidden.ok) throw new Error(hidden.code);
+    expect(hidden.home.imageUrl).toBeNull();
+    expect(hidden.home.listingPhotoUrls).toEqual([]);
+    const list = await listHomes(member.userId, searchId);
+    if (!list.ok) throw new Error(list.code);
+    const card = list.homes.find(home => home.id === z.id)!;
+    expect(card.imageUrl).toBeNull();
+    expect(card.listingPhotoUrls).toEqual([]);
+    const [switcher] = await loadSearchCards([{ searchId, name: "Switch", role: "buyer" }], member.userId);
+    expect(switcher.home?.imageUrl ?? null).toBeNull();
+    // The stored URLs stay, so switching display back on restores them.
+    const [kept] = await getDb().select({ photos: homes.listingPhotoUrls }).from(homes).where(eq(homes.id, z.id));
+    expect(kept.photos).toHaveLength(2);
+    await setDisplay("zillow", true);
+    const back = await getHome(member.userId, searchId, z.id);
+    expect(back.ok && back.home.listingPhotoUrls).toHaveLength(2);
+  });
+
+  it("an unreadable or missing display control hides that site's photos", async () => {
+    await importHomes(member.userId, searchId, zillow(12), vi.fn<typeof fetch>(async () => new Response("", { status: 403 })));
+    const [z] = await getDb().select().from(homes).where(eq(homes.searchId, searchId));
+    await getDb().update(homes).set({ imageUrl: zillowPhoto(3), listingPhotoUrls: [zillowPhoto(3)] }).where(eq(homes.id, z.id));
+    await getDb().delete(listingSiteControls).where(eq(listingSiteControls.siteKey, "zillow"));
+    try {
+      const hidden = await getHome(member.userId, searchId, z.id);
+      expect(hidden.ok && [hidden.home.imageUrl, hidden.home.listingPhotoUrls]).toEqual([null, []]);
+    } finally {
+      await getDb().insert(listingSiteControls).values({ siteKey: "zillow", readEnabled: true, displayEnabled: true }).onConflictDoNothing();
+    }
+  });
+
+  it("a fresh read of a display-off site carries no photos, and backfill skips its homes", async () => {
+    await setDisplay("zillow", false);
+    const dogwood = "https://www.zillow.com/homedetails/118-Dogwood-Hollow-Rd-Mooresville-NC-28115/54112233_zpid/";
+    const html = `<!doctype html><html><head><script type="application/ld+json">${JSON.stringify({
+      "@type": "SingleFamilyResidence", address: { streetAddress: "118 Dogwood Hollow Rd", addressLocality: "Mooresville", addressRegion: "NC", postalCode: "28115" },
+      offers: { "@type": "Offer", price: 450000 } })}</script><meta property="og:url" content="${dogwood}"><meta property="og:image" content="${zillowPhoto(4)}"></head><body></body></html>`;
+    const transport = vi.fn<typeof fetch>(async () => new Response(html, { status: 200, headers: { "content-type": "text/html" } }));
+    const read = await readForMember(member, { kind: "listing", url: dogwood }, transport);
+    expect(read).toMatchObject({ ok: true, fetched: true, matched: true, imageUrl: null, photoUrls: [] });
+    // A save, here through bulk import, stores no media and leaves the gallery unread (null).
+    expect(await importHomes(member.userId, searchId, dogwood, transport)).toMatchObject({ ok: true, added: 1 });
+    const [z] = await getDb().select().from(homes).where(eq(homes.searchId, searchId));
+    expect([z.imageUrl, z.listingPhotoUrls, z.priceCents]).toEqual([null, null, 45000000]);
+    const backfill = vi.fn<typeof fetch>();
+    expect(await refreshListingPhotos(member.userId, searchId, z.id, backfill)).toEqual({ ok: true, found: false, attempted: false });
+    expect(backfill).not.toHaveBeenCalled();
+  });
+
+  it("Edit facts › Read again stores no media for a display-off site and keeps what was stored", async () => {
+    await importHomes(member.userId, searchId, zillow(14), vi.fn<typeof fetch>(async () => new Response("", { status: 403 })));
+    const [z] = await getDb().select().from(homes).where(eq(homes.searchId, searchId));
+    await getDb().update(homes).set({ imageUrl: zillowPhoto(5), listingPhotoUrls: [zillowPhoto(5)] }).where(eq(homes.id, z.id));
+    await setDisplay("zillow", false);
+    const updated = await updateHome(member.userId, searchId, z.id, { beds: 4 }, { imageUrl: zillowPhoto(6), photoUrls: [zillowPhoto(6), zillowPhoto(7)] });
+    expect(updated).toMatchObject({ ok: true });
+    const [after] = await getDb().select({ imageUrl: homes.imageUrl, photos: homes.listingPhotoUrls, beds: homes.beds }).from(homes).where(eq(homes.id, z.id));
+    expect(after).toEqual({ imageUrl: zillowPhoto(5), photos: [zillowPhoto(5)], beds: 4 });
   });
 });

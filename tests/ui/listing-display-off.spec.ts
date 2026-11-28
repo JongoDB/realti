@@ -1,0 +1,63 @@
+import { eq } from "drizzle-orm";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { getDb } from "../../lib/db/client";
+import { listingSiteControls } from "../../lib/db/schema";
+import { appOrigin } from "./env.mjs";
+import { housePicture } from "./pictures";
+import { seedPhotos } from "./seed-detail";
+import { seedRichHousehold, type SessionCookie } from "./session";
+
+// docs/specs/listing-feed.md § Pre-beta mitigations (RLT-82a-2): a site's display switch off hides
+// its listing photos on the list and the home page; household uploads still show.
+const viewports = { phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } };
+
+async function record(page: Page) {
+  const requested: string[] = [];
+  await page.route("**/*", async (route) => {
+    const url = route.request().url();
+    const host = new URL(url).hostname;
+    if ((host === "127.0.0.1" || host === "localhost") && !url.includes("/api/photos/")) return route.continue();
+    requested.push(url);
+    const picture = housePicture(url);
+    if (picture) return route.fulfill({ status: 200, contentType: "image/jpeg", body: await picture });
+    return route.abort();
+  });
+  return requested;
+}
+async function signInAs(context: BrowserContext, cookie: SessionCookie) {
+  await context.clearCookies();
+  await context.addCookies([{ ...cookie, url: appOrigin, httpOnly: true, sameSite: "Lax", secure: false }]);
+}
+const setZillowDisplay = (on: boolean) => getDb().update(listingSiteControls).set({ displayEnabled: on }).where(eq(listingSiteControls.siteKey, "zillow"));
+
+test.describe("docs/specs/listing-feed.md", () => {
+  test.afterEach(async () => { await setZillowDisplay(true); });
+
+  for (const [size, viewport] of Object.entries(viewports)) {
+    test(`Zillow display off: no Zillow photo is shown or requested; other sites and uploads still show (${size})`, async ({ page, context }, testInfo) => {
+      const rich = await seedRichHousehold();
+      await seedPhotos(rich.homes.dogwood, rich.users.partner, 2);
+      await setZillowDisplay(false);
+      const requested = await record(page);
+      await page.setViewportSize(viewport);
+      await signInAs(context, rich.cookies.buyer);
+
+      await page.goto(`/s/${rich.searchId}`);
+      await page.waitForLoadState("networkidle");
+      await expect(page.locator('img[src*="zillowstatic.com"]')).toHaveCount(0);
+      // Redfin and Realtor.com homes keep their listing photos.
+      await expect(page.locator('img[src*="cdn-redfin.com"], img[src*="rdcpix.com"]').first()).toBeAttached();
+      await page.screenshot({ path: testInfo.outputPath(`display-off-list-${size}.png`) });
+
+      await page.goto(`/s/${rich.searchId}/homes/${rich.homes.dogwood}`);
+      await page.waitForLoadState("networkidle");
+      await expect(page.getByRole("heading", { level: 1, name: "118 Dogwood Hollow Rd" })).toBeVisible();
+      await expect(page.locator('img[src*="zillowstatic.com"]')).toHaveCount(0);
+      // The household's own uploads are never masked.
+      await expect(page.locator('img[src*="/api/photos/"]').first()).toBeAttached();
+      await page.screenshot({ path: testInfo.outputPath(`display-off-home-${size}.png`) });
+
+      expect(requested.filter(url => new URL(url).hostname.endsWith("zillowstatic.com"))).toEqual([]);
+    });
+  }
+});

@@ -38,3 +38,22 @@ export async function siteReadAllowed(site: ListingSiteKey): Promise<boolean> {
     return false;
   }
 }
+
+// The sites whose listing media is hidden (display_enabled false). A missing row, or a store that
+// can't be read, hides that site too. Read once per request and pass the set to the DTO mappers.
+export async function listingDisplayOff(): Promise<ReadonlySet<string>> {
+  try {
+    const rows = await getDb().select({ siteKey: listingSiteControls.siteKey, displayEnabled: listingSiteControls.displayEnabled })
+      .from(listingSiteControls);
+    const on = new Set(rows.filter(row => row.displayEnabled).map(row => row.siteKey));
+    return new Set(listingSiteKeys.filter(site => !on.has(site)));
+  } catch (error) {
+    logEvent({ level: "warn", event: "listing.site_control_unavailable", msg: "listing site control unavailable", code: "display", error });
+    return new Set(listingSiteKeys);
+  }
+}
+
+// One site's display switch, for paths that handle a single listing.
+export async function siteDisplayAllowed(site: ListingSiteKey): Promise<boolean> {
+  return !(await listingDisplayOff()).has(site);
+}

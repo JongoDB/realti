@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { deals, homes, memberships, participants, photos, plans, user } from "@/lib/db/schema";
 import { listingImageUrl } from "@/lib/homes/dto";
+import { listingDisplayOff } from "@/lib/listings/site-controls";
 import type { Source } from "@/lib/listings/parse-url";
 import { countHomes, countSentIntents } from "@/lib/searches/counts";
 
@@ -34,6 +35,7 @@ export async function loadSearchCards(rows: readonly { searchId: string; name: s
     .innerJoin(plans, eq(plans.id, deals.planId))
     .where(and(eq(participants.userId, userId), isNull(participants.removedAt), inArray(plans.searchId, realtorSearchIds)));
   const onDeal = new Set(participation.map(row => row.searchId));
+  const displayOff = await listingDisplayOff();
   return Promise.all(
     rows.map(async (row) => {
       const [homeCount, sentIntentCount, recent, realtors, buyers] = await Promise.all([
@@ -79,7 +81,7 @@ export async function loadSearchCards(rows: readonly { searchId: string; name: s
         return {
           street: home.addressLine?.trim() || home.city || "",
           source,
-          imageUrl: listingImageUrl({ source, imageUrl: home.imageUrl }),
+          imageUrl: listingImageUrl({ source, imageUrl: home.imageUrl }, displayOff),
           cover: cover.get(home.id) ?? null,
         };
       });

@@ -3,7 +3,7 @@ import { reserveListingRead, type ListingLimitFailure } from "../rate-limits";
 import { allowedListingUrl, listingSite, type FetchListingResult } from "./fetch-listing";
 import { parseListingUrl } from "./parse-url";
 import { readListing, type ReadListingResult } from "./read-listing";
-import { siteKeyForUrl, siteReadAllowed } from "./site-controls";
+import { siteDisplayAllowed, siteKeyForUrl, siteReadAllowed } from "./site-controls";
 
 export type MemberListingReadResult = ReadListingResult | ListingLimitFailure;
 export type MemberContainerReadResult = FetchListingResult | ListingLimitFailure;
@@ -42,7 +42,13 @@ export async function readForMember(
   const fetched = await fetchListingPage(request.url.trim(), fetchImpl, timeoutMs);
   // Checked again before the page is used, so a switch turned off mid-read discards it.
   const page = await siteReadAllowed(site) ? fetched : siteOff;
-  return request.kind === "container" ? page : readListing(request.url, page);
+  if (request.kind === "container") return page;
+  const read = readListing(request.url, page);
+  // A site whose display is off contributes no photos or cover to a preview or a save.
+  if (read.ok && read.fetched && (read.imageUrl || read.photoUrls.length) && !await siteDisplayAllowed(site)) {
+    return { ...read, imageUrl: null, photoUrls: [] };
+  }
+  return read;
 }
 
 const maxBytes = 1_500_000;

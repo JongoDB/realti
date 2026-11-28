@@ -3,6 +3,7 @@ import { requireMember, type Role } from "../authz";
 import { getDb } from "../db/client";
 import { homes, offerIntents, photos, user } from "../db/schema";
 import { listingImageUrl, mapInt8 } from "../homes/dto";
+import { listingDisplayOff } from "../listings/site-controls";
 import type { Source } from "../listings/parse-url";
 import { personName } from "../names";
 
@@ -207,6 +208,7 @@ export async function listSearchOffers(
     return [{ row, offer }];
   });
   const homeIds = [...new Set(visible.map((item) => item.offer.homeId))];
+  const displayOff = await listingDisplayOff();
   // The first uploaded photo is the cover, as on the homes list.
   const photoRows =
     homeIds.length === 0
@@ -228,7 +230,7 @@ export async function listSearchOffers(
         ...offer,
         homeLabel: offerHomeLabel(row),
         listPriceCents: mapInt8(row.listPriceCents ?? null),
-        imageUrl: listingImageUrl({ source, imageUrl: row.imageUrl ?? null }),
+        imageUrl: listingImageUrl({ source, imageUrl: row.imageUrl ?? null }, displayOff),
         coverPhotoUrl: cover.get(offer.homeId) ?? null,
         source,
       };

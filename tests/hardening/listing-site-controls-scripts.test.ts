@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { applyListingSiteControlsSchema, applySchemaCli, listingSiteControlsShape, migration } from "../../scripts/apply-listing-site-controls-schema";
-import { parseSwitchArgs, setSiteRead, siteControlCli } from "../../scripts/listing-site-control";
+import { parseSwitchArgs, setSiteRead, setSiteSwitches, siteControlCli } from "../../scripts/listing-site-control";
 import { createTestDatabase } from "../helpers/db-snapshot.mjs";
 
 // docs/specs/listing-feed.md § Pre-beta mitigations (RLT-82a-1): the owner's schema and switch scripts.
@@ -10,7 +10,8 @@ describe("docs/specs/listing-feed.md · listing site controls scripts", () => {
     const fresh = await createTestDatabase();
     try {
       expect(await applyListingSiteControlsSchema(before)).toBe("Listing site controls installed: realtor reads on, redfin reads on, zillow reads on");
-      expect(await setSiteRead(before, { site: "zillow", read: false, reason: "site asked" })).toBe("zillow reads off (revision 2)");
+      expect(await setSiteRead(before, { site: "zillow", read: false, reason: "site asked" })).toBe("zillow reads off, display on (revision 2)");
+      expect(await setSiteSwitches(before, { site: "redfin", display: false, reason: null })).toBe("redfin reads on, display off (revision 2)");
       expect(await applyListingSiteControlsSchema(before)).toBe("Listing site controls already installed; definitions match: realtor reads on, redfin reads on, zillow reads off");
       expect(await applyListingSiteControlsSchema(fresh)).toContain("already installed");
       expect(await listingSiteControlsShape(before)).toEqual(await listingSiteControlsShape(fresh));
@@ -35,6 +36,8 @@ describe("docs/specs/listing-feed.md · listing site controls scripts", () => {
       expect(log.mock.calls[0]?.[0]).toContain("DRY RUN: no connection or writes");
       await siteControlCli(["zillow", "--read", "off"], {});
       expect(log.mock.calls[1]?.[0]).toBe("DRY RUN: no connection or writes. Would set zillow reads off. Add --apply to write.");
+      await siteControlCli(["realtor", "--display", "off", "--read", "on"], {});
+      expect(log.mock.calls[2]?.[0]).toBe("DRY RUN: no connection or writes. Would set realtor reads on, display off. Add --apply to write.");
       await expect(siteControlCli(["zillow", "--read", "off", "--apply"], {})).rejects.toThrow("explicit DATABASE_URL");
       await expect(applySchemaCli(["--apply"], {})).rejects.toThrow("explicit DATABASE_URL");
     } finally { log.mockRestore(); }
@@ -42,7 +45,8 @@ describe("docs/specs/listing-feed.md · listing site controls scripts", () => {
 
   it("accepts only the three sites, on or off, and a bounded reason", () => {
     expect(parseSwitchArgs(["redfin", "--read", "on", "--reason", " back on "])).toEqual({ site: "redfin", read: true, reason: "back on", apply: false });
-    for (const args of [[], ["trulia", "--read", "off"], ["zillow"], ["zillow", "--read", "maybe"], ["zillow", "--read", "off", "--force"]]) {
+    expect(parseSwitchArgs(["zillow", "--display", "off", "--apply"])).toEqual({ site: "zillow", display: false, reason: null, apply: true });
+    for (const args of [[], ["trulia", "--read", "off"], ["zillow"], ["zillow", "--read", "maybe"], ["zillow", "--read", "off", "--force"], ["zillow", "--read", "on", "--read", "off"], ["zillow", "--display", "maybe"]]) {
       expect(() => parseSwitchArgs(args)).toThrow("Usage");
     }
     expect(() => parseSwitchArgs(["zillow", "--read", "off", "--reason", "x".repeat(201)])).toThrow("200 characters");

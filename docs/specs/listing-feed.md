@@ -265,6 +265,18 @@ CI admission covers preview, re-read, containers, candidate pages and backfill. 
 - **Copy:** "Realti isn't reading <Site> links right now. You can still enter the facts yourself." When the address comes from the link, it adds "The address is from the link."
 - **Not in 82a-1:** display-off. 82a-2 enforces it.
 
+**RLT-82a-2, display-off for listing media (added 2026-11-28).**
+- **What's hidden:** while a site's `display_enabled` is off, its listing cover and gallery disappear everywhere they appear: homes list cards and photo counts, home detail and the viewer, search switcher cards, offer thumbnails, and the iPhone API. Every one of those goes through `listingImageUrl` and `listingPhotoUrls` in `lib/homes/dto.ts`, which read the set once per request. A missing row or an unreadable store hides the site.
+- **What's kept:** household uploads show as usual. Stored URLs are kept, so turning display back on restores the photos.
+- **Fresh reads and saves:** a fresh read returns no photos. `saveHome` and Edit facts › Read again store no listing media for that site, leaving the gallery unread (`null`), so the home stays a Get listing photos candidate. Backfill skips such homes and doesn't count them as tried.
+- **Owner switch:** `scripts/listing-site-control.ts <site> --display on|off` sets it.
+- **No-copy proof:** `tests/hardening/listing-photo-no-copy.test.ts` shows that:
+  - listing photo hosts appear only in the allowlist, the URL rewriter, the CSP and E2E fixtures;
+  - Next's image optimizer has no remote hosts, and nothing uses `next/image`;
+  - only household uploads write photo bytes;
+  - a read, a save and a backfill request only the listing page.
+- **82a-2b (next):** hiding facts whose RLT-32 provenance is `listing`. With `LISTING_PROVENANCE_ENABLED` off, every fact is labelled the household's, so none are hidden; household work is never relabelled.
+
 ### Public page
 
 Add an app footer linking **`/listing-data`**, also linked from source disclosures. Publish only after contact configuration, LEGAL and RLT-122 gates. Exact copy:
