@@ -1,0 +1,785 @@
+{
+  "relations": [
+    {
+      "table_name": "document_files",
+      "kind": "r",
+      "persistence": "p",
+      "row_security": false,
+      "force_row_security": false
+    },
+    {
+      "table_name": "document_objects",
+      "kind": "r",
+      "persistence": "p",
+      "row_security": false,
+      "force_row_security": false
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "kind": "r",
+      "persistence": "p",
+      "row_security": false,
+      "force_row_security": false
+    },
+    {
+      "table_name": "document_uploads",
+      "kind": "r",
+      "persistence": "p",
+      "row_security": false,
+      "force_row_security": false
+    }
+  ],
+  "columns": [
+    {
+      "table_name": "document_files",
+      "column_name": "document_id",
+      "type": "uuid",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_files",
+      "column_name": "object_id",
+      "type": "uuid",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_files",
+      "column_name": "source_document_id",
+      "type": "uuid",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_files",
+      "column_name": "deal_id",
+      "type": "uuid",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_files",
+      "column_name": "check_version",
+      "type": "text",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_files",
+      "column_name": "blocked_at",
+      "type": "timestamp with time zone",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_files",
+      "column_name": "block_code",
+      "type": "text",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_files",
+      "column_name": "created_at",
+      "type": "timestamp with time zone",
+      "required": true,
+      "default_value": "now()",
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_objects",
+      "column_name": "id",
+      "type": "uuid",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_objects",
+      "column_name": "plan_id",
+      "type": "uuid",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_objects",
+      "column_name": "locator",
+      "type": "text",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_objects",
+      "column_name": "upload_id",
+      "type": "uuid",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_objects",
+      "column_name": "uploaded_at",
+      "type": "timestamp with time zone",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_objects",
+      "column_name": "sha256",
+      "type": "text",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_objects",
+      "column_name": "mime_type",
+      "type": "text",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_objects",
+      "column_name": "byte_size",
+      "type": "bigint",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_objects",
+      "column_name": "page_count",
+      "type": "integer",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_objects",
+      "column_name": "check_version",
+      "type": "text",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_objects",
+      "column_name": "verified_at",
+      "type": "timestamp with time zone",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_objects",
+      "column_name": "state",
+      "type": "text",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_objects",
+      "column_name": "created_at",
+      "type": "timestamp with time zone",
+      "required": true,
+      "default_value": "now()",
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "column_name": "id",
+      "type": "uuid",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "column_name": "operation",
+      "type": "text",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "column_name": "mutation_id",
+      "type": "uuid",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "column_name": "plan_id",
+      "type": "uuid",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "column_name": "object_id",
+      "type": "uuid",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "column_name": "disposal_locator",
+      "type": "text",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "column_name": "storage_bytes",
+      "type": "bigint",
+      "required": true,
+      "default_value": "0",
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "column_name": "store_read_bytes",
+      "type": "bigint",
+      "required": true,
+      "default_value": "0",
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "column_name": "browser_bytes",
+      "type": "bigint",
+      "required": true,
+      "default_value": "0",
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "column_name": "origin_transfer_bytes",
+      "type": "bigint",
+      "required": true,
+      "default_value": "0",
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "column_name": "simple_ops",
+      "type": "integer",
+      "required": true,
+      "default_value": "0",
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "column_name": "advanced_ops",
+      "type": "integer",
+      "required": true,
+      "default_value": "0",
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "column_name": "outcome",
+      "type": "text",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "column_name": "created_at",
+      "type": "timestamp with time zone",
+      "required": true,
+      "default_value": "now()",
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "column_name": "settled_at",
+      "type": "timestamp with time zone",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_uploads",
+      "column_name": "id",
+      "type": "uuid",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_uploads",
+      "column_name": "document_id",
+      "type": "uuid",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_uploads",
+      "column_name": "plan_id",
+      "type": "uuid",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_uploads",
+      "column_name": "deal_id",
+      "type": "uuid",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_uploads",
+      "column_name": "uploader_user_id",
+      "type": "text",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_uploads",
+      "column_name": "object_path",
+      "type": "text",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_uploads",
+      "column_name": "declared_size",
+      "type": "integer",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_uploads",
+      "column_name": "category",
+      "type": "text",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_uploads",
+      "column_name": "confirmation_version",
+      "type": "text",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_uploads",
+      "column_name": "confirmed_at",
+      "type": "timestamp with time zone",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_uploads",
+      "column_name": "state",
+      "type": "text",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_uploads",
+      "column_name": "token_issued_at",
+      "type": "timestamp with time zone",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_uploads",
+      "column_name": "token_expires_at",
+      "type": "timestamp with time zone",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_uploads",
+      "column_name": "uploaded_at",
+      "type": "timestamp with time zone",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_uploads",
+      "column_name": "lease_until",
+      "type": "timestamp with time zone",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_uploads",
+      "column_name": "attempt_id",
+      "type": "uuid",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_uploads",
+      "column_name": "outcome",
+      "type": "text",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_uploads",
+      "column_name": "completed_at",
+      "type": "timestamp with time zone",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "document_uploads",
+      "column_name": "created_at",
+      "type": "timestamp with time zone",
+      "required": true,
+      "default_value": "now()",
+      "identity": "",
+      "generated": ""
+    }
+  ],
+  "constraints": [
+    {
+      "table_name": "document_files",
+      "name": "document_files_block_chk",
+      "kind": "c",
+      "definition": "CHECK (((blocked_at IS NULL) = (block_code IS NULL)))",
+      "validated": true
+    },
+    {
+      "table_name": "document_files",
+      "name": "document_files_deal_id_deals_id_fk",
+      "kind": "f",
+      "definition": "FOREIGN KEY (deal_id) REFERENCES deals(id) ON DELETE SET NULL",
+      "validated": true
+    },
+    {
+      "table_name": "document_files",
+      "name": "document_files_document_id_documents_id_fk",
+      "kind": "f",
+      "definition": "FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE",
+      "validated": true
+    },
+    {
+      "table_name": "document_files",
+      "name": "document_files_object_id_document_objects_id_fk",
+      "kind": "f",
+      "definition": "FOREIGN KEY (object_id) REFERENCES document_objects(id)",
+      "validated": true
+    },
+    {
+      "table_name": "document_files",
+      "name": "document_files_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (document_id)",
+      "validated": true
+    },
+    {
+      "table_name": "document_objects",
+      "name": "document_objects_available_chk",
+      "kind": "c",
+      "definition": "CHECK (((state <> 'available'::text) OR ((sha256 IS NOT NULL) AND (mime_type = 'application/pdf'::text) AND (byte_size > 0) AND ((page_count >= 1) AND (page_count <= 200)) AND (verified_at IS NOT NULL))))",
+      "validated": true
+    },
+    {
+      "table_name": "document_objects",
+      "name": "document_objects_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (id)",
+      "validated": true
+    },
+    {
+      "table_name": "document_objects",
+      "name": "document_objects_sha_chk",
+      "kind": "c",
+      "definition": "CHECK (((sha256 IS NULL) OR (sha256 ~ '^[0-9a-f]{64}$'::text)))",
+      "validated": true
+    },
+    {
+      "table_name": "document_objects",
+      "name": "document_objects_state_chk",
+      "kind": "c",
+      "definition": "CHECK ((state = ANY (ARRAY['quarantined'::text, 'available'::text, 'disposal_pending'::text, 'deleting'::text, 'disposed'::text])))",
+      "validated": true
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "name": "document_storage_reservations_bytes_chk",
+      "kind": "c",
+      "definition": "CHECK ((LEAST(storage_bytes, store_read_bytes, browser_bytes, origin_transfer_bytes, (simple_ops)::bigint, (advanced_ops)::bigint) >= 0))",
+      "validated": true
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "name": "document_storage_reservations_operation_chk",
+      "kind": "c",
+      "definition": "CHECK ((operation = ANY (ARRAY['upload'::text, 'verify'::text, 'read'::text, 'page_read'::text, 'delete'::text])))",
+      "validated": true
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "name": "document_storage_reservations_outcome_chk",
+      "kind": "c",
+      "definition": "CHECK ((outcome = ANY (ARRAY['reserved'::text, 'succeeded'::text, 'failed'::text, 'uncertain'::text, 'released'::text])))",
+      "validated": true
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "name": "document_storage_reservations_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (id)",
+      "validated": true
+    },
+    {
+      "table_name": "document_uploads",
+      "name": "document_uploads_category_chk",
+      "kind": "c",
+      "definition": "CHECK ((category = ANY (ARRAY['preapproval_letter'::text, 'buyer_agreement'::text, 'purchase_contract'::text, 'disclosure'::text, 'hoa_package'::text, 'condo_package'::text, 'inspection_report'::text, 'loan_estimate'::text, 'closing_disclosure'::text])))",
+      "validated": true
+    },
+    {
+      "table_name": "document_uploads",
+      "name": "document_uploads_document_id_documents_id_fk",
+      "kind": "f",
+      "definition": "FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE SET NULL",
+      "validated": true
+    },
+    {
+      "table_name": "document_uploads",
+      "name": "document_uploads_outcome_chk",
+      "kind": "c",
+      "definition": "CHECK (((outcome IS NULL) OR (char_length(outcome) <= 64)))",
+      "validated": true
+    },
+    {
+      "table_name": "document_uploads",
+      "name": "document_uploads_path_chk",
+      "kind": "c",
+      "definition": "CHECK ((object_path ~ '^documents/[0-9a-f-]{36}/[0-9a-f-]{36}\\.pdf$'::text))",
+      "validated": true
+    },
+    {
+      "table_name": "document_uploads",
+      "name": "document_uploads_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (id)",
+      "validated": true
+    },
+    {
+      "table_name": "document_uploads",
+      "name": "document_uploads_size_chk",
+      "kind": "c",
+      "definition": "CHECK (((declared_size >= 1) AND (declared_size <= 20971520)))",
+      "validated": true
+    },
+    {
+      "table_name": "document_uploads",
+      "name": "document_uploads_state_chk",
+      "kind": "c",
+      "definition": "CHECK ((state = ANY (ARRAY['prepared'::text, 'token_issued'::text, 'uploaded'::text, 'checking'::text, 'available'::text, 'rejected'::text, 'expired'::text])))",
+      "validated": true
+    },
+    {
+      "table_name": "document_uploads",
+      "name": "document_uploads_uploader_user_id_user_id_fk",
+      "kind": "f",
+      "definition": "FOREIGN KEY (uploader_user_id) REFERENCES \"user\"(id) ON DELETE SET NULL",
+      "validated": true
+    }
+  ],
+  "indexes": [
+    {
+      "table_name": "document_files",
+      "name": "document_files_deal_copy_uidx",
+      "definition": "CREATE UNIQUE INDEX document_files_deal_copy_uidx ON public.document_files USING btree (source_document_id, deal_id) WHERE (source_document_id IS NOT NULL)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "document_files",
+      "name": "document_files_object_idx",
+      "definition": "CREATE INDEX document_files_object_idx ON public.document_files USING btree (object_id)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "document_files",
+      "name": "document_files_pkey",
+      "definition": "CREATE UNIQUE INDEX document_files_pkey ON public.document_files USING btree (document_id)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "document_objects",
+      "name": "document_objects_locator_uidx",
+      "definition": "CREATE UNIQUE INDEX document_objects_locator_uidx ON public.document_objects USING btree (locator)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "document_objects",
+      "name": "document_objects_pkey",
+      "definition": "CREATE UNIQUE INDEX document_objects_pkey ON public.document_objects USING btree (id)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "document_objects",
+      "name": "document_objects_plan_idx",
+      "definition": "CREATE INDEX document_objects_plan_idx ON public.document_objects USING btree (plan_id)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "document_objects",
+      "name": "document_objects_upload_uidx",
+      "definition": "CREATE UNIQUE INDEX document_objects_upload_uidx ON public.document_objects USING btree (upload_id)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "name": "document_storage_reservations_created_idx",
+      "definition": "CREATE INDEX document_storage_reservations_created_idx ON public.document_storage_reservations USING btree (created_at)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "name": "document_storage_reservations_mutation_uidx",
+      "definition": "CREATE UNIQUE INDEX document_storage_reservations_mutation_uidx ON public.document_storage_reservations USING btree (mutation_id, operation)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "name": "document_storage_reservations_pkey",
+      "definition": "CREATE UNIQUE INDEX document_storage_reservations_pkey ON public.document_storage_reservations USING btree (id)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "document_storage_reservations",
+      "name": "document_storage_reservations_plan_idx",
+      "definition": "CREATE INDEX document_storage_reservations_plan_idx ON public.document_storage_reservations USING btree (plan_id)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "document_uploads",
+      "name": "document_uploads_one_active_uidx",
+      "definition": "CREATE UNIQUE INDEX document_uploads_one_active_uidx ON public.document_uploads USING btree (document_id) WHERE (state = ANY (ARRAY['prepared'::text, 'token_issued'::text, 'uploaded'::text, 'checking'::text]))",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "document_uploads",
+      "name": "document_uploads_path_uidx",
+      "definition": "CREATE UNIQUE INDEX document_uploads_path_uidx ON public.document_uploads USING btree (object_path)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "document_uploads",
+      "name": "document_uploads_pkey",
+      "definition": "CREATE UNIQUE INDEX document_uploads_pkey ON public.document_uploads USING btree (id)",
+      "valid": true,
+      "ready": true
+    },
+    {
+      "table_name": "document_uploads",
+      "name": "document_uploads_plan_idx",
+      "definition": "CREATE INDEX document_uploads_plan_idx ON public.document_uploads USING btree (plan_id)",
+      "valid": true,
+      "ready": true
+    }
+  ]
+}

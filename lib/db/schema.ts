@@ -1832,3 +1832,102 @@ export const ruleCorrections = pgTable("rule_corrections", {
   index("rule_corrections_submitter_idx").on(t.submitterId, t.createdAt),
   check("rule_corrections_valid", sql`${t.revision}>0 AND (${t.submitterAttribution}='erased' OR (${t.submitterRole} IS NOT NULL AND ${t.field} IS NOT NULL)) AND ${t.submitterRole} IN ('realtor','agent','attorney','owner') AND ${t.category} IN ('wording','applicability','deadline','tax_or_fee','source_or_status') AND ${t.state} IN ('pending','resolved','dismissed') AND ${t.submitterAttribution} IN ('recorded','erased','not_recorded') AND ${t.resolvedAttribution} IN ('recorded','erased','not_recorded')`),
 ]);
+
+// docs/specs/documents.md § Data, disposal and TRUST seams (RLT-60a). Upload intents, stored
+// objects, file references and the DOCS storage ledger. Plan and scope are snapshots, not cascading
+// keys, so disposal data survives a parent's deletion. No filenames, content or credentials.
+const documentCategories = sql`('preapproval_letter','buyer_agreement','purchase_contract','disclosure','hoa_package','condo_package','inspection_report','loan_estimate','closing_disclosure')`;
+export const documentUploadStates = ["prepared", "token_issued", "uploaded", "checking", "available", "rejected", "expired"] as const;
+export const documentUploads = pgTable("document_uploads", {
+  id: uuid("id").primaryKey(),
+  documentId: uuid("document_id").references(() => documents.id, { onDelete: "set null" }),
+  planId: uuid("plan_id").notNull(),
+  dealId: uuid("deal_id"),
+  uploaderUserId: text("uploader_user_id").references(() => user.id, { onDelete: "set null" }),
+  objectPath: text("object_path").notNull(),
+  declaredSize: integer("declared_size").notNull(),
+  category: text("category").notNull(),
+  confirmationVersion: text("confirmation_version").notNull(),
+  confirmedAt: timestamp("confirmed_at", { withTimezone: true, mode: "date" }).notNull(),
+  state: text("state").notNull(),
+  tokenIssuedAt: timestamp("token_issued_at", { withTimezone: true, mode: "date" }),
+  tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true, mode: "date" }),
+  uploadedAt: timestamp("uploaded_at", { withTimezone: true, mode: "date" }),
+  leaseUntil: timestamp("lease_until", { withTimezone: true, mode: "date" }),
+  attemptId: uuid("attempt_id"),
+  outcome: text("outcome"),
+  completedAt: timestamp("completed_at", { withTimezone: true, mode: "date" }),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+}, t => [
+  uniqueIndex("document_uploads_path_uidx").on(t.objectPath),
+  uniqueIndex("document_uploads_one_active_uidx").on(t.documentId).where(sql`${t.state} in ('prepared','token_issued','uploaded','checking')`),
+  index("document_uploads_plan_idx").on(t.planId),
+  check("document_uploads_state_chk", sql`${t.state} in ('prepared','token_issued','uploaded','checking','available','rejected','expired')`),
+  check("document_uploads_category_chk", sql`${t.category} in ${documentCategories}`),
+  check("document_uploads_size_chk", sql`${t.declaredSize} between 1 and 20971520`),
+  check("document_uploads_path_chk", sql`${t.objectPath} ~ '^documents/[0-9a-f-]{36}/[0-9a-f-]{36}\\.pdf$'`),
+  check("document_uploads_outcome_chk", sql`${t.outcome} is null or char_length(${t.outcome}) <= 64`),
+]);
+
+export const documentObjects = pgTable("document_objects", {
+  id: uuid("id").primaryKey(),
+  planId: uuid("plan_id").notNull(),
+  locator: text("locator").notNull(),
+  uploadId: uuid("upload_id").notNull(),
+  uploadedAt: timestamp("uploaded_at", { withTimezone: true, mode: "date" }).notNull(),
+  sha256: text("sha256"),
+  mimeType: text("mime_type"),
+  byteSize: bigint("byte_size", { mode: "number" }),
+  pageCount: integer("page_count"),
+  checkVersion: text("check_version"),
+  verifiedAt: timestamp("verified_at", { withTimezone: true, mode: "date" }),
+  state: text("state").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+}, t => [
+  uniqueIndex("document_objects_locator_uidx").on(t.locator),
+  uniqueIndex("document_objects_upload_uidx").on(t.uploadId),
+  index("document_objects_plan_idx").on(t.planId),
+  check("document_objects_state_chk", sql`${t.state} in ('quarantined','available','disposal_pending','deleting','disposed')`),
+  check("document_objects_sha_chk", sql`${t.sha256} is null or ${t.sha256} ~ '^[0-9a-f]{64}$'`),
+  check("document_objects_available_chk", sql`${t.state} <> 'available' or (${t.sha256} is not null and ${t.mimeType} = 'application/pdf' and ${t.byteSize} > 0 and ${t.pageCount} between 1 and 200 and ${t.verifiedAt} is not null)`),
+]);
+
+export const documentFiles = pgTable("document_files", {
+  documentId: uuid("document_id").primaryKey().references(() => documents.id, { onDelete: "cascade" }),
+  objectId: uuid("object_id").notNull().references(() => documentObjects.id),
+  sourceDocumentId: uuid("source_document_id"),
+  dealId: uuid("deal_id").references(() => deals.id, { onDelete: "set null" }),
+  checkVersion: text("check_version").notNull(),
+  blockedAt: timestamp("blocked_at", { withTimezone: true, mode: "date" }),
+  blockCode: text("block_code"),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+}, t => [
+  index("document_files_object_idx").on(t.objectId),
+  uniqueIndex("document_files_deal_copy_uidx").on(t.sourceDocumentId, t.dealId).where(sql`${t.sourceDocumentId} is not null`),
+  check("document_files_block_chk", sql`(${t.blockedAt} is null) = (${t.blockCode} is null)`),
+]);
+
+export const documentStorageReservations = pgTable("document_storage_reservations", {
+  id: uuid("id").primaryKey(),
+  operation: text("operation").notNull(),
+  mutationId: uuid("mutation_id").notNull(),
+  planId: uuid("plan_id"),
+  objectId: uuid("object_id"),
+  disposalLocator: text("disposal_locator"),
+  storageBytes: bigint("storage_bytes", { mode: "number" }).notNull().default(0),
+  storeReadBytes: bigint("store_read_bytes", { mode: "number" }).notNull().default(0),
+  browserBytes: bigint("browser_bytes", { mode: "number" }).notNull().default(0),
+  originTransferBytes: bigint("origin_transfer_bytes", { mode: "number" }).notNull().default(0),
+  simpleOps: integer("simple_ops").notNull().default(0),
+  advancedOps: integer("advanced_ops").notNull().default(0),
+  outcome: text("outcome").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  settledAt: timestamp("settled_at", { withTimezone: true, mode: "date" }),
+}, t => [
+  uniqueIndex("document_storage_reservations_mutation_uidx").on(t.mutationId, t.operation),
+  index("document_storage_reservations_created_idx").on(t.createdAt),
+  index("document_storage_reservations_plan_idx").on(t.planId),
+  check("document_storage_reservations_operation_chk", sql`${t.operation} in ('upload','verify','read','page_read','delete')`),
+  check("document_storage_reservations_outcome_chk", sql`${t.outcome} in ('reserved','succeeded','failed','uncertain','released')`),
+  check("document_storage_reservations_bytes_chk", sql`least(${t.storageBytes}, ${t.storeReadBytes}, ${t.browserBytes}, ${t.originTransferBytes}, ${t.simpleOps}, ${t.advancedOps}) >= 0`),
+]);

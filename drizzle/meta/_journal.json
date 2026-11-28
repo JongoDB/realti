@@ -176,6 +176,13 @@
       "when": 1795684412167,
       "tag": "0024_natural_mephistopheles",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795886649318,
+      "tag": "0025_document_byte_protocol",
+      "breakpoints": true
     }
   ]
 }

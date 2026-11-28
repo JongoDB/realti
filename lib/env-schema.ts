@@ -72,6 +72,9 @@ export const envSchema = z.object({
   AUTH_RESEND_KEY: optionalBlank,
   EMAIL_FROM: optionalBlank,
   BLOB_READ_WRITE_TOKEN: optionalBlank,
+  // docs/specs/documents.md § Storage at $0: a private store separate from photos, server-only.
+  DOCS_BLOB_READ_WRITE_TOKEN: optionalBlank,
+  DOCS_UPLOADS_ENABLED: z.string().optional(),
   NEXT_PUBLIC_SENTRY_DSN: optionalBlank,
   MAIL_HASH_KEY: optionalBlank,
   MAIL_UNSUBSCRIBE_KEY: optionalBlank,
@@ -119,6 +122,10 @@ export const envSchema = z.object({
   }
   if (values.RULES_PRIVATE_USE_SEARCH_ID !== undefined && !z.uuid().safeParse(values.RULES_PRIVATE_USE_SEARCH_ID).success) issue("RULES_PRIVATE_USE_SEARCH_ID", "must be a UUID when provided");
   if (values.LISTING_PROVENANCE_ENABLED !== undefined && !["true", "false"].includes(values.LISTING_PROVENANCE_ENABLED)) issue("LISTING_PROVENANCE_ENABLED", "must be true or false");
+  if (values.DOCS_UPLOADS_ENABLED !== undefined && !["true", "false"].includes(values.DOCS_UPLOADS_ENABLED)) issue("DOCS_UPLOADS_ENABLED", "must be true or false");
+  // Never fall back to the photo store or a public one: deployed uploads need their own private store.
+  if (deployed && values.DOCS_UPLOADS_ENABLED === "true" && !values.DOCS_BLOB_READ_WRITE_TOKEN) issue("DOCS_BLOB_READ_WRITE_TOKEN", "is required when DOCS_UPLOADS_ENABLED is true");
+  if (values.DOCS_BLOB_READ_WRITE_TOKEN && values.DOCS_BLOB_READ_WRITE_TOKEN === values.BLOB_READ_WRITE_TOKEN) issue("DOCS_BLOB_READ_WRITE_TOKEN", "must be a separate store from photos");
   if (deployed && values.E2E !== undefined) issue("E2E", "is local only; VERCEL_ENV must be unset");
   if (values.E2E === "1" && !deployed) {
     try { assertLocalE2E(values); } catch { issue("E2E", "requires loopback DATABASE_URL and BETTER_AUTH_URL"); }
@@ -132,6 +139,7 @@ export const envSchema = z.object({
   mailTransport: values.VERCEL_ENV !== undefined || values.AUTH_RESEND_KEY ? "resend" as const : "memory" as const,
   localE2E: values.E2E === "1" && values.VERCEL_ENV === undefined,
   LISTING_PROVENANCE_ENABLED: values.LISTING_PROVENANCE_ENABLED === "true",
+  DOCS_UPLOADS_ENABLED: values.DOCS_UPLOADS_ENABLED === "true",
   TRUST_DELETION_ENABLED: values.TRUST_DELETION_ENABLED === "true",
   TRUST_CLEANUP_ENABLED: values.TRUST_CLEANUP_ENABLED === "true",
   RULES_LIVE_ENABLED: values.RULES_LIVE_ENABLED === "true",

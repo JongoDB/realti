@@ -6,7 +6,7 @@ import { eq, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import type { PGlite } from "@electric-sql/pglite";
 import * as schema from "@/lib/db/schema";
-import { homes, memberships, participants, plans, planEvents, planStepOrigins, searches, ruleSources, ruleSourceSnapshots, ruleVersionSources, stateRules, stateRuleVersions, statePackReleases, steps, user } from "@/lib/db/schema";
+import { documents, homes, memberships, participants, plans, planEvents, planStepOrigins, searches, ruleSources, ruleSourceSnapshots, ruleVersionSources, stateRules, stateRuleVersions, statePackReleases, steps, user } from "@/lib/db/schema";
 import { setTestDb, type AppDatabase } from "@/lib/db/client";
 import { createStep, transitionStep, updateStep } from "@/lib/steps/commands";
 import { createDeal, closeDeal, terminateDeal } from "@/lib/deals/commands";
@@ -553,9 +553,13 @@ describe("docs/specs/plan.md — household screen and identity-free previews", (
     if (!step) throw new Error("Expected generated task");
     expect(await read.readPlanStepDetail(f.people.buyer, f.search.id, step.id)).toMatchObject({ ok: true, row: { origin: { requiredDocumentCode: code } }, requiredDocumentRole: "title company" });
     const metadata = await createDocument(f.people.buyer, f.search.id, { type: "buyer_agreement", title: "Agreement metadata" });
-    const wrongType = await createDocument(f.people.buyer, f.search.id, { type: "purchase_contract", title: "Other document", storageRef: "PRIVATE-OTHER-FILE-LOCATOR" });
-    const file = await createDocument(f.people.buyer, f.search.id, { type: "buyer_agreement", title: "Referenced agreement", storageRef: "PRIVATE-AGREEMENT-FILE-LOCATOR" });
+    const wrongType = await createDocument(f.people.buyer, f.search.id, { type: "purchase_contract", title: "Other document" });
+    const file = await createDocument(f.people.buyer, f.search.id, { type: "buyer_agreement", title: "Referenced agreement" });
     if (!metadata.ok || !wrongType.ok || !file.ok) throw new Error("Expected document metadata");
+    // Commands no longer accept storage fields (docs/specs/documents.md, RLT-60a); publication writes
+    // them. The fixture stands in for a published file by writing the stored locator directly.
+    await f.db.update(documents).set({ storageRef: "PRIVATE-OTHER-FILE-LOCATOR" }).where(eq(documents.id, wrongType.documentId));
+    await f.db.update(documents).set({ storageRef: "PRIVATE-AGREEMENT-FILE-LOCATOR" }).where(eq(documents.id, file.documentId));
     expect(await attachDocument(f.people.buyer, f.search.id, step.id, metadata.documentId)).toMatchObject({ ok: true });
     expect(await attachDocument(f.people.buyer, f.search.id, step.id, wrongType.documentId)).toMatchObject({ ok: true });
     let detail = await read.readPlanStepDetail(f.people.buyer, f.search.id, step.id);
