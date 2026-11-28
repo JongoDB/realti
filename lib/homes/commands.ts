@@ -36,7 +36,8 @@ import {
   type VoteView,
 } from "./collaborate";
 import { readHomeOffers, type OfferIntentView } from "../offers/read";
-import { listingImageUrl, listingPhotoUrls, mapHomeFacts, userProvenance } from "./dto";
+import { listingDisplayOff } from "../listings/site-controls";
+import { listingImageUrl, listingPhotosHidden, listingPhotoUrls, mapHomeFacts, userProvenance } from "./dto";
 import { cardPhotoCap, listingPhotos, type UploadedPhoto } from "./gallery";
 import { listingSources } from "./listing-photos";
 
@@ -119,6 +120,8 @@ export type HomeDetail = {
   imageUrl: string | null;
   // The listing's photos in site order (docs/specs/listing-gallery.md); the first is imageUrl.
   listingPhotoUrls: string[];
+  // Stored listing photos hidden because their site's display is off (RLT-82a-2).
+  listingPhotosHidden: boolean;
   jurisdictions: Jurisdictions;
   facts: {
     addressLine: string | null;
@@ -199,6 +202,8 @@ export type HomeListItem = {
   // cards), and how many the home has.
   listingPhotoUrls: string[];
   listingPhotoCount: number;
+  // Stored listing photos hidden because their site's display is off (RLT-82a-2).
+  listingPhotosHidden: boolean;
   // A listing-site home whose gallery was never read: what Get listing photos tries.
   missingListingPhotos: boolean;
   // The household's uploads that fit on the card after the listing photos (12 in all), and how many
@@ -591,8 +596,11 @@ export async function saveHome(
   // A posted image and gallery are user-controlled. A URL the allowlist refuses is dropped, not an
   // error. Only a read posts a gallery, and a gallery with photos sets the cover to its first
   // (docs/specs/listing-gallery.md § Store).
-  const gallery = acceptListingPhotoUrls(input.photoUrls, parsed.source);
-  const imageUrl = gallery?.[0] ?? acceptListingImageUrl(input.imageUrl, parsed.source);
+  // While the site's display is off, no listing media is stored at all: the gallery stays null, so
+  // the home remains a Get listing photos candidate (docs/specs/listing-feed.md § Pre-beta mitigations).
+  const mediaOff = (await listingDisplayOff()).has(parsed.source);
+  const gallery = mediaOff ? null : acceptListingPhotoUrls(input.photoUrls, parsed.source);
+  const imageUrl = mediaOff ? null : gallery?.[0] ?? acceptListingImageUrl(input.imageUrl, parsed.source);
   const saved = await getDb().transaction(async (tx) => {
     await captureBarrier(tx);
     if (!await lockSearchFence(tx, access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
@@ -697,6 +705,8 @@ export async function updateHome(
   const normalized = normalizeHomeFacts(patch);
   if (!normalized.ok) return normalized;
   const facts = normalized.facts;
+  // Read before the transaction; a re-read never stores media for a display-off site.
+  const displayOff = reread ? await listingDisplayOff() : new Set<string>();
   const result = await getDb().transaction(async tx => {
     const capture = await captureBarrier(tx);
     if (!await lockSearchFence(tx, access.userId, searchId)) return { ok: false as const, code: "not_found" as const };
@@ -732,9 +742,10 @@ export async function updateHome(
     const materialChange = Object.keys(changes).length > 0;
     if (JSON.stringify(provenance) !== JSON.stringify(row.fieldProvenance)) changes.fieldProvenance = provenance;
     // Origin metadata alone is not a photo re-read. Empty listing galleries retain the cover.
-    const nextGallery = reread && Object.prototype.hasOwnProperty.call(reread, "photoUrls")
+    const mediaOff = displayOff.has(row.source);
+    const nextGallery = !mediaOff && reread && Object.prototype.hasOwnProperty.call(reread, "photoUrls")
       ? acceptListingPhotoUrls(reread.photoUrls, row.source as Source) : null;
-    const nextImage = nextGallery?.[0] ?? (reread ? acceptListingImageUrl(reread.imageUrl, row.source as Source) : null);
+    const nextImage = mediaOff ? null : nextGallery?.[0] ?? (reread ? acceptListingImageUrl(reread.imageUrl, row.source as Source) : null);
     if (nextGallery && JSON.stringify(nextGallery) !== JSON.stringify(row.listingPhotoUrls)) changes.listingPhotoUrls = nextGallery;
     if (nextImage && nextImage !== row.imageUrl) changes.imageUrl = nextImage;
     const nextAddress = { addressLine: row.addressLine, city: row.city, state: row.state, zip: row.zip, ...changes };
@@ -836,7 +847,7 @@ export async function getHome(actorUserId: string | null, searchId: string, home
   if (!access.ok) return access;
   const row = await loadHome(searchId, homeId);
   if (!row) return { ok: false as const, code: "not_found" as const };
-  const [photoRows, collaboration, offers, savedBrief, added, rules] = await Promise.all([
+  const [photoRows, collaboration, offers, savedBrief, added, rules, displayOff] = await Promise.all([
     getDb()
       .select({
         id: photos.id,
@@ -859,6 +870,7 @@ export async function getHome(actorUserId: string | null, searchId: string, home
     readRenderBrief(searchId),
     loadAdded(searchId, row.savedByUserId, row.createdAt),
     readCriteria(searchId),
+    listingDisplayOff(),
   ]);
   const facts = mapHomeFacts(row);
   const traits = storedTraits(row.traitFacts);
@@ -870,8 +882,9 @@ export async function getHome(actorUserId: string | null, searchId: string, home
     sourceUrl: row.sourceUrl,
     canonicalUrl: row.canonicalUrl,
     displayHost: displayHostFor(row.source as Source, row.canonicalUrl),
-    imageUrl: listingImageUrl(row),
-    listingPhotoUrls: listingPhotoUrls(row),
+    imageUrl: listingImageUrl(row, displayOff),
+    listingPhotoUrls: listingPhotoUrls(row, displayOff),
+    listingPhotosHidden: listingPhotosHidden(row, displayOff),
     facts,
     jurisdictions: currentJurisdictions(row),
     traits,
@@ -907,6 +920,7 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
     .where(and(eq(homes.searchId, searchId), sql`exists (select 1 from searches where id = ${searchId}::uuid and deletion_request_id is null)`))
     .orderBy(desc(homes.createdAt));
   const ids = rows.map((row) => row.id);
+  const displayOff = await listingDisplayOff();
   // Window aggregates retain totals and the cover while limiting payloads to visible card slots.
   const ranked = getDb().select({
     id: photos.id, homeId: photos.homeId, position: photos.position, uploadedByUserId: photos.uploadedByUserId,
@@ -914,7 +928,7 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
     rank: sql<number>`row_number() over (partition by ${photos.homeId} order by ${photos.position})`.as("rank"),
   }).from(photos).where(and(inArray(photos.homeId, ids), sql`exists (select 1 from searches where id = ${searchId}::uuid and deletion_request_id is null)`)).as("ranked_photos");
   const slots = sql`case ${ranked.homeId} ${sql.join(rows.map(row => {
-    const room = Math.max(1, cardPhotoCap - listingPhotos({ imageUrl: listingImageUrl(row), listingPhotoUrls: listingPhotoUrls(row) }).length);
+    const room = Math.max(1, cardPhotoCap - listingPhotos({ imageUrl: listingImageUrl(row, displayOff), listingPhotoUrls: listingPhotoUrls(row, displayOff) }).length);
     return sql`when ${row.id}::uuid then ${room}`;
   }), sql` `)} else 1 end`;
   const canRemoveHomes = access.role === "buyer" || access.role === "partner";
@@ -968,8 +982,8 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
     const vote = voteInfo?.myVote ?? null;
     const person = people.get(row.savedByUserId);
     const membership = memberByUser.get(row.savedByUserId);
-    const gallery = listingPhotoUrls(row);
-    const imageUrl = listingImageUrl(row);
+    const gallery = listingPhotoUrls(row, displayOff);
+    const imageUrl = listingImageUrl(row, displayOff);
     // The card shows 12 photos, listing photos first, so only the uploads that fit are sent.
     const uploads = uploadsByHome.get(row.id) ?? [];
     const room = Math.max(0, cardPhotoCap - listingPhotos({ imageUrl, listingPhotoUrls: gallery }).length);
@@ -999,6 +1013,7 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
       displayHost: displayHostFor(row.source as Source, row.canonicalUrl),
       imageUrl,
       listingPhotoUrls: gallery.slice(0, cardPhotoCap),
+      listingPhotosHidden: listingPhotosHidden(row, displayOff),
       listingPhotoCount: gallery.length,
       missingListingPhotos: row.listingPhotoUrls == null && readSources.includes(row.source),
       uploadedPhotos,

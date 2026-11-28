@@ -57,6 +57,7 @@ export type CardHome = Pick<
   | "imageUrl"
   | "listingPhotoUrls"
   | "listingPhotoCount"
+  | "listingPhotosHidden"
   | "uploadedPhotos"
   | "uploadedPhotoCount"
   | "fit"
@@ -247,6 +248,7 @@ export function HomeCard({
           onOpen={openHome}
           priority={priority}
           resetKey={resetKey}
+          photosHidden={home.listingPhotosHidden}
           className="aspect-[356/206] lg:aspect-[16/10]"
         >
           <StatusPill status={home.status} className="absolute top-3 left-3" />

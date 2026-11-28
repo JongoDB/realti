@@ -36,6 +36,8 @@ type GalleryProps = {
   slides: Slide[];
   // Buyer and partner: Add photos.
   canManage: boolean;
+  // Listing photos exist but their site's display is off (RLT-82a-2).
+  photosHidden?: boolean;
   canRemove: boolean;
   openLabel: string;
   openHref: string;
@@ -88,6 +90,7 @@ type ViewerProps = {
   site: string | null;
   sourceUrl: string;
   canManage: boolean;
+  photosHidden?: boolean;
   onClose: () => void;
   onFail: (id: string) => void;
 };
@@ -116,6 +119,7 @@ function ViewerContent({
   site,
   sourceUrl,
   canManage,
+  photosHidden = false,
   opener,
   onClose,
   onFail,
@@ -282,7 +286,9 @@ function ViewerContent({
             ) : null}
           </div>
         ) : (
-          <div className="flex flex-1 items-center justify-center text-white/80">{detailCopy.noPhotosYet}</div>
+          <div className="flex flex-1 items-center justify-center px-6 text-center text-white/80">
+            {photosHidden && site ? homeCopy.photosHidden(site) : detailCopy.noPhotosYet}
+          </div>
         )}
         {total > 1 ? (
           <div
@@ -415,6 +421,7 @@ export function HomeGallery(props: GalleryProps) {
       source={source}
       street={street}
       canAddPhoto={canManage}
+      photosHidden={props.photosHidden}
       showCredit={false}
       className={cn("absolute inset-0", canManage && "[&>div]:pb-[64px] lg:[&>div]:pb-[72px]")}
     />
@@ -552,6 +559,7 @@ export function HomeGallery(props: GalleryProps) {
         site={site}
         sourceUrl={sourceUrl}
         canManage={canManage}
+        photosHidden={props.photosHidden}
         onClose={() => setViewer(null)}
         onFail={fail}
       />

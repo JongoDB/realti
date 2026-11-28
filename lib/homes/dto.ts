@@ -66,12 +66,23 @@ export function userProvenance(value: unknown): Record<string, "user" | "listing
 }
 
 // Stored images passed the allowlist on save. Checking again keeps any other write off the page.
-export function listingImageUrl(row: { source: string; imageUrl: string | null }): string | null {
+// displayOff is the set of sites whose media is switched off (lib/listings/site-controls.ts,
+// docs/specs/listing-feed.md § Pre-beta mitigations): their cover and gallery show as none.
+export function listingImageUrl(row: { source: string; imageUrl: string | null }, displayOff: ReadonlySet<string>): string | null {
+  if (displayOff.has(row.source)) return null;
   return acceptListingImageUrl(row.imageUrl, row.source as Source);
 }
 
 // The stored gallery, every element checked again the same way (docs/specs/listing-gallery.md
 // § Store). A gallery never read and one read with no photos both show as none.
-export function listingPhotoUrls(row: { source: string; listingPhotoUrls: string[] | null }): string[] {
+// True only when the home has stored listing photos that are hidden because their site's display is
+// off, so the page can say so instead of "No photo yet." (Darlene, #112).
+export function listingPhotosHidden(row: { source: string; imageUrl: string | null; listingPhotoUrls: string[] | null }, displayOff: ReadonlySet<string>): boolean {
+  if (!displayOff.has(row.source)) return false;
+  return listingImageUrl(row, new Set()) !== null || listingPhotoUrls(row, new Set()).length > 0;
+}
+
+export function listingPhotoUrls(row: { source: string; listingPhotoUrls: string[] | null }, displayOff: ReadonlySet<string>): string[] {
+  if (displayOff.has(row.source)) return [];
   return acceptListingPhotoUrls(row.listingPhotoUrls, row.source as Source) ?? [];
 }

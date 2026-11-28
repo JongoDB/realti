@@ -12,7 +12,7 @@ import { acceptListingPhotoUrls } from "../listings/image-url";
 import type { Source } from "../listings/parse-url";
 import { parseListingUrl } from "../listings/parse-url";
 import { isListingLimitFailure, readForMember } from "../listings/read-for-member";
-import { siteKeyForUrl, siteReadAllowed } from "../listings/site-controls";
+import { siteDisplayAllowed, siteKeyForUrl, siteReadAllowed } from "../listings/site-controls";
 import type { ListingLimitFailure } from "../rate-limits";
 import { logEvent } from "../log";
 
@@ -54,7 +54,7 @@ export async function refreshListingPhotos(
   // A switched-off site is not tried: no request, and the home stays a candidate for later
   // (docs/specs/listing-feed.md § Pre-beta mitigations).
   const site = siteKeyForUrl(row.sourceUrl);
-  if (!site || !await siteReadAllowed(site)) return { ok: true, found: false, attempted: false };
+  if (!site || !await siteReadAllowed(site) || !await siteDisplayAllowed(site)) return { ok: true, found: false, attempted: false };
   const read = await readForMember(access, { kind: "listing", url: row.sourceUrl }, fetchImpl);
   if (isListingLimitFailure(read)) return read;
   // A refused page whose address came from the link carries a notice and no page to read.

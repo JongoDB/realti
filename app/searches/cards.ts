@@ -1,7 +1,8 @@
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { deals, homes, memberships, participants, photos, plans, user } from "@/lib/db/schema";
-import { listingImageUrl } from "@/lib/homes/dto";
+import { listingImageUrl, listingPhotosHidden } from "@/lib/homes/dto";
+import { listingDisplayOff } from "@/lib/listings/site-controls";
 import type { Source } from "@/lib/listings/parse-url";
 import { countHomes, countSentIntents } from "@/lib/searches/counts";
 
@@ -17,7 +18,7 @@ export type SearchCard = {
   sentIntentCount: number;
   // The newest home with a picture, else the newest home; null when the search has none. Its
   // picture is the listing's first photo, else the first uploaded one (HomeImage).
-  home: { street: string; source: Source; imageUrl: string | null; cover: string | null } | null;
+  home: { street: string; source: Source; imageUrl: string | null; cover: string | null; photosHidden: boolean } | null;
   // The search's realtors, for realtorName (lib/names.ts).
   realtors: { name: string | null; email: string; role: string }[];
 };
@@ -34,6 +35,7 @@ export async function loadSearchCards(rows: readonly { searchId: string; name: s
     .innerJoin(plans, eq(plans.id, deals.planId))
     .where(and(eq(participants.userId, userId), isNull(participants.removedAt), inArray(plans.searchId, realtorSearchIds)));
   const onDeal = new Set(participation.map(row => row.searchId));
+  const displayOff = await listingDisplayOff();
   return Promise.all(
     rows.map(async (row) => {
       const [homeCount, sentIntentCount, recent, realtors, buyers] = await Promise.all([
@@ -46,6 +48,7 @@ export async function loadSearchCards(rows: readonly { searchId: string; name: s
             city: homes.city,
             source: homes.source,
             imageUrl: homes.imageUrl,
+            listingPhotoUrls: homes.listingPhotoUrls,
           })
           .from(homes)
           .where(eq(homes.searchId, row.searchId))
@@ -79,7 +82,8 @@ export async function loadSearchCards(rows: readonly { searchId: string; name: s
         return {
           street: home.addressLine?.trim() || home.city || "",
           source,
-          imageUrl: listingImageUrl({ source, imageUrl: home.imageUrl }),
+          imageUrl: listingImageUrl({ source, imageUrl: home.imageUrl }, displayOff),
+          photosHidden: listingPhotosHidden({ source, imageUrl: home.imageUrl, listingPhotoUrls: home.listingPhotoUrls }, displayOff),
           cover: cover.get(home.id) ?? null,
         };
       });

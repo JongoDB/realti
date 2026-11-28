@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { userProvenance } from "../../lib/homes/dto";
 
+describe("docs/specs/listing-feed.md · RLT-82a-2 hidden listing photos", () => {
+  const zillow = { source: "zillow", imageUrl: "https://photos.zillowstatic.com/fp/a.jpg", listingPhotoUrls: ["https://photos.zillowstatic.com/fp/a.jpg"] };
+  it("is true only when stored listing photos are hidden by their site's display switch", async () => {
+    const { listingPhotosHidden } = await import("../../lib/homes/dto");
+    expect(listingPhotosHidden(zillow, new Set(["zillow"]))).toBe(true);
+    expect(listingPhotosHidden(zillow, new Set())).toBe(false);
+    expect(listingPhotosHidden({ source: "zillow", imageUrl: null, listingPhotoUrls: null }, new Set(["zillow"]))).toBe(false);
+    expect(listingPhotosHidden({ ...zillow, source: "redfin" }, new Set(["zillow"]))).toBe(false);
+  });
+});
+
 describe("docs/specs/ci-hardening.md · RLT-32 provenance DTO", () => {
   it("exposes recognized user/listing values without inventing missing or historical sources", () => {
     const stored = {
