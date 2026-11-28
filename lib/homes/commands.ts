@@ -37,7 +37,7 @@ import {
 } from "./collaborate";
 import { readHomeOffers, type OfferIntentView } from "../offers/read";
 import { listingDisplayOff } from "../listings/site-controls";
-import { listingImageUrl, listingPhotoUrls, mapHomeFacts, userProvenance } from "./dto";
+import { listingImageUrl, listingPhotoUrls, mapHomeFacts, maskListingFacts, userProvenance } from "./dto";
 import { cardPhotoCap, listingPhotos, type UploadedPhoto } from "./gallery";
 import { listingSources } from "./listing-photos";
 
@@ -868,8 +868,7 @@ export async function getHome(actorUserId: string | null, searchId: string, home
     readCriteria(searchId),
     listingDisplayOff(),
   ]);
-  const facts = mapHomeFacts(row);
-  const traits = storedTraits(row.traitFacts);
+  const { facts, traits } = maskListingFacts(row, mapHomeFacts(row), storedTraits(row.traitFacts), displayOff);
   const home: HomeDetail = {
     id: row.id,
     searchId: row.searchId,
@@ -964,8 +963,7 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
   }
   const list: HomeListItem[] = [];
   for (const row of rows) {
-    const facts = mapHomeFacts(row);
-    const traits = storedTraits(row.traitFacts);
+    const { facts, traits } = maskListingFacts(row, mapHomeFacts(row), storedTraits(row.traitFacts), displayOff);
     const scored = scoreHome(rules, facts);
     const briefHome = { ...facts, traits };
     // The fit meter, the miss line, and the piles score the brief on screen, the starter until Save
@@ -1000,9 +998,9 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
       priceCents: facts.priceCents ?? null,
       beds: facts.beds ?? null,
       baths: facts.baths ?? null,
-      sqft: row.sqft,
+      sqft: facts.sqft,
       lotSqft: facts.lotSqft ?? null,
-      status: row.status,
+      status: facts.status,
       source: row.source as Source,
       canonicalUrl: row.canonicalUrl,
       displayHost: displayHostFor(row.source as Source, row.canonicalUrl),
@@ -1034,7 +1032,7 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
       addedByName: person ? personName(person) : "Former member",
       formerMember: !membership || membership.removedAt != null,
       createdAt: row.createdAt.toISOString(),
-      propertyType: row.propertyType,
+      propertyType: facts.propertyType,
     };
     if (!matchesHomeFilters(item, chosen)) continue;
     list.push(item);

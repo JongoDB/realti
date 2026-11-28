@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { getDb } from "../../lib/db/client";
-import { listingSiteControls } from "../../lib/db/schema";
+import { homes, listingSiteControls } from "../../lib/db/schema";
 import { appOrigin } from "./env.mjs";
 import { housePicture } from "./pictures";
 import { seedPhotos } from "./seed-detail";
@@ -60,4 +60,19 @@ test.describe("docs/specs/listing-feed.md", () => {
       expect(requested.filter(url => new URL(url).hostname.endsWith("zillowstatic.com"))).toEqual([]);
     });
   }
+
+  test("Zillow display off: a listing-origin price is not shown; the household's own facts are (phone)", async ({ page, context }, testInfo) => {
+    const rich = await seedRichHousehold();
+    await getDb().update(homes).set({ fieldProvenance: { price_cents: "listing", beds: "user" } }).where(eq(homes.id, rich.homes.dogwood));
+    await setZillowDisplay(false);
+    await record(page);
+    await page.setViewportSize(viewports.phone);
+    await signInAs(context, rich.cookies.buyer);
+    await page.goto(`/s/${rich.searchId}/homes/${rich.homes.dogwood}`);
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByRole("heading", { level: 1, name: "118 Dogwood Hollow Rd" })).toBeVisible();
+    await expect(page.getByText("$515,000")).toHaveCount(0);
+    await expect(page.getByText("beds").first()).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("display-off-price-phone.png") });
+  });
 });

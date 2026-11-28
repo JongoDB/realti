@@ -44,9 +44,12 @@ export async function readForMember(
   const page = await siteReadAllowed(site) ? fetched : siteOff;
   if (request.kind === "container") return page;
   const read = readListing(request.url, page);
-  // A site whose display is off contributes no photos or cover to a preview or a save.
-  if (read.ok && read.fetched && (read.imageUrl || read.photoUrls.length) && !await siteDisplayAllowed(site)) {
-    return { ...read, imageUrl: null, photoUrls: [] };
+  // A site whose display is off contributes no photos, cover or listing facts to a preview or a
+  // save; only the address, which identifies the home, comes through (RLT-82a-2, 82a-2b).
+  if (read.ok && read.fetched && !await siteDisplayAllowed(site)) {
+    const { addressLine, city, state, zip } = read.facts;
+    const facts = Object.fromEntries(Object.entries({ addressLine, city, state, zip }).filter(([, value]) => value !== undefined));
+    return { ...read, facts, traits: {}, uncertain: [], imageUrl: null, photoUrls: [] };
   }
   return read;
 }

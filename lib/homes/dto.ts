@@ -79,3 +79,31 @@ export function listingPhotoUrls(row: { source: string; listingPhotoUrls: string
   if (displayOff.has(row.source)) return [];
   return acceptListingPhotoUrls(row.listingPhotoUrls, row.source as Source) ?? [];
 }
+
+// Provenance keys are the stored column names (lib/homes/commands.ts factFields).
+const factProvenanceKey = {
+  priceCents: "price_cents", beds: "beds", baths: "baths", sqft: "sqft", lotSqft: "lot_sqft",
+  hoaMonthlyCents: "hoa_monthly_cents", taxAnnualCents: "tax_annual_cents", yearBuilt: "year_built",
+  daysOnMarket: "days_on_market", propertyType: "property_type", status: "status", parkingSpaces: "parking_spaces",
+  garage: "garage", summary: "summary",
+} as const;
+
+// docs/specs/listing-feed.md § Pre-beta mitigations (RLT-82a-2b): while a site's display is off, a
+// fact known to come from its listing (RLT-32 provenance "listing") shows and scores as not on file.
+// The address is identity and stays. Household entries and facts with no origin on file stay: the
+// household's work is never relabelled. Nothing stored changes.
+export function maskListingFacts<F extends ReturnType<typeof mapHomeFacts>, T extends Record<string, unknown>>(
+  row: { source: string; fieldProvenance: unknown },
+  facts: F,
+  traits: T,
+  displayOff: ReadonlySet<string>,
+): { facts: F; traits: T } {
+  if (!displayOff.has(row.source)) return { facts, traits };
+  const provenance = userProvenance(row.fieldProvenance);
+  const masked = { ...facts };
+  for (const [key, column] of Object.entries(factProvenanceKey)) {
+    if (provenance[column] === "listing") (masked as Record<string, unknown>)[key] = null;
+  }
+  const kept = Object.fromEntries(Object.entries(traits).filter(([key]) => provenance[`traits.${key}`] !== "listing")) as T;
+  return { facts: masked, traits: kept };
+}

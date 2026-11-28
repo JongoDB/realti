@@ -275,7 +275,14 @@ CI admission covers preview, re-read, containers, candidate pages and backfill. 
   - Next's image optimizer has no remote hosts, and nothing uses `next/image`;
   - only household uploads write photo bytes;
   - a read, a save and a backfill request only the listing page.
-- **82a-2b (next):** hiding facts whose RLT-32 provenance is `listing`. With `LISTING_PROVENANCE_ENABLED` off, every fact is labelled the household's, so none are hidden; household work is never relabelled.
+
+**RLT-82a-2b, display-off for listing-origin facts (added 2026-11-28).**
+- **What's hidden:** while a site's display is off, any fact whose RLT-32 `field_provenance` is `listing` (scalar columns and `traits.<key>`) shows and scores as not on file. The mask is `maskListingFacts` in `lib/homes/dto.ts`, and it applies to home detail, the iPhone home detail (which builds on it), the homes list (card fields, fit, piles, sort and filters), the Brief criteria counts, and the offers list price.
+- **What stays:** the address (identity), household entries (`user`), and facts with no origin on file. With `LISTING_PROVENANCE_ENABLED` off, every fact is recorded as `user`, so nothing is hidden.
+- **Fresh reads:** a fresh read brings in only the address, so a preview, an import or a re-read stores no listing facts.
+- **Edit facts:** it posts only the changed fields, so a hidden value and its origin are never cleared by a save. Nothing stored changes, and turning display back on restores the facts.
+- **Open (82a-2c, owner decision):** Plan, cash to close, deals, notifications and property-facts context read the stored row directly. Should a display switch also withdraw a listing-origin price already used there?
+- **Open (copy):** a hidden price currently shows the existing "Price not entered". The spec's wording for withheld data is **Not on file · Ask your agent**.
 
 ### Public page
 
