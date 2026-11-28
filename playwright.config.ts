@@ -6,6 +6,8 @@ import { appOrigin, appPort, authSecret, databaseUrl, dbPort, listenOrigin, mail
 // port-derived values win over anything already in the shell.
 process.env.E2E = "1";
 process.env.DATABASE_URL = databaseUrl;
+// Seed children check that DATABASE_URL names this socket (GitHub #105), so export its port too.
+process.env.E2E_DB_PORT = String(dbPort);
 process.env.AUTH_SECRET ??= authSecret;
 process.env.BETTER_AUTH_URL = appOrigin;
 process.env.MAIL_HASH_KEY = mailHashKey;
