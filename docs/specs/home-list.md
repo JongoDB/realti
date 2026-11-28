@@ -100,6 +100,17 @@ Inside the save transaction, after the existing link check and before the cap ch
 - No parsed address means only the link check applies.
 - The existing row is not patched.
 
+## Back to the list
+
+Added 2026-11-28 for [RLT-192](https://linear.app/jongodb/issue/RLT-192). Kaja, in the group: "after opening houses, the back button jumps all the way to the top of the page. Keep scroll position."
+
+- **Opened from the list in this tab:** a plain tap or click on the home page's ← Back to homes goes back in history. The list comes back at the same scroll position, with the same sort and filters in its URL. Browser and system Back already did this, and still do.
+- **Anything else** (a shared link, a new tab, a reload, or another page visited after the home): the arrow is a plain link to the list URL last opened in this tab, sort and filters included, or `/s/<searchId>` when there is none. It never goes back to a page outside the list.
+- **Still a link:** it has a real `href`, so it works before JavaScript loads, and a middle-click or ⌘-click opens the list in a new tab.
+- **Storage:** `sessionStorage` in this tab only, holding the search ID, the home ID and the list's path. No household data, and nothing is sent to the server.
+- **Out of scope:** the iPhone app (it has its own native Back) and desktop (the home page has no arrow there).
+- **Test:** `tests/ui/back-to-homes.spec.ts`.
+
 ## Decisions
 
 1. No new columns. `savedByUserId` and `createdAt` are the audit.
