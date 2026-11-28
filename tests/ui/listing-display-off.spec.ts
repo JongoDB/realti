@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { getDb } from "../../lib/db/client";
-import { homes, listingSiteControls } from "../../lib/db/schema";
+import { homes, listingSiteControls, memberships } from "../../lib/db/schema";
 import { appOrigin } from "./env.mjs";
 import { housePicture } from "./pictures";
 import { seedPhotos } from "./seed-detail";
@@ -87,14 +87,54 @@ test.describe("docs/specs/listing-feed.md", () => {
       await signInAs(context, rich.cookies.buyer);
       await page.goto(`/s/${rich.searchId}/homes/${rich.homes.dogwood}`);
       await page.waitForLoadState("networkidle");
-      await expect(page.locator('[data-slot="price-text"]').filter({ visible: true }).first()).toHaveText("Not on file · Ask your agent");
+      await expect(page.locator('[data-slot="price-text"]').filter({ visible: true }).first()).toHaveText("Not on file · . Ask your agent");
       await page.screenshot({ path: testInfo.outputPath(`price-not-on-file-home-${size}.png`) });
       await page.goto(`/s/${rich.searchId}`);
       await page.waitForLoadState("networkidle");
       const card = (street: string) => page.getByRole("article", { name: street }).locator('[data-slot="price-text"]');
-      await expect(card("118 Dogwood Hollow Rd")).toHaveText("Not on file · Ask your agent");
+      await expect(card("118 Dogwood Hollow Rd")).toHaveText("Not on file · . Ask your agent");
       await expect(card("2210 Brantley Rd")).toHaveText("Price not entered");
       await page.screenshot({ path: testInfo.outputPath(`price-not-on-file-list-${size}.png`) });
+    });
+  }
+
+  // Darlene, #115: only "Ask your agent" links, to People, and only when there's a buyer's agent; it's
+  // read as "Not on file. Ask your agent"; and "agent" never wraps alone beside the fit meter.
+  const narrow = { "320": { width: 320, height: 700 }, "390": { width: 390, height: 844 }, "1280": { width: 1280, height: 800 } };
+  for (const [size, viewport] of Object.entries(narrow)) {
+    test(`a hidden price links "Ask your agent" to People only with a buyer's agent, and keeps it on one line (${size})`, async ({ page, context }, testInfo) => {
+      const rich = await seedRichHousehold();
+      await getDb().update(homes).set({ fieldProvenance: { price_cents: "listing" } }).where(eq(homes.id, rich.homes.dogwood));
+      await setZillowDisplay(false);
+      await record(page);
+      await page.setViewportSize(viewport);
+      await signInAs(context, rich.cookies.buyer);
+
+      await page.goto(`/s/${rich.searchId}`);
+      await page.waitForLoadState("networkidle");
+      const price = page.getByRole("article", { name: "118 Dogwood Hollow Rd" }).locator('[data-slot="price-text"]');
+      // Screen readers skip the middle dot and hear a full stop.
+      await expect(price).toMatchAriaSnapshot(`
+        - text: Not on file .
+        - link "Ask your agent"
+      `);
+      const link = price.getByRole("link", { name: "Ask your agent", exact: true });
+      await expect(link).toHaveAttribute("href", `/s/${rich.searchId}/members`);
+      expect(await link.evaluate((element) => element.getClientRects().length)).toBe(1);
+      await price.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: testInfo.outputPath(`ask-your-agent-list-${size}.png`) });
+      await link.click();
+      await expect(page).toHaveURL(new RegExp(`/s/${rich.searchId}/members$`));
+
+      // With no buyer's agent on the search, the words are plain.
+      await getDb().update(memberships).set({ removedAt: new Date() }).where(eq(memberships.role, "realtor"));
+      await page.goto(`/s/${rich.searchId}/homes/${rich.homes.dogwood}`);
+      await page.waitForLoadState("networkidle");
+      const headline = page.locator('[data-slot="price-text"]').filter({ visible: true }).first();
+      await expect(headline).toContainText("Ask your agent");
+      await expect(headline.getByRole("link")).toHaveCount(0);
+      expect(await headline.locator(".whitespace-nowrap").evaluate((element) => element.getClientRects().length)).toBe(1);
+      await page.screenshot({ path: testInfo.outputPath(`ask-your-agent-plain-home-${size}.png`) });
     });
   }
 });

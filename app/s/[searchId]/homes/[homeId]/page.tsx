@@ -144,6 +144,8 @@ export default async function HomeDetailPage({
     isRole(member.role) ? [{ userId: member.userId, name: personName(member), role: member.role }] : [],
   );
   const realtor = realtorName(memberRows);
+  // "Ask your agent" links to People only when the search has a buyer's agent, and not for the agent.
+  const agentHref = access.role !== "realtor" && memberRows.some((member) => member.role === "realtor") ? `/s/${searchId}/members` : null;
   const household = access.role === "buyer" || access.role === "partner";
   const site = listingSiteName(home.source);
   const openLabel = detailCopy.openOn(site ?? home.displayHost);
@@ -255,7 +257,7 @@ export default async function HomeDetailPage({
                 <p className="order-5 text-[15px] leading-[1.3] text-muted lg:order-3 lg:mt-1 lg:text-[17px]">{city}</p>
               ) : null}
               <div className="order-2 mt-2.5 lg:hidden">
-                <PriceText cents={facts.priceCents} hidden={home.hiddenFacts.includes("priceCents")} size="detail" />
+                <PriceText cents={facts.priceCents} hidden={home.hiddenFacts.includes("priceCents")} agentHref={agentHref} size="detail" />
               </div>
               <StatGrid
                 beds={facts.beds}
@@ -326,7 +328,7 @@ export default async function HomeDetailPage({
             className="hidden min-w-0 flex-[1_1_320px] flex-col gap-3.5 lg:sticky lg:top-6 lg:flex"
           >
             <section className="rounded-[20px] border border-line bg-surface p-[22px] shadow-[0_12px_32px_rgb(24_33_43/0.07)]">
-              <PriceText cents={facts.priceCents} hidden={home.hiddenFacts.includes("priceCents")} size="panel" className="block" />
+              <PriceText cents={facts.priceCents} hidden={home.hiddenFacts.includes("priceCents")} agentHref={agentHref} size="panel" className="block" />
               {perSqft != null ? (
                 <div className="mt-1.5 text-sm text-muted">{detailCopy.perSqft(formatMoney(perSqft))}</div>
               ) : null}

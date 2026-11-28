@@ -10,7 +10,7 @@ import {
 } from "../../app/s/[searchId]/offers/actions";
 import OffersPage from "../../app/s/[searchId]/offers/page";
 import { getDb } from "../../lib/db/client";
-import { homes, memberships, offerIntents } from "../../lib/db/schema";
+import { homes, listingSiteControls, memberships, offerIntents } from "../../lib/db/schema";
 import type { MemoryMailer } from "../../lib/email/memory-mailer";
 import { saveHome } from "../../lib/homes/commands";
 import { setDisplayName } from "../../lib/members";
@@ -164,6 +164,22 @@ describe("docs/specs/ui-overhaul.md", () => {
     });
     const withdrawn = listed.offers.find((offer) => offer.homeId === ids.withdrawn);
     expect(withdrawn?.listPriceCents).toBeNull();
+  });
+
+  // Darlene, #115: a list price hidden by the display switch reads as the home page does.
+  it("shows a hidden listing list price as Not on file · Ask your agent, and keeps No list price for none", async () => {
+    await getDb().update(homes).set({ fieldProvenance: { price_cents: "listing" } }).where(eq(homes.id, ids.sent));
+    await getDb().update(listingSiteControls).set({ displayEnabled: false }).where(eq(listingSiteControls.siteKey, "zillow"));
+    const listed = await listSearchOffers(ids.buyer, ids.searchId);
+    if (!listed.ok) throw new Error(listed.code);
+    expect(listed.offers.find((offer) => offer.homeId === ids.sent)).toMatchObject({ listPriceCents: null, listPriceHidden: true });
+    expect(listed.offers.find((offer) => offer.homeId === ids.withdrawn)).toMatchObject({ listPriceCents: null, listPriceHidden: false });
+    await signIn("buyer@example.com", mailer);
+    const byStreet = cards(await renderOffers(ids.searchId));
+    expect(textContent(byStreet.get("118 Dogwood Hollow Rd")!.html)).toContain("Not on file · Ask your agent");
+    expect(textContent(byStreet.get("118 Dogwood Hollow Rd")!.html)).not.toContain("No list price");
+    const withdrawnStreet = [...byStreet.keys()].find((street) => street !== "118 Dogwood Hollow Rd" && textContent(byStreet.get(street)!.html).includes("No list price"));
+    expect(withdrawnStreet).toBeDefined();
   });
 
   it("shows the buyer every request with its price, terms, progress, and actions", async () => {

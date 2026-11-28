@@ -62,6 +62,7 @@ export function EditFactsForm({
   imageUrl,
   cover,
   focus = null,
+  priceHidden: initialPriceHidden = false,
 }: {
   searchId: string;
   homeId: string;
@@ -72,8 +73,11 @@ export function EditFactsForm({
   cover: string | null;
   // The fact to open and put the cursor in, from the home page's "Add" link on a fit row.
   focus?: FactName | null;
+  // The stored listing price is withheld by its site's display switch (RLT-82a-2c).
+  priceHidden?: boolean;
 }) {
   const router = useRouter();
+  const [priceHidden, setPriceHidden] = useState(initialPriceHidden);
   const [state, dispatch, saving] = useActionState(updateHomeAction, null);
   const [navigating, startNavigation] = useTransition();
   const [facts, setFacts] = useState<Facts>({ values: initial, read: noFields, uncertain: noFields });
@@ -130,6 +134,7 @@ export function EditFactsForm({
     }
     setRereadImage(result.imageUrl ?? "");
     setRereadPhotos(result.notice ? null : result.photoUrls);
+    setPriceHidden(result.priceHidden === true);
     const incoming = factsFromRead(result.facts, result.traits);
     const uncertain = uncertainFields(result.uncertain);
     setFacts((current) => replaceWithRead(current, incoming, uncertain));
@@ -226,7 +231,7 @@ export function EditFactsForm({
             {read.kind === "reading" ? (
               <ReadingCard site={read.site} />
             ) : (
-              <ListingPreview values={facts.values} imageUrl={shownImage} cover={cover} source={source} />
+              <ListingPreview values={facts.values} imageUrl={shownImage} cover={cover} source={source} priceHidden={priceHidden} />
             )}
 
             <FactRows

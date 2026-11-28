@@ -187,6 +187,7 @@ export function HomeCard({
   resetKey,
   onSelect,
   selection,
+  agentHref = null,
 }: {
   home: CardHome;
   searchId: string;
@@ -198,6 +199,8 @@ export function HomeCard({
   resetKey?: string;
   onSelect?: () => void;
   selection?: { checked: boolean; focus: boolean; focused: () => void; toggle: () => void };
+  // People, when the search has a buyer's agent (a hidden price's "Ask your agent").
+  agentHref?: string | null;
 }) {
   const street = streetOf(home);
   const address = formatPostalAddress(home) || home.displayHost;
@@ -255,7 +258,7 @@ export function HomeCard({
         <TileMenuTrigger />
         <div className="px-4 pt-3.5 pb-4">
           <div className="flex items-start justify-between gap-3">
-            <PriceText cents={home.priceCents} hidden={home.priceHidden} size="card" />
+            <PriceText cents={home.priceCents} hidden={home.priceHidden} agentHref={agentHref} size="card" className="min-w-0" />
             <FitMeter fit={home.fit} />
           </div>
           <StatLine beds={home.beds} baths={home.baths} sqft={home.sqft} lotSqft={home.lotSqft} className="mt-1.5" />

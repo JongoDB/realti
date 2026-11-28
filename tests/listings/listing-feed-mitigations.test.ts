@@ -233,6 +233,8 @@ describe("docs/specs/listing-feed.md", () => {
     if (!read.ok || !read.fetched) throw new Error("read");
     expect(read.facts).toEqual({ addressLine: "118 Dogwood Hollow Rd", city: "Mooresville", state: "NC", zip: "28115" });
     expect(read.traits).toEqual({});
+    // The Add home and Edit facts previews read "Not on file · Ask your agent" from this (Darlene, #115).
+    expect(read.priceHidden).toBe(true);
   });
 
   it("saving Edit facts while a listing price is hidden leaves it and its origin untouched", async () => {

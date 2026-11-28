@@ -287,7 +287,8 @@ CI admission covers preview, re-read, containers, candidate pages and backfill. 
 - **A1, the guard:** `tests/hardening/listing-facts-planning-guard.test.ts` fails if any of those modules starts reading a listing fact from a home row. A new reader must take facts through `maskListingFacts` with `listingDisplayOff()`, with a test.
 - **B1, copy:** a hidden listing price reads **Not on file · Ask your agent**. A price nobody entered still reads **Price not entered**.
   - `getHome` exposes `hiddenFacts` and `listHomes` exposes `priceHidden`; `PriceText` takes `hidden`.
-  - This covers the home page (phone headline and desktop panel) and the list card.
+  - This covers the home page (phone headline and desktop panel), the list card, Offers (in place of "No list price"), and the Add home and Edit facts previews. The masked read sets `priceHidden` when it withheld a price, and Offers gets `listPriceHidden`.
+  - **Ask your agent** links to People only when the search has a buyer's agent (not for the agent); the rest of the headline is plain text. "Ask your agent" never wraps apart. Screen readers hear "Not on file. Ask your agent": the middle dot is hidden and a full stop is read instead.
   - The iPhone API shape is unchanged; a native field waits for a `nativeApi` bump.
 
 ### Public page

@@ -100,6 +100,8 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
   // address came from the link has none), so the home stays a Get listing photos candidate.
   const [imageUrl, setImageUrl] = useState("");
   const [photoUrls, setPhotoUrls] = useState<string[] | null>(null);
+  // The read found a price its site's display switch withholds (RLT-82a-2c).
+  const [priceHidden, setPriceHidden] = useState(false);
   const [revealed, setRevealed] = useState(false);
   // A save result stops showing once the link it was about changes.
   const [dismissed, setDismissed] = useState<HomeFormState>(null);
@@ -206,6 +208,7 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
     }
     setImageUrl(result.imageUrl ?? "");
     setPhotoUrls(result.notice ? null : result.photoUrls);
+    setPriceHidden(result.priceHidden === true);
     const incoming = factsFromRead(result.facts, result.traits);
     const uncertain = uncertainFields(result.uncertain);
     applyIncoming(incoming, uncertain, "readReceipt" in result ? result.readReceipt : undefined);
@@ -245,6 +248,7 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
       setReceiptProofs(new Map());
       setImageUrl("");
       setPhotoUrls(null);
+      setPriceHidden(false);
       factsNow.current = dropRead(factsNow.current);
       setFacts(factsNow.current);
     }
@@ -394,7 +398,7 @@ export function AddHomeForm({ searchId, names }: { searchId: string; names: stri
 
               {read.kind === "reading" ? <ReadingCard site={read.site} /> : null}
               {read.kind === "read" || (read.kind === "failed" && photoUrls !== null) ? (
-                <ListingPreview values={facts.values} imageUrl={imageUrl || null} source={source} />
+                <ListingPreview values={facts.values} imageUrl={imageUrl || null} source={source} priceHidden={priceHidden} />
               ) : null}
 
               {showFacts ? (

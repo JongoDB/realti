@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { getSession } from "@/lib/auth";
 import { requireMember } from "@/lib/authz";
 import { acceptedCallbackUrl } from "@/lib/callback-url";
+import { homeCopy } from "@/lib/copy";
 import { offersCopy, realtorRef, shortDate } from "@/lib/copy/rest";
 import { listMembers } from "@/lib/members";
 import { personName, realtorName } from "@/lib/names";
@@ -61,7 +62,8 @@ export default async function OffersPage({
       homeHref,
       street: offer.homeLabel,
       listedAt:
-        offer.listPriceCents == null ? offersCopy.noListPrice : offersCopy.listedAt(formatMoney(offer.listPriceCents)),
+        offer.listPriceHidden ? homeCopy.priceNotOnFile
+          : offer.listPriceCents == null ? offersCopy.noListPrice : offersCopy.listedAt(formatMoney(offer.listPriceCents)),
       cover: offer.coverPhotoUrl,
       imageUrl: offer.imageUrl,
       source: offer.source,

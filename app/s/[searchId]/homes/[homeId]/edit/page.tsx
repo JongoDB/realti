@@ -46,6 +46,7 @@ export default async function EditHomePage({
       initial={factsFromHome(home.facts, home.traits)}
       imageUrl={home.imageUrl}
       cover={home.photos[0]?.url ?? null}
+      priceHidden={home.hiddenFacts.includes("priceCents")}
       focus={focus}
     />
   );

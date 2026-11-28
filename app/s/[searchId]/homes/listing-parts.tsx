@@ -54,11 +54,14 @@ export function ListingPreview({
   imageUrl,
   cover,
   source,
+  priceHidden = false,
 }: {
   values: FactValues;
   imageUrl: string | null;
   cover?: string | null;
   source: Source;
+  // The listing's price is withheld (its site's display is off): "Not on file · Ask your agent".
+  priceHidden?: boolean;
 }) {
   const address = addressText(values);
   const cents = centsOf(values.price);
@@ -75,6 +78,7 @@ export function ListingPreview({
       <div className="min-w-0 px-3.5 py-3">
         <PriceText
           cents={cents}
+          hidden={priceHidden}
           size="card"
           className={cn("block", cents == null ? "text-[15px] leading-[19px]" : "text-[22px] leading-[26px] tracking-[-0.02em]")}
         />
