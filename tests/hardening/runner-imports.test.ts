@@ -44,6 +44,16 @@ describe("docs/specs/ci-hardening.md · RLT-28 / RLT-152 tools outside Next", ()
     expect(result.stdout).toContain("runner isolated");
   });
 
+  // GitHub #105: seed children (create-plan-context.ts, pa-local-requirements) refuse unless
+  // E2E_DB_PORT names the fixture socket in DATABASE_URL. The runner must export both.
+  it("exports the fixture database port that seed children check, matching DATABASE_URL", async () => {
+    const script = 'import("./playwright.config.ts").then(async () => { const { dbPort } = await import("./tests/ui/env.mjs"); const url = new URL(process.env.DATABASE_URL); if (process.env.E2E_DB_PORT !== String(dbPort) || url.port !== process.env.E2E_DB_PORT || !["127.0.0.1", "localhost"].includes(url.hostname)) throw new Error("fixture port not exported"); console.log("fixture port " + process.env.E2E_DB_PORT); })';
+    const unset = { ...runnerEnv } as Record<string, string | undefined>;
+    delete unset.E2E_DB_PORT;
+    const result = await run(process.execPath, ["node_modules/tsx/dist/cli.mjs", "-e", script], { env: localNodeEnv(unset) });
+    expect(result.stdout).toContain("fixture port 54329");
+  });
+
 });
 
 // Execute the published procedure itself so loader changes cannot silently
