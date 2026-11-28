@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "vitest";
-import { runSchemaDryRuns, type SchemaRunner } from "../../scripts/release/dry-run-schema.ts";
+import { spawnSync } from "node:child_process";
+import { runSchemaDryRuns, steps, type SchemaRunner } from "../../scripts/release/dry-run-schema.ts";
 
 // RLT-137 / docs/releases/v0.2.0.md. Only the process boundary is fake:
 // importing an apply script would risk executing its entry point.
@@ -146,3 +147,15 @@ test("RLT-137: malformed URLs fail without exposing private connection text", ()
   assert.equal(fake.calls.length, 0);
   assert.deepEqual(fake.messages, ["DATABASE_URL must be an explicit PostgreSQL URL; no connection text is printed."]);
 });
+
+test("v0.2.0: every real preview runs offline with the helper's exact arguments", () => {
+  // invalid.example never resolves; a preview that tried to connect would fail.
+  const root = new URL("../../", import.meta.url).pathname;
+  for (const step of steps) {
+    const result = spawnSync(process.execPath, [...step.args], {
+      cwd: root, env: { DATABASE_URL: databaseUrl } as unknown as NodeJS.ProcessEnv, encoding: "utf8", timeout: 60_000,
+    });
+    assert.equal(result.status, 0, `${step.migration} ${step.args.at(-1)}: ${result.stderr.split("\n").find((l) => /Error/.test(l)) ?? result.stderr.slice(0, 300)}`);
+    assert.match(result.stdout, /dry run/i, step.migration);
+  }
+}, 300_000);

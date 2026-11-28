@@ -5,7 +5,7 @@ import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../../", import.meta.url)).replace(/\/$/, "");
-const steps = [
+export const steps = [
   { migration: "0011", args: ["--conditions=react-server", "--import", "tsx", "scripts/apply-home-jurisdictions-schema.ts"] },
   { migration: "0012–0013", args: ["scripts/apply-deal-schema.ts"] },
   { migration: "0014", args: ["--import", "tsx", "scripts/apply-state-pack-schema.ts"] },
