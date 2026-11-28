@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client";
-import { documentStorageReservations, documentUploads, documents } from "../db/schema";
+import { documentObjects, documentStorageReservations, documentUploads, documents } from "../db/schema";
 import { lockSearchFence } from "../data-rights/guards";
 import { currentMember, denied, uuidPattern, withContext } from "../deals/context";
 import { getEnv } from "../env-runtime";
@@ -29,7 +29,7 @@ const prepareInput = z.strictObject({
 
 export type PrepareResult =
   | { ok: true; documentId: string; uploadId: string; pathname: string; declaredSize: number }
-  | { ok: false; code: "unauthenticated" | "not_found" | "forbidden" | "validation" | "uploads_off" | "file_too_large" | "plan_documents_full" | "plan_storage_full" | "file_service_unavailable" };
+  | { ok: false; code: "unauthenticated" | "not_found" | "forbidden" | "validation" | "uploads_off" | "file_too_large" | "plan_documents_full" | "plan_storage_full" | "plan_uploads_pending" | "file_service_unavailable" };
 
 // Buyer and partner create the Document placeholder, the intent and the storage reservation
 // together under the Plan lock. The path carries no name, address or hash.
@@ -106,11 +106,20 @@ export async function authorizeDocumentToken(actor: string | null, pathname: str
 // onUploadCompleted: the SDK has already verified the provider's signature. Only the issued intent
 // with this exact path moves to uploaded; anything else, and any repeat, changes nothing. The
 // callback's MIME and size are not trusted: verification reads the bytes (60a-2).
+// The quarantined object record is written in the same transaction. Unlike the intent, it survives a
+// search's erasure, so bytes that arrived but were never verified can still be disposed of.
 export async function recordDocumentUploadCompleted(event: { pathname: string; tokenPayload?: string | null }) {
   const payload = readPayload(event.tokenPayload);
   if (!payload) return { recorded: false };
-  const updated = await getDb().update(documentUploads).set({ state: "uploaded", uploadedAt: new Date() }).where(and(
-    eq(documentUploads.id, payload.uploadId), eq(documentUploads.objectPath, event.pathname), eq(documentUploads.state, "token_issued"),
-  )).returning({ id: documentUploads.id });
-  return { recorded: updated.length === 1 };
+  return getDb().transaction(async tx => {
+    const now = new Date();
+    const [updated] = await tx.update(documentUploads).set({ state: "uploaded", uploadedAt: now }).where(and(
+      eq(documentUploads.id, payload.uploadId), eq(documentUploads.objectPath, event.pathname), eq(documentUploads.state, "token_issued"),
+    )).returning();
+    if (!updated) return { recorded: false };
+    await tx.insert(documentObjects).values({
+      id: crypto.randomUUID(), planId: updated.planId, locator: updated.objectPath, uploadId: updated.id, uploadedAt: now, state: "quarantined",
+    }).onConflictDoNothing();
+    return { recorded: true };
+  });
 }

@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { documentStorageReservations, documentUploads, documents } from "../../lib/db/schema";
+import { documentObjects, documentStorageReservations, documentUploads, documents } from "../../lib/db/schema";
 import { createDocument } from "../../lib/documents/commands";
 import { readVerifiedDocument } from "../../lib/documents/files";
 import { createMemoryDocumentStore, setDocumentStoreForTests } from "../../lib/documents/store";
@@ -35,6 +35,9 @@ describe("docs/specs/documents.md", () => {
     await recordDocumentUploadCompleted({ pathname: prepared.pathname, tokenPayload: JSON.stringify({ uploadId: prepared.uploadId }) });
     const [intent] = await f.db.select().from(documentUploads).where(eq(documentUploads.id, prepared.uploadId));
     expect(intent.state).toBe("uploaded");
+    // The bytes are recorded as a quarantined object, which outlives the intent for disposal.
+    expect(await f.db.select({ locator: documentObjects.locator, state: documentObjects.state, sha256: documentObjects.sha256 }).from(documentObjects))
+      .toEqual([{ locator: prepared.pathname, state: "quarantined", sha256: null }]);
 
     // Nothing is published: no storage metadata on the Document, and no read for anyone.
     const [doc] = await f.db.select().from(documents).where(eq(documents.id, prepared.documentId));
@@ -94,7 +97,11 @@ describe("docs/specs/documents.md", () => {
 
   it("reserves the declared size first and refuses past the Plan's 128 MiB or 100 Documents", async () => {
     const big = 20 * 1024 * 1024;
-    for (let n = 0; n < 6; n++) expect(await prepareDocumentUpload(f.people.buyer, f.search.id, { ...confirmed, declaredSize: big })).toMatchObject({ ok: true });
+    for (let n = 0; n < 6; n++) {
+      expect(await prepareDocumentUpload(f.people.buyer, f.search.id, { ...confirmed, declaredSize: big })).toMatchObject({ ok: true });
+      // Bytes arrived for each, so their reservations hold.
+      await f.db.update(documentUploads).set({ state: "uploaded" });
+    }
     // 6 × 20 MiB = 120 MiB reserved; another 20 MiB would pass 128 MiB.
     expect(await prepareDocumentUpload(f.people.buyer, f.search.id, { ...confirmed, declaredSize: big })).toEqual({ ok: false, code: "plan_storage_full" });
     expect(await prepareDocumentUpload(f.people.buyer, f.search.id, { ...confirmed, declaredSize: 8 * 1024 * 1024 })).toMatchObject({ ok: true });
@@ -106,5 +113,19 @@ describe("docs/specs/documents.md", () => {
   it("no command accepts client writes to storage or verification fields", async () => {
     expect(await createDocument(f.people.buyer, f.search.id, { type: "buyer_agreement", title: "Faked", storageRef: "documents/fake.pdf" })).toEqual({ ok: false, code: "validation" });
     expect(await createDocument(f.people.buyer, f.search.id, { type: "buyer_agreement", title: "Faked", contentSha256: "a".repeat(64) })).toEqual({ ok: false, code: "validation" });
+  });
+
+  it("an abandoned upload stops holding capacity once its window passes, and a Plan holds at most 5 pending", async () => {
+    const big = 20 * 1024 * 1024;
+    for (let n = 0; n < 5; n++) expect(await prepareDocumentUpload(f.people.buyer, f.search.id, { ...confirmed, declaredSize: big })).toMatchObject({ ok: true });
+    expect(await prepareDocumentUpload(f.people.buyer, f.search.id, confirmed)).toEqual({ ok: false, code: "plan_uploads_pending" });
+    // Ten minutes later nothing was sent: the five intents expire and release their bytes and slots.
+    await f.db.update(documentUploads).set({ createdAt: new Date(Date.now() - 11 * 60 * 1000) });
+    for (let n = 0; n < 5; n++) expect(await prepareDocumentUpload(f.people.buyer, f.search.id, { ...confirmed, declaredSize: big })).toMatchObject({ ok: true });
+    // An issued token holds its reservation until it expires.
+    await f.db.update(documentUploads).set({ state: "token_issued", tokenExpiresAt: new Date(Date.now() + 5 * 60 * 1000) }).where(eq(documentUploads.state, "prepared"));
+    expect(await prepareDocumentUpload(f.people.buyer, f.search.id, confirmed)).toEqual({ ok: false, code: "plan_uploads_pending" });
+    await f.db.update(documentUploads).set({ tokenExpiresAt: new Date(Date.now() - 1000) }).where(eq(documentUploads.state, "token_issued"));
+    expect(await prepareDocumentUpload(f.people.buyer, f.search.id, confirmed)).toMatchObject({ ok: true });
   });
 });
