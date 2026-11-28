@@ -313,7 +313,30 @@ RLT-60 splits substantial backend security/protocol proof from browser and shari
   - `POST /api/documents/upload` over `handleUpload`, with token rules and the signed completion callback in `lib/documents/uploads.ts`;
   - the guarded `readVerifiedDocument` entry, which reads every Document as unavailable until publication.
   CORE `createDocument` and `updateDocument` no longer accept storage or verification fields.
-- **60a-2, verification:** `completeDocumentUpload`, PDF checks with pinned PDF.js in a bounded worker, underwriting and wire refusal, publication, and deduplication.
+- **60a-2, verification:**
+  - **The call:** `POST /api/documents/complete` (same origin, signed-in uploader) calls `completeDocumentUpload` in `lib/documents/verify.ts`.
+    - It claims a 60-second lease with a fresh attempt id. A repeat after the outcome returns it without another read. A late checker whose lease was taken over can't publish.
+    - It reads the bytes uncached outside any transaction, so a first not-found can be retried. The store-read leg is reserved on the ledger first.
+    - It checks that the size matches the declaration and computes SHA-256.
+    - It checks the file in a `worker_threads` worker: 20 seconds, 256 MiB heap, within a 45-second total.
+    - It publishes under the Plan lock, after rechecking the member, the Document, the lease and the object.
+  - **The check (`lib/documents/pdf/`):** a structural scan, `scan.mjs` at `docs-check-v2`, then PDF.js. **`pdfjs-dist` is pinned at 6.5.438**, with `stopAtErrors`, no eval and no network. The scan:
+    - ties every stream to a properly parsed object, so text in a string can't fake one;
+    - follows PDF.js's stream extents;
+    - decodes every non-image stream (Flate with predictors, ASCIIHex, ASCII85, RunLength) and scans it whatever its `/Type`;
+    - refuses filters it can't decode, an indirect `/Filter` and external `/F`;
+    - requires image streams to be real images with no object syntax;
+    - ends names at the PDF delimiters, NUL included;
+    - scans everything outside stream data, strings included.
+    PDF.js then refuses JavaScript, attachments, XFA, JavaScript field actions, non-web link targets, reset-form and rich-media annotations, more than 200 pages, and over 2 MiB of text. The page text is canonical: items joined by a space, LF at line ends, NFC.
+  - **Refusal (`lib/documents/refusal.ts`, `docs-refusal-v1`):**
+    - Underwriting needs a heading plus corroborating fields (statement period and balances; pay period with gross and net pay; return form, tax year and taxpayer fields). Association financials are allowed in HOA and condo packages first.
+    - Wire instructions need a heading plus at least two of beneficiary, account, routing, SWIFT, BIC and bank name, and refuse everywhere.
+    - Only the outcome code is stored. The copy is the refusal table, in `lib/copy/documents.ts`.
+  - **Publish:** the object becomes `available`, the four CORE storage fields are written, a `document_files` row is added, the intent becomes `available` and the upload reservation `succeeded`. A textless PDF is published and marked as needing a text PDF for AI.
+  - **Duplicates:** same Plan, exact Deal scope, category and hash return **Already on file** with the existing id. The placeholder is retired and the new object marked for disposal.
+  - **Rejected:** the intent keeps its code, and the object is marked for disposal by 60a-3's reconciler.
+  - **Residual:** other PDF readers (Acrobat, Preview) may parse damaged files differently from this scan and PDF.js. Realti never opens the files, only serves them for download in 60a-3.
 - **60a-3, serving and references:** the file route, `readDocumentPages`, `registerDealCopy`, transfer-leg reservations, and reference-aware disposal with the owner reconciler. **60a is DEAL's integration dependency**, not vice versa. RLT-61 works before DEAL calls its helper; RLT-62 ships manual and off states without live providers. PLAN origins protect generated wire history; COST facts and PROP people-data boundaries stay intact. State-specific guidance is data, never state branches.
 
 Run the relevant red/green suites, `npm test`, typecheck, lint, applicable Playwright and axe checks, and review. Schema changes test generated SQL and the apply script on fresh and pre-change PGlite, legacy writes, and local Postgres races.

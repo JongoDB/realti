@@ -100,7 +100,7 @@ const nextConfig: NextConfig = {
   // docs/specs/documents.md (RLT-60a-2): PDF checks run PDF.js in a worker_threads worker loaded from
   // lib/documents/pdf/worker.mjs. Keep PDF.js out of the server bundle and ship the worker files.
   serverExternalPackages: ["pdfjs-dist"],
-  outputFileTracingIncludes: { "/**": ["./lib/documents/pdf/*.mjs", "./node_modules/pdfjs-dist/legacy/build/pdf.mjs", "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"] },
+  outputFileTracingIncludes: { "/api/documents/complete": ["./lib/documents/pdf/*.mjs", "./node_modules/pdfjs-dist/legacy/build/pdf.mjs", "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"] },
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];
   },
