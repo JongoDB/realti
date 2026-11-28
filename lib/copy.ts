@@ -90,6 +90,11 @@ export const homeCopy = {
   // Only where the viewer can add one (the home page's Add photos), for buyer and partner.
   addPhoto: "Add a photo you took.",
   priceNotEntered: "Price not entered",
+  // A listing price hidden while its site's display is off (docs/specs/listing-feed.md, RLT-82a-2c; Jon Q380 B1).
+  priceNotOnFile: "Not on file · Ask your agent",
+  // Its two parts, for the headline that links "Ask your agent" to People when there's an agent.
+  notOnFile: "Not on file",
+  askYourAgent: "Ask your agent",
   statUnits: { beds: "bd", baths: "ba", sqft: "sqft", acres: "ac" },
   statLabels: {
     beds: (count: number) => (count === 1 ? "bed" : "beds"),

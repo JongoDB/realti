@@ -37,6 +37,8 @@ export type OfferIntentView = {
 export type SearchOfferView = OfferIntentView & {
   homeLabel: string;
   listPriceCents: number | null;
+  // A listing-origin list price hidden by its site's display switch (RLT-82a-2c): "Not on file".
+  listPriceHidden: boolean;
   imageUrl: string | null;
   coverPhotoUrl: string | null;
   source: Source;
@@ -227,11 +229,14 @@ export async function listSearchOffers(
     .sort((a, b) => byActivity(a.row, b.row))
     .map(({ row, offer }) => {
       const source = (row.source ?? "other") as Source;
+      const listPrice = mapInt8(row.listPriceCents ?? null);
+      const listPriceHidden = listPrice != null && displayOff.has(source) && userProvenance(row.fieldProvenance).price_cents === "listing";
       return {
         ...offer,
         homeLabel: offerHomeLabel(row),
         // A listing-origin price is hidden while its site's display is off (RLT-82a-2b).
-        listPriceCents: displayOff.has(source) && userProvenance(row.fieldProvenance).price_cents === "listing" ? null : mapInt8(row.listPriceCents ?? null),
+        listPriceCents: listPriceHidden ? null : listPrice,
+        listPriceHidden,
         imageUrl: listingImageUrl({ source, imageUrl: row.imageUrl ?? null }, displayOff),
         coverPhotoUrl: cover.get(offer.homeId) ?? null,
         source,

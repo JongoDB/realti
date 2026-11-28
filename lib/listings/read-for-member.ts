@@ -49,7 +49,7 @@ export async function readForMember(
   if (read.ok && read.fetched && !await siteDisplayAllowed(site)) {
     const { addressLine, city, state, zip } = read.facts;
     const facts = Object.fromEntries(Object.entries({ addressLine, city, state, zip }).filter(([, value]) => value !== undefined));
-    return { ...read, facts, traits: {}, uncertain: [], imageUrl: null, photoUrls: [] };
+    return { ...read, facts, traits: {}, uncertain: [], imageUrl: null, photoUrls: [], ...(read.facts.priceCents != null ? { priceHidden: true } : {}) };
   }
   return read;
 }

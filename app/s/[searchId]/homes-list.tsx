@@ -90,6 +90,7 @@ export type HomesListProps = {
 // whole list, and stay in the URL. Votes from a card show at once and roll back on failure.
 export function HomesList(props: HomesListProps) {
   const { searchId, viewer, briefActive } = props;
+  const agentHref = viewer.role !== "realtor" && props.members.some((member) => member.role === "realtor") ? `/s/${searchId}/members` : null;
   const [state, setState] = useState(props.initial);
   // A navigation to this list with other params (a tab, a link) resets what it shows.
   const initialQuery = serializeListState(props.initial);
@@ -201,6 +202,7 @@ export function HomesList(props: HomesListProps) {
           home={home}
           searchId={searchId}
           role={viewer.role}
+          agentHref={agentHref}
           onVote={vote}
           onSelect={canSelect ? () => selection.enter(home.id) : undefined}
           selection={selection.active ? {

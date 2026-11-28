@@ -97,13 +97,17 @@ export function maskListingFacts<F extends ReturnType<typeof mapHomeFacts>, T ex
   facts: F,
   traits: T,
   displayOff: ReadonlySet<string>,
-): { facts: F; traits: T } {
-  if (!displayOff.has(row.source)) return { facts, traits };
+): { facts: F; traits: T; hidden: string[] } {
+  if (!displayOff.has(row.source)) return { facts, traits, hidden: [] };
   const provenance = userProvenance(row.fieldProvenance);
   const masked = { ...facts };
+  // Only fields that actually had a value are reported hidden: an empty listing field is just empty.
+  const hidden: string[] = [];
   for (const [key, column] of Object.entries(factProvenanceKey)) {
-    if (provenance[column] === "listing") (masked as Record<string, unknown>)[key] = null;
+    if (provenance[column] !== "listing") continue;
+    if ((masked as Record<string, unknown>)[key] != null) hidden.push(key);
+    (masked as Record<string, unknown>)[key] = null;
   }
   const kept = Object.fromEntries(Object.entries(traits).filter(([key]) => provenance[`traits.${key}`] !== "listing")) as T;
-  return { facts: masked, traits: kept };
+  return { facts: masked, traits: kept, hidden };
 }

@@ -160,6 +160,27 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(classes(render(createElement(PriceText, { cents: 51_500_000, size: "panel" })), "span")).toContain("text-[40px]");
     });
 
+    it("says a hidden listing price is not on file, and keeps Price not entered when nobody entered one (RLT-82a-2c, B1)", () => {
+      const hidden = render(createElement(PriceText, { cents: null, hidden: true, size: "card" }));
+      // Shown as "Not on file · Ask your agent"; read aloud as "Not on file. Ask your agent".
+      const seen = (html: string) => textContent(html.replace(/<span class="sr-only">[^<]*<\/span>/g, ""));
+      const heard = (html: string) => textContent(html.replace(/<span aria-hidden="true">[^<]*<\/span>/g, "").replace(/<span class="sr-only">([^<]*)<\/span>/g, "$1"));
+      expect(seen(hidden)).toBe("Not on file · Ask your agent");
+      expect(heard(hidden)).toBe("Not on file. Ask your agent");
+      expect(classes(hidden, "span")).toContain("text-muted");
+      // With no buyer's agent nothing links; "Ask your agent" can't wrap apart.
+      expect(hidden).not.toContain("<a");
+      expect(hidden).toContain('<span class="whitespace-nowrap">Ask your agent</span>');
+      // With one, only "Ask your agent" links to People, not the whole headline.
+      const linked = render(createElement(PriceText, { cents: null, hidden: true, size: "card", agentHref: "/s/abc/members" }));
+      expect(linked).toMatch(/<a [^>]*href="\/s\/abc\/members"[^>]*>Ask your agent<\/a>/);
+      expect(linked.match(/<a /g)).toHaveLength(1);
+      expect(seen(linked)).toBe("Not on file · Ask your agent");
+      // A price nobody entered never links.
+      expect(render(createElement(PriceText, { cents: null, size: "card", agentHref: "/s/abc/members" }))).not.toContain("<a");
+      expect(textContent(render(createElement(PriceText, { cents: null, hidden: false, size: "detail" })))).toBe("Price not entered");
+    });
+
     it("says the price isn't entered, muted, when there is none", () => {
       const html = render(createElement(PriceText, { cents: null, size: "card" }));
       expect(textContent(html)).toBe("Price not entered");

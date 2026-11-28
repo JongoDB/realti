@@ -11,7 +11,8 @@ const otherHostMessage = "This link stays a link. Realti only reads Zillow, Redf
 export type ReadListingResult =
   | { ok: false; code: "invalid_url" | "https_required" | "host_not_allowed" }
   | { ok: true; fetched: false; message: string }
-  | ({ ok: true; fetched: true; notice?: string } & ListingExtract);
+  // priceHidden: the page had a price, withheld because its site's display is off (RLT-82a-2c).
+  | ({ ok: true; fetched: true; notice?: string; priceHidden?: boolean } & ListingExtract);
 
 function urlToMatch(pasted: string, finalUrl: string | undefined) {
   if (addressFromListingUrl(pasted)) return pasted;

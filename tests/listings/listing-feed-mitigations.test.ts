@@ -233,6 +233,8 @@ describe("docs/specs/listing-feed.md", () => {
     if (!read.ok || !read.fetched) throw new Error("read");
     expect(read.facts).toEqual({ addressLine: "118 Dogwood Hollow Rd", city: "Mooresville", state: "NC", zip: "28115" });
     expect(read.traits).toEqual({});
+    // The Add home and Edit facts previews read "Not on file · Ask your agent" from this (Darlene, #115).
+    expect(read.priceHidden).toBe(true);
   });
 
   it("saving Edit facts while a listing price is hidden leaves it and its origin untouched", async () => {
@@ -244,5 +246,20 @@ describe("docs/specs/listing-feed.md", () => {
     expect(await updateHome(member.userId, searchId, z.id, { beds: 5 })).toMatchObject({ ok: true });
     const [after] = await getDb().select({ price: homes.priceCents, beds: homes.beds, provenance: homes.fieldProvenance }).from(homes).where(eq(homes.id, z.id));
     expect(after).toEqual({ price: 45000000, beds: 5, provenance: { price_cents: "listing", beds: "user" } });
+  });
+
+  it("A hidden listing price reads Not on file · Ask your agent; an empty one still reads Price not entered", async () => {
+    await importHomes(member.userId, searchId, `${zillow(31)}\n${zillow(32)}`, vi.fn<typeof fetch>(async () => new Response("", { status: 403 })));
+    const rows = await getDb().select().from(homes).where(eq(homes.searchId, searchId));
+    const [priced, empty] = rows.sort((a, b) => (a.addressLine ?? "").localeCompare(b.addressLine ?? ""));
+    await getDb().update(homes).set({ priceCents: 45000000, fieldProvenance: { price_cents: "listing" } }).where(eq(homes.id, priced.id));
+    await setDisplay("zillow", false);
+    const shown = await getHome(member.userId, searchId, priced.id);
+    expect(shown.ok && [shown.home.facts.priceCents, shown.home.hiddenFacts]).toEqual([null, ["priceCents"]]);
+    const none = await getHome(member.userId, searchId, empty.id);
+    expect(none.ok && [none.home.facts.priceCents, none.home.hiddenFacts]).toEqual([null, []]);
+    const list = await listHomes(member.userId, searchId);
+    if (!list.ok) throw new Error(list.code);
+    expect(Object.fromEntries(list.homes.map(home => [home.id, home.priceHidden]))).toEqual({ [priced.id]: true, [empty.id]: false });
   });
 });

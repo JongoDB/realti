@@ -281,8 +281,15 @@ CI admission covers preview, re-read, containers, candidate pages and backfill. 
 - **What stays:** the address (identity), household entries (`user`), and facts with no origin on file. With `LISTING_PROVENANCE_ENABLED` off, every fact is recorded as `user`, so nothing is hidden.
 - **Fresh reads:** a fresh read brings in only the address, so a preview, an import or a re-read stores no listing facts.
 - **Edit facts:** it posts only the changed fields, so a hidden value and its origin are never cleared by a save. Nothing stored changes, and turning display back on restores the facts.
-- **Open (82a-2c, owner decision):** Plan, cash to close, deals, notifications and property-facts context read the stored row directly. Should a display switch also withdraw a listing-origin price already used there?
-- **Open (copy):** a hidden price currently shows the existing "Price not entered". The spec's wording for withheld data is **Not on file · Ask your agent**.
+**RLT-82a-2c, planning inputs and copy (added 2026-11-28; Jon, Q380: A1 and B1).**
+- **A1, the rule:** while a site's display is off, a listing-origin fact is **not on file** for Plan, cash to close, deal creation, reminders and warnings, and property-facts context. Household values are unaffected.
+- **A1, what the code does:** a trace on 2026-11-28 found that none of those readers consumes a listing fact. They use the household's intake answers (`toRulesFacts`) and the home's address and Census geography only. So the rule already holds.
+- **A1, the guard:** `tests/hardening/listing-facts-planning-guard.test.ts` fails if any of those modules starts reading a listing fact from a home row. A new reader must take facts through `maskListingFacts` with `listingDisplayOff()`, with a test.
+- **B1, copy:** a hidden listing price reads **Not on file · Ask your agent**. A price nobody entered still reads **Price not entered**.
+  - `getHome` exposes `hiddenFacts` and `listHomes` exposes `priceHidden`; `PriceText` takes `hidden`.
+  - This covers the home page (phone headline and desktop panel), the list card, Offers (in place of "No list price"), and the Add home and Edit facts previews. The masked read sets `priceHidden` when it withheld a price, and Offers gets `listPriceHidden`.
+  - **Ask your agent** links to People only when the search has a buyer's agent (not for the agent); the rest of the headline is plain text. "Ask your agent" never wraps apart. Screen readers hear "Not on file. Ask your agent": the middle dot is hidden and a full stop is read instead.
+  - The iPhone API shape is unchanged; a native field waits for a `nativeApi` bump.
 
 ### Public page
 
