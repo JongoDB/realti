@@ -20,7 +20,8 @@ import { acceptListingImageUrl, acceptListingPhotoUrls } from "../listings/image
 import { displayHostFor, parseListingUrl, type Source } from "../listings/parse-url";
 import { homeCap } from "../limits";
 import { logEvent } from "../log";
-import { addressKey, clearedJurisdictions, currentJurisdictions, type Jurisdictions } from "../jurisdictions/model";
+import { addressKey, clearedJurisdictions, currentJurisdictions, currentPoint, type Jurisdictions } from "../jurisdictions/model";
+import type { MapPoint } from "./map-links";
 import { personName } from "../names";
 import { matchesHomeFilters } from "./filter-list";
 import { isHomeGroup } from "./group-list";
@@ -177,6 +178,8 @@ export type HomeDetail = {
   };
   householdNotes?: HouseholdNoteView[];
   brief: BriefScore | null;
+  // The stored Census point, only while it is current for this address (docs/specs/property-map.md).
+  mapPoint: MapPoint | null;
 };
 
 export type HomeListItem = {
@@ -874,6 +877,7 @@ export async function getHome(actorUserId: string | null, searchId: string, home
     listingPhotoUrls: listingPhotoUrls(row),
     facts,
     jurisdictions: currentJurisdictions(row),
+    mapPoint: currentPoint(row, Date.now()),
     traits,
     provenance: userProvenance(row.fieldProvenance),
     attribution: null,

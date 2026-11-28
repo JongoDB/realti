@@ -68,3 +68,17 @@ export function lookupEligible(row: Address & { jurisdictionAddressKey: string |
   if (lookup.status === "pending") return !lookup.leaseUntil || Date.parse(lookup.leaseUntil) <= now;
   return !lookup.retryAfter || Date.parse(lookup.retryAfter) <= now;
 }
+
+// The stored Census point, only while the lookup is settled for the home's current address.
+// Shared by property facts (lib/property-facts/context.ts) and the home page's map links
+// (docs/specs/property-map.md), so both use the same location.
+export function currentPoint(home: Address & {
+  jurisdictionAddressKey: string | null; jurisdictionLookup: { status?: string; leaseUntil?: string | null } | null;
+  geocodeLatitude: number | null; geocodeLongitude: number | null;
+}, now: number): { latitude: number; longitude: number } | null {
+  const lookup = home.jurisdictionLookup;
+  const pending = lookup?.status === "pending" && !!lookup.leaseUntil && Date.parse(lookup.leaseUntil) > now;
+  const current = home.jurisdictionAddressKey === addressKey(home) && !pending && (lookup?.status === "resolved" || lookup?.status === "partial");
+  const latitude = home.geocodeLatitude, longitude = home.geocodeLongitude;
+  return current && latitude !== null && longitude !== null && Number.isFinite(latitude) && Number.isFinite(longitude) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : null;
+}

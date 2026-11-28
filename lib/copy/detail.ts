@@ -50,6 +50,13 @@ export const detailCopy = {
     formerMember ? `Added by ${name}, former member, on ${date}` : `Added by ${name} on ${date}`,
   openOn: (site: string) => `Open on ${site}`,
   copyAddress: "Copy address",
+  // docs/specs/property-map.md (RLT-190).
+  satelliteView: "Satellite view",
+  trafficView: "Traffic",
+  opensGoogleMaps: "Opens Google Maps in a new tab",
+  viewOnGoogleMaps: "View on Google Maps",
+  // True for both link kinds: the URL carries the home's point or postal address (Darlene M on #107).
+  mapNote: "Google Maps sees only this home's location, not your notes or household.",
   addressCopied: "Address copied",
   perSqft: (money: string) => `${money} per sqft`,
 
