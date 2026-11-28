@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { BackToHomes } from "@/components/realti/back-to-homes";
 import { ConfirmDialog } from "@/components/realti/confirm-dialog";
 import { HomeImage } from "@/components/realti/home-image";
 import { SlidePhoto, prefersReducedMotion, slideCredit, useFailedPhotos, useSlideStrip } from "@/components/realti/slide-strip";
@@ -456,11 +457,11 @@ export function HomeGallery(props: GalleryProps) {
         ) : (
           placeholder
         )}
-        <Link href={`/s/${searchId}`} aria-label={detailCopy.backToHomes} className={cn(roundButton, "absolute top-2.5 left-2")}>
+        <BackToHomes searchId={searchId} homeId={homeId} label={detailCopy.backToHomes} className={cn(roundButton, "absolute top-2.5 left-2")}>
           <span>
             <BackArrow size={20} />
           </span>
-        </Link>
+        </BackToHomes>
         <div className="absolute top-2.5 right-2 flex">
           <ShareButton title={street} />
           <MoreMenu

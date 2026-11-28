@@ -10,6 +10,7 @@ import { FitMeter } from "@/components/realti/fit-meter";
 import { PriceText } from "@/components/realti/price-text";
 import { StatLine } from "@/components/realti/stat-line";
 import { TileMenu, TileMenuTrigger } from "@/components/realti/tile-menu";
+import { rememberListOpen } from "@/lib/homes/back-to-list";
 import { StatusPill } from "@/components/realti/status-pill";
 import { VoteButtons } from "@/components/realti/vote-buttons";
 import { VoteStack } from "@/components/realti/vote-stack";
@@ -263,6 +264,9 @@ export function HomeCard({
               ref={link}
               href={href}
               data-slot="card-link"
+              onClick={(event) => {
+                if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) rememberListOpen(searchId, home.id);
+              }}
               className="text-muted no-underline after:absolute after:inset-0 after:content-[''] hover:text-muted focus-visible:outline-none"
             >
               {address}
