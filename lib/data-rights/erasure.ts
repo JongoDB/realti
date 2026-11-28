@@ -30,6 +30,12 @@ export const erasureStages: readonly ErasureStage[] = [
   stage("notification_preferences", searchScope),
   stage("document_grants", documentScope, "document_id::text || ':' || participant_id::text"),
   stage("step_documents", id => sql`(${documentScope(id)} or ${stepScope(id)})`, "step_id::text || ':' || document_id::text"),
+  // RLT-60a (docs/specs/documents.md § Data, disposal and TRUST seams). File references go with their
+  // Document. Upload intents carry the uploader, so they go with the Plan. Stored objects and the DOCS
+  // storage ledger hold only opaque ids and survive for disposal; bytes of an intent erased before
+  // verification are disposed of by the owner's reconciler (60a-3), which enumerates DOCS paths.
+  stage("document_files", documentScope, "document_id"),
+  stage("document_uploads", planScope),
   stage("plan_step_origins", planScope, "step_id"),
   // Break the self-FK first so deleting a parent cannot update an unbounded
   // number of surviving events through ON DELETE SET NULL.

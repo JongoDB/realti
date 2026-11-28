@@ -11,10 +11,8 @@ import { isHousehold } from "../roles";
 const metadata = z.strictObject({
   type: z.enum(["preapproval_letter", "buyer_agreement", "purchase_contract", "disclosure", "hoa_package", "condo_package", "inspection_report", "loan_estimate", "closing_disclosure"]),
   title: z.string().min(1).max(200),
-  storageRef: z.string().min(1).refine(v => !/^[a-z][a-z0-9+.-]*:\/\//i.test(v), "Private opaque locator required").nullable().optional(),
-  mimeType: z.string().min(1).nullable().optional(),
-  byteSize: z.bigint().positive().max(9223372036854775807n).nullable().optional(),
-  contentSha256: z.string().regex(/^[0-9a-fA-F]{64}$/).nullable().optional(),
+  // No storage or verification fields: storageRef, mimeType, byteSize and contentSha256 are written
+  // only when a verified upload is published (docs/specs/documents.md § Content checks, RLT-60a).
 });
 const createSchema = metadata.extend({ dealId: z.uuid().nullable().default(null) });
 export async function createDocument(actor: string | null, searchId: string, input: unknown) {

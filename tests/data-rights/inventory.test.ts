@@ -59,6 +59,13 @@ describe("docs/specs/data-rights.md", () => {
       await client.query(`insert into photos (home_id,storage_key,content_type,byte_size,position,uploaded_by_user_id) values ($1,'homes/inventory-photo','image/webp',1,0,$2)`, [ids.home,ids.buyer]);
       await client.query(`insert into photo_uploads (home_id,storage_key,declared_content_type,declared_byte_size,uploaded_by_user_id) values ($1,'homes/inventory-upload','image/webp',1,$2)`, [ids.home,ids.buyer]);
       await client.query(`update documents set storage_ref='documents/inventory-original' where id=$1`, [ids.document]);
+      // RLT-60a: a published file reference and an upload intent are household data; the stored object survives for disposal.
+      const objectId = crypto.randomUUID();
+      await client.query(`insert into document_objects (id,plan_id,locator,upload_id,uploaded_at,sha256,mime_type,byte_size,page_count,check_version,verified_at,state)
+        values ($1,$2,'documents/inventory-original',gen_random_uuid(),now(),repeat('a',64),'application/pdf',1,1,'v1',now(),'available')`, [objectId,ids.plan]);
+      await client.query(`insert into document_files (document_id,object_id,check_version) values ($1,$2,'v1')`, [ids.document,objectId]);
+      await client.query(`insert into document_uploads (id,document_id,plan_id,uploader_user_id,object_path,declared_size,category,confirmation_version,confirmed_at,state)
+        values (gen_random_uuid(),$1,$2,$3,$4,1,'disclosure','v1',now(),'uploaded')`, [ids.document,ids.plan,ids.buyer,`documents/${crypto.randomUUID()}/${crypto.randomUUID()}.pdf`]);
       await client.query(`insert into criteria (search_id,polarity,field,operator,value,position,created_by_user_id) values ($1,'must_have','city','eq','"Private city"',0,$2)`, [ids.search,ids.buyer]);
       await client.query(`insert into votes (home_id,user_id,vote,voter_role,note) values ($1,$2,'yes','buyer','private-vote')`, [ids.home,ids.buyer]);
       await client.query(`insert into household_notes (home_id,author_user_id,author_role,body) values ($1,$2,'buyer','private-note')`, [ids.home,ids.buyer]);
@@ -92,6 +99,7 @@ describe("docs/specs/data-rights.md", () => {
       expect((await client.query("select 1 from census_cooldown")).rows).toHaveLength(1);
       expect((await client.query("select user_id,envelope_id,provider_id from mail_attempts")).rows).toEqual([{ user_id: null,envelope_id: null,provider_id: null }]);
       expect((await client.query("select 1 from data_rights_cleanup_objects")).rows).toHaveLength(3);
+      expect((await client.query("select locator,state from document_objects")).rows).toEqual([{ locator: "documents/inventory-original", state: "available" }]);
     } finally { await client.close(); }
   });
 });

@@ -301,7 +301,20 @@ All rows require approved RLT-12, CORE **RLT-103** for schema and **RLT-34** for
 | **RLT-61: Contact and phone safeguards.** CORE; PLAN RLT-44, RLT-45, RLT-110, RLT-111 and RLT-46; 60a and 60b. | Contact revisions, call cycles, completion guards and warning resolution. DEAL calls the helper. | `tests/documents/wire-safeguards.test.ts`: **“Changed contact invalidates the current call without storing instructions.”** Cover independent checks, household completion without a professional account, bare-done denial, all warning triggers, stale resolution, later wires and NOTIFY exclusion. | Add contact and check tables. Owner approves and applies new SQL and deploys manually. No verification or phone service is purchased. |
 | **RLT-62: Cited reading aids.** 60a and 60b; RULES RLT-36, RLT-104, RLT-37 and **RLT-38**; PLAN RLT-44 and RLT-46. | Shared internal AI adapter, the three readers, citations, source-intersection guards and off states. | `tests/documents/readings.test.ts`: **“Missing AI approval makes zero calls and leaves documents usable.”** Cover quote and check failures, separate LE/CD extraction, severity groups, clause-rights refusals, all-input revocation, private data exclusion, independent budget buckets and shared DOCS/DEAL reservations. Verify notices and manual fallbacks in the UI. | Add reading tables and necessary nullable shared-job fields; extend env validation. Owner approves and applies SQL, and separately approves the household-document allowance and privacy gate. |
 
-RLT-60 splits substantial backend security/protocol proof from browser and sharing review; retain one outcome, create split tracker row only at approved implementation. Other issues remain one PR each. **60a is DEAL's integration dependency**, not vice versa. RLT-61 works before DEAL calls its helper; RLT-62 ships manual and off states without live providers. PLAN origins protect generated wire history; COST facts and PROP people-data boundaries stay intact. State-specific guidance is data, never state branches.
+RLT-60 splits substantial backend security/protocol proof from browser and sharing review; retain one outcome, create split tracker row only at approved implementation. Other issues remain one PR each.
+
+**RLT-60a delivery (added 2026-11-28).** 60a ships as three PRs. None of them shows anything to members: uploads stay off unless `DOCS_UPLOADS_ENABLED` is exactly `true`, and the vault is 60b.
+- **60a-1, storage, intents and the upload token:**
+  - the four tables, applied with `scripts/apply-document-files-schema.ts`;
+  - `DOCS_BLOB_READ_WRITE_TOKEN` and `DOCS_UPLOADS_ENABLED` validation (the document token may not equal the photo token);
+  - the private document store, with memory storage locally;
+  - the DOCS storage ledger, holding the declared size and one advanced operation per upload, with the Plan's 100 Documents and 128 MiB and the 256 MiB total checked under one advisory lock;
+  - `prepareDocumentUpload`;
+  - `POST /api/documents/upload` over `handleUpload`, with token rules and the signed completion callback in `lib/documents/uploads.ts`;
+  - the guarded `readVerifiedDocument` entry, which reads every Document as unavailable until publication.
+  CORE `createDocument` and `updateDocument` no longer accept storage or verification fields.
+- **60a-2, verification:** `completeDocumentUpload`, PDF checks with pinned PDF.js in a bounded worker, underwriting and wire refusal, publication, and deduplication.
+- **60a-3, serving and references:** the file route, `readDocumentPages`, `registerDealCopy`, transfer-leg reservations, and reference-aware disposal with the owner reconciler. **60a is DEAL's integration dependency**, not vice versa. RLT-61 works before DEAL calls its helper; RLT-62 ships manual and off states without live providers. PLAN origins protect generated wire history; COST facts and PROP people-data boundaries stay intact. State-specific guidance is data, never state branches.
 
 Run the relevant red/green suites, `npm test`, typecheck, lint, applicable Playwright and axe checks, and review. Schema changes test generated SQL and the apply script on fresh and pre-change PGlite, legacy writes, and local Postgres races.
 
