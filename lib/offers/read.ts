@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { requireMember, type Role } from "../authz";
 import { getDb } from "../db/client";
 import { homes, offerIntents, photos, user } from "../db/schema";
-import { listingImageUrl, mapInt8 } from "../homes/dto";
+import { listingImageUrl, mapInt8, userProvenance } from "../homes/dto";
 import { listingDisplayOff } from "../listings/site-controls";
 import type { Source } from "../listings/parse-url";
 import { personName } from "../names";
@@ -197,6 +197,7 @@ export async function listSearchOffers(
       listPriceCents: homes.priceCents,
       imageUrl: homes.imageUrl,
       source: homes.source,
+      fieldProvenance: homes.fieldProvenance,
     })
     .from(offerIntents)
     .innerJoin(homes, eq(homes.id, offerIntents.homeId))
@@ -229,7 +230,8 @@ export async function listSearchOffers(
       return {
         ...offer,
         homeLabel: offerHomeLabel(row),
-        listPriceCents: mapInt8(row.listPriceCents ?? null),
+        // A listing-origin price is hidden while its site's display is off (RLT-82a-2b).
+        listPriceCents: displayOff.has(source) && userProvenance(row.fieldProvenance).price_cents === "listing" ? null : mapInt8(row.listPriceCents ?? null),
         imageUrl: listingImageUrl({ source, imageUrl: row.imageUrl ?? null }, displayOff),
         coverPhotoUrl: cover.get(offer.homeId) ?? null,
         source,

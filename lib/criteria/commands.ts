@@ -3,7 +3,8 @@ import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { requireMember } from "../authz";
 import { getDb } from "../db/client";
 import { criteria, homes } from "../db/schema";
-import { mapHomeFacts } from "../homes/dto";
+import { mapHomeFacts, maskListingFacts } from "../homes/dto";
+import { listingDisplayOff } from "../listings/site-controls";
 import { logEvent } from "../log";
 import { evaluateCriterion, evaluateHome, type OverallMatch } from "./evaluate";
 import { parseCriterion, type Criterion, type CriterionInput, type FieldKey, type HomeFacts, type Operator, type Polarity } from "./fields";
@@ -142,7 +143,8 @@ export async function listCriteria(actorUserId: string | null, searchId: string)
   if (!access.ok) return access;
   const rules = await readCriteria(searchId);
   const homeRows = await getDb().select().from(homes).where(eq(homes.searchId, searchId));
-  const facts = homeRows.map((row) => mapHomeFacts(row));
+  const displayOff = await listingDisplayOff();
+  const facts = homeRows.map((row) => maskListingFacts(row, mapHomeFacts(row), {}, displayOff).facts);
   const listed: ListedCriterion[] = rules.map((criterion) => {
     let pass = 0;
     let fail = 0;

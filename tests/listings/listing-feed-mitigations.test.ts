@@ -9,6 +9,7 @@ import { refreshListingPhotos } from "../../lib/homes/listing-photos";
 import { readForMember } from "../../lib/listings/read-for-member";
 import { siteOffMessage } from "../../lib/listings/site-controls";
 import { createSearch } from "../../lib/searches/create-search";
+import { createCriterion, listCriteria } from "../../lib/criteria/commands";
 import { insertUser, resetApp } from "../helpers/db";
 
 // docs/specs/listing-feed.md § Pre-beta mitigations (RLT-82a-1): the per-site read switch.
@@ -177,7 +178,8 @@ describe("docs/specs/listing-feed.md", () => {
     // A save, here through bulk import, stores no media and leaves the gallery unread (null).
     expect(await importHomes(member.userId, searchId, dogwood, transport)).toMatchObject({ ok: true, added: 1 });
     const [z] = await getDb().select().from(homes).where(eq(homes.searchId, searchId));
-    expect([z.imageUrl, z.listingPhotoUrls, z.priceCents]).toEqual([null, null, 45000000]);
+    // Since 82a-2b a display-off read brings in only the address, so no listing price is stored either.
+    expect([z.imageUrl, z.listingPhotoUrls, z.priceCents, z.addressLine]).toEqual([null, null, null, "118 Dogwood Hollow Rd"]);
     const backfill = vi.fn<typeof fetch>();
     expect(await refreshListingPhotos(member.userId, searchId, z.id, backfill)).toEqual({ ok: true, found: false, attempted: false });
     expect(backfill).not.toHaveBeenCalled();
@@ -192,5 +194,55 @@ describe("docs/specs/listing-feed.md", () => {
     expect(updated).toMatchObject({ ok: true });
     const [after] = await getDb().select({ imageUrl: homes.imageUrl, photos: homes.listingPhotoUrls, beds: homes.beds }).from(homes).where(eq(homes.id, z.id));
     expect(after).toEqual({ imageUrl: zillowPhoto(5), photos: [zillowPhoto(5)], beds: 4 });
+  });
+
+  it("Display-off hides listing-origin facts from screens and scores but keeps household entries", async () => {
+    await importHomes(member.userId, searchId, zillow(21), vi.fn<typeof fetch>(async () => new Response("", { status: 403 })));
+    const [z] = await getDb().select().from(homes).where(eq(homes.searchId, searchId));
+    // Price and the garage stalls came from the listing; beds were typed by the household; sqft has no origin on file.
+    await getDb().update(homes).set({
+      priceCents: 45000000, beds: 4, sqft: 2000, traitFacts: { garageStalls: 2, stories: 2 },
+      fieldProvenance: { address_line: "user", price_cents: "listing", beds: "user", "traits.garageStalls": "listing", "traits.stories": "user" },
+    }).where(eq(homes.id, z.id));
+    expect(await createCriterion(member.userId, searchId, { polarity: "must_have", field: "price", operator: "lte", value: { value: 500000 } })).toMatchObject({ ok: true });
+
+    await setDisplay("zillow", false);
+    const shown = await getHome(member.userId, searchId, z.id);
+    if (!shown.ok) throw new Error(shown.code);
+    expect(shown.home.facts).toMatchObject({ addressLine: "21 Main St", priceCents: null, beds: 4, sqft: 2000 });
+    expect(shown.home.traits).toEqual({ stories: 2 });
+    expect(shown.home.match.criteria.map(row => row.result)).toEqual(["unknown"]);
+    const list = await listHomes(member.userId, searchId);
+    if (!list.ok) throw new Error(list.code);
+    expect(list.homes[0]).toMatchObject({ priceCents: null, beds: 4 });
+    const criteria = await listCriteria(member.userId, searchId);
+    expect(criteria.ok && criteria.criteria[0]).toMatchObject({ pass: 0, unknown: 1 });
+    // Nothing stored changes, so display on brings the price back.
+    await setDisplay("zillow", true);
+    const back = await getHome(member.userId, searchId, z.id);
+    expect(back.ok && back.home.facts.priceCents).toBe(45000000);
+  });
+
+  it("a fresh read of a display-off site brings in only the address", async () => {
+    await setDisplay("zillow", false);
+    const dogwood = "https://www.zillow.com/homedetails/118-Dogwood-Hollow-Rd-Mooresville-NC-28115/54112233_zpid/";
+    const html = `<!doctype html><html><head><script type="application/ld+json">${JSON.stringify({
+      "@type": "SingleFamilyResidence", address: { streetAddress: "118 Dogwood Hollow Rd", addressLocality: "Mooresville", addressRegion: "NC", postalCode: "28115" },
+      floorSize: { value: 2000, unitCode: "FTK" }, offers: { "@type": "Offer", price: 450000 } })}</script><meta property="og:url" content="${dogwood}"></head><body></body></html>`;
+    const read = await readForMember(member, { kind: "listing", url: dogwood }, vi.fn<typeof fetch>(async () => new Response(html, { status: 200, headers: { "content-type": "text/html" } })));
+    if (!read.ok || !read.fetched) throw new Error("read");
+    expect(read.facts).toEqual({ addressLine: "118 Dogwood Hollow Rd", city: "Mooresville", state: "NC", zip: "28115" });
+    expect(read.traits).toEqual({});
+  });
+
+  it("saving Edit facts while a listing price is hidden leaves it and its origin untouched", async () => {
+    await importHomes(member.userId, searchId, zillow(22), vi.fn<typeof fetch>(async () => new Response("", { status: 403 })));
+    const [z] = await getDb().select().from(homes).where(eq(homes.searchId, searchId));
+    await getDb().update(homes).set({ priceCents: 45000000, fieldProvenance: { price_cents: "listing" } }).where(eq(homes.id, z.id));
+    await setDisplay("zillow", false);
+    // The form posts only the fields the person changed (edit-facts-form.tsx), never the hidden price.
+    expect(await updateHome(member.userId, searchId, z.id, { beds: 5 })).toMatchObject({ ok: true });
+    const [after] = await getDb().select({ price: homes.priceCents, beds: homes.beds, provenance: homes.fieldProvenance }).from(homes).where(eq(homes.id, z.id));
+    expect(after).toEqual({ price: 45000000, beds: 5, provenance: { price_cents: "listing", beds: "user" } });
   });
 });
