@@ -35,6 +35,7 @@
     "drizzle-orm": "^0.45.4",
     "lucide-react": "^1.56.0",
     "next": "^16.4.6",
+    "pdfjs-dist": "6.5.438",
     "pg": "^8.23.1",
     "radix-ui": "^1.8.1",
     "react": "^19.3.0",
