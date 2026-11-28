@@ -19,17 +19,21 @@ describe("docs/specs/property-map.md", () => {
   it("uses the stored point with satellite and traffic layers and falls back to the address", async () => {
     const { mapLinks } = await api();
     expect(mapLinks({ point: { latitude: 39.952583123, longitude: -75.163611987 }, address: "1400 John F Kennedy Blvd, Philadelphia, PA 19107" })).toEqual({
+      kind: "layers",
       satellite: "https://www.google.com/maps/@?api=1&map_action=map&center=39.952583%2C-75.163612&zoom=18&basemap=satellite",
       traffic: "https://www.google.com/maps/@?api=1&map_action=map&center=39.952583%2C-75.163612&zoom=15&layer=traffic",
     });
     const query = "https://www.google.com/maps/search/?api=1&query=1400%20John%20F%20Kennedy%20Blvd%2C%20Philadelphia%2C%20PA%2019107";
-    expect(mapLinks({ point: null, address: "1400 John F Kennedy Blvd, Philadelphia, PA 19107" })).toEqual({ satellite: query, traffic: query });
+    // Without a point there is one search link: the search form takes no basemap or layer.
+    expect(mapLinks({ point: null, address: "1400 John F Kennedy Blvd, Philadelphia, PA 19107" })).toEqual({ kind: "search", search: query });
     expect(mapLinks({ point: null, address: "   " })).toBeNull();
     expect(mapLinks({ point: null, address: null })).toBeNull();
     for (const bad of [{ latitude: Number.NaN, longitude: 0 }, { latitude: 91, longitude: 0 }, { latitude: 0, longitude: -181 }])
       expect(mapLinks({ point: bad, address: null })).toBeNull();
     // Every URL carries api=1 and nothing else about the household.
-    for (const url of Object.values(mapLinks({ point: { latitude: 1, longitude: 2 }, address: "x" })!)) {
+    const layers = mapLinks({ point: { latitude: 1, longitude: 2 }, address: "x" });
+    if (layers?.kind !== "layers") throw new Error("layers");
+    for (const url of [layers.satellite, layers.traffic]) {
       const parsed = new URL(url);
       expect(parsed.origin).toBe("https://www.google.com");
       expect(parsed.searchParams.get("api")).toBe("1");

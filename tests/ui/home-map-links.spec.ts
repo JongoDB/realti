@@ -78,13 +78,38 @@ test.describe("docs/specs/property-map.md", () => {
     });
   }
 
-  test("without a current point both links search the home's address", async ({ page, context }) => {
+  test("without a current point there is one View on Google Maps link to the address search", async ({ page, context }, testInfo) => {
     await recordOutbound(page);
     await page.setViewportSize(viewports.phone);
     await signInAs(context, rich.cookies.buyer);
     await page.goto(`/s/${rich.searchId}/homes/${rich.homes.dogwood}`);
-    const satellite = page.getByRole("link", { name: detailCopy.satelliteView });
-    await expect(satellite).toHaveAttribute("href", /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=118%20Dogwood%20Hollow%20Rd/);
-    await expect(page.getByRole("link", { name: detailCopy.trafficView })).toHaveAttribute("href", (await satellite.getAttribute("href"))!);
+    const view = page.getByRole("link", { name: detailCopy.viewOnGoogleMaps });
+    await expect(view).toBeVisible();
+    await expect(view).toHaveAttribute("href", /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=118%20Dogwood%20Hollow%20Rd/);
+    await expect(view).toHaveAttribute("target", "_blank");
+    await expect(view).toHaveAccessibleDescription(detailCopy.opensGoogleMaps);
+    await expect(page.getByRole("link", { name: detailCopy.satelliteView })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: detailCopy.trafficView })).toHaveCount(0);
+    await expect(page.getByText(detailCopy.mapNote).filter({ visible: true })).toHaveCount(1);
+    await page.screenshot({ path: testInfo.outputPath("home-map-links-search-phone.png") });
+  });
+
+  test("the note stays whole at 390 px: no one-word last line", async ({ page, context }) => {
+    await setCurrentPoint(rich.homes.dogwood);
+    await recordOutbound(page);
+    await page.setViewportSize(viewports.phone);
+    await signInAs(context, rich.cookies.buyer);
+    await page.goto(`/s/${rich.searchId}/homes/${rich.homes.dogwood}`);
+    const note = page.getByText(detailCopy.mapNote).filter({ visible: true });
+    await expect(note).toBeVisible();
+    // A one-line note, or a last line longer than one word.
+    const lastLine = await note.evaluate((element) => {
+      const range = document.createRange(); range.selectNodeContents(element);
+      const rects = [...range.getClientRects()]; const last = rects.at(-1)!;
+      const words = (element.textContent ?? "").split(" ");
+      let tail = ""; for (let i = words.length - 1; i >= 0; i--) { const r = document.createRange(); const text = element.firstChild!; const start = (element.textContent ?? "").lastIndexOf(words[i]); r.setStart(text, start); r.setEnd(text, start + words[i].length); if (Math.round(r.getBoundingClientRect().top) !== Math.round(last.top)) break; tail = words[i] + (tail ? " " + tail : ""); }
+      return { lines: new Set(rects.map((rect) => Math.round(rect.top))).size, tail };
+    });
+    expect(lastLine.lines === 1 || lastLine.tail.includes(" "), JSON.stringify(lastLine)).toBe(true);
   });
 });

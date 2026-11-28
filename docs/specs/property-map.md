@@ -47,12 +47,12 @@ The rest of this spec describes **A1**. A2 or A3 would replace the "Behavior" an
 - **Who:** every member role (buyer, partner, family, agent). The links reveal nothing beyond the address the page already shows.
 - **Which point:**
   - The links use the home's stored Census point (`geocode_latitude`, `geocode_longitude`) when it is current for the home's address. That is the same point property facts use.
-  - Without a current point, the links use the address text instead: `https://www.google.com/maps/search/?api=1&query=<formatted postal address>`. The label stays the same, and the satellite and traffic layers aren't set, because the search form doesn't accept them.
+  - Without a current point, there is **one** link, **View on Google Maps**, to the address search: `https://www.google.com/maps/search/?api=1&query=<formatted postal address>`. The search form takes no satellite or traffic layer, so two links would open the same page (Darlene, #107).
   - With neither a point nor an address, there are no links.
 - **Link form:** ordinary `<a target="_blank" rel="noopener noreferrer">` links, at least 44 px tall, labelled **Satellite view** and **Traffic**.
   - Each has an accessible description: "Opens Google Maps in a new tab".
   - The iPhone shell already opens other sites in the in-app browser; that behavior is unchanged.
-- **Wording:** under the links, the muted line "Opens Google Maps. Realti doesn't send your household's details." Copy lives in `lib/copy/detail.ts`.
+- **Wording:** under the links, the muted line "Google Maps sees only this home's location, not your notes or household." It is true for both link kinds: the URL carries the home's point or its postal address, and nothing else (Darlene, #107). Copy lives in `lib/copy/detail.ts`.
 - **No outside calls:** no server request, no new fact row, no CSP change, no new dependency, and no native API change. The native Home detail screen can add the same links later from the existing detail API's address and point fields.
 
 ## Decisions

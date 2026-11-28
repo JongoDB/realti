@@ -60,20 +60,24 @@ export const maxDuration = 90;
 // Satellite and Traffic open Google Maps in a new tab (docs/specs/property-map.md, RLT-190).
 // Plain links: nothing is requested from Google until someone opens one.
 function MapViewLinks({ links, className, id }: { links: MapLinks; className?: string; id: string }) {
+  const link = (href: string, label: string) => (
+    <a href={href} target="_blank" rel="noopener noreferrer" aria-describedby={`${id}-description`} className={cn(outlineButton, "min-w-0 px-1")}>
+      <span className="truncate">{label}</span>
+      <ExternalIcon size={14} />
+    </a>
+  );
   return (
     <div className={className}>
       <p id={`${id}-description`} className="sr-only">{detailCopy.opensGoogleMaps}</p>
-      <div className="grid grid-cols-2 gap-2">
-        <a href={links.satellite} target="_blank" rel="noopener noreferrer" aria-describedby={`${id}-description`} className={cn(outlineButton, "min-w-0 px-1")}>
-          <span className="truncate">{detailCopy.satelliteView}</span>
-          <ExternalIcon size={14} />
-        </a>
-        <a href={links.traffic} target="_blank" rel="noopener noreferrer" aria-describedby={`${id}-description`} className={cn(outlineButton, "min-w-0 px-1")}>
-          <span className="truncate">{detailCopy.trafficView}</span>
-          <ExternalIcon size={14} />
-        </a>
-      </div>
-      <p className="mt-1.5 text-xs leading-normal text-muted">{detailCopy.mapNote}</p>
+      {links.kind === "layers" ? (
+        <div className="grid grid-cols-2 gap-2">
+          {link(links.satellite, detailCopy.satelliteView)}
+          {link(links.traffic, detailCopy.trafficView)}
+        </div>
+      ) : (
+        <div className="grid">{link(links.search, detailCopy.viewOnGoogleMaps)}</div>
+      )}
+      <p className="mt-1.5 text-xs leading-normal text-pretty text-muted">{detailCopy.mapNote}</p>
     </div>
   );
 }

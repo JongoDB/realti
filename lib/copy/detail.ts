@@ -54,7 +54,9 @@ export const detailCopy = {
   satelliteView: "Satellite view",
   trafficView: "Traffic",
   opensGoogleMaps: "Opens Google Maps in a new tab",
-  mapNote: "Opens Google Maps. Realti doesn't send your household's details.",
+  viewOnGoogleMaps: "View on Google Maps",
+  // True for both link kinds: the URL carries the home's point or postal address (Darlene M on #107).
+  mapNote: "Google Maps sees only this home's location, not your notes or household.",
   addressCopied: "Address copied",
   perSqft: (money: string) => `${money} per sqft`,
 
