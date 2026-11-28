@@ -13,7 +13,7 @@ import {
   type PropertyTypeName,
 } from "@/lib/brief/model";
 import { briefCopy } from "@/lib/copy/brief";
-import { propertyPhrase, statusPhrase } from "@/lib/criteria/format";
+import { propertyPhrase, statusPhrase } from "@/lib/homes/phrases";
 import { errorMessage } from "@/lib/errors";
 import { BriefCard } from "./brief-card";
 import {

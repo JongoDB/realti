@@ -39,7 +39,9 @@ export async function readHomesList(actorUserId: string | null, searchId: string
     const links = { open: href, "open-new-tab": href, plan: `/s/${searchId}/plan?homeId=${home.id}`, listing: home.canonicalUrl, edit: `${href}/edit` };
     const actions = homeTileActions(access.role, { hasAddress: Boolean(formattedAddress), canRemove: home.canRemove })
       .map(key => key in links ? { key, href: links[key as keyof typeof links] } : { key });
-    return { ...home, formattedAddress, actions };
+    // RLT-33 retired the legacy criteria rules. Native clients still parse these two fields, so
+    // they keep the values an empty rule set always produced (docs/specs/ci-hardening.md § RLT-33).
+    return { ...home, matchOverall: "unevaluated" as const, firstFailLabel: null, formattedAddress, actions };
   });
   const toVote = toVoteCounts(listed.homes, members.map(member => member.userId));
   // Supplemental readers are search-scoped but don't admit an actor. Recheck admission

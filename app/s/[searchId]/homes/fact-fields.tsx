@@ -19,7 +19,7 @@ import {
   roadValues,
 } from "@/lib/brief/model";
 import { addCopy, factCopy } from "@/lib/copy/add";
-import { propertyPhrase, statusPhrase } from "@/lib/criteria/format";
+import { propertyPhrase, statusPhrase } from "@/lib/homes/phrases";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import {

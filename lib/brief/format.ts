@@ -1,4 +1,4 @@
-import { propertyPhrase, statusPhrase } from "../criteria/format";
+import { propertyPhrase, statusPhrase } from "../homes/phrases";
 import { formatMoney } from "../money";
 import { acreSqft, type BuyerBrief } from "./model";
 

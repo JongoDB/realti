@@ -187,16 +187,6 @@ export const briefCopy = {
     status: "Any status",
     where: "Anywhere",
   },
-
-  // Criteria rows saved before the brief existed (docs/specs/buyer-brief.md).
-  olderRules: {
-    title: "Older rules",
-    helper: "Saved before the brief. They don't change a home's fit.",
-    counts: (pass: number, fail: number, unknown: number) => `${pass} pass, ${fail} fail, ${unknown} unknown`,
-    delete: "Delete",
-    deleteLabel: (label: string) => `Delete ${label}`,
-    confirmTitle: "Delete this rule?",
-  },
 } as const;
 
 export type MustHaveKey = keyof typeof briefCopy.mustHave.flags;

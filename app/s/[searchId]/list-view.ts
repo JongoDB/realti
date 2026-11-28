@@ -26,7 +26,6 @@ export type ListHome = Pick<
   | "beds"
   | "baths"
   | "priceCents"
-  | "matchOverall"
   | "myVote"
   | "addedByUserId"
   | "addedByName"

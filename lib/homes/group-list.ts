@@ -1,4 +1,4 @@
-import { propertyPhrase, statusPhrase } from "../criteria/format";
+import { propertyPhrase, statusPhrase } from "./phrases";
 import type { Source } from "../listings/parse-url";
 
 export type GroupableHome = {

@@ -141,8 +141,10 @@ describe("docs/specs/native-apps.md", () => {
       expect(body.data.viewer.role).toBe(role);
       expect(body.data.homes).toHaveLength(1);
       const home = body.data.homes[0];
-      const { actions, formattedAddress, ...card } = home;
+      const { actions, formattedAddress, matchOverall, firstFailLabel, ...card } = home;
       expect(card).toEqual(command.homes[0]);
+      // RLT-33 retired the legacy rules; the wire keeps an empty rule set's values (docs/specs/ci-hardening.md).
+      expect([matchOverall, firstFailLabel]).toEqual(["unevaluated", null]);
       expect(formattedAddress).toBe("12 Fixture Street, Boston, MA 02108");
       expect(home.id).toBe(saved.homeId);
       expect(home.actions.find((action) => action.key === "plan")?.href).toBe(

@@ -25,8 +25,6 @@ export const homeStaysCopy = "This home stays. A request was already sent.";
 
 export const clearVoteLabel = "Clear vote";
 
-export const criteriaEmpty = "No must-haves or must-nots yet.";
-
 export const signOutLabel = "Sign out";
 
 export const summaryHelper = "Your summary. Do not paste the listing description.";

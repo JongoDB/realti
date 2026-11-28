@@ -21,7 +21,7 @@ The household cannot enter the rules they actually buy with. Criteria is a polar
 
 A buyer sees two groups, Required and Bonus, filled with the starter below when nothing is saved. The page says "These rules score every home. Save brief after you change them." Save brief writes a replacement. A partner, a realtor, or a family member sees those same rules and cannot save. With no saved brief they see the starter, and the page says "These rules score every home."
 
-Legacy criterion rows, if any, still list under the form with their pass, fail, and unknown counts. The query-builder controls (Polarity, Field, Operator, Value, Min, Max, Values, Add) are gone. `createCriterion` remains for rows already stored.
+Legacy criterion rows no longer appear: RLT-33 retired the Older rules list, `createCriterion` and every criteria read ([CI hardening § RLT-33](ci-hardening.md)). The `criteria` table stays until its guarded drop. The query-builder controls (Polarity, Field, Operator, Value, Min, Max, Values, Add) are gone.
 
 Starter. A blank row is off:
 

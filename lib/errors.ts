@@ -9,7 +9,6 @@ import type * as briefCommands from "./brief/commands";
 import type * as dealCommands from "./deals/commands";
 import type * as stepCommands from "./steps/commands";
 import type * as documentCommands from "./documents/commands";
-import type * as criteriaCommands from "./criteria/commands";
 import type * as collaborate from "./homes/collaborate";
 import type * as homeCommands from "./homes/commands";
 import type * as importList from "./homes/import-list";
@@ -176,7 +175,6 @@ export type CommandCode =
   | ModuleCodes<typeof auth>
   | ModuleCodes<typeof authz>
   | ModuleCodes<typeof briefCommands>
-  | ModuleCodes<typeof criteriaCommands>
   | ModuleCodes<typeof collaborate>
   | ModuleCodes<typeof homeCommands>
   | ModuleCodes<typeof importList>

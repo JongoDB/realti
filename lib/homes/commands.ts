@@ -11,8 +11,6 @@ import { effectiveBrief, type TraitFacts } from "../brief/model";
 import { normalizeTraits, storedTraits } from "../brief/parse";
 import { missSentence } from "../brief/miss";
 import { briefFit, scoreBrief, type BriefScore, type Fit, type Pile } from "../brief/score";
-import { readCriteria, scoreHome } from "../criteria/commands";
-import type { OverallMatch } from "../criteria/evaluate";
 import { getDb } from "../db/client";
 import { homes, offerIntents, photoUploads, photos, user } from "../db/schema";
 import { postalIdentity, samePostalHome } from "../listings/address-match";
@@ -147,15 +145,6 @@ export type HomeDetail = {
   // The household's uploads in position order, after the listing photos in the gallery
   // (docs/specs/listing-gallery.md). addedBy is the uploader's personName; mine is the viewer's own.
   photos: { id: string; url: string; position: number; canDelete: boolean; addedBy: string; mine: boolean }[];
-  match: {
-    overall: OverallMatch;
-    criteria: {
-      criterionId: string;
-      label: string;
-      polarity: "must_have" | "must_not";
-      result: "pass" | "fail" | "unknown";
-    }[];
-  };
   tally: Tally;
   votes: VoteView[];
   myVote: { vote: "yes" | "maybe" | "no"; note: string | null } | null;
@@ -207,8 +196,6 @@ export type HomeListItem = {
   uploadedPhotoCount: number;
   // The first uploaded photo.
   coverPhotoUrl: string | null;
-  matchOverall: OverallMatch;
-  firstFailLabel: string | null;
   pile: Pile | null;
   fitLabel: string | null;
   bonusLabel: string | null;
@@ -239,7 +226,6 @@ export type HomeSaver = {
 };
 
 export type HomeListFilters = {
-  match?: string;
   myVote?: string;
   status?: string;
   minBeds?: number;
@@ -254,7 +240,6 @@ export type HomeListFilters = {
   addedThrough?: string;
 };
 
-const matchFilters = new Set(["any", "pass", "fail", "unknown", "unevaluated"]);
 const voteFilters = new Set(["any", "yes", "maybe", "no", "unvoted"]);
 const statusFilters = new Set([
   "any",
@@ -444,7 +429,6 @@ function realCalendarDate(value: string) {
 }
 
 export function normalizeFilters(filters?: HomeListFilters) {
-  const match = filters?.match ?? "any";
   const myVote = filters?.myVote ?? "any";
   const status = filters?.status ?? "any";
   const group = filters?.group ?? "pile";
@@ -452,7 +436,7 @@ export function normalizeFilters(filters?: HomeListFilters) {
   const propertyType = filters?.propertyType ?? "any";
   const site = filters?.site ?? "any";
   const q = filters?.q?.trim() ?? "";
-  if (!matchFilters.has(match) || !voteFilters.has(myVote) || !statusFilters.has(status)) {
+  if (!voteFilters.has(myVote) || !statusFilters.has(status)) {
     return { ok: false as const, code: "validation" as const };
   }
   if (!isHomeGroup(group) || !propertyFilters.has(propertyType) || !siteFilters.has(site)) {
@@ -481,7 +465,6 @@ export function normalizeFilters(filters?: HomeListFilters) {
   return {
     ok: true as const,
     filters: {
-      match,
       myVote,
       status,
       minBeds: filters?.minBeds,
@@ -836,7 +819,7 @@ export async function getHome(actorUserId: string | null, searchId: string, home
   if (!access.ok) return access;
   const row = await loadHome(searchId, homeId);
   if (!row) return { ok: false as const, code: "not_found" as const };
-  const [photoRows, collaboration, offers, savedBrief, added, rules] = await Promise.all([
+  const [photoRows, collaboration, offers, savedBrief, added] = await Promise.all([
     getDb()
       .select({
         id: photos.id,
@@ -858,7 +841,6 @@ export async function getHome(actorUserId: string | null, searchId: string, home
     readHomeOffers(row.id, searchId, access.role),
     readRenderBrief(searchId),
     loadAdded(searchId, row.savedByUserId, row.createdAt),
-    readCriteria(searchId),
   ]);
   const facts = mapHomeFacts(row);
   const traits = storedTraits(row.traitFacts);
@@ -886,7 +868,6 @@ export async function getHome(actorUserId: string | null, searchId: string, home
       addedBy: personName({ name: photo.uploaderName, email: photo.uploaderEmail }),
       mine: photo.uploadedByUserId === access.userId,
     })),
-    match: scoreHome(rules, facts),
     brief: scoreBrief(effectiveBrief(savedBrief), { ...facts, traits }),
     ...collaboration,
     offerIntent: offers.offerIntent,
@@ -919,14 +900,14 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
   }), sql` `)} else 1 end`;
   const canRemoveHomes = access.role === "buyer" || access.role === "partner";
   const showWaiting = access.role !== "family";
-  const [photoRows, offerRows, rules, savedBrief, votesByHome, commentCounts] = await Promise.all([
+  const [photoRows, offerRows, savedBrief, votesByHome, commentCounts] = await Promise.all([
     ids.length ? getDb().select().from(ranked).where(sql`${ranked.rank} <= ${slots}`).orderBy(asc(ranked.position)) : [],
     showWaiting && ids.length ? getDb().select({
       homeId: offerIntents.homeId,
       waiting: sql<boolean>`bool_or(${offerIntents.status} = 'sent')`,
       blocked: sql<boolean>`bool_or(${offerIntents.status} in ('sent', 'acknowledged', 'withdrawn'))`,
     }).from(offerIntents).where(and(inArray(offerIntents.homeId, ids), sql`exists (select 1 from searches where id = ${searchId}::uuid and deletion_request_id is null)`)).groupBy(offerIntents.homeId) : [],
-    readCriteria(searchId), readRenderBrief(searchId), readListVotes(searchId, ids, access.userId), readCommentCounts(ids),
+    readRenderBrief(searchId), readListVotes(searchId, ids, access.userId), readCommentCounts(ids),
   ]);
   const uploadsByHome = new Map<string, (typeof photoRows)[number][]>();
   for (const photo of photoRows) {
@@ -957,7 +938,6 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
   for (const row of rows) {
     const facts = mapHomeFacts(row);
     const traits = storedTraits(row.traitFacts);
-    const scored = scoreHome(rules, facts);
     const briefHome = { ...facts, traits };
     // The fit meter, the miss line, and the piles score the brief on screen, the starter until Save
     // brief (docs/specs/decision-room.md), as the home page does.
@@ -1004,8 +984,6 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
       uploadedPhotos,
       uploadedPhotoCount: uploads[0]?.total ?? 0,
       coverPhotoUrl: uploads[0] ? photoUrl(uploads[0].id) : null,
-      matchOverall: scored.overall,
-      firstFailLabel: scored.firstFailLabel,
       pile: briefScore.pile,
       fitLabel: briefScore.fitLabel,
       bonusLabel: briefScore.bonusLabel,

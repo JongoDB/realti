@@ -1,5 +1,5 @@
 import { Badge } from "@/components/ui/badge";
-import { statusPhrase } from "@/lib/criteria/format";
+import { statusPhrase } from "@/lib/homes/phrases";
 import { cn } from "@/lib/utils";
 
 type Tone = "yes" | "maybe" | "no" | "neutral";
