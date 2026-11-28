@@ -18,6 +18,7 @@ import { PriceText } from "@/components/realti/price-text";
 import { StatGrid } from "@/components/realti/stat-grid";
 import { StatusPill } from "@/components/realti/status-pill";
 import { formatPostalAddress } from "@/lib/address";
+import { mapLinks, type MapLinks } from "@/lib/homes/map-links";
 import { isRole, requireRenderMember } from "@/lib/authz";
 import { effectiveBrief } from "@/lib/brief/model";
 import { briefFit } from "@/lib/brief/score";
@@ -55,6 +56,27 @@ import { PanelVote, VoteBar } from "./vote-controls";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 90;
+
+// Satellite and Traffic open Google Maps in a new tab (docs/specs/property-map.md, RLT-190).
+// Plain links: nothing is requested from Google until someone opens one.
+function MapViewLinks({ links, className, id }: { links: MapLinks; className?: string; id: string }) {
+  return (
+    <div className={className}>
+      <p id={`${id}-description`} className="sr-only">{detailCopy.opensGoogleMaps}</p>
+      <div className="grid grid-cols-2 gap-2">
+        <a href={links.satellite} target="_blank" rel="noopener noreferrer" aria-describedby={`${id}-description`} className={cn(outlineButton, "min-w-0 px-1")}>
+          <span className="truncate">{detailCopy.satelliteView}</span>
+          <ExternalIcon size={14} />
+        </a>
+        <a href={links.traffic} target="_blank" rel="noopener noreferrer" aria-describedby={`${id}-description`} className={cn(outlineButton, "min-w-0 px-1")}>
+          <span className="truncate">{detailCopy.trafficView}</span>
+          <ExternalIcon size={14} />
+        </a>
+      </div>
+      <p className="mt-1.5 text-xs leading-normal text-muted">{detailCopy.mapNote}</p>
+    </div>
+  );
+}
 
 function ExternalIcon({ size }: { size: number }) {
   return (
@@ -150,6 +172,7 @@ export default async function HomeDetailPage({
   const city = cityLine(facts);
   const street = facts.addressLine?.trim() || city || detailCopy.untitledHome;
   const address = formatPostalAddress(facts) || null;
+  const maps = mapLinks({ point: home.mapPoint, address });
   const perSqft = pricePerSqftCents(facts.priceCents, facts.sqft);
   const editHref = can.editFacts ? `/s/${searchId}/homes/${homeId}/edit` : null;
   const keptForOffer = home.offerHistory.some(
@@ -282,6 +305,7 @@ export default async function HomeDetailPage({
                   </CopyAddressButton>
                 ) : null}
               </div>
+              {maps ? <MapViewLinks links={maps} id="map-phone" className="order-7 mt-2 lg:hidden" /> : null}
             </div>
 
             <div className="contents lg:grid lg:grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] lg:items-start lg:gap-5">
@@ -358,6 +382,7 @@ export default async function HomeDetailPage({
                   </CopyAddressButton>
                 ) : null}
               </div>
+              {maps ? <MapViewLinks links={maps} id="map-desktop" className="mt-2" /> : null}
               {showDisclaimer ? (
                 <p className="mt-3.5 text-xs leading-normal text-muted">{detailCopy.offerDisclaimer(waitingOn.name)}</p>
               ) : null}

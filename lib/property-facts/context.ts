@@ -4,7 +4,7 @@ import { and, eq, sql, type SQL } from "drizzle-orm";
 import { requireMember, requireRenderMember } from "../authz";
 import { getDb } from "../db/client";
 import { homes } from "../db/schema";
-import { addressKey } from "../jurisdictions/model";
+import { addressKey, currentPoint } from "../jurisdictions/model";
 import { rawAddressCondition } from "../jurisdictions/resolve-home";
 import { factsSchema, statePrefixes, type PropertyFactSource, type PropertyFactsContext, type PropertyFacts } from "./model";
 import { MAX_FACT_BYTES } from "./sources";
@@ -27,8 +27,7 @@ export function factsContext(home: StoredHome, now: number): PropertyFactsContex
   const validId = (value: string | null, length: number) => state && value && new RegExp(`^${statePrefixes[state]}[0-9]{${length - 2}}$`).test(value) ? value : null;
   const countyFips = validId(home.countyFips, 5);
   const tract = validId(home.censusTractGeoid, 11);
-  const latitude = home.geocodeLatitude, longitude = home.geocodeLongitude;
-  const point = current && latitude !== null && longitude !== null && Number.isFinite(latitude) && Number.isFinite(longitude) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : null;
+  const point = currentPoint(home, now);
   return {
     situs: home.addressLine?.trim() ? { line: home.addressLine, zip5: /^\d{5}(?:-\d{4})?$/.test(home.zip?.trim() ?? "") ? home.zip!.trim().slice(0, 5) : null } : null,
     addressKey: key, censusAddressKey: home.jurisdictionAddressKey, state, stateFips: state ? home.stateFips : null,

@@ -50,6 +50,11 @@ export const detailCopy = {
     formerMember ? `Added by ${name}, former member, on ${date}` : `Added by ${name} on ${date}`,
   openOn: (site: string) => `Open on ${site}`,
   copyAddress: "Copy address",
+  // docs/specs/property-map.md (RLT-190).
+  satelliteView: "Satellite view",
+  trafficView: "Traffic",
+  opensGoogleMaps: "Opens Google Maps in a new tab",
+  mapNote: "Opens Google Maps. Realti doesn't send your household's details.",
   addressCopied: "Address copied",
   perSqft: (money: string) => `${money} per sqft`,
 

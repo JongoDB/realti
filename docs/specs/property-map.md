@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | Draft, 2026-11-28. Waiting for Jon's choice in Open question A. |
+| **Status** | Approved 2026-11-28: Jon chose **A1** (question 370a). |
 | **Tracking** | [RLT-190](https://linear.app/jongodb/issue/RLT-190). Signal backlog item 2 (the group, 2026-11-14): "A map on a property with satellite and traffic (aerial) views." |
 | **Builds on** | [Property facts](property-facts.md) (the stored Census point, RLT-35), [CI hardening](ci-hardening.md) (CSP), [Data rights](data-rights.md) (what public lookups receive). |
 
@@ -23,7 +23,7 @@ On a home's page, the household wants to see the property from above (satellite 
   - Public-domain aerial imagery exists without a key, for example the USGS National Map imagery service. But it has no traffic, and its terms and limits would need the owner's review before use.
 - **No new feeds.** Nothing here may imply live data Realti doesn't have.
 
-## Open question A (for Jon)
+## Open question A (answered: A1)
 
 - **A1 (recommended): two links, no key, no cost, no embedded map.**
   - **Links:** on the home page, next to Copy address, add **Satellite view** and **Traffic**. Both open Google Maps in a new tab, centered on the home.
