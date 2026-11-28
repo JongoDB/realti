@@ -78,9 +78,11 @@ type LogEventName =
   | "rules.ai_drafted"
   | "rules.ai_checked"
   | "rules.ai_failed"
-  | "rules.status_changed";
+  | "rules.status_changed"
+  | "rules.correction_submitted";
 
 const messages: Record<LogEventName, string> = {
+  "rules.correction_submitted": "rule correction submitted",
   "plan.failed": "plan command failed",
   "data_rights.failed": "Data rights inventory quarantined",
   "limit.failed": "Limit storage failed",

@@ -29,3 +29,6 @@ export const ruleAIRequestTimeoutMs = 150_000;
 export const ruleAIMaxAttempts = 3;
 export const ruleDraftReservedCostMicros = 97_920;
 export const ruleCheckReservedCostMicros = 195_840;
+
+// Suggest a correction: per account, per UTC day, persisted in rule_corrections (docs/specs/state-rules.md, RLT-40).
+export const correctionCap = { perDay: 10 } as const;

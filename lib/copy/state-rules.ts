@@ -53,7 +53,7 @@ export const reviewCopy = {
   current:"Current rule",proposed:"Proposed rule",noRule:"No rule content on file.",scope:"Geographic scope",effectiveAt:"Effective date selector",authority:"Authority type",statement:"Statement",reason:"Reason",condition:"Condition",effect:"Effect",effective:"Effective dates",effectiveBasis:"Effective date basis",verified:"Last verified",version:"Version",revision:"Revision",affectedVersions:"Affected versions",affectedSteps:"Affected Steps",findings:"Independent check findings",noFindings:"No findings on file.",checks:"Recorded checks",history:"Status history",noHistory:"No status events on file.",evidence:"Quoted public evidence",noEvidence:"No quoted evidence on file.",locator:"Source locator",retrieved:"Retrieved",currentEvidence:"Current evidence",staleEvidence:"Evidence needs re-check",sourceDiff:"Source changes",oldSource:"Previous source text",newSource:"Current source text",checkResult:"Check result",contentHash:"Content hash",evidenceHash:"Evidence hash",model:"Returned model",provider:"Provider",notOnFile:"Not on file",
   manual:"Manual review",basis:"Confirmation basis",confirm:"Confirm rule",confirmHelp:"Review the text, condition, effect, quotes and dates. Confirmation requires a passing independent check and current evidence.",confirmBlocked:"Confirmation is blocked",statusAction:"Status action",needsRecheck:"Mark needs re-check",restoreDraft:"Restore AI-drafted",retire:"Retire rule",replacement:"Replacement rule ID (optional)",statusReason:"Reason for this action",saveStatus:"Save status",saveCandidate:"Save candidate",candidate:"Candidate JSON",candidateHelp:"Only permitted public source evidence belongs in a candidate. Material edits invalidate its independent check.",resolve:"Resolve item",dismiss:"Dismiss item",dispositionReason:"Disposition reason",export:"Export for pack review",release:"Pack release",download:"Download pack and review summary",exportHelp:"A passing candidate can be exported for an ordinary pack PR. Export does not import, confirm or deploy it.",
   draft:"Draft one rule",draftHelp:"Select recorded source paragraphs and constrained public rule details. Do not include household, listing, document or correction data.",brief:"Public rule brief",ruleId:"Rule ID",topic:"Topic",phase:"Phase",askRole:"Professional to ask",effectKind:"Effect type",facts:"Public fact declarations (JSON array)",chooseSource:"Select source paragraphs",selections:"Recorded source paragraphs",source:"Source snapshot",firstParagraph:"First paragraph",lastParagraph:"Last paragraph",paragraphs:"Recorded paragraphs",allowance:"Budget allowance",check:"Run independent check",retry:"Retry with a new request",requestId:"Request ID",working:"Working…",saved:"Review action recorded.",stale:"This rule changed. Reload to review it.",reload:"Reload review queue",failed:"The review action failed. Your input is retained. Try again or reload the queue.",validation:"Check the required review details and use valid structured public rule data.",
-  corrections:"Existing corrections",noCorrections:"No corrections on file.",correctionRole:"Submitter role",category:"Category",field:"Field",suggestedValue:"Structured suggested value",correctionHelp:"Corrections are review signals, not AI evidence. Professional correction intake belongs to a later release.",jobs:"AI attempts",noJobs:"No AI attempts on file.",attempts:"Attempts",reserved:"Reserved cost",actual:"Actual cost",retryJob:"Retry failed AI attempt",settleAI:"Settle AI cost",actualCostUsd:"Actual billed cost (USD)",settleAIHelp:"Enter the total billed cost from the provider dashboard, including zero if nothing was billed. Settlement does not confirm a rule.",retryHelp:"Retry keeps the original allowance and attempt limit. Uncertain billing must be settled first.",
+  corrections:"Existing corrections",noCorrections:"No corrections on file.",correctionRole:"Submitter role",category:"Category",field:"Field",suggestedValue:"Structured suggested value",correctionHelp:"Agents send structured corrections from their Plan preview, up to 10 a day. They are review signals, not AI evidence, and never change a rule by themselves.",jobs:"AI attempts",noJobs:"No AI attempts on file.",attempts:"Attempts",reserved:"Reserved cost",actual:"Actual cost",retryJob:"Retry failed AI attempt",settleAI:"Settle AI cost",actualCostUsd:"Actual billed cost (USD)",settleAIHelp:"Enter the total billed cost from the provider dashboard, including zero if nothing was billed. Settlement does not confirm a rule.",retryHelp:"Retry keeps the original allowance and attempt limit. Uncertain billing must be settled first.",
   statuses:{"AI-drafted":"AI-drafted",Confirmed:"Confirmed","needs-re-check":"Needs re-check",retired:"Retired"} as Record<string,string>,
   errors:{
     ambiguous_quote:"This quote appears more than once in the source. Lengthen the quote or cite paragraphs.",
@@ -65,3 +65,36 @@ export const reviewCopy = {
   } as Record<string,string>,
 };
 export function ruleReviewError(code:string) {return reviewCopy.errors[code] ?? reviewCopy.failed;}
+
+// Suggest a correction (docs/specs/state-rules.md § Owner review and Suggest a correction, RLT-40).
+export const correctionCopy = {
+  title: "Suggest a correction",
+  instruction: "Choose what needs checking. Do not include household details or members-only form text.",
+  category: "What needs checking",
+  categories: { wording: "Wording", applicability: "Who or where it applies", deadline: "Deadline or date", tax_or_fee: "Tax or fee", source_or_status: "Source or status" },
+  field: "Part of the rule",
+  fields: {
+    statement: "Statement", reason: "Reason", appliesWhen: "When it applies", scope: "Where it applies", citations: "Source", effectiveDateBasis: "How the date is set",
+    effectiveFrom: "Effective from", effectiveTo: "Effective until", effect: "Amount or days", phase: "Phase", askRole: "Professional to ask",
+    topic: "Topic", authorityKind: "Kind of authority", status: "Status",
+  },
+  proposed: "Proposed value (optional)",
+  proposedHelp: "Only a number, a date or a listed choice, matching the part you chose.",
+  source: "Registered public source (optional)",
+  noSource: "No source selected",
+  locatorKind: "Locator",
+  page: "Page",
+  section: "Section",
+  locator: "Page or section number (optional)",
+  submit: "Send correction",
+  sending: "Sending…",
+  correctionReceived: "Correction received. This does not change the guide yet.",
+  errors: {
+    validation: "Check the choices. Only listed values, a number or a date are accepted.",
+    rate_limited: "You've sent 10 corrections today. Try again tomorrow (UTC).",
+    not_found: "This rule is no longer in your preview. Reload the Plan.",
+    forbidden: "Only the agent on this search can suggest a correction.",
+    unauthenticated: "Sign in again to send a correction.",
+    failed: "The correction wasn't sent. Try again.",
+  } as Record<string, string>,
+} as const;
