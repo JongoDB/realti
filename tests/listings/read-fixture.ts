@@ -7,6 +7,11 @@ vi.mock("../../lib/rate-limits", async importOriginal => ({
   ...await importOriginal<typeof import("../../lib/rate-limits")>(),
   reserveListingRead: async () => ({ ok: true as const }),
 }));
+// The per-site switch is a store too (RLT-82a-1); its own tests are tests/listings/listing-feed-mitigations.test.ts.
+vi.mock("../../lib/listings/site-controls", async importOriginal => ({
+  ...await importOriginal<typeof import("../../lib/listings/site-controls")>(),
+  siteReadAllowed: async () => true,
+}));
 
 const member = { userId: "listing-fixture" };
 export function readListing(url: string, fetchImpl: typeof fetch) {

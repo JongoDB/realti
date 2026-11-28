@@ -1,0 +1,106 @@
+{
+  "relations": [
+    {
+      "table_name": "listing_site_controls",
+      "kind": "r",
+      "persistence": "p",
+      "row_security": false,
+      "force_row_security": false
+    }
+  ],
+  "columns": [
+    {
+      "table_name": "listing_site_controls",
+      "column_name": "site_key",
+      "type": "text",
+      "required": true,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "listing_site_controls",
+      "column_name": "read_enabled",
+      "type": "boolean",
+      "required": true,
+      "default_value": "false",
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "listing_site_controls",
+      "column_name": "display_enabled",
+      "type": "boolean",
+      "required": true,
+      "default_value": "false",
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "listing_site_controls",
+      "column_name": "revision",
+      "type": "integer",
+      "required": true,
+      "default_value": "1",
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "listing_site_controls",
+      "column_name": "reason",
+      "type": "text",
+      "required": false,
+      "default_value": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table_name": "listing_site_controls",
+      "column_name": "updated_at",
+      "type": "timestamp with time zone",
+      "required": true,
+      "default_value": "now()",
+      "identity": "",
+      "generated": ""
+    }
+  ],
+  "constraints": [
+    {
+      "table_name": "listing_site_controls",
+      "name": "listing_site_controls_pkey",
+      "kind": "p",
+      "definition": "PRIMARY KEY (site_key)",
+      "validated": true
+    },
+    {
+      "table_name": "listing_site_controls",
+      "name": "listing_site_controls_reason_chk",
+      "kind": "c",
+      "definition": "CHECK (((reason IS NULL) OR (char_length(reason) <= 200)))",
+      "validated": true
+    },
+    {
+      "table_name": "listing_site_controls",
+      "name": "listing_site_controls_revision_chk",
+      "kind": "c",
+      "definition": "CHECK ((revision >= 1))",
+      "validated": true
+    },
+    {
+      "table_name": "listing_site_controls",
+      "name": "listing_site_controls_site_chk",
+      "kind": "c",
+      "definition": "CHECK ((site_key = ANY (ARRAY['zillow'::text, 'redfin'::text, 'realtor'::text])))",
+      "validated": true
+    }
+  ],
+  "indexes": [
+    {
+      "table_name": "listing_site_controls",
+      "name": "listing_site_controls_pkey",
+      "definition": "CREATE UNIQUE INDEX listing_site_controls_pkey ON public.listing_site_controls USING btree (site_key)",
+      "valid": true,
+      "ready": true
+    }
+  ]
+}

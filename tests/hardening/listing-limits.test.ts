@@ -85,6 +85,9 @@ describe("docs/specs/ci-hardening.md · RLT-30 listing limits", () => {
     });
     const pending = readForMember({ userId: actor }, { kind: "listing", url: url(1) }, transport);
     expect(transport).not.toHaveBeenCalled();
+    // The site's read switch is checked first (RLT-82a-1), so admission is requested a tick later.
+    await vi.waitFor(() => expect(budget.reserve).toHaveBeenCalled());
+    expect(transport).not.toHaveBeenCalled();
     admit({ ok: true });
     expect(await pending).toMatchObject({ ok: true, fetched: true, facts: { addressLine: "1 Main St" } });
     expect(budget.reserve).toHaveBeenCalledExactlyOnceWith(actor);

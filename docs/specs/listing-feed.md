@@ -256,6 +256,15 @@ CI admission covers preview, re-read, containers, candidate pages and backfill. 
 
 `listing_site_controls` has fixed site key, read and display booleans, revision and time. New or absent rows deny until enabled. Read-off stops reads; display-off also masks automated facts and media. Recheck before late receipts, writes and responses. Consume **RLT-32's receipt contract unchanged**. Verified denials prevent alternate-URL re-import; covered uncertain legacy content is masked without relabeling household work. Admin audit retains safe IDs, dates and reasons.
 
+**RLT-82a-1, read switch (added 2026-11-28).** 82a ships as three PRs: **82a-1** the read switch, **82a-2** display-off masking and no-copy proof, **82a-3** the removal-request form and queue.
+- **Table:** `listing_site_controls` has `site_key` (zillow, redfin, realtor), `read_enabled`, `display_enabled`, `revision`, a `reason` of up to 200 characters, and `updated_at`.
+- **Rollout:** the owner-applied `scripts/apply-listing-site-controls-schema.ts` seeds all three sites **on**, so applying it changes nothing. It must run **before** the code deploys, because a missing table or row denies.
+- **Owner switch:** `scripts/listing-site-control.ts <site> --read on|off [--reason …] [--apply]`. It's a dry run by default and bumps `revision`.
+- **Where it's checked:** `readForMember` checks the switch before reserving a read unit, so a denial makes no request and costs nothing. It checks again after the fetch, and a page read while the switch went off is discarded.
+- **What the member sees:** the link is kept. The address comes from the link where possible, and no gallery is stored, so the home stays a Get listing photos candidate. Backfill doesn't count such homes as tried. Bulk import keeps reading the other sites.
+- **Copy:** "Realti isn't reading <Site> links right now. You can still enter the facts yourself." When the address comes from the link, it adds "The address is from the link."
+- **Not in 82a-1:** display-off. 82a-2 enforces it.
+
 ### Public page
 
 Add an app footer linking **`/listing-data`**, also linked from source disclosures. Publish only after contact configuration, LEGAL and RLT-122 gates. Exact copy:

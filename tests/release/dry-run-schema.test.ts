@@ -20,8 +20,9 @@ const scripts = [
   "scripts/apply-rate-limits-schema.ts",
   "scripts/apply-rule-review-schema.ts",
   "scripts/apply-notification-digest-schema.ts",
+  "scripts/apply-listing-site-controls-schema.ts",
 ];
-const migrationsByScript = [[11], [12, 13], [14], [15], [16], [17], [18], [19], [20], [21], [22], [23], [24]];
+const migrationsByScript = [[11], [12, 13], [14], [15], [16], [17], [18], [19], [20], [21], [22], [23], [24], [25]];
 
 function fakeRunner(failAt = -1, throws = false) {
   const calls: Parameters<SchemaRunner>[] = [];
@@ -79,6 +80,7 @@ test("RLT-137: never passes --apply or ambient environment to a child", () => {
     ["--import", "tsx", scripts[10]],
     ["--import", "tsx", scripts[11]],
     ["--import", "tsx", scripts[12]],
+    ["--import", "tsx", scripts[13]],
   ]);
   const previewCommands = fake.calls.map(([, args]) => `node ${args.join(" ")}`);
   const runbooks = new URL("../../docs/releases/", import.meta.url);

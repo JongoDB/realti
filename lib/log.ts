@@ -54,6 +54,7 @@ type LogEventName =
   | "home.updated"
   | "home.deleted"
   | "home.remove_failed"
+  | "listing.site_control_unavailable"
   | "vote.upserted"
   | "offer.sent"
   | "offer.acknowledged"
@@ -118,6 +119,7 @@ const messages: Record<LogEventName, string> = {
   "console.warn": "console warn",
   "console.error": "console error",
   "home.remove_failed": "home removal failed",
+  "listing.site_control_unavailable": "listing site control unavailable",
   "rules.source_registered": "rules source registered",
   "rules.ingested": "rules ingested",
   "rules.ingestion_failed": "rules ingestion failed",

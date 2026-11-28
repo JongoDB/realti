@@ -2,6 +2,7 @@ import { addressFromListingUrl, postalFromListingUrl } from "./address-match";
 import { extractListing, type ExtractedFacts, type ListingExtract } from "./extract";
 import type { FetchListingResult } from "./fetch-listing";
 import { parseListingUrl } from "./parse-url";
+import { siteKeyForUrl, siteOffMessage } from "./site-controls";
 
 const blockedMessage = "The listing site did not return the page.";
 const linkAddressNotice = "The listing site did not return the page. The address is from the link.";
@@ -18,7 +19,7 @@ function urlToMatch(pasted: string, finalUrl: string | undefined) {
   return pasted;
 }
 
-function addressFromLink(url: string): ReadListingResult | null {
+function addressFromLink(url: string, notice = linkAddressNotice): ReadListingResult | null {
   const postal = postalFromListingUrl(url);
   if (!postal) return null;
   const facts: ExtractedFacts = { addressLine: postal.addressLine, city: postal.city };
@@ -27,7 +28,7 @@ function addressFromLink(url: string): ReadListingResult | null {
   return {
     ok: true,
     fetched: true,
-    notice: linkAddressNotice,
+    notice,
     facts,
     traits: {},
     uncertain: [],
@@ -45,6 +46,11 @@ export function readListing(url: string, fetched: FetchListingResult): ReadListi
   if (!parsed.ok) return parsed;
   if (parsed.source === "other") return { ok: true, fetched: false, message: otherHostMessage };
   const trimmed = url.trim();
+  if (!fetched.ok && fetched.reason === "site_off") {
+    // Nothing from the page is used, even one read before the switch went off.
+    const site = siteKeyForUrl(trimmed) ?? "zillow";
+    return addressFromLink(trimmed, siteOffMessage(site, true)) ?? { ok: true, fetched: false, message: siteOffMessage(site, false) };
+  }
   if (!fetched.ok) {
     const source = addressFromListingUrl(trimmed) ? trimmed : fetched.finalUrl;
     return (source ? addressFromLink(source) : null) ?? { ok: true, fetched: false, message: blockedMessage };
