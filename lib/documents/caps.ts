@@ -54,6 +54,14 @@ export async function uploaderOpenTokens(tx: DomainTx, uploaderId: string): Prom
   return Number((rows.rows[0] as { n?: unknown } | undefined)?.n ?? 0);
 }
 
+// Unconfirmed tokens one Plan holds, counted from the ledger. Its Plan id is a plain snapshot that
+// survives search erasure, so erasing a search can't reset this count.
+export const planUnconfirmedTokens = 3;
+export async function planUnconfirmed(tx: DomainTx, planId: string): Promise<number> {
+  const rows = await tx.execute(sql`select count(*)::int as n from document_storage_reservations r where r.plan_id = ${planId}::uuid and ${unconfirmed}`);
+  return Number((rows.rows[0] as { n?: unknown } | undefined)?.n ?? 0);
+}
+
 export async function unconfirmedBytes(tx: DomainTx): Promise<number> {
   const rows = await tx.execute(sql`select coalesce(sum(r.storage_bytes), 0)::bigint as n from document_storage_reservations r where ${unconfirmed}`);
   return Number((rows.rows[0] as { n?: unknown } | undefined)?.n ?? 0);

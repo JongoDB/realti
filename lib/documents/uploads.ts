@@ -7,7 +7,7 @@ import { lockSearchFence } from "../data-rights/guards";
 import { currentMember, denied, uuidPattern, withContext } from "../deals/context";
 import { getEnv } from "../env-runtime";
 import { isHousehold } from "../roles";
-import { allUnconfirmedBytes, checkUploadCaps, docsCaps, lockDocsStorage, unconfirmedBytes, uploaderUnconfirmedTokens } from "./caps";
+import { allUnconfirmedBytes, checkUploadCaps, docsCaps, lockDocsStorage, planUnconfirmed, planUnconfirmedTokens, unconfirmedBytes, uploaderUnconfirmedTokens } from "./caps";
 
 // docs/specs/documents.md § Upload and refusal › Direct upload and verification, steps 1–3
 // (RLT-60a-1). Bytes go from the browser straight to the private store with a one-path token;
@@ -98,6 +98,7 @@ export async function authorizeDocumentToken(actor: string | null, pathname: str
     await lockDocsStorage(tx);
     const held = await tx.execute(sql`select count(*)::int as n from document_uploads u where u.uploader_user_id = ${actor} and u.state = 'token_issued'`);
     if (Number((held.rows[0] as { n?: unknown } | undefined)?.n ?? 0) >= uploaderUnconfirmedTokens) return { ok: false as const, code: "uploads_unconfirmed" as const };
+    if (await planUnconfirmed(tx, intent.planId) >= planUnconfirmedTokens) return { ok: false as const, code: "uploads_unconfirmed" as const };
     if (await unconfirmedBytes(tx) + intent.declaredSize > allUnconfirmedBytes) return { ok: false as const, code: "file_service_unavailable" as const };
     const now = new Date(), validUntil = now.getTime() + tokenWindowMs;
     await tx.update(documentUploads).set({ state: "token_issued", tokenIssuedAt: now, tokenExpiresAt: new Date(validUntil) })

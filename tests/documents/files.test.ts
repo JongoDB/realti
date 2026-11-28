@@ -170,10 +170,28 @@ describe("docs/specs/documents.md", () => {
     if (!extra.ok) throw new Error(extra.code);
     await f.db.update(documentUploads).set({ uploaderUserId: f.people.buyer }).where(eq(documentUploads.id, prepared[0].uploadId));
     expect(await authorizeDocumentToken(f.people.buyer, extra.pathname, JSON.stringify({ uploadId: extra.uploadId }), false)).toEqual({ ok: false, code: "uploads_unconfirmed" });
-    // Everyone's unconfirmed bytes together are capped.
+    // Everyone's unconfirmed bytes together are capped. (The three above are confirmed first, so this
+    // checks the global cap alone, not the Plan's limit.)
+    await f.db.update(documentUploads).set({ state: "uploaded" }).where(eq(documentUploads.state, "token_issued"));
     await f.db.insert(documentStorageReservations).values({ id: crypto.randomUUID(), operation: "upload", mutationId: crypto.randomUUID(), storageBytes: allUnconfirmedBytes, advancedOps: 1, outcome: "reserved", tokenIssuedAt: new Date() });
     const partner = await prepareDocumentUpload(f.people.partner, f.search.id, confirmed);
     if (!partner.ok) throw new Error(partner.code);
     expect(await authorizeDocumentToken(f.people.partner, partner.pathname, JSON.stringify({ uploadId: partner.uploadId }), false)).toEqual({ ok: false, code: "file_service_unavailable" });
+  });
+
+  it("a Plan holds at most 3 unconfirmed tokens, counted from the ledger so erasing intents can't reset it", async () => {
+    const tokened = [];
+    for (const who of [f.people.buyer, f.people.buyer, f.people.partner]) {
+      const p = await prepareDocumentUpload(who, f.search.id, confirmed);
+      if (!p.ok) throw new Error(p.code);
+      expect(await authorizeDocumentToken(who, p.pathname, JSON.stringify({ uploadId: p.uploadId }), false)).toMatchObject({ ok: true });
+      tokened.push(p);
+    }
+    // The intents disappear (as search erasure would delete them); the ledger still shows 3 unconfirmed.
+    await f.db.update(documentStorageReservations).set({ mutationId: sql`gen_random_uuid()` });
+    await f.db.update(documentUploads).set({ state: "expired" });
+    const next = await prepareDocumentUpload(f.people.partner, f.search.id, confirmed);
+    if (!next.ok) throw new Error(next.code);
+    expect(await authorizeDocumentToken(f.people.partner, next.pathname, JSON.stringify({ uploadId: next.uploadId }), false)).toEqual({ ok: false, code: "uploads_unconfirmed" });
   });
 });
