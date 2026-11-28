@@ -50,11 +50,16 @@ export function errorCode(error: unknown) {
   return typeof code === "string" && /^([0-9A-Z]{5}|E[A-Z_]+)$/.test(code) ? code : "unknown";
 }
 
+type Connection = Queryable & { connect: () => Promise<unknown>; end: () => Promise<unknown> };
+const pgConnection = (databaseUrl: string): Connection =>
+  new Client({ connectionString: databaseUrl, connectionTimeoutMillis: 5000, application_name: "realti-criteria-inventory" }) as unknown as Connection;
+
 export async function inventoryMain({
   args = process.argv.slice(2),
   env = process.env,
   log = console.log,
-}: { args?: readonly string[]; env?: Readonly<Record<string, string | undefined>>; log?: (line: string) => void } = {}) {
+  connection = pgConnection,
+}: { args?: readonly string[]; env?: Readonly<Record<string, string | undefined>>; log?: (line: string) => void; connection?: (databaseUrl: string) => Connection } = {}) {
   if (args.length) {
     log("Criteria inventory accepts no arguments; it never deletes rules.");
     return 1;
@@ -64,10 +69,10 @@ export async function inventoryMain({
     log(refusal);
     return 1;
   }
-  const client = new Client({ connectionString: env.DATABASE_URL, connectionTimeoutMillis: 5000, application_name: "realti-criteria-inventory" });
+  const client = connection(env.DATABASE_URL!);
   try {
     await client.connect();
-    const rowCount = await countCriteria(client as unknown as Queryable, undefined, log);
+    const rowCount = await countCriteria(client, undefined, log);
     if (rowCount > 0) log(`STOP: ${rowCount} legacy criteria rows remain. Do not deploy RLT-33 Step A; review them with Jon.`);
     return rowCount > 0 ? 2 : 0;
   } catch (error) {

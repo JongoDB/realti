@@ -49,6 +49,25 @@ describe("docs/specs/ci-hardening.md › RLT-33 criteria inventory", () => {
     expect(lines.join("\n")).not.toContain("inventory@example.com");
   });
 
+  it("the deploy gate exits 0 when the table is empty and 2 when rows remain", async () => {
+    await db.query("delete from criteria");
+    const local = () => ({ connect: async () => undefined, end: async () => undefined, query: (text: string, params?: unknown[]) => db.query(text, params) as never });
+    const env = { DATABASE_URL: "postgresql://fixture:fixture@127.0.0.1:5432/fixture" };
+    const empty: string[] = [];
+    expect(await inventoryMain({ args: [], env, log: (l) => empty.push(l), connection: local })).toBe(0);
+    expect(JSON.parse(empty[0]!)).toMatchObject({ rowCount: 0 });
+    expect(empty).toHaveLength(1);
+
+    const userId = "gate-user";
+    await db.query(`insert into "user" (id, name, email, email_verified, created_at, updated_at) values ($1, '', 'gate@example.com', true, now(), now()) on conflict do nothing`, [userId]);
+    const search = await db.query<{ id: string }>(`insert into searches (name, owner_user_id) values ('Gate', $1) returning id`, [userId]);
+    await db.query(`insert into criteria (search_id, polarity, field, operator, value, position, created_by_user_id) values ($1, 'must_have', 'beds', 'gte', '{"value": 3}'::jsonb, 0, $2)`, [search.rows[0]!.id, userId]);
+    const remaining: string[] = [];
+    expect(await inventoryMain({ args: [], env, log: (l) => remaining.push(l), connection: local })).toBe(2);
+    expect(JSON.parse(remaining[0]!)).toMatchObject({ rowCount: 1 });
+    expect(remaining[1]).toMatch(/^STOP: 1 legacy criteria rows remain\. Do not deploy RLT-33 Step A/);
+  });
+
   it("rolls back when the count fails", async () => {
     const seen: string[] = [];
     const failing: Queryable = { query: async (text) => { seen.push(text); if (text.includes("count")) throw Object.assign(new Error("host private-host"), { code: "57014" }); return { rows: [] }; } };
