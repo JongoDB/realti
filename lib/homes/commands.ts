@@ -121,6 +121,8 @@ export type HomeDetail = {
   // The listing's photos in site order (docs/specs/listing-gallery.md); the first is imageUrl.
   listingPhotoUrls: string[];
   jurisdictions: Jurisdictions;
+  // Facts hidden because their site's display is off and they came from the listing (RLT-82a-2b/2c).
+  hiddenFacts: string[];
   facts: {
     addressLine: string | null;
     city: string | null;
@@ -187,6 +189,7 @@ export type HomeListItem = {
   addressLine: string | null;
   zip: string | null;
   priceCents: number | null;
+  priceHidden: boolean;
   beds: number | null;
   baths: number | null;
   sqft: number | null;
@@ -868,7 +871,7 @@ export async function getHome(actorUserId: string | null, searchId: string, home
     readCriteria(searchId),
     listingDisplayOff(),
   ]);
-  const { facts, traits } = maskListingFacts(row, mapHomeFacts(row), storedTraits(row.traitFacts), displayOff);
+  const { facts, traits, hidden } = maskListingFacts(row, mapHomeFacts(row), storedTraits(row.traitFacts), displayOff);
   const home: HomeDetail = {
     id: row.id,
     searchId: row.searchId,
@@ -880,6 +883,7 @@ export async function getHome(actorUserId: string | null, searchId: string, home
     imageUrl: listingImageUrl(row, displayOff),
     listingPhotoUrls: listingPhotoUrls(row, displayOff),
     facts,
+    hiddenFacts: hidden,
     jurisdictions: currentJurisdictions(row),
     traits,
     provenance: userProvenance(row.fieldProvenance),
@@ -963,7 +967,7 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
   }
   const list: HomeListItem[] = [];
   for (const row of rows) {
-    const { facts, traits } = maskListingFacts(row, mapHomeFacts(row), storedTraits(row.traitFacts), displayOff);
+    const { facts, traits, hidden } = maskListingFacts(row, mapHomeFacts(row), storedTraits(row.traitFacts), displayOff);
     const scored = scoreHome(rules, facts);
     const briefHome = { ...facts, traits };
     // The fit meter, the miss line, and the piles score the brief on screen, the starter until Save
@@ -996,6 +1000,8 @@ export async function listHomes(actorUserId: string | null, searchId: string, fi
       addressLine: row.addressLine,
       zip: row.zip,
       priceCents: facts.priceCents ?? null,
+      // A listing price hidden while its site's display is off (RLT-82a-2c), not one nobody entered.
+      priceHidden: hidden.includes("priceCents"),
       beds: facts.beds ?? null,
       baths: facts.baths ?? null,
       sqft: facts.sqft,

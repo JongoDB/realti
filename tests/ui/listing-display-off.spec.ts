@@ -75,4 +75,26 @@ test.describe("docs/specs/listing-feed.md", () => {
     await expect(page.getByText("beds").first()).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("display-off-price-phone.png") });
   });
+
+  for (const [size, viewport] of Object.entries(viewports)) {
+    test(`a hidden listing price reads "Not on file · Ask your agent"; an empty one still reads "Price not entered" (${size})`, async ({ page, context }, testInfo) => {
+      const rich = await seedRichHousehold();
+      await getDb().update(homes).set({ fieldProvenance: { price_cents: "listing" } }).where(eq(homes.id, rich.homes.dogwood));
+      await getDb().update(homes).set({ priceCents: null }).where(eq(homes.id, rich.homes.brantley));
+      await setZillowDisplay(false);
+      await record(page);
+      await page.setViewportSize(viewport);
+      await signInAs(context, rich.cookies.buyer);
+      await page.goto(`/s/${rich.searchId}/homes/${rich.homes.dogwood}`);
+      await page.waitForLoadState("networkidle");
+      await expect(page.locator('[data-slot="price-text"]').filter({ visible: true }).first()).toHaveText("Not on file · Ask your agent");
+      await page.screenshot({ path: testInfo.outputPath(`price-not-on-file-home-${size}.png`) });
+      await page.goto(`/s/${rich.searchId}`);
+      await page.waitForLoadState("networkidle");
+      const card = (street: string) => page.getByRole("article", { name: street }).locator('[data-slot="price-text"]');
+      await expect(card("118 Dogwood Hollow Rd")).toHaveText("Not on file · Ask your agent");
+      await expect(card("2210 Brantley Rd")).toHaveText("Price not entered");
+      await page.screenshot({ path: testInfo.outputPath(`price-not-on-file-list-${size}.png`) });
+    });
+  }
 });

@@ -46,6 +46,7 @@ export type CardHome = Pick<
   | "state"
   | "zip"
   | "priceCents"
+  | "priceHidden"
   | "beds"
   | "baths"
   | "sqft"
@@ -254,7 +255,7 @@ export function HomeCard({
         <TileMenuTrigger />
         <div className="px-4 pt-3.5 pb-4">
           <div className="flex items-start justify-between gap-3">
-            <PriceText cents={home.priceCents} size="card" />
+            <PriceText cents={home.priceCents} hidden={home.priceHidden} size="card" />
             <FitMeter fit={home.fit} />
           </div>
           <StatLine beds={home.beds} baths={home.baths} sqft={home.sqft} lotSqft={home.lotSqft} className="mt-1.5" />

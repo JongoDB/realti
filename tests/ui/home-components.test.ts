@@ -160,6 +160,13 @@ describe("docs/specs/ui-overhaul.md", () => {
       expect(classes(render(createElement(PriceText, { cents: 51_500_000, size: "panel" })), "span")).toContain("text-[40px]");
     });
 
+    it("says a hidden listing price is not on file, and keeps Price not entered when nobody entered one (RLT-82a-2c, B1)", () => {
+      const hidden = render(createElement(PriceText, { cents: null, hidden: true, size: "card" }));
+      expect(textContent(hidden)).toBe("Not on file · Ask your agent");
+      expect(classes(hidden, "span")).toContain("text-muted");
+      expect(textContent(render(createElement(PriceText, { cents: null, hidden: false, size: "detail" })))).toBe("Price not entered");
+    });
+
     it("says the price isn't entered, muted, when there is none", () => {
       const html = render(createElement(PriceText, { cents: null, size: "card" }));
       expect(textContent(html)).toBe("Price not entered");

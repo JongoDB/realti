@@ -17,17 +17,21 @@ const missingSizes = {
 
 export function PriceText({
   cents,
+  hidden = false,
   size,
   className,
 }: {
   cents: number | null;
+  // True when a listing price exists but its site's display is off: "Not on file · Ask your agent".
+  // False (or absent) when nobody entered one: "Price not entered".
+  hidden?: boolean;
   size: keyof typeof priceSizes;
   className?: string;
 }) {
   if (cents == null) {
     return (
       <span data-slot="price-text" className={cn("font-display font-semibold text-muted", missingSizes[size], className)}>
-        {homeCopy.priceNotEntered}
+        {hidden ? homeCopy.priceNotOnFile : homeCopy.priceNotEntered}
       </span>
     );
   }
